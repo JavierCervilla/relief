@@ -38,6 +38,8 @@ jobs:
         run: npm run build
       - name: Smoke of the built binary (starts and announces exactly the expected tools)
         run: node scripts/smoke.mjs
+      - name: Smoke of the desk HTTP API and desk-token (built)
+        run: node scripts/smoke-desk.mjs
 
   mutations:
     name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)

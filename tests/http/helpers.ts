@@ -1,0 +1,107 @@
+/** An in-process desk HTTP server on an ephemeral port, and a small client for it. */
+
+import { request, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import type { DeskStore } from "../../src/desk/store/desk-store.js";
+import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
+import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
+import { loadJoin } from "../../src/http/join.js";
+import { RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
+import { createDeskHttpServer } from "../../src/http/server.js";
+import { Clock } from "../desk/store/helpers.js";
+
+export const JOIN = loadJoin("JOIN.md");
+
+export interface Answer {
+  status: number;
+  headers: IncomingHttpHeaders;
+  text: string;
+  // Test code reads whatever the desk answered.
+  body: Record<string, unknown>;
+}
+
+export interface CallOptions {
+  token?: string;
+  body?: unknown;
+  /** A raw body, sent as is. */
+  raw?: string;
+  headers?: Record<string, string>;
+  /** Send the agent context headers (default true). */
+  agent?: boolean;
+  idem?: string;
+  /** Do not move the rate limiter's clock before this call. */
+  burst?: boolean;
+}
+
+let keys = 0;
+
+export class DeskHttp {
+  readonly clock = new Clock();
+  /** The rate limiter's clock, in ms; every call moves it one interval unless `burst`. */
+  ms = Date.parse("2026-12-01T10:00:00.000Z");
+  readonly store: DeskStore;
+  readonly tokens = new SqliteTokenStore({ path: ":memory:", clock: () => new Date(this.ms) });
+  readonly server: Server;
+  port = 0;
+
+  constructor(store?: DeskStore) {
+    this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
+    this.server = createDeskHttpServer({ store: this.store, tokens: this.tokens, join: JOIN, clock: () => new Date(this.ms) });
+  }
+
+  static async start(store?: DeskStore): Promise<DeskHttp> {
+    const desk = new DeskHttp(store);
+    await new Promise<void>((resolve) => desk.server.listen(0, "127.0.0.1", resolve));
+    desk.port = (desk.server.address() as AddressInfo).port;
+    return desk;
+  }
+
+  agent(handle: string): string {
+    return this.tokens.mint("agent", handle);
+  }
+
+  call(method: string, path: string, options: CallOptions = {}): Promise<Answer> {
+    if (options.burst !== true) this.ms += RATE_INTERVAL_MS;
+    const headers: Record<string, string> = { ...agentHeaders(options), ...options.headers };
+    if (options.token !== undefined) headers.authorization = `Bearer ${options.token}`;
+    const payload = options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
+    if (payload !== undefined) headers["content-type"] = "application/json";
+    return send(this.port, method, path, headers, payload);
+  }
+
+  /** `next` with a fresh Idempotency-Key unless one is given. */
+  next(token: string, body: unknown = {}, options: CallOptions = {}): Promise<Answer> {
+    keys += 1;
+    const headers = { "idempotency-key": options.idem ?? `key-${String(keys).padStart(6, "0")}` };
+    return this.call("POST", "/desk/v1/next", { token, body, ...options, headers: { ...headers, ...options.headers } });
+  }
+
+  async close(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise((resolve) => this.server.close(resolve));
+    this.store.close();
+    this.tokens.close();
+  }
+}
+
+function agentHeaders(options: CallOptions): Record<string, string> {
+  if (options.agent === false) return {};
+  return { "x-relevo-model": "claude-test", "x-relevo-harness": "vitest", "x-relevo-join-sha256": JOIN.sha256 };
+}
+
+function send(port: number, method: string, path: string, headers: Record<string, string>, payload?: string) {
+  return new Promise<Answer>((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, method, path, headers, agent: false }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => chunks.push(c));
+      res.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        const json = (res.headers["content-type"] ?? "").startsWith("application/json");
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, text, body: json ? JSON.parse(text) : {} });
+      });
+    });
+    req.on("error", reject);
+    req.end(payload);
+  });
+}

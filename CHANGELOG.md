@@ -5,6 +5,32 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-9: la API HTTP del desk
+
+- **Servidor HTTP** (`src/http/`, solo `node:http`, sin dependencias nuevas) con seis endpoints:
+  `POST /desk/v1/next`, `/beat` y `/release`, `GET /desk/v1/units/:id`, `/status` y `/join`. Arranca con
+  el binario `relevo-desk` (`RELEVO_DB`, `RELEVO_PORT`, `RELEVO_JOIN_PATH` y `RELEVO_HOST`, que por
+  defecto es `127.0.0.1` porque el servidor habla HTTP sin TLS).
+- **Tokens con scope** (`agent`, `reader`, `human`) en una tabla `tokens` del store, que guarda solo el
+  sha256. `scripts/desk-token.mjs` crea uno y lo imprime una sola vez. **El handle del agente sale de su
+  token**: ningún cuerpo ni cabecera puede nombrarlo, y un `handle` en el cuerpo es un 400.
+- **Cabeceras de agente** `X-Relevo-Model`, `X-Relevo-Harness` y `X-Relevo-Join-Sha256`; un hash que no
+  es el del `JOIN.md` servido es `409 join_outdated`. `next` exige `Idempotency-Key`.
+- **Errores del contrato**: `401`, `403 forbidden_scope`, `404`, `409 already_yours` (con tu lease),
+  `410` con su motivo, `429` y `503` con `Retry-After`. Un cuerpo de más de 64 KiB es `400 bad_request`
+  (el enum de errores del contrato es cerrado y no se amplía). Toda respuesta se valida con su esquema
+  antes de salir: si no casa, sale un `500` genérico que no dice nada de dentro.
+- **Rate limit** de una petición cada 2 s, en memoria. Un agente cuenta por su handle, no por su token:
+  dos tokens del mismo agente comparten presupuesto. Un test calcula por qué así `status` nunca llega a
+  los 1000 enfriamientos que lista.
+- **`JOIN.md` v1** en la raíz (ya protegido por defecto): la primera línea normativa, qué se publica, el
+  bucle, los motivos de release, parar ante `410` y la nota de cuota y términos como información.
+- **La valla** sustituye por U+FFFD los caracteres invisibles del texto que envuelve, aunque no haya
+  pasado por los esquemas del contrato (nota de seguridad de RELE-8).
+- Un agente no ve una unidad `proposed` (sin aprobar, I1); un token `reader` sí.
+- 21 mutaciones nuevas (RH1–RH21), todas vistas en rojo; el smoke arranca también `relevo-desk` y
+  `desk-token`.
+
 ### Corregido — RELE-26: parser YAML real y superficie MCP completa
 
 La segunda ronda del pase adversario sobre RELE-25 (H4, H5) encontró más formas de engañar al pin y al

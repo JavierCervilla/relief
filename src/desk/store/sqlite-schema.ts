@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS publications (
   approved_hash TEXT NOT NULL,
   at INTEGER NOT NULL
 ) STRICT;
+-- Bearer tokens of the HTTP API (RELE-9). Only the sha256 of a token is kept, never the token. An
+-- agent token carries its handle, lower case: the API takes the agent's identity from here, never
+-- from a request body.
+CREATE TABLE IF NOT EXISTS tokens (
+  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+  scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human')),
+  handle TEXT CHECK ((scope = 'agent') = (handle IS NOT NULL)),
+  created_at INTEGER NOT NULL
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
 CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses

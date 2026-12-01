@@ -3,8 +3,8 @@
     "id": "M10",
     "what": "fence I9 — the nonce carried by the content is not neutralised",
     "file": "src/desk/fence.ts",
-    "from": "  const safe = content.replaceAll(nonce, \"[marker neutralised]\");",
-    "to": "  const safe = content;"
+    "from": "  const safe = scrubHidden(content).replaceAll(nonce, \"[marker neutralised]\");",
+    "to": "  const safe = scrubHidden(content);"
   },
   {
     "id": "M11",
@@ -1202,5 +1202,152 @@
     "file": "src/server.ts",
     "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
     "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return s;\n}"
+  },
+  {
+    "id": "RH1",
+    "what": "RELE-9 — a request with no token goes through instead of 401",
+    "file": "src/http/server.ts",
+    "from": "if (who === null) return { ok: false, reply: failure(\"unauthorized\"",
+    "to": "if (who === null && req.headers.authorization !== undefined) return { ok: false, reply: failure(\"unauthorized\""
+  },
+  {
+    "id": "RH2",
+    "what": "RELE-9 — the scope is not checked: a reader token reaches next",
+    "file": "src/http/server.ts",
+    "from": "if (!route.scopes.includes(who.scope)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RH3",
+    "what": "RELE-9 — an outdated JOIN.md hash is accepted instead of 409 join_outdated",
+    "file": "src/http/auth.ts",
+    "from": "if (parsed.data.join_sha256 !== joinSha256) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH4",
+    "what": "RELE-9 — the rate interval drops from 2 s to 200 ms",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const RATE_INTERVAL_MS = 2_000;",
+    "to": "export const RATE_INTERVAL_MS = 200;"
+  },
+  {
+    "id": "RH5",
+    "what": "RELE-9 — no rate limit at all",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (nowMs < allowedAt) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RH6",
+    "what": "RELE-9 — an agent is rate-limited per token, so a second token doubles its budget",
+    "file": "src/http/auth.ts",
+    "from": "record.scope === \"agent\" ? `agent:",
+    "to": "record.scope === \"nobody\" ? `agent:"
+  },
+  {
+    "id": "RH7",
+    "what": "RELE-9 — 429 and 503 lose their Retry-After header",
+    "file": "src/http/reply.ts",
+    "from": "reply.headers = { \"Retry-After\": String(extras.retryAfterS) };",
+    "to": "reply.headers = {};"
+  },
+  {
+    "id": "RH8",
+    "what": "RELE-9 — a second next while holding a lease is a 200 concurrency_cap, not 409 already_yours",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (mine !== null) return mine;",
+    "to": "if (false) return mine;"
+  },
+  {
+    "id": "RH9",
+    "what": "RELE-9 — a gone lease answers 200 instead of 410",
+    "file": "src/http/lease-handlers.ts",
+    "from": "const GONE_STATUS = 410;",
+    "to": "const GONE_STATUS = 200;"
+  },
+  {
+    "id": "RH10",
+    "what": "RELE-9 — the body cap grows from 64 KiB to 64 MiB",
+    "file": "src/http/body.ts",
+    "from": "export const MAX_BODY_BYTES = 64 * KIB;",
+    "to": "export const MAX_BODY_BYTES = 64 * 1024 * KIB;"
+  },
+  {
+    "id": "RH11",
+    "what": "RELE-9 — the request body is not checked against the contract",
+    "file": "src/http/server.ts",
+    "from": "const body = route.body.safeParse(raw.value);",
+    "to": "const body = { success: true as const, data: raw.value };"
+  },
+  {
+    "id": "RH12",
+    "what": "RELE-9 — a response that does not match its schema is sent anyway",
+    "file": "src/http/reply.ts",
+    "from": "if (!reply.schema.safeParse(reply.body).success) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH13",
+    "what": "RELE-9 — an internal error tells the caller what went wrong inside",
+    "file": "src/http/server.ts",
+    "from": "      return sendInternalError(res);",
+    "to": "      return send(res, failure(\"unavailable\", String(error)));"
+  },
+  {
+    "id": "RH14",
+    "what": "RELE-9 — a busy store is a 500 instead of 503 + Retry-After",
+    "file": "src/http/server.ts",
+    "from": "const BUSY_CODES = new Set([5, 6]);",
+    "to": "const BUSY_CODES = new Set<number>([]);"
+  },
+  {
+    "id": "RH15",
+    "what": "RELE-9 — next without an Idempotency-Key is not refused",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (!key.success) return failure(",
+    "to": "if (false) return failure("
+  },
+  {
+    "id": "RH16",
+    "what": "RELE-9 — an agent's context headers are not required",
+    "file": "src/http/server.ts",
+    "from": "if (who.scope === \"agent\" && route.agentHeaders) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH17",
+    "what": "RELE-9 I1 — an agent reads a proposed (unapproved) unit",
+    "file": "src/http/routes.ts",
+    "from": "(ctx.who.scope === \"agent\" && unit.state === \"proposed\")",
+    "to": "(false)"
+  },
+  {
+    "id": "RH18",
+    "what": "RELE-9 — the token is stored in clear instead of its sha256",
+    "file": "src/desk/store/token-store.ts",
+    "from": ".run(hashToken(token), checked,",
+    "to": ".run(token.padEnd(64, \"x\").slice(0, 64), checked,"
+  },
+  {
+    "id": "RH19",
+    "what": "RELE-9 — the fence no longer scrubs hidden codepoints",
+    "file": "src/desk/fence.ts",
+    "from": "const safe = scrubHidden(content).replaceAll(",
+    "to": "const safe = content.replaceAll("
+  },
+  {
+    "id": "RH20",
+    "what": "RELE-9 — an agent token keeps the handle's case, so Alice and alice are two budgets",
+    "file": "src/desk/store/token-store.ts",
+    "from": "HandleSchema.parse(handle).toLowerCase()",
+    "to": "HandleSchema.parse(handle)"
+  },
+  {
+    "id": "RH21",
+    "what": "RELE-9 — a leaked token hash works as a token",
+    "file": "src/desk/store/token-store.ts",
+    "from": "const presented = hashToken(token);",
+    "to": "const presented = token.length === 64 ? token : hashToken(token);"
   }
 ]

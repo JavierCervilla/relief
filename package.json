@@ -9,7 +9,8 @@
     "node": ">=22.16.0"
   },
   "bin": {
-    "relevo-mcp": "./dist/index.js"
+    "relevo-mcp": "./dist/index.js",
+    "relevo-desk": "./dist/http/main.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -21,8 +22,10 @@
     "dev": "tsx src/index.ts",
     "gate": "npm run typecheck && npm run lint && npm test && npm run mutate && npm run smoke",
     "mutate": "node scripts/mutate.mjs --self-test && node scripts/mutate.mjs",
-    "smoke": "npm run build && node scripts/smoke.mjs",
-    "contract:emit": "tsx scripts/emit-desk-schema.ts"
+    "smoke": "npm run build && node scripts/smoke.mjs && node scripts/smoke-desk.mjs",
+    "contract:emit": "tsx scripts/emit-desk-schema.ts",
+    "start:desk": "node dist/http/main.js",
+    "desk-token": "node scripts/desk-token.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
