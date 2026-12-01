@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/6)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/6)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/8)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/8)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6]",
-    "to": "        shard: [1, 2, 3, 4, 5]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7]"
   },
   {
     "id": "RC3",

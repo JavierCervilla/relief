@@ -29,6 +29,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **`desk_submit`**: séptima tool MCP, capa fina sobre las dos rutas; nombra la `Idempotency-Key` que
   usó y valla el detalle de cada paso. `JOIN.md` describe el envío y las reglas del juez tal como se
   aplican. Mutaciones RJ1–RJ28, DS29–DS48, RH85–RH88 y RM62–RM66.
+- **La batería de mutaciones se reparte en ocho jobs de CI en vez de seis**: con seis, dos repartos
+  tardaron 9m38s y 9m39s, por encima del 60 % del límite de 15 minutos. `required_checks` nombra los ocho.
 
 ### Corregido — RELE-27: fix forward de las tools MCP
 
