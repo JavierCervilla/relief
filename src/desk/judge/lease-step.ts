@@ -30,6 +30,9 @@ export async function leaseStep(c: SubmissionCase, forge: ForgePort): Promise<Un
   const unit = c.unit;
   if (unit === null) return invalid("the lease is not a live lease of yours");
   if (!same(repoOfUrl(c.pr_url), unit.repo)) return invalid("the pull request is not in the unit's repo");
+  const problem = prProblem(c, unit, await forge.pullRequest(c.pr_url));
+  if (problem !== null) return problem;
+  // After the forge, not before: the reservation was taken at submit, so the answer does not depend on it.
   if (c.prConflict) return invalid("one pull request per lease: the lease or the pull request is bound to another");
-  return prProblem(c, unit, await forge.pullRequest(c.pr_url)) ?? unit;
+  return unit;
 }

@@ -139,6 +139,13 @@ describe("J3 protected_path", () => {
     expect(verdictOf(await judged("redTest", unit))).toBe("REJECTED protected_path");
   });
 
+  it("a lockfile under a dot directory the unit allows is protected (dot: true)", async () => {
+    const head = built.repo.commitOn(built.unitCommit, () => built.repo.write(".config/package.json", "{}\n"));
+    forge.open(PR_URL, "alice", head);
+    const unit = { ...unitOf(built), allowed_paths: [".config/**"] };
+    expect(verdictOf(await judge(caseFor(head, { unit }), deps))).toBe("REJECTED protected_path");
+  });
+
   it(".git is protected even when the unit allows everything", async () => {
     const unit = { ...unitOf(built), allowed_paths: ["**", "*"] };
     const result = await judged("gitDir", unit);
@@ -217,6 +224,18 @@ describe("the judge's glob reading (dot: false, and .git refused whatever the gl
       expect(isAllowed(path, [".git/**", ".GIT/**", ".git./**", "sub/.git/**", "**"])).toBe(false);
       expect(isProtected(path, [])).toBe(true);
     }
+  });
+
+  it("protected globs fail closed with dot: true, allowed globs keep dot: false", () => {
+    expect(isProtected(".config/package.json", ["**/package.json"])).toBe(true);
+    expect(isProtected(".foo/.eslintrc.json", ["**/.eslintrc*"])).toBe(true);
+    expect(isProtected("tests/.cache/x.test.ts", ["tests/**/*.test.ts"])).toBe(true);
+    expect(isProtected(".env", ["[.]env"])).toBe(true);
+    expect(isProtected("a/.env", ["a/{x,.env}"])).toBe(true);
+    expect(isProtected("github/x.yml", [".github/**"])).toBe(false);
+    expect(isProtected("a/.env", ["{.env,x}"])).toBe(false);
+    expect(isProtected("x,.b", ["{x,y},.b"])).toBe(true);
+    expect(isAllowed(".config/package.json", ["**/package.json"])).toBe(false);
   });
 
   it("a protected glob catches what it names, and nothing else", () => {

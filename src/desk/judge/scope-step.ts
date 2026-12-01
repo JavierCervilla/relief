@@ -6,8 +6,8 @@
  *
  * Two reasons, and protected wins: when any touched path (a rename's old path included) is
  * protected or under `.git`, the reason is `protected_path`, whatever else is wrong; every other
- * failure (outside `allowed_paths`, binary, symlink, submodule, mode change, over budget, a diff too
- * large to read) is `scope_violation`.
+ * failure (a file name that is not valid UTF-8, outside `allowed_paths`, binary, symlink, submodule,
+ * mode change, over budget, a diff too large to read) is `scope_violation`.
  */
 
 import { DEFAULT_PROTECTED_PATHS, type DeskConfig } from "../config.js";
@@ -51,7 +51,17 @@ function fileProblem(c: FileChange): string | null {
   return null;
 }
 
+/**
+ * The port reads git's output as UTF-8, so every byte that is not valid UTF-8 in a file name reads
+ * as U+FFFD: two such names can read the same, and the line count of one hides behind the other.
+ * A name with U+FFFD is refused whole (fail closed), so every name J3 counts is the one git wrote.
+ */
+const UNREADABLE_NAME = "\uFFFD";
+
 function scopeProblem(changes: readonly FileChange[], unit: Unit): Red | null {
+  if (changes.flatMap(touched).some((path) => path.includes(UNREADABLE_NAME))) {
+    return scope("a file name that is not valid UTF-8");
+  }
   const outside = changes.flatMap(touched).find((path) => !isAllowed(path, unit.allowed_paths));
   if (outside !== undefined) return scope(`outside allowed_paths: ${shown(outside)}`);
   for (const change of changes) {

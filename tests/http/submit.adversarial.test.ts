@@ -100,7 +100,7 @@ async function reasonOf(id: string): Promise<string> {
 describe("A1 one pull request per lease, under concurrency", () => {
   // Finding: `prConflict` is read when the submission is stored and a row only becomes `bound` when
   // its judgement is recorded, after the forge answers; two submissions in flight see no binding.
-  it.fails("two pull requests judged at the same time on one lease: one of them is lease_invalid", async () => {
+  it("two pull requests judged at the same time on one lease: one of them is lease_invalid", async () => {
     forge.pr(PR_URL, "alice", built.heads.good);
     forge.pr(PR_8, "alice", built.heads.atBudget);
     const ids = await overlapping(
@@ -111,7 +111,7 @@ describe("A1 one pull request per lease, under concurrency", () => {
     expect(reasons).toContain("REJECTED lease_invalid");
   });
 
-  it.fails("one pull request judged at the same time on two leases: one of them is lease_invalid", async () => {
+  it("one pull request judged at the same time on two leases: one of them is lease_invalid", async () => {
     const second = LeasedUnitSchema.parse((await desk.next(alice, { another: true })).body).lease.id;
     forge.pr(PR_URL, "alice", built.heads.good);
     const ids = await overlapping(
@@ -148,7 +148,7 @@ describe("A9 a failed judge must not take the unit out of circulation", () => {
   // (500) and the lease then lapses, `expireLapsed` only reopens `leased` units and the repeat is
   // REJECTED lease_invalid, whose `giveBack` needs a live lease. Every submission ends judged, no
   // lease is live, and the unit stays `submitted`: nobody can take it again.
-  it.fails("a 500, then the lease lapses: the unit goes back to open and another agent can take it", async () => {
+  it("a 500, then the lease lapses: the unit goes back to open and another agent can take it", async () => {
     forge.down = true;
     const failed = await submit(alice, { lease, pr: PR_URL, head: built.heads.good }, "outage-adv-1");
     expect(failed.status).toBe(500);
@@ -158,10 +158,11 @@ describe("A9 a failed judge must not take the unit out of circulation", () => {
     const again = await submit(alice, { lease, pr: PR_URL, head: built.heads.good }, "outage-adv-1");
     expect(await reasonOf(SubmitResponseSchema.parse(again.body).submission_id)).toBe("REJECTED lease_invalid");
     const bob = desk.agent("bob");
-    await desk.next(bob);
+    const first = await desk.next(bob);
     const taken = await desk.next(bob, { another: true });
     expect(desk.store.unit("U-relief-0001")?.state).not.toBe("submitted");
-    expect(JSON.stringify(taken.body)).toContain("U-relief-0001");
+    // `next` hands out the oldest open unit first, so the reopened U-relief-0001 may come either time.
+    expect(JSON.stringify([first.body, taken.body])).toContain("U-relief-0001");
   });
 
   it("held: a REJECTED on a live lease gives the unit back to it", async () => {

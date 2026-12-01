@@ -52,7 +52,7 @@ describe("A5 budget: diff_budget_lines counts every line git computes", () => {
   // Finding: two paths that are not valid UTF-8 decode to the same string (U+FFFD) in git's
   // `--numstat` output, which the port reads as utf8; `linesByPath` keys lines by that string, so the
   // last file's count overwrites the first one's and both entries get it. 200 + 1 lines read as 1 + 1.
-  it.fails("201 lines in two files with non-UTF-8 names are over a budget of 120", async () => {
+  it("201 lines in two files with non-UTF-8 names are over a budget of 120", async () => {
     const result = await judgeHead(() => {
       writeRawName([0xfe], lines(200));
       writeRawName([0xff], lines(1));

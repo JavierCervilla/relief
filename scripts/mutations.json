@@ -2362,8 +2362,8 @@
     "id": "RJ22",
     "what": "RELE-11 J3 — .git is protected only if a glob names it",
     "file": "src/desk/judge/paths.ts",
-    "from": "  touchesGitDir(path) || globs.some((glob) => matchesGlob(path, glob));",
-    "to": "  globs.some((glob) => matchesGlob(path, glob));"
+    "from": "  touchesGitDir(path) || globs.some(",
+    "to": "  globs.some("
   },
   {
     "id": "RJ23",
@@ -2425,8 +2425,8 @@
     "id": "DS31",
     "what": "RELE-11 — a submission J1 refused ties its PR to the lease",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "WHERE bound = 1 AND id != $id",
-    "to": "WHERE id != $id"
+    "from": "(bound = $bound OR (bound = $reserved",
+    "to": "(bound >= 0 OR (bound = $reserved"
   },
   {
     "id": "DS32",
@@ -2509,8 +2509,8 @@
     "id": "DS43",
     "what": "RELE-11 — every submission is bound, J1 or not",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? 1 : 0;",
-    "to": "  const bound = 1;"
+    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : 0;",
+    "to": "  const bound = BOUND;"
   },
   {
     "id": "DS44",
@@ -2609,5 +2609,89 @@
     "file": "src/mcp/tools.ts",
     "from": "      if (!request.success) return textResult(SUBMIT_USAGE, true);\n",
     "to": ""
+  },
+  {
+    "id": "DS49",
+    "what": "RELE-11 I5 — a submitted unit whose lease lapsed is never reopened",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "  reopenOrphans(db);\n}",
+    "to": "}"
+  },
+  {
+    "id": "DS50",
+    "what": "RELE-11 I5 — a submission waiting for J4-J6 no longer keeps its unit",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "\n       AND id NOT IN (SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle\n                      WHERE s.judged = 1 AND s.verdict IS NULL)",
+    "to": ""
+  },
+  {
+    "id": "DS51",
+    "what": "RELE-11 I5 — a submission the judge never got to (a 500) keeps its unit out of the queue",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "WHERE s.judged = 1 AND s.verdict IS NULL",
+    "to": "WHERE s.verdict IS NULL"
+  },
+  {
+    "id": "DS52",
+    "what": "RELE-11 H1 — the pull request is not reserved at submit, so two in flight both pass J1",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (unit !== null && !conflict) db.prepare(",
+    "to": "  if (false as boolean) db.prepare("
+  },
+  {
+    "id": "DS53",
+    "what": "RELE-11 H1 — a submission on someone else's lease reserves its pull request",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (unit !== null && !conflict) db.prepare(",
+    "to": "  if (!conflict) db.prepare("
+  },
+  {
+    "id": "DS54",
+    "what": "RELE-11 H1 — a reservation left on a lapsed lease still ties its pull request",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "(bound = $reserved AND lease_id IN (SELECT id FROM leases WHERE status = 'live'))",
+    "to": "bound = $reserved"
+  },
+  {
+    "id": "DS55",
+    "what": "RELE-11 H1 — a J1 refusal keeps its reservation",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : 0;",
+    "to": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : RESERVED;"
+  },
+  {
+    "id": "DS56",
+    "what": "RELE-11 I14 — a submission does not break the lapse streak",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  resetStreak(db, row.handle);\n",
+    "to": ""
+  },
+  {
+    "id": "RJ29",
+    "what": "RELE-11 H2 — a file name that is not valid UTF-8 is counted under U+FFFD",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (changes.flatMap(touched).some((path) => path.includes(UNREADABLE_NAME))) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RJ30",
+    "what": "RELE-11 L1 — protected globs are read with dot: false",
+    "file": "src/desk/judge/paths.ts",
+    "from": "globs.some((glob) => matchesGlob(hideDots(path), hideGlobDots(glob)))",
+    "to": "globs.some((glob) => matchesGlob(path, glob))"
+  },
+  {
+    "id": "RJ31",
+    "what": "RELE-11 L1 — a dot that starts a brace alternative is not read with dot: true",
+    "file": "src/desk/judge/paths.ts",
+    "from": "(ch === \",\" && braceAtStart)",
+    "to": "false"
+  },
+  {
+    "id": "RJ32",
+    "what": "RELE-11 L1 — a class that admits a dot does not admit a leading one",
+    "file": "src/desk/judge/paths.ts",
+    "from": "body.includes(\".\") ? body + DOT : body",
+    "to": "body"
   }
 ]

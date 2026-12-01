@@ -48,16 +48,23 @@ describe("store schema version", () => {
 
   it("a version-1 file (before submissions) is brought up to the current version, with its data", () => {
     const path = join(dir, "v1.db");
-    open(path).close();
+    // A version-1 store WITH data: version 2 only added `submissions` and its index.
+    const before = open(path);
+    before.seed(unitFixture(1));
+    const lease = before.next({ handle: "alice", idempotencyKey: "v1-key-1", request: {}, agent: { model: "m", harness: "h" } });
+    before.close();
     const raw = new DatabaseSync(path);
-    raw.exec("DROP TABLE submissions; PRAGMA user_version = 1");
+    raw.exec("DROP INDEX submissions_by_pr; DROP TABLE submissions; PRAGMA user_version = 1");
     raw.close();
     const store = open(path);
-    store.seed(unitFixture(1));
+    expect(store.unit("U-relief-0001")?.state).toBe("leased");
+    expect(store.status("alice").leases.map((l) => l.id)).toEqual([lease.lease?.id]);
+    const request = { lease_id: lease.lease?.id ?? "", pr_url: "https://github.com/a/b/pull/1", head_sha: "1".repeat(40) };
+    expect("error" in store.submit({ handle: "alice", idempotencyKey: "v1-submit-1", request })).toBe(false);
     store.close();
     expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
     const check = new DatabaseSync(path);
-    expect(check.prepare("SELECT COUNT(*) AS n FROM submissions").get()).toEqual({ n: 0 });
+    expect(check.prepare("SELECT COUNT(*) AS n FROM submissions").get()).toEqual({ n: 1 });
     check.close();
   });
 

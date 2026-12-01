@@ -67,8 +67,9 @@ CREATE TABLE IF NOT EXISTS tokens (
 -- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
 -- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
 -- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
--- head_sha. judged is 1 once J1-J3 are recorded; bound is 1 once J1 passed, and only bound rows
--- tie a pull request to a lease. steps is the JSON of the response's steps.
+-- head_sha. judged is 1 once J1-J3 are recorded; bound is 1 once J1 passed, 2 while a held lease
+-- reserves its pull request before J1 is judged, and only those rows tie a pull request to a lease.
+-- steps is the JSON of the response's steps.
 CREATE TABLE IF NOT EXISTS submissions (
   id TEXT PRIMARY KEY,
   lease_id TEXT NOT NULL,
@@ -78,7 +79,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   head_sha TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   judged INTEGER NOT NULL DEFAULT 0 CHECK (judged IN (0, 1)),
-  bound INTEGER NOT NULL DEFAULT 0 CHECK (bound IN (0, 1)),
+  bound INTEGER NOT NULL DEFAULT 0 CHECK (bound IN (0, 1, 2)),
   verdict TEXT CHECK (verdict IN ('ACCEPTED', 'REJECTED', 'FAULT')),
   reason TEXT,
   steps TEXT NOT NULL,

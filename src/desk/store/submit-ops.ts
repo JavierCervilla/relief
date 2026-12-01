@@ -17,6 +17,7 @@ import {
   type SubmitResult,
 } from "./desk-store.js";
 import { ownLease, readUnit, setUnitState, unitState } from "./lease-rows.js";
+import { resetStreak } from "./lease-rules.js";
 
 interface SubmissionRow {
   id: string;
@@ -40,31 +41,49 @@ function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined {
   return db.prepare("SELECT * FROM submissions WHERE id = ?").get(id) as SubmissionRow | undefined;
 }
 
+/** `bound`: 0 ties nothing, 1 J1 passed, 2 reserved at submit while J1 is being judged. */
+const BOUND = 1;
+const RESERVED = 2;
+
 /**
- * Only bound submissions (J1 passed) tie a pull request to a lease: anyone can name any URL, and a
- * submission J1 refused must not lock someone else's pull request or lease.
+ * Only a submission that passed J1, or one reserved on a live lease of its sender while J1 runs,
+ * ties a pull request to a lease: anyone can name any URL, and a submission J1 refused (or one left
+ * on a lapsed lease) must not lock someone else's pull request or lease.
  */
 function prConflict(db: DatabaseSync, row: SubmissionRow): boolean {
   const hit = db
     .prepare(
-      `SELECT 1 AS x FROM submissions WHERE bound = 1 AND id != $id AND (
-         (lease_id = $lease AND lower(pr_url) != lower($pr)) OR (lower(pr_url) = lower($pr) AND lease_id != $lease))`,
+      `SELECT 1 AS x FROM submissions WHERE id != $id
+         AND (bound = $bound OR (bound = $reserved AND lease_id IN (SELECT id FROM leases WHERE status = 'live')))
+         AND ((lease_id = $lease AND lower(pr_url) != lower($pr)) OR (lower(pr_url) = lower($pr) AND lease_id != $lease))`,
     )
-    .get({ id: row.id, lease: row.lease_id, pr: row.pr_url });
+    .get({ id: row.id, lease: row.lease_id, pr: row.pr_url, bound: BOUND, reserved: RESERVED });
   return hit !== undefined;
 }
 
-/** The lease's unit when the lease is the sender's and live, moved to `submitted`; else null. */
+/**
+ * The lease's unit when the lease is the sender's and live, moved to `submitted`; else null. A
+ * submission is the end of an attempt that did not lapse, so it breaks the I14 streak.
+ */
 function holdUnit(db: DatabaseSync, row: SubmissionRow): Unit | null {
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease?.status !== "live") return null;
   setUnitState(db, lease.unit_id, "submitted");
+  resetStreak(db, row.handle);
   return readUnit(db, lease.unit_id);
 }
 
+/**
+ * The submission's case for the judge. When the lease is held and nothing else ties it or its pull
+ * request, the pair is reserved now, in the store's transaction: a second submission sent while
+ * this one waits on the forge sees the reservation and J1 refuses it. Recording J1 turns the
+ * reservation into a binding, or releases it.
+ */
 function caseOf(db: DatabaseSync, row: SubmissionRow, unit: Unit | null): SubmissionCase {
   const { id, handle, lease_id, pr_url, head_sha } = row;
-  return { id, handle, lease_id, pr_url, head_sha, unit, prConflict: prConflict(db, row) };
+  const conflict = prConflict(db, row);
+  if (unit !== null && !conflict) db.prepare("UPDATE submissions SET bound = ? WHERE id = ?").run(RESERVED, id);
+  return { id, handle, lease_id, pr_url, head_sha, unit, prConflict: conflict };
 }
 
 /** The same key again: the same submission, judged again while J1-J3 are not recorded on it. */
@@ -93,7 +112,11 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
 }
 
-/** A REJECTED gives the unit back to its live lease, unless another of its submissions is judging. */
+/**
+ * A REJECTED gives the unit back to its live lease, unless another of its submissions is judging.
+ * With no live lease (it lapsed while the judge worked) there is nothing to give back to: the lazy
+ * expiry that opens this transaction already put the unit back in the queue (`reopenOrphans`).
+ */
 function giveBack(db: DatabaseSync, row: SubmissionRow): void {
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease?.status !== "live" || unitState(db, lease.unit_id) !== "submitted") return;
@@ -106,7 +129,7 @@ function giveBack(db: DatabaseSync, row: SubmissionRow): void {
 export function recordJudgementOp(db: DatabaseSync, id: string, judgement: Judgement): void {
   const row = rowById(db, id);
   if (row === undefined || row.judged === 1) return;
-  const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
+  const bound = judgement.steps[0]?.status === "pass" ? BOUND : 0;
   db.prepare("UPDATE submissions SET judged = 1, bound = ?, verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     bound,
     judgement.verdict,

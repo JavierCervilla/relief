@@ -178,6 +178,81 @@ describe("the lease while judging", () => {
   });
 });
 
+describe("I5: a unit being judged with no live lease goes back to the queue (RELE-11 fix round)", () => {
+  it("a submission J1-J3 never judged (a 500), then the lease lapses: open, with the lapse cooldown", () => {
+    submit();
+    h.clock.advance(16);
+    expect(store.unit("U-relief-0001")?.state).toBe("open");
+    expect(checkedStatus(store, "alice").cooldowns).toContainEqual(expect.objectContaining({ unit_id: "U-relief-0001" }));
+    expect(leaseId(next(store, "bob"))).not.toBe(lease);
+  });
+
+  it("a REJECTED that arrives after the lease lapsed leaves the unit open", () => {
+    const id = idOf(submit());
+    h.clock.advance(16);
+    store.recordJudgement(id, REJECTED);
+    expect(store.unit("U-relief-0001")?.state).toBe("open");
+  });
+
+  it("documented: a submission that passed J1-J3 and waits for J4-J6 keeps the unit (RELE-12)", () => {
+    store.recordJudgement(idOf(submit()), PASSED);
+    h.clock.advance(16);
+    expect(store.unit("U-relief-0001")?.state).toBe("submitted");
+  });
+});
+
+describe("one pull request per lease, reserved at submit (RELE-11 fix round, H1)", () => {
+  it("a second pull request on the lease while the first is still being judged conflicts", () => {
+    idOf(submit("alice", sha(1)));
+    const second = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
+    expect("error" in second ? second.error : second.submission.prConflict).toBe(true);
+  });
+
+  it("the same pull request on a second lease while the first is still being judged conflicts", () => {
+    idOf(submit());
+    store.seed(unitFixture(2));
+    const other = leaseId(next(store, "alice", { another: true }));
+    const result = submit("alice", sha(2), { lease: other });
+    expect("error" in result ? result.error : result.submission.prConflict).toBe(true);
+  });
+
+  it("a J1 refusal releases the reservation", () => {
+    const first = idOf(submit("alice", sha(1)));
+    store.recordJudgement(first, { ...REJECTED, reason: "lease_invalid", steps: [{ step: "J1", status: "fail" }] });
+    const second = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
+    expect("error" in second ? second.error : second.submission.prConflict).toBe(false);
+  });
+
+  it("a submission on someone else's lease reserves nothing", () => {
+    idOf(submit("mallory", sha(1), { pr: "https://github.com/javiercervilla/relief/pull/8" }));
+    const mine = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
+    expect("error" in mine ? mine.error : mine.submission.prConflict).toBe(false);
+  });
+
+  it("a reservation left on a lapsed lease ties nothing", () => {
+    idOf(submit());
+    h.clock.advance(16);
+    store.seed(unitFixture(2));
+    const other = leaseId(next(store, "alice"));
+    const result = submit("alice", sha(2), { lease: other });
+    expect("error" in result ? result.error : result.submission.prConflict).toBe(false);
+  });
+});
+
+describe("I14: a submission breaks the lapse streak (RELE-11 fix round)", () => {
+  it("two lapses, a submission, one more lapse: no handle cooldown", () => {
+    store.seed(unitFixture(2));
+    store.seed(unitFixture(3));
+    h.clock.advance(16);
+    leaseId(next(store, "alice"));
+    h.clock.advance(16);
+    lease = leaseId(next(store, "alice"));
+    submit();
+    h.clock.advance(16);
+    expect(checkedStatus(store, "alice").cooldowns.filter((c) => c.scope === "handle")).toEqual([]);
+  });
+});
+
 describe("reading a submission", () => {
   it("only its sender reads it; an unknown id is null", () => {
     const id = idOf(submit());

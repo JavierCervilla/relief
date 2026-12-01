@@ -29,6 +29,18 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **`desk_submit`**: séptima tool MCP, capa fina sobre las dos rutas; nombra la `Idempotency-Key` que
   usó y valla el detalle de cada paso. `JOIN.md` describe el envío y las reglas del juez tal como se
   aplican. Mutaciones RJ1–RJ28, DS29–DS48, RH85–RH88 y RM62–RM66.
+- **Ronda de arreglos del Guardián**: una unidad `submitted` sin lease vivo vuelve a `open` (con el
+  enfriamiento de la caducidad) salvo que un envío suyo haya pasado J1–J3 y espere a J4–J6 (I5); el par
+  PR–lease se reserva al enviar, dentro de la transacción, así que dos envíos simultáneos no pasan los
+  dos J1; un nombre de fichero que no es UTF-8 válido es `scope_violation` (no esconde líneas del
+  presupuesto); las rutas protegidas se leen con `dot: true` y `allowed_paths` sigue con `dot: false`; un
+  envío reinicia la racha de caducidades (I14); y la subida del store de la versión 1 se prueba con
+  datos. Las cuatro repros adversarias pasan a gate. Mutaciones DS49–DS56 y RJ29–RJ32.
+- **Pendiente, declarado**: J3 compara `unit_commit..head` tal cual, así que mergear `main` cuenta lo
+  que cambió `main` (debería comparar contra la base del merge); el tercer `REJECTED` aún no devuelve la
+  unidad a `open` con 60 min de enfriamiento ni entra en `failed_attempts` (RELE-12); los envíos sobre
+  leases desconocidos o ajenos se guardan y solo los acota el rate limit (L2); y el juez no tiene un
+  plazo global (L3).
 - **La batería de mutaciones se reparte en ocho jobs de CI en vez de seis**: con seis, dos repartos
   tardaron 9m38s y 9m39s, por encima del 60 % del límite de 15 minutos. `required_checks` nombra los ocho.
 

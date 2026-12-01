@@ -79,6 +79,24 @@ export function expireLapsed(db: DatabaseSync, now: number): void {
     `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')
      WHERE state = 'leased' AND id NOT IN (SELECT unit_id FROM leases WHERE status = 'live')`,
   ).run();
+  reopenOrphans(db);
+}
+
+/**
+ * I5 for a unit being judged: a `submitted` unit with no live lease goes back to `open`, unless a
+ * submission of one of its leases passed J1-J3 and still waits for J4-J6 (judged, no verdict):
+ * that one keeps the unit until its verdict (RELE-12). A submission J1-J3 never got to judge (the
+ * judge failed, a 500) does not keep it: repeated on a lapsed lease it can only be lease_invalid.
+ * Its lapse was already recorded by `expireLapsed`, so the per-unit cooldown applies as for any lapse.
+ */
+export function reopenOrphans(db: DatabaseSync): void {
+  db.prepare(
+    `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')
+     WHERE state = 'submitted'
+       AND id NOT IN (SELECT unit_id FROM leases WHERE status = 'live')
+       AND id NOT IN (SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
+                      WHERE s.judged = 1 AND s.verdict IS NULL)`,
+  ).run();
 }
 
 export function unitCooldowns(db: DatabaseSync, handle: string, now: number): Array<{ unit_id: string; until: number }> {
