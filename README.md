@@ -70,8 +70,9 @@ npm run gate     # typecheck + lint + tests + mutaciones + smoke. CI corre adem√
 npm run build
 ```
 
-`node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba que anuncia
-exactamente las tools esperadas (hoy, ninguna).
+`node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba toda su
+superficie: solo la capacidad `tools`, exactamente las tools esperadas (hoy, ninguna) y ni prompts ni
+recursos.
 
 ## Licencia
 

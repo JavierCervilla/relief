@@ -5,6 +5,22 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-25: arreglo hacia delante de la retirada
+
+Lo que encontró el pase adversario de RELE-8 (H2, H3) y una descripción que aún hablaba de voluntarios.
+
+- **`required_checks` solo acepta checks que existen en un commit de `main`**, que es donde los lee la
+  entrada de unidades. El pin contra `ci.yml` rechaza, con su motivo, un job con matriz cuyo nombre no
+  lleva `${{ matrix.* }}` (GitHub le añade los valores en un formato que no hemos comprobado, así que no
+  se adivina), un job con `if:` propio (uno limitado a `pull_request` no corre en `main`) y cualquier
+  job si el workflow no corre en cada push a `main`. Cada regla tiene un test rápido y su mutación (RC4,
+  RC5, RC6); los dos `it.fails` de H2 pasan a `it`.
+- **El smoke fija toda la superficie MCP del binario**: `initialize` anuncia solo la capacidad `tools`,
+  `tools/list` es exactamente la lista esperada (hoy vacía), y `prompts/list` y `resources/list` responden
+  «method not found». El servidor se construye en `src/server.ts` para que un test en memoria compruebe lo
+  mismo dentro de la batería (mutaciones RS1 y RS2); el `it.fails` de H3 pasa a `it`.
+- La descripción del paquete habla de los agentes de los dueños de repos, no de voluntarios.
+
 ### Seguridad — la escalera de seguridad, exigida a toda unidad
 
 `desk.config.json` no la tenía en `required_checks` (venía así de RELE-7), y el diseño (§7) la pide en la

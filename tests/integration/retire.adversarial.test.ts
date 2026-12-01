@@ -68,7 +68,7 @@ describe("A12 · README: what `npm run gate` covers", () => {
 });
 
 describe("A11 · required_checks pinned to ci.yml under a matrix variation", () => {
-  it.fails(
+  it(
     "a matrix job named WITHOUT `${{ matrix.* }}` gets the values appended by GitHub, so its bare name is not a check",
     () => {
       const status = withCopy(
@@ -92,7 +92,7 @@ describe("A11 · required_checks pinned to ci.yml under a matrix variation", () 
     120_000,
   );
 
-  it.fails(
+  it(
     "a required job that only runs on pull_request never exists on the base commit intake reads",
     () => {
       const status = withCopy(
@@ -122,7 +122,7 @@ describe("A11 · required_checks pinned to ci.yml under a matrix variation", () 
 });
 
 describe("A2 · the smoke pins «exactly the expected tools and nothing else»", () => {
-  it.fails("a binary that also announces a prompt and a resource fails the smoke", () => {
+  it("a binary that also announces a prompt and a resource fails the smoke", () => {
     const status = withCopy(
       (dir) => {
         mkdirSync(join(dir, "dist"), { recursive: true });

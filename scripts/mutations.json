@@ -1111,5 +1111,40 @@
     "file": "desk.config.json",
     "from": "    \"Guardián · escalera de seguridad (secretos + SAST + deps)\",\n",
     "to": ""
+  },
+  {
+    "id": "RC4",
+    "what": "RELE-25 H2 — a matrix job named without ${{ matrix.* }} is pinned by its bare name, which GitHub never reports",
+    "file": "tests/desk/ci-jobs.ts",
+    "from": "  if (!PLACEHOLDER.test(job.name)) {",
+    "to": "  if (job.name === \"\\u0000\") {"
+  },
+  {
+    "id": "RC5",
+    "what": "RELE-25 H2 — a job with a job-level if (only on pull_request) can be required, and it never runs on main",
+    "file": "tests/desk/ci-jobs.ts",
+    "from": "  if (job.condition !== null) {",
+    "to": "  if (job.condition === \"\\u0000\") {"
+  },
+  {
+    "id": "RC6",
+    "what": "RELE-25 H2 — jobs count as checks on main even when the workflow does not run on every push to main",
+    "file": "tests/desk/ci-jobs.ts",
+    "from": "  return trigger === null ? checks : checks.map((check) => ({ ...check, refused: trigger }));",
+    "to": "  return checks;"
+  },
+  {
+    "id": "RS1",
+    "what": "RELE-25 H3 — the server also announces and serves prompts",
+    "file": "src/server.ts",
+    "from": "{ capabilities: { tools: {} } }",
+    "to": "{ capabilities: { tools: {}, prompts: {} } }"
+  },
+  {
+    "id": "RS2",
+    "what": "RELE-25 H3 — the server also announces and serves resources",
+    "file": "src/server.ts",
+    "from": "{ capabilities: { tools: {} } }",
+    "to": "{ capabilities: { tools: {}, resources: {} } }"
   }
 ]
