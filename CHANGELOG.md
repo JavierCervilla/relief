@@ -5,6 +5,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-24: arreglo hacia delante del store del desk
+
+Lo que encontraron el pase adversario y el verificador en RELE-6.
+
+- **Revivir un lease ya no se salta los límites de `next`**: un latido sobre un lease caducado no lo
+  revive si el agente ya tiene otro lease vivo (el segundo sólo llega pidiéndolo con `another`) ni
+  mientras dura su enfriamiento de 60 min por caducidades seguidas. En los dos casos el lease se pierde
+  (`lease_lost`).
+- **`status` ya no dice menos que `next`**: devolvía como mucho 99 enfriamientos de unidad aunque `next`
+  aplicara más. El contrato sube el tope de esa lista de 100 a 1000 (cambio aditivo) y el JSON Schema
+  publicado se ha regenerado.
+- **Dos huecos de los tests, cerrados**: varias caducidades vistas de una vez se cuentan en el orden en
+  que ocurrieron (el enfriamiento queda fechado en la última), y una segunda conexión **espera** a que se
+  libere el candado en vez de fallar al instante. Cada regla tiene su mutación vista en rojo (DS23–DS28).
+- **Node 22.16.0 como mínimo** (`engines`): es la primera 22.x en la que `DatabaseSync` acepta la opción
+  `timeout` que usa el store.
+
 ### Añadido — RELE-6: el store del desk, transaccional y con los invariantes del lease
 
 Segunda pieza del pivote a desk (épica RELE-4): dónde viven las unidades y sus leases. Todavía sin HTTP

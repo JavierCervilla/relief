@@ -5,6 +5,7 @@
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -234,7 +235,7 @@ describe("A1 handles — case and Unicode", () => {
 });
 
 describe("A6 I4 — the second live lease only with another: true", () => {
-  it.fails("a revive does not give a second live lease to a handle that never asked for another", () => {
+  it("a revive does not give a second live lease to a handle that never asked for another", () => {
     seed(1, 2);
     const old = lid(nx(a, "alice"));
     ms += 16 * MIN;
@@ -248,7 +249,7 @@ describe("A6 I4 — the second live lease only with another: true", () => {
 });
 
 describe("A6 I14 — a handle in cooldown receives no lease for 60 min", () => {
-  it.fails("a revive during the I14 cooldown does not hand the handle a live lease", () => {
+  it("a revive during the I14 cooldown does not hand the handle a live lease", () => {
     seed(1, 2, 3);
     nx(a, "alice");
     ms += 15 * MIN;
@@ -264,7 +265,7 @@ describe("A6 I14 — a handle in cooldown receives no lease for 60 min", () => {
 });
 
 describe("A10 status() consistency with next()", () => {
-  it.fails("status lists every unit next() withholds from the handle (more than 99 unit cooldowns)", () => {
+  it("status lists every unit next() withholds from the handle (more than 99 unit cooldowns)", () => {
     const N = 120;
     for (let n = 1; n <= N; n += 1) a.seed(unitFixture(n));
     for (let n = 1; n <= N; n += 1) {
@@ -275,5 +276,91 @@ describe("A10 status() consistency with next()", () => {
     const s = a.status("alice");
     expect(StatusResponseSchema.safeParse(s).success).toBe(true);
     expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
+  });
+});
+
+describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {
+  it("a release and a revive in the same millisecond: the slot is free, the lapsed lease revives", () => {
+    seed(1, 2);
+    const old = lid(nx(a, "alice"));
+    ms += 16 * MIN;
+    const other = lid(nx(a, "alice"));
+    expect(a.beat("alice", old)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(a.release("alice", { lease_id: other, reason: "too_big" })).toEqual({ released: true });
+    expect(a.beat("alice", old)).toMatchObject({ revived: true });
+    expect(a.status("alice").leases.map((l) => l.id)).toEqual([old]);
+  });
+
+  it("two lapsed leases beaten in the same millisecond: only the first revives", () => {
+    seed(1, 2);
+    const first = lid(nx(a, "alice"));
+    const second = lid(nx(a, "alice", { another: true }));
+    ms += 16 * MIN;
+    expect(a.beat("alice", first)).toMatchObject({ revived: true });
+    expect(b.beat("alice", second)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(a.status("alice").leases).toHaveLength(1);
+  });
+
+  it("the I14 cooldown blocks a revive until 1 ms before cooldown_until and allows it exactly then", () => {
+    seed(1, 2, 3);
+    nx(a, "alice");
+    ms += 15 * MIN;
+    nx(a, "alice");
+    ms += 15 * MIN;
+    const third = lid(nx(a, "alice"));
+    // Third lapse at 10:45, cooldown until 11:45.
+    ms = T0 + 105 * MIN - 1;
+    expect(a.beat("alice", third)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    ms += 1;
+    expect(a.beat("alice", third)).toMatchObject({ revived: true });
+    expect(a.status("alice").cooldowns.filter((c) => c.scope === "handle")).toEqual([]);
+  });
+
+  it("the beat that sweeps its own third lapse is blocked by the cooldown it just fired", () => {
+    seed(1, 2, 3);
+    nx(a, "alice");
+    ms += 15 * MIN;
+    nx(a, "alice");
+    ms += 15 * MIN;
+    const third = lid(nx(a, "alice"));
+    ms += 15 * MIN;
+    expect(a.beat("alice", third)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(why(nx(a, "alice"))).toBe("cooldown");
+  });
+
+  it("holding one lease and reviving is refused, but next with another still gives the 2nd", () => {
+    seed(1, 2, 3);
+    const old = lid(nx(a, "alice"));
+    ms += 16 * MIN;
+    nx(a, "alice");
+    expect(a.beat("alice", old)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(why(nx(a, "alice", { another: true }))).toBe("leased U-relief-0003");
+    expect(a.status("alice").leases).toHaveLength(2);
+  });
+
+  // The 1001 units and releases are written straight into SQLite in one transaction: through the store it took
+  // ~4 s, and the mutation battery runs the whole suite once per mutant, which blew the CI job's limit.
+  // The rows are exactly the ones `seed` and `release(other)` write; what is under test is what `status` reads.
+  it.fails("status still parses against StatusResponseSchema with more than 1000 unit cooldowns", () => {
+    const N = 1001;
+    const raw = new DatabaseSync(join(dir, "desk.db"));
+    const unit = raw.prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, 'open', ?)");
+    const insert = raw.prepare(
+      `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight,
+         status, end_reason, ended_at)
+       VALUES (?, ?, 'alice', ?, ?, ?, ?, 1, 'released', 'other', ?)`,
+    );
+    raw.exec("BEGIN IMMEDIATE");
+    for (let n = 1; n <= N; n += 1) {
+      const fixture = unitFixture(n);
+      const unitId = String(fixture.id);
+      unit.run(unitId, String(fixture.repo), String(fixture.level), String(fixture.kind), JSON.stringify(fixture));
+      insert.run(`L-raw${String(n).padStart(8, "0")}`, unitId, `k${n}`, ms, ms + 15 * MIN, ms + 60 * MIN, ms);
+    }
+    raw.exec("COMMIT");
+    raw.close();
+    const s = a.status("alice");
+    expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
+    expect(StatusResponseSchema.safeParse(s).error?.issues ?? []).toEqual([]);
   });
 });

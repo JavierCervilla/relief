@@ -1,8 +1,19 @@
+import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { checkedNext, Harness, leaseId, next, unitFixture, whyNone } from "./helpers.js";
+
+const HOLD_LOCK = `
+const { DatabaseSync } = require("node:sqlite");
+const db = new DatabaseSync(process.argv[1]);
+db.exec("BEGIN IMMEDIATE");
+process.stdout.write("locked\\n");
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+db.exec("COMMIT");
+db.close();
+`;
 
 let h: Harness;
 beforeEach(() => {
@@ -32,6 +43,22 @@ describe("I3 — one unit, one live lease, across connections", () => {
     other.exec("COMMIT");
     other.close();
     expect(next(a, "alice").lease?.unit_id).toBe("U-relief-0001");
+  });
+
+  it("a writer on another process makes an operation WAIT for the lock, not fail at once", async () => {
+    const a = h.open();
+    a.seed(unitFixture(1));
+    // A separate process holds the write lock for 300 ms: a blocked DatabaseSync in this thread
+    // could not let go of it.
+    const holder = spawn(process.execPath, ["--no-warnings", "-e", HOLD_LOCK, h.path], {
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const exited = new Promise((resolve) => holder.once("exit", resolve));
+    await new Promise((resolve) => holder.stdout.once("data", resolve));
+    const started = Date.now();
+    expect(next(a, "alice").lease?.unit_id).toBe("U-relief-0001");
+    expect(Date.now() - started).toBeGreaterThanOrEqual(100);
+    expect(await exited).toBe(0);
   });
 
   it("the same Idempotency-Key returns the same lease and issues no other", () => {

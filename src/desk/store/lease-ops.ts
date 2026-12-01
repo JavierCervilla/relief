@@ -4,14 +4,13 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { ReleaseReason } from "../unit.js";
 import {
-  MAX_LIVE_LEASES,
   TTL_MS,
   type BeatResult,
   type GoneResponse,
   type ReleaseRequest,
   type ReleaseResult,
 } from "./desk-store.js";
-import { resetStreak } from "./lease-rules.js";
+import { handleCooldownUntil, resetStreak } from "./lease-rules.js";
 import { liveLeases, ownLease, setUnitState, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
 
 const NOT_FOUND = { error: "not_found" } as const;
@@ -49,15 +48,22 @@ function standing(db: DatabaseSync, lease: LeaseRow, now: number): Standing {
   return gone("lease_lost");
 }
 
+/**
+ * A revive gives back a live lease without `next`, so it must not slip past what `next` enforces:
+ * the 2nd live lease only comes with `another: true` (I4), and a handle in its I14 cooldown gets no
+ * lease at all for 60 min. Either way the lapsed lease is lost.
+ */
+function mayRevive(db: DatabaseSync, handle: string, now: number): boolean {
+  if (liveLeases(db, handle).length > 0) return false;
+  return handleCooldownUntil(db, handle, now) === null;
+}
+
 export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now: number): BeatResult {
   const lease = ownLease(db, handle, leaseId);
   if (lease === undefined) return NOT_FOUND;
   const s = standing(db, lease, now);
   if (s.kind === "gone") return { withdrawn: true, reason: s.reason };
-  // A revive issues no new lease, but it would make one more live lease: I4 still applies.
-  if (s.kind === "revivable" && liveLeases(db, handle).length >= MAX_LIVE_LEASES) {
-    return { withdrawn: true, reason: "lease_lost" };
-  }
+  if (s.kind === "revivable" && !mayRevive(db, handle, now)) return { withdrawn: true, reason: "lease_lost" };
   const expires = Math.min(now + TTL_MS, lease.max_until);
   db.prepare("UPDATE leases SET status = 'live', expires_at = ?, ended_at = NULL WHERE id = ?").run(expires, lease.id);
   setUnitState(db, lease.unit_id, "leased");

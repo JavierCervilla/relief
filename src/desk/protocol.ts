@@ -188,7 +188,7 @@ export const StatusResponseSchema = z
   .object({
     handle: HandleSchema,
     leases: z.array(LeaseSchema).max(2),
-    cooldowns: z.array(CooldownSchema).max(100),
+    cooldowns: z.array(CooldownSchema).max(1000),
     precision: z
       .object({ accepted: z.int().min(0), rejected: z.int().min(0), window_days: z.literal(30) })
       .strict(),
