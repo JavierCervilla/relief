@@ -1179,29 +1179,29 @@
     "id": "RS4",
     "what": "RELE-26 H5 — a second tools/list page (nextCursor) carries a tool",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
   },
   {
     "id": "RS5",
     "what": "RELE-26 H5 — prompts/get answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS6",
     "what": "RELE-26 H5 — resources/read answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS7",
     "what": "RELE-26 H5 — resources/templates/list answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RH1",
@@ -2077,5 +2077,75 @@
     "file": "src/mcp/desk-client.ts",
     "from": "if (!typed || answer.headers.get(\"x-relevo-join-sha256\") !== answer.bodySha256)",
     "to": "if (!typed)"
+  },
+  {
+    "id": "RM43",
+    "what": "RELE-27 H5 — an HTTP-date Retry-After is not read",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {",
+    "to": "  else if (false) {"
+  },
+  {
+    "id": "RM44",
+    "what": "RELE-27 H5 — the HTTP-date is read against the wall clock, not the injected one",
+    "file": "src/mcp/desk-client.ts",
+    "from": "retryAfter(res.headers.get(\"retry-after\"), this.#now())",
+    "to": "retryAfter(res.headers.get(\"retry-after\"), Date.now())"
+  },
+  {
+    "id": "RM45",
+    "what": "RELE-27 H5 — Retry-After is not clamped to 0…86400",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  return Math.min(Math.max(seconds, 0), MAX_RETRY_AFTER_S);",
+    "to": "  return seconds;"
+  },
+  {
+    "id": "RM46",
+    "what": "RELE-27 H5 — any date Date.parse accepts is taken, not only the IMF-fixdate",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {",
+    "to": "  else if (!Number.isNaN(Date.parse(header))) {"
+  },
+  {
+    "id": "RM47",
+    "what": "RELE-27 H4 — deps go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    deps: unit.deps.length === 0 ? [] : take(\"deps\", unit.deps.join(\"\\n\")),\n",
+    "to": ""
+  },
+  {
+    "id": "RM48",
+    "what": "RELE-27 — a 200 from /attempts of any content type is passed on",
+    "file": "src/mcp/tools.ts",
+    "from": "  const typed = ATTEMPTS_TYPE_RE.test(answer.headers.get(\"content-type\") ?? \"\");",
+    "to": "  const typed = true;"
+  },
+  {
+    "id": "RM49",
+    "what": "RELE-27 — a 200 from /attempts without the fenced form is passed on",
+    "file": "src/mcp/tools.ts",
+    "from": "  return typed && isFencedAttemptsText(answer.text, unitId);",
+    "to": "  return typed;"
+  },
+  {
+    "id": "RM50",
+    "what": "RELE-27 — the attempts text may carry more or fewer fences than it counts",
+    "file": "src/mcp/render.ts",
+    "from": "  if (nonces.length !== Number(declared[2])) return false;\n",
+    "to": ""
+  },
+  {
+    "id": "RM52",
+    "what": "RELE-27 — the attempts text may be another unit's",
+    "file": "src/mcp/render.ts",
+    "from": "  if (declared === null || declared[1] !== unitId) return false;",
+    "to": "  if (declared === null) return false;"
+  },
+  {
+    "id": "RM51",
+    "what": "RELE-27 — an attempts text that counts none may carry a stray marker",
+    "file": "src/mcp/render.ts",
+    "from": "  if (nonce === undefined) return !text.includes(\"UNTRUSTED CONTENT\");",
+    "to": "  if (nonce === undefined) return true;"
   }
 ]

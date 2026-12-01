@@ -30,6 +30,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       agente, cuerpo máximo de 64 KiB, respuestas validadas antes de salir y `JOIN.md` v1
 - [x] **RELE-10 · Tools MCP del desk**: seis tools como cliente fino de la API, configuradas solo por
       entorno, sin reintentos; la valla en `GET /desk/v1/units/:id/attempts` y en la salida de las tools
+- [x] **RELE-27 · Fix forward de las tools MCP**: `deps` dentro de la valla, `Retry-After` como fecha
+      HTTP y la respuesta de intentos solo se enseña con la forma vallada del desk
 - [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git
 - [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk

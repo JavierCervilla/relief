@@ -25,12 +25,27 @@ import {
 import { UnitSchema } from "../desk/unit.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
-import { renderParts, unitParts, type Parts } from "./render.js";
+import { isFencedAttemptsText, renderParts, unitParts, type Parts } from "./render.js";
 
 const GONE = 410;
 /** The schema each status of an endpoint must match; any other status >= 400 is an error body. */
 type Accept = Record<number, z.ZodType>;
 type Split = (body: unknown) => Parts;
+
+/** What the client takes besides its configuration; tests shorten the timeout and fix the clock. */
+export interface ClientOptions {
+  fetchImpl: typeof fetch;
+  timeoutMs: number;
+  now: () => number;
+}
+
+const ATTEMPTS_TYPE_RE = /^text\/plain\s*(?:;|$)/i;
+
+/** `text/plain`, and the fenced form `GET /units/:id/attempts` gives it (see `isFencedAttemptsText`). */
+function isFencedAttempts(answer: DeskAnswer, unitId: string): boolean {
+  const typed = ATTEMPTS_TYPE_RE.test(answer.headers.get("content-type") ?? "");
+  return typed && isFencedAttemptsText(answer.text, unitId);
+}
 
 const plain: Split = (body) => ({ owned: body, fenced: [] });
 
@@ -131,8 +146,12 @@ const registerUnit: Register = (server, desk) =>
     async ({ unit_id, attempts }) => {
       const path = `/desk/v1/units/${unit_id}${attempts === true ? "/attempts" : ""}`;
       const answer = await desk.call("GET", path);
-      // The desk fenced the attempts itself, one nonce per response: its text goes as it came.
+      // The desk fenced the attempts itself, one nonce per response: its text goes as it came, but
+      // only when it has the shape the desk gives it.
       if (attempts === true && !("failed" in answer) && answer.status === 200) {
+        if (!isFencedAttempts(answer, unit_id)) {
+          return textResult(`The desk answered HTTP 200 to GET ${path}, not as fenced attempts; nothing of it is shown.`, true);
+        }
         return textResult(`The desk answered HTTP 200 to GET ${path}.\n\n${answer.text}`, false);
       }
       const split: Split = (body) => unitParts(UnitSchema.parse(body));
@@ -150,8 +169,8 @@ const registerStatus: Register = (server, desk) =>
 export const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"] as const;
 
 /** Registers the six tools, all talking to the desk through one client. */
-export function registerDeskTools(server: McpServer, config: McpConfig, fetchImpl: typeof fetch, timeoutMs: number): void {
-  const desk = new DeskClient(config, fetchImpl, timeoutMs);
+export function registerDeskTools(server: McpServer, config: McpConfig, client: Partial<ClientOptions> = {}): void {
+  const desk = new DeskClient(config, client.fetchImpl, client.timeoutMs, client.now);
   for (const register of [registerJoin, registerNext, registerBeat, registerRelease, registerUnit, registerStatus]) {
     register(server, desk);
   }

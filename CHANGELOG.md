@@ -5,6 +5,20 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-27: fix forward de las tools MCP
+
+- **`deps` dentro de la valla**: los ids de unidad de `deps` vienen tal cual del cuerpo de la propuesta
+  y caben frases de 60 caracteres, así que la salida de las tools los pinta vallados como el resto de lo
+  que escribe quien propone. El TODO de `intake.ts` para cuando abra `POST /units` añade que cada `dep`
+  tiene que existir.
+- **`Retry-After` como fecha HTTP** (RFC 9110): además de segundos, se lee la fecha `IMF-fixdate`, se
+  convierte a segundos con el reloj del cliente (inyectable en los tests) y se acota a 0…86 400. Lo que
+  no es ninguna de las dos cosas no se enseña.
+- **Respuesta de intentos**: `desk_unit` con `attempts: true` solo enseña un 200 `text/plain` con la
+  forma que le da el desk (la unidad pedida, tantas vallas como intentos cuenta, un solo nonce y cada
+  valla cerrada antes de la siguiente); si no, error y no se enseña nada.
+- Las dos repros de la segunda ronda adversaria (H4, H5) pasan a gate. Mutaciones RM43–RM52.
+
 ### Añadido — RELE-10: las tools MCP del desk
 
 - **Seis tools** en el binario `relevo-mcp`: `desk_join`, `desk_next`, `desk_beat`, `desk_release`,

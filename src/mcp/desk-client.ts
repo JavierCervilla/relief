@@ -44,13 +44,16 @@ export class DeskClient {
   readonly #config: McpConfig;
   readonly #fetch: typeof fetch;
   readonly #timeoutMs: number;
+  /** The clock an HTTP-date `Retry-After` is read against, in ms since the epoch. */
+  readonly #now: () => number;
   /** The sha256 of the JOIN.md read by the last `desk_join` that got it; null until then. */
   #joinSha256: string | null = null;
 
-  constructor(config: McpConfig, fetchImpl: typeof fetch = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
+  constructor(config: McpConfig, fetchImpl: typeof fetch = fetch, timeoutMs = REQUEST_TIMEOUT_MS, now = Date.now) {
     this.#config = config;
     this.#fetch = fetchImpl;
     this.#timeoutMs = timeoutMs;
+    this.#now = now;
   }
 
   /**
@@ -106,7 +109,7 @@ export class DeskClient {
       const text = this.#redact(bytes.toString("utf8"));
       const json = (res.headers.get("content-type") ?? "").startsWith("application/json") ? parseJson(text) : undefined;
       const bodySha256 = createHash("sha256").update(bytes).digest("hex");
-      const retryAfterS = retryAfter(res.headers.get("retry-after"));
+      const retryAfterS = retryAfter(res.headers.get("retry-after"), this.#now());
       return { status: res.status, text, json, retryAfterS, bodySha256, headers: res.headers };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -128,6 +131,22 @@ function parseJson(text: string): unknown {
   }
 }
 
-function retryAfter(header: string | null): number | null {
-  return header !== null && /^\d{1,6}$/.test(header) ? Number(header) : null;
+/** The longest wait shown, as the contract's `retry_after_s` caps it: one day. */
+export const MAX_RETRY_AFTER_S = 86_400;
+/** RFC 9110 §5.6.7 IMF-fixdate, the HTTP-date a sender must use: `Sun, 06 Nov 1994 08:49:37 GMT`. */
+const HTTP_DATE_RE =
+  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+/**
+ * `Retry-After` in seconds, 0 to one day: delta-seconds, or an HTTP-date read against `nowMs` (RFC
+ * 9110 §10.2.3). Anything else is null, so nothing but that number ever reaches a tool's text.
+ */
+export function retryAfter(header: string | null, nowMs: number): number | null {
+  if (header === null) return null;
+  let seconds: number;
+  if (/^\d{1,12}$/.test(header)) seconds = Number(header);
+  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {
+    seconds = Math.ceil((Date.parse(header) - nowMs) / 1000);
+  } else return null;
+  return Math.min(Math.max(seconds, 0), MAX_RETRY_AFTER_S);
 }
