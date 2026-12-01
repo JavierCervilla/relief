@@ -1179,29 +1179,29 @@
     "id": "RS4",
     "what": "RELE-26 H5 — a second tools/list page (nextCursor) carries a tool",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
   },
   {
     "id": "RS5",
     "what": "RELE-26 H5 — prompts/get answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS6",
     "what": "RELE-26 H5 — resources/read answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS7",
     "what": "RELE-26 H5 — resources/templates/list answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, client);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, client);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RH1",
@@ -2077,5 +2077,138 @@
     "file": "src/mcp/desk-client.ts",
     "from": "if (!typed || answer.headers.get(\"x-relevo-join-sha256\") !== answer.bodySha256)",
     "to": "if (!typed)"
+  },
+  {
+    "id": "RM43",
+    "what": "RELE-27 H5 — an HTTP-date Retry-After is not read",
+    "file": "src/mcp/desk-client.ts",
+    "from": "    const ms = httpDateMs(header);",
+    "to": "    const ms = null;"
+  },
+  {
+    "id": "RM44",
+    "what": "RELE-27 H5 — the HTTP-date is read against the wall clock, not the injected one",
+    "file": "src/mcp/desk-client.ts",
+    "from": "retryAfter(res.headers.get(\"retry-after\"), this.#now())",
+    "to": "retryAfter(res.headers.get(\"retry-after\"), Date.now())"
+  },
+  {
+    "id": "RM45",
+    "what": "RELE-27 H5 — Retry-After is not clamped to 0…86400",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  return Math.min(Math.max(seconds, 0), MAX_RETRY_AFTER_S);",
+    "to": "  return seconds;"
+  },
+  {
+    "id": "RM46",
+    "what": "RELE-27 H5 — any date Date.parse accepts is taken, not only the IMF-fixdate",
+    "file": "src/mcp/desk-client.ts",
+    "from": "    const ms = httpDateMs(header);",
+    "to": "    const ms = Number.isNaN(Date.parse(header)) ? null : Date.parse(header);"
+  },
+  {
+    "id": "RM47",
+    "what": "RELE-27 H4 — deps go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    deps: unit.deps.length === 0 ? [] : take(\"deps\", unit.deps.join(\"\\n\")),\n",
+    "to": ""
+  },
+  {
+    "id": "RM48",
+    "what": "RELE-27 — a 200 from /attempts of any content type is passed on",
+    "file": "src/mcp/tools.ts",
+    "from": "  const typed = ATTEMPTS_TYPE_RE.test(answer.headers.get(\"content-type\") ?? \"\");",
+    "to": "  const typed = true;"
+  },
+  {
+    "id": "RM49",
+    "what": "RELE-27 — a 200 from /attempts without the fenced form is passed on",
+    "file": "src/mcp/tools.ts",
+    "from": "  return typed && isFencedAttemptsText(answer.text, unitId);",
+    "to": "  return typed;"
+  },
+  {
+    "id": "RM50",
+    "what": "RELE-27 — the attempts text may carry more after its last block than the final newline",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  return text.slice(at) === \"\\n\";",
+    "to": "  return text.slice(at).endsWith(\"\\n\");"
+  },
+  {
+    "id": "RM51",
+    "what": "RELE-27 — an attempts text that counts none may carry anything after its head",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (n === 0) return text === `${head[0]}\\n`;",
+    "to": "  if (n === 0) return true;"
+  },
+  {
+    "id": "RM52",
+    "what": "RELE-27 — the attempts text may be another unit's",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (head === null || head[1] !== unitId || n > MAX_FAILED_ATTEMPTS) return false;",
+    "to": "  if (head === null || n > MAX_FAILED_ATTEMPTS) return false;"
+  },
+  {
+    "id": "RM53",
+    "what": "RELE-27 r2 H2 — the fence nonce is taken from the last begin marker, one an agent may have quoted",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  const nonce = NONCE_RE.exec(text)?.[1];",
+    "to": "  const nonce = [...text.matchAll(new RegExp(NONCE_RE, \"g\"))].at(-1)?.[1];"
+  },
+  {
+    "id": "RM54",
+    "what": "RELE-27 r2 H1 — the desk's facts line of each attempt is not checked",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (!text.startsWith(\"\\n\\n\", at) || lineEnd < 0 || !isFactsLine(text.slice(at + 2, lineEnd), i, n)) return false;",
+    "to": "    if (!text.startsWith(\"\\n\\n\", at) || lineEnd < 0) return false;"
+  },
+  {
+    "id": "RM55",
+    "what": "RELE-27 r2 H1 — the facts line's fields are not checked against the contract",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  return (\n    LeaseIdSchema.safeParse(m[3]).success &&\n    HandleSchema.safeParse(m[4]).success &&\n    AttemptEndSchema.safeParse(m[5]).success &&\n    Timestamp.safeParse(m[6]).success\n  );",
+    "to": "  return [LeaseIdSchema, HandleSchema, AttemptEndSchema, Timestamp].length === 4;"
+  },
+  {
+    "id": "RM56",
+    "what": "RELE-27 r2 — the attempts count is not bounded by the unit's cap",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (head === null || head[1] !== unitId || n > MAX_FAILED_ATTEMPTS) return false;",
+    "to": "  if (head === null || head[1] !== unitId) return false;"
+  },
+  {
+    "id": "RM57",
+    "what": "RELE-27 r2 — an agent's text may carry the response's nonce",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (end < 0 || text.slice(start, end).includes(nonce)) return false;",
+    "to": "    if (end < 0) return false;"
+  },
+  {
+    "id": "RM58",
+    "what": "RELE-27 r2 H1 — the fence's warning and begin marker are not checked",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (!text.startsWith(before, lineEnd + 1)) return false;\n",
+    "to": ""
+  },
+  {
+    "id": "RM59",
+    "what": "RELE-27 r2 H3 — an HTTP-date off the calendar (31 Feb, 25:00) rolls over instead of being refused",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  const same =\n",
+    "to": "  const same = true ||\n"
+  },
+  {
+    "id": "RM60",
+    "what": "RELE-27 r2 H3 — the day name of an HTTP-date is not checked",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  return same && at.getUTCDay() === day ? at.getTime() : null;",
+    "to": "  return same ? at.getTime() : null;"
+  },
+  {
+    "id": "RM61",
+    "what": "RELE-27 r2 H3 — a two-digit year in an HTTP-date is mapped to 19xx/20xx",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  at.setUTCFullYear(year ?? 0, month, date);",
+    "to": "  at.setTime(Date.UTC(year ?? 0, month, date));"
   }
 ]

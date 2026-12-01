@@ -5,6 +5,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-27: fix forward de las tools MCP
+
+- **`deps` dentro de la valla**: los ids de unidad de `deps` vienen tal cual del cuerpo de la propuesta
+  y caben frases de 60 caracteres, así que la salida de las tools los pinta vallados como el resto de lo
+  que escribe quien propone. El TODO de `intake.ts` para cuando abra `POST /units` añade que cada `dep`
+  tiene que existir.
+- **`Retry-After` como fecha HTTP** (RFC 9110): además de segundos, se lee la fecha `IMF-fixdate`, se
+  convierte a segundos con el reloj del cliente (inyectable en los tests) y se acota a 0…86 400. Lo que
+  no es ninguna de las dos cosas no se enseña.
+- **Respuesta de intentos**: `desk_unit` con `attempts: true` solo enseña un 200 `text/plain` con la
+  forma que le da el desk (la unidad pedida, tantas vallas como intentos cuenta, un solo nonce y cada
+  valla cerrada antes de la siguiente); si no, error y no se enseña nada.
+- Las dos repros de la segunda ronda adversaria (H4, H5) pasan a gate. Mutaciones RM43–RM52.
+- **Segunda ronda del Guardián**: la respuesta de intentos se comprueba byte a byte contra la forma exacta
+  que escribe el desk (cabecera, y por intento una línea de datos del desk validada con el contrato y su
+  valla), con hasta 50 intentos, el tope de la unidad; el nonce es el de la primera valla, así que un
+  agente que cita un marcador en `tried` ya no deja la unidad ilegible para los demás. La fecha HTTP de
+  `Retry-After` se lee campo a campo, sin `Date.parse`: el año tal cual se escribe (0031 ya pasó), y
+  una fecha fuera del calendario o con el día de la semana equivocado no vale. Las siete repros de la
+  tercera ronda adversaria pasan a gate. Mutaciones RM50–RM61.
+
 ### Añadido — RELE-10: las tools MCP del desk
 
 - **Seis tools** en el binario `relevo-mcp`: `desk_join`, `desk_next`, `desk_beat`, `desk_release`,

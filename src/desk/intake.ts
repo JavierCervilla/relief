@@ -71,8 +71,9 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
     kind: proposal.kind,
     deps: proposal.deps,
     source: proposal.source,
-    // TODO(POST /units, RELE-10 H1): when the endpoint opens, proposed_by.handle must equal the
-    // handle of the proposer's token; until then it is whatever the proposal body says.
+    // TODO(POST /units, RELE-10 H1, RELE-27 H4): when the endpoint opens, proposed_by.handle must
+    // equal the handle of the proposer's token, and each of `deps` must be a unit that exists; until
+    // then both are whatever the proposal body says.
     proposed_by: proposal.proposed_by,
   };
 }

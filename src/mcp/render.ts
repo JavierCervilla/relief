@@ -3,10 +3,10 @@
  * inside `wrapUntrusted`, one fence per field and one nonce per tool output, and its place in the
  * JSON says where to find it. Fenced, from a unit: `red_test.path`, `red_test.test_id`,
  * `red_test.failure_excerpt`, `spec.summary`, `spec.details`, each `spec.out_of_scope` line,
- * `allowed_paths` and `protected_paths` (one fence per list, a glob per line), `source.ref`,
+ * `allowed_paths`, `protected_paths` and `deps` (one fence per list, an entry per line), `source.ref`,
  * `proposed_by.handle`, `model` and `harness`, and of each failed attempt its `model`, `harness` and,
  * when present, `tried`, `suspected_cause` and `best_attempt_ref`. Outside, as JSON: what the desk or
- * a person set (ids, hashes, branch and commit, `cmd`, level, kind, state, `deps`, `acceptance`,
+ * a person set (ids, hashes, branch and commit, `cmd`, level, kind, state, `acceptance`,
  * `approval`, credit, the attempts' lease, handle, reason and time, the lease, error codes).
  */
 
@@ -50,6 +50,8 @@ export function unitParts(unit: Unit, at = "unit"): Parts {
     // From the proposal body, globs a proposer chose (protected_paths also holds the repo's own).
     allowed_paths: take("allowed_paths", unit.allowed_paths.join("\n")),
     protected_paths: take("protected_paths", unit.protected_paths.join("\n")),
+    // Unit ids from the proposal body, unchecked: up to 60 characters of words each.
+    deps: unit.deps.length === 0 ? [] : take("deps", unit.deps.join("\n")),
     source: { ...unit.source, ref: take("source.ref", unit.source.ref) },
     proposed_by: {
       handle: take("proposed_by.handle", unit.proposed_by.handle),
