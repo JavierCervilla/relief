@@ -26,21 +26,24 @@ compartirán el store, la API HTTP, las tools MCP y los clientes.
   Tampoco pasa una credencial pegada (`sk-ant-…`, `ghp_…`, `AKIA…`).
 - **Lo que acaba en git o en una shell va acotado**: `red_test.cmd` es el **nombre** de una entrada de la
   lista cerrada del repo, nunca un comando; `best_attempt_ref` sigue las reglas de `git check-ref-format`;
-  los globs no admiten `!` (negación), ni más de 4 grupos de llaves, ni llaves anidadas, ni nada bajo
-  `.git`.
+  los globs no admiten `!` (negación), ni llaves anidadas, ni rangos numéricos (`{1..99999}`), ni más de
+  **64 patrones una vez expandidos**, ni nada bajo `.git` (tampoco `.GIT`). El primer tope —«4 grupos de
+  llaves»— no acotaba nada: `a{1..99999}b{1..99999}` pasaba y se expandía a 100.000 patrones.
 - **`next` entrega un lease coherente**: de la misma unidad, con el crédito congelado de su nivel, sobre
-  una unidad aprobada (I1) y con `max_until` dentro del techo del nivel. `409 already_yours` devuelve
+  una unidad aprobada (I1), con `max_until` dentro del techo del nivel y sin caducar después de él. `409 already_yours` devuelve
   siempre tu lease, y el mapa de código de error a estado HTTP es parte del contrato.
 - **JSON Schema** en `docs/contracts/relevo.desk.v1.schema.json`, generado desde Zod (`npm run
   contract:emit`); un test falla si el fichero versionado se separa del código. 18 ejemplos, uno o más por
   definición, cada uno validado y cada uno rechazado con una clave de más.
-- **Veintinueve mutaciones nuevas (DK1–DK30)**, todas cazadas (83 en total).
+- **Treinta y cuatro mutaciones nuevas (DK1–DK34)**, todas cazadas (87 en total).
 
 ### Seguridad — dependencias al día
 
 `npm audit fix` (sin `--force`) en la raíz y en `web/`: la escalera de seguridad estaba roja por avisos
 publicados después del último verde de `main`, entre ellos uno de Zod que agota memoria al validar
-colecciones grandes con tope — justo como valida este contrato. Zod pasa a 4.6.7; 0 vulnerabilidades.
+colecciones grandes con tope — justo como valida este contrato. Zod pasa a 4.6.7. Y un `override` fija
+`brace-expansion` 1.x en 1.1.22: llega por `minimatch@3` desde ESLint y `npm audit fix` no lo movía.
+0 vulnerabilidades en los dos paquetes.
 
 ### Corregido — el pase adversario y el QA: siete hallazgos, y dos eran la página contradiciéndose
 

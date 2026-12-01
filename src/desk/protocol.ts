@@ -87,7 +87,8 @@ export const LeasedUnitSchema = z
     if (!(issued < until && until - issued <= MAX_LEASE_HOURS[unit.level] * HOUR_MS)) {
       issue("max_until within the level ceiling");
     }
-    if (!(issued < Date.parse(lease.expires_at))) issue("expires_at after issued_at");
+    const expires = Date.parse(lease.expires_at);
+    if (!(issued < expires && expires <= until)) issue("expires_at after issued_at, not after max_until");
   });
 
 export const NextResponseSchema = z.union([

@@ -462,13 +462,6 @@
     "to": "const GLOB_CHARS = /^[A-Za-z0-9._\\-/@+*?{},[\\]!]+$/;"
   },
   {
-    "id": "DK14",
-    "what": "RELE-5 — unlimited brace groups",
-    "file": "src/desk/primitives.ts",
-    "from": ".length <= 4, \"at most 4 brace groups\")",
-    "to": ".length <= 400, \"at most 4 brace groups\")"
-  },
-  {
     "id": "DK15",
     "what": "RELE-5 — a ref may carry ..",
     "file": "src/desk/primitives.ts",
@@ -486,7 +479,7 @@
     "id": "DK17",
     "what": "RELE-5 — paths may point inside .git",
     "file": "src/desk/primitives.ts",
-    "from": "!p.split(\"/\").includes(\".git\")",
+    "from": "!p.toLowerCase().split(\"/\").includes(\".git\")",
     "to": "true"
   },
   {
@@ -579,5 +572,40 @@
     "file": "src/desk/primitives.ts",
     "from": "  [0xe0100, 0xe01ef],\n",
     "to": ""
+  },
+  {
+    "id": "DK14",
+    "what": "RELE-5 — brace expansion is unbounded",
+    "file": "src/desk/primitives.ts",
+    "from": "braceExpansion(g) <= MAX_GLOB_EXPANSION",
+    "to": "braceExpansion(g) > 0"
+  },
+  {
+    "id": "DK31",
+    "what": "RELE-5 — a glob may carry a numeric brace range",
+    "file": "src/desk/primitives.ts",
+    "from": ".refine((g) => !g.includes(\"..\"), \"no .. (a numeric brace range)\")",
+    "to": ""
+  },
+  {
+    "id": "DK32",
+    "what": "RELE-5 — .git is only refused in lower case",
+    "file": "src/desk/primitives.ts",
+    "from": "!p.toLowerCase().split(\"/\").includes(\".git\")",
+    "to": "!p.split(\"/\").includes(\".git\")"
+  },
+  {
+    "id": "DK33",
+    "what": "RELE-5 — a lease may outlive its max_until",
+    "file": "src/desk/protocol.ts",
+    "from": "issued < expires && expires <= until",
+    "to": "issued < expires"
+  },
+  {
+    "id": "DK34",
+    "what": "RELE-5 I10 — OpenAI project keys pass free text",
+    "file": "src/desk/primitives.ts",
+    "from": "sk-[A-Za-z0-9_-]{20,}",
+    "to": "sk-[A-Za-z0-9]{20,}"
   }
 ]

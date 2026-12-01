@@ -141,7 +141,16 @@ describe("untrusted text — parity with the repo's unicode gate", () => {
   });
 
   it("I10 — rejects a pasted credential in free text", () => {
-    for (const key of ["sk-ant-api03-abcdefghijkl", "ghp_abcdefghijklmnopqrstuvwxyz12", "AKIAABCDEFGHIJKLMNOP"]) {
+    const keys = [
+      "sk-ant-api03-abcdefghijkl",
+      "sk-proj-abcdefghij_klmnopqrst",
+      "ghp_abcdefghijklmnopqrstuvwxyz12",
+      "glpat-abcdefghijklmnop",
+      "xoxb-123-456",
+      "AKIAABCDEFGHIJKLMNOP",
+      `AIza${"a".repeat(35)}`,
+    ];
+    for (const key of keys) {
       expect(UnitSchema.safeParse(withSpec({ details: `use ${key}` })).success).toBe(false);
     }
   });
@@ -162,7 +171,20 @@ describe("refs, globs and commands that reach git or a shell", () => {
     },
   );
 
-  it.each(["!src/**", "src/!x", "{a,b}/{a,b}/{a,b}/{a,b}/{a,b}", "{a,{b,c}}", ".git/config", "src/.git/x", "a//b", "./a", "a/."])(
+  it.each([
+    "!src/**",
+    "src/!x",
+    "{a,{b,c}}",
+    ".git/config",
+    "src/.git/x",
+    ".GIT/config",
+    "a//b",
+    "./a",
+    "a/.",
+    "a{1..99999}b{1..99999}",
+    "src/{1..3}.ts",
+    "{a,b,c,d,e,f,g,h}/{a,b,c,d,e,f,g,h,i}",
+  ])(
     "a glob rejects %s",
     (glob) => {
       expect(RepoGlobSchema.safeParse(glob).success).toBe(false);
@@ -171,6 +193,7 @@ describe("refs, globs and commands that reach git or a shell", () => {
 
   it("a glob accepts ordinary patterns", () => {
     expect(RepoGlobSchema.safeParse("src/{store,api}/**/*.ts").success).toBe(true);
+    expect(RepoGlobSchema.safeParse("{a,b,c,d,e,f,g,h}/{a,b,c,d,e,f,g,h}").success).toBe(true);
   });
 
   it.each(["vitest run x; rm -rf /", "vitest $(id)", "Vitest-one", "a b"])("red_test.cmd rejects %s", (cmd) => {
@@ -301,6 +324,7 @@ describe("next hands out a coherent lease", () => {
     expect(withLease({ max_until: "2026-12-01T13:00:01Z" })).toBe(false);
     expect(withLease({ max_until: "2026-12-01T09:00:00Z" })).toBe(false);
     expect(withLease({ expires_at: "2026-12-01T09:59:00Z" })).toBe(false);
+    expect(withLease({ expires_at: "2026-12-01T13:00:01Z" })).toBe(false);
   });
 
   it("with the fixed beat cadence and TTL", () => {

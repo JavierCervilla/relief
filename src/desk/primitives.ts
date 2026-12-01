@@ -49,7 +49,8 @@ export function hasHiddenCodepoint(text: string): boolean {
  * Credential shapes that must never travel through the desk (I10, defense in depth: no field is
  * meant for one, but free text could carry a pasted key).
  */
-const CREDENTIAL_RE = /sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}/;
+const CREDENTIAL_RE =
+  /sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|glpat-|xox[abpr]-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}/;
 
 export function looksLikeCredential(text: string): boolean {
   return CREDENTIAL_RE.test(text);
@@ -118,20 +119,31 @@ function relative(base: z.ZodString) {
       const segments = p.split("/");
       return segments.every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-"));
     }, "relative, with no empty, ., .. or -leading segment")
-    .refine((p) => !p.split("/").includes(".git"), "nothing under .git");
+    .refine((p) => !p.toLowerCase().split("/").includes(".git"), "nothing under .git");
 }
 
 /** A file path inside the repo. */
 export const RepoPathSchema = relative(z.string().regex(PATH_CHARS, "plain path characters"));
 
+/** Patterns one glob may expand to: the product of its brace groups' alternatives. */
+export const MAX_GLOB_EXPANSION = 64;
+
+function braceExpansion(glob: string): number {
+  const groups = glob.match(/\{[^}]*\}/g) ?? [];
+  return groups.reduce((product, group) => product * group.split(",").length, 1);
+}
+
 /**
  * A glob inside the repo (`allowed_paths`, `protected_paths`). `GLOB_CHARS` has no `!`: in most
- * matchers a leading one negates, and one entry would turn a scope into «everything except». At most 4 brace groups and
- * none nested, so expansion stays small (`{a,b}` x 60 is 2^60 patterns).
+ * matchers a leading one negates, and one entry would turn a scope into «everything except». Braces
+ * are bounded: no nesting, no `..` anywhere (inside braces it is a numeric range, `{1..99999}`), and
+ * at most \`MAX_GLOB_EXPANSION\` patterns once expanded, because the judge matches up to 200 globs
+ * per proposal.
  */
 export const RepoGlobSchema = relative(z.string().regex(GLOB_CHARS, "plain glob characters"))
-  .refine((g) => (g.match(/\{/g) ?? []).length <= 4, "at most 4 brace groups")
-  .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces");
+  .refine((g) => !g.includes(".."), "no .. (a numeric brace range)")
+  .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces")
+  .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns");
 
 /**
  * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no
