@@ -1,0 +1,114 @@
+/**
+ * `POST /units` without a human (design doc RELE-4 §5 steps 1–2): a proposal becomes a `proposed`
+ * unit only if every mechanical check passes; the first one that fails decides, with a typed reason.
+ * Cheap checks first (schema, config, queue, git, check runs); running the test 3 times goes last,
+ * so garbage never costs a runner.
+ */
+
+import type { z } from "zod";
+
+import { DEFAULT_PROTECTED_PATHS, type DeskConfig } from "./config.js";
+import {
+  baseChecksProblem,
+  configProblem,
+  diffProblem,
+  parentProblem,
+  reject,
+  type ProposalRequest,
+  type Rejection,
+} from "./intake-checks.js";
+import { redEvidence, type RedEvidence } from "./intake-red.js";
+import type { ChecksPort, GitPort, RunnerPort } from "./ports.js";
+import { ProposalRequestSchema, type ProposalResponseSchema } from "./protocol.js";
+import type { DeskStore, UnitDraft } from "./store/desk-store.js";
+import { UNIT_SCHEMA_ID, type Unit } from "./unit.js";
+
+export type ProposalResponse = z.infer<typeof ProposalResponseSchema>;
+
+export interface IntakeDeps {
+  config: DeskConfig;
+  git: GitPort;
+  runner: RunnerPort;
+  checks: ChecksPort;
+  store: Pick<DeskStore, "pendingProposals" | "propose">;
+}
+
+export interface Accepted {
+  accepted: true;
+  response: ProposalResponse;
+  unit: Unit;
+  /** The hash a human approves (I2); the ledger decision carries it. */
+  approvedHash: string;
+}
+
+export type IntakeResult = Accepted | Rejection;
+
+const QUEUE_FULL = "the repo already has max_pending_proposals units waiting for a human";
+
+/** Order kept, duplicates dropped. */
+const union = (...lists: ReadonlyArray<readonly string[]>): string[] => [...new Set(lists.flat())];
+
+/**
+ * The unit as proposed. `protected_paths` = the defaults ∪ the repo's extras ∪ its test globs (every
+ * test file, the red test included: intake checked that it matches one) ∪ the proposal's extras.
+ */
+function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence): UnitDraft {
+  return {
+    schema: UNIT_SCHEMA_ID,
+    repo: config.repo,
+    base_sha: proposal.base_sha,
+    unit_commit: proposal.unit_commit,
+    red_test: { ...proposal.red_test, ...red },
+    spec: proposal.spec,
+    allowed_paths: proposal.allowed_paths,
+    protected_paths: union(DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, proposal.protected_paths),
+    acceptance: {
+      checks: [...config.required_checks],
+      adversarial: { required: true, timebox_min: 30 },
+      diff_budget_lines: config.diff_budget_lines[proposal.level],
+    },
+    level: proposal.level,
+    kind: proposal.kind,
+    deps: proposal.deps,
+    source: proposal.source,
+    proposed_by: proposal.proposed_by,
+  };
+}
+
+function queueProblem(deps: IntakeDeps): Rejection | null {
+  const { config, store } = deps;
+  if (store.pendingProposals(config.repo) < config.max_pending_proposals) return null;
+  return reject("queue_full", QUEUE_FULL);
+}
+
+async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promise<Rejection | null> {
+  return (
+    configProblem(proposal, deps.config) ??
+    queueProblem(deps) ??
+    (await parentProblem(proposal, deps.git)) ??
+    (await diffProblem(proposal, deps.git, deps.config)) ??
+    (await baseChecksProblem(proposal, deps.checks, deps.config))
+  );
+}
+
+export async function intake(input: unknown, deps: IntakeDeps): Promise<IntakeResult> {
+  const parsed = ProposalRequestSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return reject("schema", issue === undefined ? "invalid" : `${issue.path.map(String).join(".")}: ${issue.code}`);
+  }
+  const proposal = parsed.data;
+  const problem = await cheapProblem(proposal, deps);
+  if (problem !== null) return problem;
+  const red = await redEvidence(proposal, deps.runner, deps.config);
+  if ("accepted" in red) return red;
+  // The store counts again inside its transaction: two proposals racing past queueProblem stop here.
+  const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals);
+  if ("error" in stored) {
+    return stored.error === "queue_full"
+      ? reject("queue_full", QUEUE_FULL)
+      : reject("invalid_unit", stored.detail);
+  }
+  const { unit, approvedHash } = stored;
+  return { accepted: true, response: { id: unit.id, state: "proposed", checks: unit.acceptance.checks }, unit, approvedHash };
+}

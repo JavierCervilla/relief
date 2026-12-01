@@ -1,0 +1,17 @@
+{
+  "repo": "javiercervilla/relief",
+  "commands": {
+    "vitest-one": ["npx", "vitest", "run", "<path>", "-t", "<test_id>"]
+  },
+  "test_globs": ["tests/**/*.test.ts"],
+  "protected_paths": [
+    "tsconfig*.json",
+    "scripts/mutate.mjs",
+    "scripts/mutations.json",
+    "eslint.anti-slop.mjs",
+    "docs/contracts/**"
+  ],
+  "required_checks": ["Gate · typecheck + lint + tests", "Gate · la batería sabe ponerse roja"],
+  "diff_budget_lines": { "warmup": 40, "solid": 120, "hard": 400 },
+  "max_pending_proposals": 5
+}

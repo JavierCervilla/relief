@@ -7,7 +7,11 @@
  * parche. Cada mutación de `mutations.json` desactiva UN invariante; si los tests siguen verdes, ese
  * invariante no está protegido por nadie y el fallo es del test, no del código.
  *
- * Uso:  node scripts/mutate.mjs [--only M3,M7] [--self-test]
+ * Uso:  node scripts/mutate.mjs [--only M3,M7] [--shard=K/N] [--self-test]
+ *
+ * `--shard=K/N` corre solo las mutaciones cuyo índice i cumple `i % N === K - 1`. Existe porque la batería
+ * entera llegó a 14 de los 15 minutos del job de CI (RELE-7): el CI la reparte en N jobs paralelos, y entre
+ * los N cubren cada mutación exactamente una vez. Con `--only`, el reparto se hace sobre las elegidas.
  * Sale con código 1 si alguna mutación sobrevive, y con 2 si la suite ya estaba roja sin mutar.
  *
  * `--self-test` comprueba que la guarda del baseline SABE ponerse roja. Existe porque esa guarda es el
@@ -47,9 +51,25 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
+// tests/integration/ spawns the real vitest (about a second each run) to pin the test_id
+// contract (RELE-7). Running it under every mutant would add that second 180+ times to a CI job
+// with a 15-minute limit, and no mutant in mutations.json needs it to go red: each rule has a
+// fast unit test. `npm test`, in the CI gate job, still runs it on every push.
+const VITEST_ARGS = ["vitest", "run", "--silent", "--exclude", "tests/integration/**"];
+
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
-const selected = only ? mutations.filter((m) => only.has(m.id)) : mutations;
+const chosen = only ? mutations.filter((m) => only.has(m.id)) : mutations;
+
+const shardFlag = process.argv.find((arg) => arg.startsWith("--shard="));
+const shard = shardFlag ? /^--shard=(\d+)\/(\d+)$/.exec(shardFlag) : null;
+if (shardFlag && (!shard || Number(shard[1]) < 1 || Number(shard[1]) > Number(shard[2]))) {
+  console.error(`--shard espera K/N con 1 <= K <= N, y llegó ${shardFlag}`);
+  process.exit(2);
+}
+const selected = shard
+  ? chosen.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1)
+  : chosen;
 
 if (selected.length === 0) {
   console.error("ninguna mutación seleccionada");
@@ -61,7 +81,7 @@ if (selected.length === 0) {
 // cazada con un test en rojo por otro motivo, y sobrevivía. Un verificador que no se verifica a sí
 // mismo miente en la dirección cómoda.
 {
-  const baseline = spawnSync("npx", ["vitest", "run", "--silent"], { cwd: ROOT, encoding: "utf8" });
+  const baseline = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
   if (baseline.status !== 0) {
     console.error("la suite ya está ROJA sin mutar: arréglala antes, o cada mutación saldrá 'cazada' por el fallo que ya hay");
     process.exit(2);
@@ -83,7 +103,7 @@ for (const mutation of selected) {
 
   writeFileSync(path, original.replace(mutation.from, mutation.to));
   try {
-    const run = spawnSync("npx", ["vitest", "run", "--silent"], { cwd: ROOT, encoding: "utf8" });
+    const run = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
     if (run.status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);

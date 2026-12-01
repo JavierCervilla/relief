@@ -5,6 +5,54 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — la batería de mutaciones, repartida en cuatro jobs
+
+En este mismo PR la batería pasó de 6m52s a **14m06s** de los 15 minutos del job de CI, y el verificador
+lo bloqueó: un gate que roza su timeout se pone rojo por el runner, no por el código. `mutate.mjs`
+acepta `--shard=K/N` y el CI la corre en cuatro jobs paralelos que entre todos cubren cada mutación
+exactamente una vez; el self-test corre en el primero. La regla queda escrita en el workflow: si un job
+pasa del 60 % del límite, se sube N, no el timeout. `npm run mutate` en local sigue corriendo la batería
+entera.
+
+### Añadido — RELE-7: hash de aprobación y validación mecánica de propuestas
+
+Tercera pieza del pivote a desk (épica RELE-4): cómo entra una unidad y cómo empieza a circular. Sigue
+sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/12).
+
+- **`desk.config.json` por repo** (el de `relief` en la raíz): lista cerrada de comandos como argumentos,
+  nunca como texto para una shell; qué ficheros cuentan como test; rutas protegidas extra (las de por
+  defecto van en código y no se pueden quitar); checks requeridos; presupuesto de diff por nivel; y como
+  mucho 5 propuestas esperando a una persona.
+- **Hash de aprobación (I2)**: sha256 del JSON canónico de lo que una persona aprueba (id de la unidad,
+  commit, test rojo con el extracto del fallo que lee, spec, alcance, aceptación, nivel, tipo,
+  dependencias, repo, base). Cambiar cualquiera lo cambia; el estado, los intentos fallidos o la propia
+  aprobación no. Con el id dentro, dos propuestas del mismo commit nunca comparten hash.
+- **Validación de propuestas sin humano**, primero lo barato: esquema, comando de la lista, cola de
+  propuestas, el commit cuelga solo de la base, su diff solo añade ficheros de test (sin binarios,
+  enlaces, submódulos ni cambios de modo), checks en verde en la base; y al final el test se corre tres
+  veces y tiene que fallar las tres con la misma huella. El rojo se lee caso a caso, no del código de
+  salida: en cada pasada el fichero carga, corre exactamente un caso, es del fichero `red_test.path`
+  (vitest filtra ficheros por subcadena), su ruta (los `describe` y su título, unidos por « > ») es
+  exactamente el `test_id` y es ese caso el que falla. El desk nunca pasa
+  el `test_id` tal cual a `-t`: lo pasa anclado y escapado, y un test contra el vitest instalado
+  comprueba que así se selecciona ese caso y solo ese. La huella se calcula sobre el primer MiB de
+  salida, sin colores, horas ni duraciones y con el directorio de la ejecución cambiado por `<root>`;
+  ninguna otra ruta se toca, porque una ruta de URL o una expresión regular en una aserción es lo que
+  el fallo compara. Lo que lee la persona es la salida real de la primera ejecución (sin colores y con
+  `<root>`, horas y duraciones tal cual), hasta 4 KiB. Todo en tiempo lineal (una salida hostil no
+  bloquea el desk). Cada rechazo lleva su motivo.
+- **Publicar exige el hash actual, y cada aprobación sirve una sola vez**: una aprobación de otra versión
+  de la unidad no la publica, y una decisión del ledger que ya publicó no vuelve a publicar (tampoco
+  cuando un `test_wrong` devuelve la unidad a propuesta). Con dependencias sin mergear queda aprobada y
+  nadie la recibe; se abre sola cuando se mergean.
+- **`GitPort` real** sobre `git`, sin shell, con un entorno mínimo (sin la configuración global ni la del
+  sistema) y con cada SHA validado antes de llegar a git, probado contra repos temporales; un diff
+  demasiado grande es un rechazo con motivo, no un error. Lee entero cada fichero añadido (hasta 256 KiB
+  cada uno y 50 ficheros): un byte NUL o UTF-8 inválido en cualquier punto es binario, no solo en los
+  primeros 8000 bytes que mira git.
+- Cada regla de la verificación del plan, y cada motivo de rechazo y de `publish`, tiene un test y una
+  mutación vista en rojo (RI1–RI72).
+
 ### Corregido — RELE-24: arreglo hacia delante del store del desk
 
 Lo que encontraron el pase adversario y el verificador en RELE-6.

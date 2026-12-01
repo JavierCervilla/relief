@@ -1,0 +1,168 @@
+/**
+ * `GitPort` over the `git` binary. Arguments always travel as an array through `execFile`, never a
+ * shell; every SHA is checked against `Sha1Hex` before it reaches git, so nothing an agent wrote can
+ * become an option; `--` ends the revisions; output is read with `-z`, so no path is quoted.
+ */
+
+import { isUtf8 } from "node:buffer";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+import { Sha1Hex } from "./primitives.js";
+import { MAX_BLOB_BYTES, MAX_BLOBS_READ, type FileChange, type FileStatus, type GitPort } from "./ports.js";
+
+const run = promisify(execFile);
+const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const TIMEOUT_MS = 30_000;
+/** No external diff tool and no textconv filter: the desk reads what is stored, not a rendering. */
+const DIFF = ["diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv"];
+const STATUSES: ReadonlySet<string> = new Set(["A", "M", "D", "R", "C", "T", "U", "X"]);
+
+/**
+ * A minimal environment: nothing inherited reaches git but PATH and HOME, so no `GIT_DIR`,
+ * `GIT_CONFIG_*`, `GIT_EXTERNAL_DIFF` or pager of the desk's own process changes what git reads;
+ * and neither the system nor the user's global config is read (aliases, diff drivers, attributes).
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {
+    LANG: "C",
+    LC_ALL: "C",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+  };
+  if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
+  if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+  return env;
+}
+
+const isOverflow = (error: unknown): boolean =>
+  (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+
+/** A line of `--raw`, with the blob it adds (all zeros when there is none). */
+export type RawChange = Omit<FileChange, "binary" | "tooLarge"> & { blob: string };
+
+const isAddedRegular = (c: RawChange): boolean => c.status === "A" && (c.newMode === "100644" || c.newMode === "100755");
+
+/** Binary for the desk: a NUL byte or invalid UTF-8 anywhere, not only in git's first 8000 bytes. */
+export const isBinaryContent = (content: Buffer): boolean => content.includes(0) || !isUtf8(content);
+
+export class ExecGitPort implements GitPort {
+  readonly #dir: string;
+  readonly #maxOutputBytes: number;
+
+  /** `dir` is a clone of the repo; it is trusted configuration, not agent input. */
+  constructor(dir: string, maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES) {
+    this.#dir = dir;
+    this.#maxOutputBytes = maxOutputBytes;
+  }
+
+  async #git(args: string[]): Promise<string> {
+    const { stdout } = await run("git", ["-c", "core.quotepath=off", ...args], {
+      cwd: this.#dir,
+      encoding: "utf8",
+      maxBuffer: this.#maxOutputBytes,
+      timeout: TIMEOUT_MS,
+      env: gitEnv(),
+    });
+    return stdout;
+  }
+
+  async parents(sha: string): Promise<string[] | null> {
+    const commit = Sha1Hex.parse(sha);
+    let out: string;
+    try {
+      out = await this.#git(["rev-list", "--parents", "-n", "1", commit, "--"]);
+    } catch (error) {
+      // git ran and said no (unknown object, not a commit); anything else is an outage.
+      if (typeof (error as { code?: unknown }).code === "number") return null;
+      throw error;
+    }
+    const [self, ...parents] = out.trim().split(/\s+/);
+    return self === commit ? parents : null;
+  }
+
+  async changes(base: string, head: string): Promise<FileChange[] | { error: "too_large" }> {
+    const revs = [Sha1Hex.parse(base), Sha1Hex.parse(head), "--"];
+    let raw: string;
+    let numstat: string;
+    try {
+      [raw, numstat] = await Promise.all([
+        this.#git([...DIFF, "--raw", ...revs]),
+        this.#git([...DIFF, "--numstat", ...revs]),
+      ]);
+    } catch (error) {
+      if (isOverflow(error)) return { error: "too_large" };
+      throw error;
+    }
+    const binary = binaryPaths(numstat);
+    const raws = parseRaw(raw);
+    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return { error: "too_large" };
+    const changes: FileChange[] = [];
+    // One after the other: at most MAX_BLOBS_READ small reads, and no burst of git processes.
+    for (const entry of raws) {
+      const { blob, ...change } = entry;
+      const content = isAddedRegular(entry) ? await this.#blob(blob) : null;
+      const tooLarge = content === "too_large";
+      const badContent = content instanceof Buffer && isBinaryContent(content);
+      changes.push({ ...change, binary: binary.has(change.path) || badContent, tooLarge });
+    }
+    return changes;
+  }
+
+  /** The whole blob, or `too_large` past MAX_BLOB_BYTES. */
+  async #blob(sha: string): Promise<Buffer | "too_large"> {
+    try {
+      const { stdout } = await run("git", ["cat-file", "blob", Sha1Hex.parse(sha)], {
+        cwd: this.#dir,
+        encoding: "buffer",
+        maxBuffer: MAX_BLOB_BYTES,
+        timeout: TIMEOUT_MS,
+        env: gitEnv(),
+      });
+      return stdout;
+    } catch (error) {
+      if (isOverflow(error)) return "too_large";
+      throw error;
+    }
+  }
+}
+
+/** `:<old mode> <new mode> <old sha> <new sha> <status>[score]\0<path>\0[<new path>\0]` */
+export function parseRaw(raw: string): RawChange[] {
+  const tokens = raw.split("\0");
+  const changes: RawChange[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const meta = tokens[i] ?? "";
+    if (!meta.startsWith(":")) continue;
+    const [oldMode = "", newMode = "", , blob = "", code = ""] = meta.slice(1).split(" ");
+    const status = (STATUSES.has(code.charAt(0)) ? code.charAt(0) : "X") as FileStatus;
+    const twoPaths = status === "R" || status === "C";
+    const first = tokens[i + 1] ?? "";
+    const second = twoPaths ? (tokens[i + 2] ?? "") : null;
+    changes.push({ status, path: second ?? first, oldPath: twoPaths ? first : null, oldMode, newMode, blob });
+    i += twoPaths ? 2 : 1;
+  }
+  return changes;
+}
+
+/** `<added>\t<deleted>\t<path>\0`, or `…\t\0<old>\0<new>\0` for a rename; `-` means binary. */
+export function binaryPaths(numstat: string): Set<string> {
+  const tokens = numstat.split("\0");
+  const binary = new Set<string>();
+  for (let i = 0; i < tokens.length; i++) {
+    // A path may hold a tab itself: only the first two tabs separate fields.
+    const token = tokens[i] ?? "";
+    const first = token.indexOf("\t");
+    const second = token.indexOf("\t", first + 1);
+    if (first < 0 || second < 0) continue;
+    const added = token.slice(0, first);
+    const deleted = token.slice(first + 1, second);
+    const path = token.slice(second + 1);
+    const renamed = path === "";
+    const target = renamed ? (tokens[i + 2] ?? "") : path;
+    if (added === "-" && deleted === "-") binary.add(target);
+    if (renamed) i += 2;
+  }
+  return binary;
+}

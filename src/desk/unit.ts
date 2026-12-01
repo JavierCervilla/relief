@@ -61,6 +61,11 @@ export const MAX_LEASE_HOURS = { warmup: 1, solid: 3, hard: 8 } as const;
 export const RedTestSchema = z
   .object({
     path: RepoPathSchema,
+    /**
+     * The case path joined by " > ": the enclosing describe titles, outermost first, then the case
+     * title (`outer > inner > case one`). It is what vitest's `-t` matches; the desk passes it
+     * anchored and regex-escaped, and intake checks that the one case that ran has exactly this path.
+     */
     test_id: untrustedLine(300),
     cmd: CommandIdSchema,
     failure_hash: Sha256Hex,

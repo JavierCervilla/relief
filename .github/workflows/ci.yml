@@ -40,11 +40,20 @@ jobs:
         run: node scripts/smoke.mjs
 
   mutations:
-    name: Gate · la batería sabe ponerse roja
+    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    # Rompe la implementación catorce veces y comprueba que los tests lo cazan. Una suite en verde no
-    # dice nada por sí sola: este job es lo que convierte "45 tests pasan" en "45 tests protegen algo".
+    # Rompe la implementación una vez por mutación y comprueba que los tests lo cazan. Una suite en verde
+    # no dice nada por sí sola: este job es lo que convierte "N tests pasan" en "N tests protegen algo".
+    #
+    # Repartida en 4 jobs (RELE-7): la batería entera llegó a 14m06s de los 15 minutos del límite, y un
+    # gate que roza su timeout es un gate que se pone rojo por el runner y no por el código. Cada job
+    # corre `--shard=K/4` (las mutaciones con índice i % 4 == K-1), así que entre los cuatro cubren cada
+    # mutación exactamente una vez. Si un job pasa del 60 % del límite, se sube N, no el timeout.
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -52,10 +61,13 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - name: Batería de mutaciones (con su propio self-test delante)
+      - name: Self-test de la batería (una vez, en el primer reparto)
         # El self-test va primero por lo mismo que en `gate-lint`: la guarda que impide que la batería
         # cuente «suite en rojo» como «mutación cazada» es ella misma borrable sin que nada se entere.
-        run: npm run mutate
+        if: matrix.shard == 1
+        run: node scripts/mutate.mjs --self-test
+      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 4
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/4
 
   gates-honestos:
     name: Gate · los gates saben ponerse rojos

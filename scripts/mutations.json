@@ -929,5 +929,509 @@
     "file": "src/desk/store/sqlite-schema.ts",
     "from": "new DatabaseSync(path, { timeout: busyTimeoutMs })",
     "to": "new DatabaseSync(path)"
+  },
+  {
+    "id": "RI1",
+    "what": "I2 — the approval hash ignores deps",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    deps: unit.deps,\n",
+    "to": ""
+  },
+  {
+    "id": "RI2",
+    "what": "I2 — the approval hash covers state (an approved unit could never move)",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    base_sha: unit.base_sha,\n  };",
+    "to": "    base_sha: unit.base_sha,\n    state: unit.state,\n  };"
+  },
+  {
+    "id": "RI3",
+    "what": "I2 — canonical JSON keeps key order (hash depends on how the object was built)",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    const entries = Object.keys(record)\n      .sort()\n",
+    "to": "    const entries = Object.keys(record)\n"
+  },
+  {
+    "id": "RI4",
+    "what": "intake — a proposal without source passes the schema",
+    "file": "src/desk/protocol.ts",
+    "from": "    source: SourceSchema,\n    proposed_by: IdentitySchema,\n  })\n  .strict();\nexport const ProposalResponseSchema",
+    "to": "    source: SourceSchema.optional(),\n    proposed_by: IdentitySchema,\n  })\n  .strict();\nexport const ProposalResponseSchema"
+  },
+  {
+    "id": "RI5",
+    "what": "intake — red_test.cmd is not checked against the closed list",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (!Object.hasOwn(config.commands, proposal.red_test.cmd)) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RI6",
+    "what": "intake — unit_commit's parent is not compared with base_sha",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (parents.length !== 1 || parents[0] !== proposal.base_sha) {",
+    "to": "  if (parents.length !== 1) {"
+  },
+  {
+    "id": "RI7",
+    "what": "intake — a diff that modifies, deletes or renames is accepted",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (change.status !== \"A\") return reject(\"not_add_only\"",
+    "to": "  if (false as boolean) return reject(\"not_add_only\""
+  },
+  {
+    "id": "RI8",
+    "what": "intake — a file outside test_globs is accepted",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (!testGlobs.some((glob) => matchesGlob(change.path, glob)))",
+    "to": "  if (false as boolean)"
+  },
+  {
+    "id": "RI9",
+    "what": "intake — red_test.path need not be in the diff",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (!changes.some((c) => c.path === proposal.red_test.path)) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RI10",
+    "what": "intake — symlinks, submodules and executables are accepted",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (change.newMode !== REGULAR_FILE) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI11",
+    "what": "intake — binary files are accepted",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (change.binary) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI12",
+    "what": "intake — a mode change is not told apart",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (change.status !== \"A\" && change.status !== \"D\" && change.oldMode !== change.newMode) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RI13",
+    "what": "intake — a red test that passes is not told apart",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (reds.length === 0) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI14",
+    "what": "intake — a test red 2 of 3 runs is accepted",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (reds.length < RED_RUNS) return",
+    "to": "  if (reds.length < 1) return"
+  },
+  {
+    "id": "RI15",
+    "what": "intake — an unstable failure hash is accepted",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (hashes.size !== 1) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI16",
+    "what": "intake — a red required check on base_sha is ignored",
+    "file": "src/desk/intake-checks.ts",
+    "from": "(name) => conclusions[name] !== \"success\"",
+    "to": "(name) => conclusions[name] === \"never\""
+  },
+  {
+    "id": "RI17",
+    "what": "I11 — intake runs the test before counting the pending queue",
+    "file": "src/desk/intake.ts",
+    "from": "  if (store.pendingProposals(config.repo) < config.max_pending_proposals) return null;",
+    "to": "  return null;"
+  },
+  {
+    "id": "RI18",
+    "what": "I11 — the store does not count the queue inside its transaction",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (pendingCount(db, draft.repo) >= maxPending) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI19",
+    "what": "I2 — publish does not compare the approval with the current hash",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (checked.approved_hash !== approvalHash(unit)) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI20",
+    "what": "I1 — next hands out approved units",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "       WHERE state = 'open'\n",
+    "to": "       WHERE state IN ('open', 'approved')\n"
+  },
+  {
+    "id": "RI21",
+    "what": "I1 — approved units open with unmerged deps",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "d.state = 'merged'",
+    "to": "d.state IS NOT NULL"
+  },
+  {
+    "id": "RI22",
+    "what": "I1 — approved units are never promoted once their deps merge",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "      expireLapsed(this.#db, now);\n      promoteReady(this.#db);\n",
+    "to": "      expireLapsed(this.#db, now);\n"
+  },
+  {
+    "id": "RI23",
+    "what": "failure hash — ANSI escapes are kept",
+    "file": "src/desk/failure-output.ts",
+    "from": "  return replaceRoot(capped.replace(ANSI_RE, \"\")",
+    "to": "  return replaceRoot(capped"
+  },
+  {
+    "id": "RI24",
+    "what": "failure output — the run's root is not replaced",
+    "file": "src/desk/failure-output.ts",
+    "from": "  if (root === undefined) return text;\n  let end",
+    "to": "  return text;\n  let end"
+  },
+  {
+    "id": "RI25",
+    "what": "failure hash — clock times are kept",
+    "file": "src/desk/failure-output.ts",
+    "from": "    .replace(CLOCK_RE, \"<time>\")",
+    "to": "    .replace(CLOCK_RE, (m) => m)"
+  },
+  {
+    "id": "RI26",
+    "what": "failure hash — durations are kept",
+    "file": "src/desk/failure-output.ts",
+    "from": "    .replace(DURATION_RE, \"<duration>\")",
+    "to": "    .replace(DURATION_RE, (m) => m)"
+  },
+  {
+    "id": "RI27",
+    "what": "failure excerpt — may exceed 4 KiB",
+    "file": "src/desk/failure-output.ts",
+    "from": "    if (bytes + size > EXCERPT_MAX_BYTES) break;",
+    "to": "    if (bytes > EXCERPT_MAX_BYTES) break;"
+  },
+  {
+    "id": "RI28",
+    "what": "GitPort — a sha reaches git unchecked",
+    "file": "src/desk/git-port.ts",
+    "from": "    const commit = Sha1Hex.parse(sha);",
+    "to": "    const commit = sha;"
+  },
+  {
+    "id": "RI29",
+    "what": "GitPort — binaries (numstat -) are not detected",
+    "file": "src/desk/git-port.ts",
+    "from": "    if (added === \"-\" && deleted === \"-\") binary.add(target);",
+    "to": "    if (false as boolean) binary.add(target);"
+  },
+  {
+    "id": "RI30",
+    "what": "intake — the test runs before the cheap checks",
+    "file": "src/desk/intake.ts",
+    "from": "  const problem = await cheapProblem(proposal, deps);\n  if (problem !== null) return problem;\n  const red = await redEvidence(proposal, deps.runner, deps.config);",
+    "to": "  const red = await redEvidence(proposal, deps.runner, deps.config);\n  const problem = await cheapProblem(proposal, deps);\n  if (problem !== null) return problem;"
+  },
+  {
+    "id": "RI31",
+    "what": "unit ids — numbered by count, not after the highest id",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "String(highest + 1)",
+    "to": "String(ids.length + 1)"
+  },
+  {
+    "id": "RI32",
+    "what": "protected_paths — the defaults can be dropped",
+    "file": "src/desk/intake.ts",
+    "from": "union(DEFAULT_PROTECTED_PATHS, config.protected_paths,",
+    "to": "union(config.protected_paths,"
+  },
+  {
+    "id": "RI33",
+    "what": "GitPort — renames are not detected",
+    "file": "src/desk/git-port.ts",
+    "from": "\"-z\", \"-M\",",
+    "to": "\"-z\","
+  },
+  {
+    "id": "RI34",
+    "what": "failure hash — blank ends trimmed with a backtracking regex (quadratic, ReDoS)",
+    "file": "src/desk/failure-output.ts",
+    "from": "  return joined.slice(start, stop);",
+    "to": "  return joined.replace(/^\\n+|\\n+$/g, \"\");"
+  },
+  {
+    "id": "RI35",
+    "what": "failure hash — runner output is not capped at 1 MiB",
+    "file": "src/desk/failure-output.ts",
+    "from": "output.length > MAX_OUTPUT_CHARS ?",
+    "to": "false ?"
+  },
+  {
+    "id": "RI36",
+    "what": "I2 — the unit id is not in the approval hash (one decision fits two proposals)",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    id: unit.id,\n",
+    "to": ""
+  },
+  {
+    "id": "RI37",
+    "what": "I2 — the failure excerpt the human reads is not in the approval hash",
+    "file": "src/desk/approval-hash.ts",
+    "from": "failure_hash, failure_excerpt },",
+    "to": "failure_hash },"
+  },
+  {
+    "id": "RI38",
+    "what": "I1 — a ledger decision that already published may publish again",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (decisionUsed(db, checked.decision_ref)) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI39",
+    "what": "intake — a test file that fails to load counts as red",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (run.loadError) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI40",
+    "what": "intake — test_id may select more than one case",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (ran.length !== 1) return",
+    "to": "  if (ran.length === 0) return"
+  },
+  {
+    "id": "RI41",
+    "what": "intake — the case that ran need only contain test_id in its path",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (ran[0] === undefined || casePath(ran[0]) !== red.test_id) {",
+    "to": "  if (ran[0] === undefined || !casePath(ran[0]).includes(red.test_id)) {"
+  },
+  {
+    "id": "RI42",
+    "what": "intake — red read from the exit code, not from the case",
+    "file": "src/desk/intake-red.ts",
+    "from": "  const reds = results.filter(isRed);",
+    "to": "  const reds = results.filter((r) => r.exitCode !== 0);"
+  },
+  {
+    "id": "RI43",
+    "what": "protected_paths — desk.config.json dropped from the defaults",
+    "file": "src/desk/config.ts",
+    "from": "  \"desk.config.json\",\n];",
+    "to": "];"
+  },
+  {
+    "id": "RI44",
+    "what": "intake — a proposal for another repo is not refused",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (proposal.repo.toLowerCase() !== config.repo.toLowerCase()) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RI45",
+    "what": "intake — a test id starting with - reaches the runner",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (proposal.red_test.test_id.startsWith(\"-\")) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI46",
+    "what": "intake — an unknown unit_commit is not told apart",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (parents === null) return reject",
+    "to": "  if (false as boolean) return reject"
+  },
+  {
+    "id": "RI47",
+    "what": "intake — a run that did not finish counts as evidence",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (run.exitCode === null) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI48",
+    "what": "publish — a unit that is not proposed can be published again",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (unit.state !== \"proposed\") return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI49",
+    "what": "publish — an approval dated after now publishes",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (Date.parse(checked.approved_at) > now) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI50",
+    "what": "GitPort — an oversized diff throws instead of too_large",
+    "file": "src/desk/git-port.ts",
+    "from": "      if (isOverflow(error)) return { error: \"too_large\" };",
+    "to": "      if (false as boolean) return { error: \"too_large\" };"
+  },
+  {
+    "id": "RI51",
+    "what": "GitPort — git inherits the desk's whole environment",
+    "file": "src/desk/git-port.ts",
+    "from": "      env: gitEnv(),\n    });\n    return stdout;\n  }\n\n  async parents",
+    "to": "      env: process.env,\n    });\n    return stdout;\n  }\n\n  async parents"
+  },
+  {
+    "id": "RI52",
+    "what": "propose — an invalid draft is stored anyway",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (!parsed.success) return { error: \"invalid_unit\"",
+    "to": "  if (false as boolean) return { error: \"invalid_unit\""
+  },
+  {
+    "id": "RI53",
+    "what": "publish — an unknown unit is not told apart",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (unit === null) return { error: \"not_found\" };",
+    "to": "  if (false as boolean) return { error: \"not_found\" };"
+  },
+  {
+    "id": "RI54",
+    "what": "intake — a too-large diff is read as a file list",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (\"error\" in changes) return reject(\"diff_too_large\"",
+    "to": "  if (false as boolean) return reject(\"diff_too_large\""
+  },
+  {
+    "id": "RI55",
+    "what": "test_id — passed raw to -t (substring regex, selects «case one more»)",
+    "file": "src/desk/config.ts",
+    "from": "() => testIdPattern(testId)",
+    "to": "() => testId"
+  },
+  {
+    "id": "RI56",
+    "what": "test_id — the -t pattern is not anchored",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  return `^${testId.replace(REGEX_META, \"\\\\$&\")}$`;",
+    "to": "  return testId.replace(REGEX_META, \"\\\\$&\");"
+  },
+  {
+    "id": "RI57",
+    "what": "test_id — regex metacharacters are not escaped",
+    "file": "src/desk/vitest-report.ts",
+    "from": "testId.replace(REGEX_META, \"\\\\$&\")",
+    "to": "testId"
+  },
+  {
+    "id": "RI58",
+    "what": "test_id — case path joined by spaces (vitest's fullName), not by \" > \"",
+    "file": "src/desk/ports.ts",
+    "from": "  [...c.ancestorTitles, c.title].join(\" > \");",
+    "to": "  [...c.ancestorTitles, c.title].join(\" \");"
+  },
+  {
+    "id": "RI59",
+    "what": "test_id — the describe titles are ignored",
+    "file": "src/desk/ports.ts",
+    "from": "  [...c.ancestorTitles, c.title].join(",
+    "to": "  [c.title].join("
+  },
+  {
+    "id": "RI60",
+    "what": "vitest report — a file that failed outside its cases is not a load error",
+    "file": "src/desk/vitest-report.ts",
+    "from": "f.status === \"failed\" && (f.message ?? \"\") !== \"\"",
+    "to": "false"
+  },
+  {
+    "id": "RI61",
+    "what": "vitest report — pending and todo are not mapped to skipped",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  if (status === \"passed\" || status === \"failed\") return status;",
+    "to": "  if (status !== \"\") return status as CaseStatus;"
+  },
+  {
+    "id": "RI62",
+    "what": "vitest report — an unreadable report is read as a clean run",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  if (!parsed.success) return { loadError: true, cases: [] };",
+    "to": "  if (!parsed.success) return { loadError: false, cases: [] };"
+  },
+  {
+    "id": "RI63",
+    "what": "GitPort — the user's global git config is read",
+    "file": "src/desk/git-port.ts",
+    "from": "    GIT_CONFIG_GLOBAL: \"/dev/null\",\n",
+    "to": ""
+  },
+  {
+    "id": "RI64",
+    "what": "H1 — every /path token is erased again (routes and regexes become <abs>)",
+    "file": "src/desk/failure-output.ts",
+    "from": "      .replace(ISO_TIME_RE, \"<time>\")",
+    "to": "      .replace(/\\/[\\w/.+-]+/g, \"<abs>\")\n      .replace(ISO_TIME_RE, \"<time>\")"
+  },
+  {
+    "id": "RI65",
+    "what": "H1 — the root is replaced without its slash (a longer sibling path is rewritten)",
+    "file": "src/desk/failure-output.ts",
+    "from": "text.split(`${root.slice(0, end)}/`).join(`${ROOT_MARK}/`)",
+    "to": "text.split(root.slice(0, end)).join(ROOT_MARK)"
+  },
+  {
+    "id": "RI66",
+    "what": "H1 — the excerpt is the hash-normalized text, not the run's output",
+    "file": "src/desk/intake-red.ts",
+    "from": "failureExcerpt(first?.output ?? \"\", first?.root)",
+    "to": "failureExcerpt(normalized[0] ?? \"\")"
+  },
+  {
+    "id": "RI67",
+    "what": "H2 — the red case may come from another file than red_test.path",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (ran[0]?.file !== red.path) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI68",
+    "what": "H2 — vitest's absolute file names are not made relative to the root",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  return name.startsWith(prefix) ? name.slice(prefix.length) : name;",
+    "to": "  return name;"
+  },
+  {
+    "id": "RI69",
+    "what": "H3 — invalid UTF-8 is not binary",
+    "file": "src/desk/git-port.ts",
+    "from": "content.includes(0) || !isUtf8(content)",
+    "to": "content.includes(0)"
+  },
+  {
+    "id": "RI70",
+    "what": "H3 — the blob content check is ignored (only git's 8000-byte heuristic)",
+    "file": "src/desk/git-port.ts",
+    "from": "binary: binary.has(change.path) || badContent,",
+    "to": "binary: binary.has(change.path),"
+  },
+  {
+    "id": "RI71",
+    "what": "H3 — an added file too large to read is accepted",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (change.tooLarge) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI72",
+    "what": "H3 — no cap on the number of added blobs read",
+    "file": "src/desk/git-port.ts",
+    "from": "    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return",
+    "to": "    if (false as boolean) return"
   }
 ]

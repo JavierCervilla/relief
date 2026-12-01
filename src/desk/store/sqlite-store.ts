@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { HandleSchema, UnitIdSchema } from "../primitives.js";
+import { HandleSchema, RepoSchema, UnitIdSchema } from "../primitives.js";
 import { LeaseRefSchema, NextRequestSchema, ReleaseRequestSchema } from "../protocol.js";
 import { UnitSchema, type Unit } from "../unit.js";
 import type {
@@ -17,14 +17,18 @@ import type {
   DeskStore,
   NextInput,
   NextResponse,
+  ProposeResult,
+  PublishResult,
   ReleaseRequest,
   ReleaseResult,
   StatusResponse,
+  UnitDraft,
 } from "./desk-store.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
+import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
 import { openDeskDb } from "./sqlite-schema.js";
 
 export interface SqliteDeskStoreOptions {
@@ -49,12 +53,16 @@ export class SqliteDeskStore implements DeskStore {
     this.#clock = options.clock;
   }
 
-  /** One transaction: lock, expire what lapsed (I5), run `fn`, commit; roll back on any throw. */
+  /**
+   * One transaction: lock, expire what lapsed (I5), open the approved units whose deps merged, run
+   * `fn`, commit; roll back on any throw.
+   */
   #tx<T>(fn: (now: number) => T): T {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const now = this.#clock().getTime();
       expireLapsed(this.#db, now);
+      promoteReady(this.#db);
       const result = fn(now);
       this.#db.exec("COMMIT");
       return result;
@@ -71,11 +79,24 @@ export class SqliteDeskStore implements DeskStore {
   seed(input: unknown): Unit {
     const unit = UnitSchema.parse(input);
     return this.#tx(() => {
-      this.#db
-        .prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, ?, ?)")
-        .run(unit.id, unit.repo, unit.level, unit.kind, unit.state, JSON.stringify(unit));
+      insertUnit(this.#db, unit);
       return unit;
     });
+  }
+
+  pendingProposals(repo: string): number {
+    const checked = RepoSchema.parse(repo);
+    return this.#tx(() => pendingCount(this.#db, checked));
+  }
+
+  propose(draft: UnitDraft, maxPending: number): ProposeResult {
+    if (!Number.isInteger(maxPending) || maxPending < 1) throw new RangeError("maxPending");
+    return this.#tx(() => proposeUnit(this.#db, draft, maxPending));
+  }
+
+  publish(unitId: string, approval: unknown): PublishResult {
+    const id = UnitIdSchema.parse(unitId);
+    return this.#tx((now) => publishUnit(this.#db, id, approval, now));
   }
 
   unit(id: string): Unit | null {
