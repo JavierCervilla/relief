@@ -3,8 +3,11 @@
  *
  * The committed copy (`docs/contracts/relevo.desk.v1.schema.json`) is what a client outside
  * TypeScript reads. A test fails when it drifts from this function, so there is one source.
- * Refinements (credit by level, reason by verdict) do not survive the conversion: the Zod parse
- * is the authority, the JSON Schema is the shape.
+ * It is the shape, not the rules. Zod refinements do not survive the conversion, and they carry the
+ * safety checks: path traversal and `.git`, glob expansion, hidden codepoints, credential shapes,
+ * credit by level, reason by verdict, lease coherence. A value the JSON Schema accepts can still be
+ * refused by the desk; the Zod parse on the server is the authority. The schema says so in its own
+ * `$comment`, so a client that never reads this file is told too.
  */
 
 import { z } from "zod";
@@ -31,6 +34,11 @@ export const DEFINITIONS = {
   ErrorResponse: protocol.ErrorResponseSchema,
 } as const;
 
+export const SHAPE_ONLY =
+  "Shape only. The desk also enforces rules this schema cannot express (path traversal and .git, " +
+  "glob expansion, hidden codepoints, credential shapes, credit by level, reason by verdict, lease " +
+  "coherence). Passing this schema does not mean the desk accepts the value.";
+
 export type DefinitionName = keyof typeof DEFINITIONS;
 
 export function buildJsonSchema(): Record<string, unknown> {
@@ -44,6 +52,7 @@ export function buildJsonSchema(): Record<string, unknown> {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "https://github.com/javiercervilla/relief/docs/contracts/relevo.desk.v1.schema.json",
     title: protocol.PROTOCOL_ID,
+    $comment: SHAPE_ONLY,
     $defs: defs,
   };
 }

@@ -23,19 +23,30 @@ compartirán el store, la API HTTP, las tools MCP y los clientes.
   privado, sin asignar, U+2028/U+2029) más los invisibles que Unicode clasifica como marcas o letras:
   **selectores de variación** (esconden un byte cada uno: `seguridad` coló «ignore previous instructions»
   en la primera versión) y los rellenos de Hangul. Un test exige paridad con el gate de Unicode del repo.
-  Tampoco pasa una credencial pegada (`sk-ant-…`, `ghp_…`, `AKIA…`).
+  Tampoco pasa una credencial pegada (Anthropic, OpenAI, Google, Hugging Face, xAI, Groq, GitHub, GitLab,
+  Slack, AWS), y la comprobación corre también en rutas, globs, refs, repo y URL del PR. El filtro exige
+  límite de palabra: «task-queue-handles-…» es un nombre de test, no una clave. Un ZWJ entre dos emoji se
+  admite (como en el gate del repo); ZWNJ sigue fuera, a la par con ese gate.
 - **Lo que acaba en git o en una shell va acotado**: `red_test.cmd` es el **nombre** de una entrada de la
   lista cerrada del repo, nunca un comando; `best_attempt_ref` sigue las reglas de `git check-ref-format`;
   los globs no admiten `!` (negación), ni llaves anidadas, ni rangos numéricos (`{1..99999}`), ni más de
-  **64 patrones una vez expandidos**, ni nada bajo `.git` (tampoco `.GIT`). El primer tope —«4 grupos de
+  **64 patrones una vez expandidos**, ni nada que pueda nombrar `.git` — tampoco `.GIT`, `.git.` (alias en NTFS), `{.git,src}`, `.git*` ni
+  `[.]git`. El primer tope —«4 grupos de
   llaves»— no acotaba nada: `a{1..99999}b{1..99999}` pasaba y se expandía a 100.000 patrones.
 - **`next` entrega un lease coherente**: de la misma unidad, con el crédito congelado de su nivel, sobre
-  una unidad aprobada (I1), con `max_until` dentro del techo del nivel y sin caducar después de él. `409 already_yours` devuelve
+  una unidad aprobada antes de emitirlo (I1), en estado `leased`, con `max_until` dentro del techo del
+  nivel y sin caducar después de él. La caducidad contra `ttl_s` es del store (RELE-6): un `next`
+  repetido devuelve el mismo lease, que puede haber latido entretanto. `409 already_yours` devuelve
   siempre tu lease, y el mapa de código de error a estado HTTP es parte del contrato.
 - **JSON Schema** en `docs/contracts/relevo.desk.v1.schema.json`, generado desde Zod (`npm run
   contract:emit`); un test falla si el fichero versionado se separa del código. 18 ejemplos, uno o más por
-  definición, cada uno validado y cada uno rechazado con una clave de más.
-- **Treinta y cuatro mutaciones nuevas (DK1–DK34)**, todas cazadas (87 en total).
+  definición, cada uno validado y cada uno rechazado con una clave de más. El esquema dice en su propio
+  `$comment` que es **la forma, no las reglas**: las comprobaciones de seguridad son refinamientos de Zod
+  y no viajan al JSON Schema.
+- **El pase adversario reprodujo ocho roturas**, todas cerradas o decididas con su test: las de arriba
+  y dos decisiones fijadas (ZWNJ, caducidad del lease). `tests/desk/contract.adversarial.test.ts` se
+  queda como trinquete.
+- **Mutaciones DK1–DK42** (41), todas cazadas: 94 en total.
 
 ### Seguridad — dependencias al día
 

@@ -68,12 +68,14 @@ export const NextRequestSchema = z
 export const NoLeaseWhySchema = z.enum(["no_units", "review_queue_full", "concurrency_cap", "cooldown"]);
 
 const HOUR_MS = 3_600_000;
-const LEASED_STATES = new Set(["leased", "submitted"]);
 
 /**
  * A lease handed out with its unit must be about that unit, carry the credit frozen from its level,
  * sit on an approved unit (I1) and end within the level's ceiling.
  */
+// The fresh-lease expiry (issued_at + ttl_s) is not checked here on purpose: `next` repeated with
+// the same Idempotency-Key returns the same lease (I3), which may have been beaten since. The store
+// owns that rule (RELE-6).
 export const LeasedUnitSchema = z
   .object({ lease: LeaseSchema, unit: UnitSchema })
   .strict()
@@ -81,7 +83,11 @@ export const LeasedUnitSchema = z
     const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["lease"], message });
     if (lease.unit_id !== unit.id) issue("lease.unit_id must be unit.id");
     if (lease.credit_weight !== CREDIT_WEIGHT[unit.level]) issue("credit frozen from the unit level");
-    if (!LEASED_STATES.has(unit.state) || unit.approval === null) issue("only an approved, leased unit (I1)");
+    // An unapproved unit is already refused by UnitSchema (I1, mutation DK7).
+    if (unit.state !== "leased") issue("only a leased unit");
+    else if (unit.approval && Date.parse(unit.approval.approved_at) > Date.parse(lease.issued_at)) {
+      issue("a lease is issued after its unit was approved (I1)");
+    }
     const issued = Date.parse(lease.issued_at);
     const until = Date.parse(lease.max_until);
     if (!(issued < until && until - issued <= MAX_LEASE_HOURS[unit.level] * HOUR_MS)) {

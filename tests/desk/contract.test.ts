@@ -239,7 +239,7 @@ describe("unit rules", () => {
     ]);
   });
 
-  it.each(["../etc/passwd", "/etc/passwd", "src/-rf", "src/../x", "src/a b"])(
+  it.each(["../etc/passwd", "/etc/passwd", "src/-rf", "src/../x", "src/a b", ".git/config", ".git./config", "x/.GIT/hooks"])(
     "red_test.path rejects %s",
     (path) => {
       const unit = unitExample();

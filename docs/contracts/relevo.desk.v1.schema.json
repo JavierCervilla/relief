@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/javiercervilla/relief/docs/contracts/relevo.desk.v1.schema.json",
   "title": "relevo.desk/v1",
+  "$comment": "Shape only. The desk also enforces rules this schema cannot express (path traversal and .git, glob expansion, hidden codepoints, credential shapes, credit by level, reason by verdict, lease coherence). Passing this schema does not mean the desk accepts the value.",
   "$defs": {
     "Unit": {
       "type": "object",

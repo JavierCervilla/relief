@@ -32,6 +32,12 @@ const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0xe0100, 0xe01ef],
 ];
 const LINE_BREAKS_RE = /[\t\n]/g;
+/**
+ * A zero-width joiner between two pictographs is an emoji sequence (a family, a profession), not a
+ * hiding place: the repo's unicode gate exempts it too. Any other ZWJ, and every ZWNJ, stays hidden.
+ */
+const EMOJI_ZWJ_RE =
+  /(?<=\p{Extended_Pictographic}(?:\u{fe0f})?\p{Emoji_Modifier}?)\u{200d}(?=\p{Extended_Pictographic})/gu;
 
 function isHiddenCodepoint(cp: number): boolean {
   return HIDDEN_RANGES.some(([from, to]) => cp >= from && cp <= to);
@@ -39,7 +45,7 @@ function isHiddenCodepoint(cp: number): boolean {
 
 /** True when `text` contains a codepoint that hides or reorders what a reader sees. */
 export function hasHiddenCodepoint(text: string): boolean {
-  const visible = text.replace(LINE_BREAKS_RE, "");
+  const visible = text.replace(LINE_BREAKS_RE, "").replace(EMOJI_ZWJ_RE, "");
   if (HIDDEN_CATEGORY_RE.test(visible)) return true;
   for (const ch of visible) if (isHiddenCodepoint(ch.codePointAt(0) ?? 0)) return true;
   return false;
@@ -49,12 +55,30 @@ export function hasHiddenCodepoint(text: string): boolean {
  * Credential shapes that must never travel through the desk (I10, defense in depth: no field is
  * meant for one, but free text could carry a pasted key).
  */
-const CREDENTIAL_RE =
-  /sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|glpat-|xox[abpr]-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}/;
+const CREDENTIAL_RE = new RegExp(
+  // Left boundary: «task-runner-…» or «desk-…» is a word, not a key.
+  String.raw`(?<![A-Za-z0-9_-])(?:` +
+    [
+      String.raw`sk-ant-[A-Za-z0-9_-]{8,}`,
+      String.raw`sk-[A-Za-z0-9_-]{20,}`,
+      String.raw`gh[pousr]_[A-Za-z0-9]{20,}`,
+      String.raw`github_pat_`,
+      String.raw`glpat-`,
+      String.raw`xox[abpr]-`,
+      String.raw`AKIA[0-9A-Z]{16}`,
+      String.raw`AIza[0-9A-Za-z_-]{35}`,
+      String.raw`hf_[A-Za-z0-9]{30,}`,
+      String.raw`xai-[A-Za-z0-9]{20,}`,
+      String.raw`gsk_[A-Za-z0-9]{20,}`,
+    ].join("|") +
+    ")",
+);
 
 export function looksLikeCredential(text: string): boolean {
   return CREDENTIAL_RE.test(text);
 }
+
+const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s), "looks like a credential (I10)"] as const;
 
 function safeText(max: number, multiline: boolean) {
   return z
@@ -84,7 +108,8 @@ export const Sha256Hex = z.string().regex(/^[0-9a-f]{64}$/, "a sha256 hex digest
 export const RepoSchema = z
   .string()
   .regex(/^(?![-.])[A-Za-z0-9_.-]{1,100}\/(?![-.])[A-Za-z0-9_.-]{1,100}$/, "owner/name")
-  .refine((r) => !r.split("/").some((seg) => seg === "." || seg === ".."), "no . or .. segment");
+  .refine((r) => !r.split("/").some((seg) => seg === "." || seg === ".."), "no . or .. segment")
+  .refine(...NO_CREDENTIAL);
 
 /** A GitHub login: what the judge compares with the PR author (J1). */
 export const HandleSchema = z
@@ -119,7 +144,57 @@ function relative(base: z.ZodString) {
       const segments = p.split("/");
       return segments.every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-"));
     }, "relative, with no empty, ., .. or -leading segment")
-    .refine((p) => !p.toLowerCase().split("/").includes(".git"), "nothing under .git");
+    .refine((p) => !p.split("/").some(isGitDirName), "nothing under .git")
+    .refine(...NO_CREDENTIAL);
+}
+
+/** `.git`, in any case and with the trailing dots Windows drops (`.git.` is `.git` on NTFS). */
+function isGitDirName(segment: string): boolean {
+  return segment.toLowerCase().replace(/\.+$/, "") === ".git";
+}
+
+/** The alternatives of a brace-bounded segment, capped: the expansion check rejects the rest. */
+function expandBraces(segment: string, cap = MAX_GLOB_EXPANSION): string[] {
+  const group = /\{([^{}]*)\}/.exec(segment);
+  if (group === null) return [segment];
+  const head = segment.slice(0, group.index);
+  const tail = segment.slice(group.index + group[0].length);
+  return (group[1] ?? "")
+    .split(",")
+    .flatMap((alt) => expandBraces(head + alt + tail, cap))
+    .slice(0, cap);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function globToRegExp(pattern: string): RegExp {
+  let source = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i] ?? "";
+    const close = ch === "[" ? pattern.indexOf("]", i + 1) : -1;
+    if (ch === "*") source += "[^/]*";
+    else if (ch === "?") source += "[^/]";
+    else if (close > i) {
+      source += `[${pattern.slice(i + 1, close).replace(/[\\^]/g, "\\$&")}]`;
+      i = close;
+    } else source += escapeRegExp(ch);
+  }
+  return new RegExp(`^${source}$`, "i");
+}
+
+/**
+ * Whether a glob segment can match the `.git` directory: `{.git,src}`, `.git*`, `.gi?`, `[.]git`.
+ * A segment that starts with `*` or `?` cannot, because globs do not match a leading dot (`**`
+ * stays allowed).
+ */
+function globCanNameGitDir(segment: string): boolean {
+  return expandBraces(segment).some((alt) => {
+    if (alt.startsWith("*") || alt.startsWith("?")) return false;
+    const re = globToRegExp(alt);
+    return re.test(".git") || re.test(".git.");
+  });
 }
 
 /** A file path inside the repo. */
@@ -143,7 +218,8 @@ function braceExpansion(glob: string): number {
 export const RepoGlobSchema = relative(z.string().regex(GLOB_CHARS, "plain glob characters"))
   .refine((g) => !g.includes(".."), "no .. (a numeric brace range)")
   .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces")
-  .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns");
+  .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns")
+  .refine((g) => !g.split("/").some(globCanNameGitDir), "nothing under .git");
 
 /**
  * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no
@@ -153,7 +229,8 @@ export const GitRefSchema = z
   .string()
   .regex(/^(?!-)[A-Za-z0-9._/-]{1,200}$/, "plain ref characters")
   .refine((r) => r.split("/").every((seg) => seg !== "" && !seg.startsWith(".") && !seg.endsWith(".lock")), "a well-formed ref")
-  .refine((r) => !r.includes("..") && !r.endsWith(".") && r !== "HEAD" && r !== "@", "a well-formed ref");
+  .refine((r) => !r.includes("..") && !r.endsWith(".") && r !== "HEAD" && r !== "@", "a well-formed ref")
+  .refine(...NO_CREDENTIAL);
 
 /**
  * The name of an entry in the repo's closed command list (`desk.config.json`), never a command: the
@@ -168,4 +245,5 @@ export const PullRequestUrlSchema = z
   .regex(
     /^https:\/\/github\.com\/(?![-.])[A-Za-z0-9_.-]{1,100}\/(?![-.])[A-Za-z0-9_.-]{1,100}\/pull\/[1-9]\d{0,9}$/,
     "https://github.com/<owner>/<name>/pull/<n>",
-  );
+  )
+  .refine(...NO_CREDENTIAL);

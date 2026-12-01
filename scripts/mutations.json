@@ -479,7 +479,7 @@
     "id": "DK17",
     "what": "RELE-5 — paths may point inside .git",
     "file": "src/desk/primitives.ts",
-    "from": "!p.toLowerCase().split(\"/\").includes(\".git\")",
+    "from": "!p.split(\"/\").some(isGitDirName)",
     "to": "true"
   },
   {
@@ -501,13 +501,6 @@
     "what": "RELE-5 — the leased credit drifts from the unit level",
     "file": "src/desk/protocol.ts",
     "from": "if (lease.credit_weight !== CREDIT_WEIGHT[unit.level])",
-    "to": "if (false as boolean)"
-  },
-  {
-    "id": "DK21",
-    "what": "RELE-5 I1 — next may lease an unapproved unit",
-    "file": "src/desk/protocol.ts",
-    "from": "if (!LEASED_STATES.has(unit.state) || unit.approval === null)",
     "to": "if (false as boolean)"
   },
   {
@@ -591,8 +584,8 @@
     "id": "DK32",
     "what": "RELE-5 — .git is only refused in lower case",
     "file": "src/desk/primitives.ts",
-    "from": "!p.toLowerCase().split(\"/\").includes(\".git\")",
-    "to": "!p.split(\"/\").includes(\".git\")"
+    "from": "segment.toLowerCase().replace(",
+    "to": "segment.replace("
   },
   {
     "id": "DK33",
@@ -607,5 +600,61 @@
     "file": "src/desk/primitives.ts",
     "from": "sk-[A-Za-z0-9_-]{20,}",
     "to": "sk-[A-Za-z0-9]{20,}"
+  },
+  {
+    "id": "DK35",
+    "what": "RELE-5 — the credential filter loses its left boundary (kebab-case words read as keys)",
+    "file": "src/desk/primitives.ts",
+    "from": "String.raw`(?<![A-Za-z0-9_-])(?:` +",
+    "to": "String.raw`(?:` +"
+  },
+  {
+    "id": "DK36",
+    "what": "RELE-5 I10 — Hugging Face keys pass free text",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`hf_[A-Za-z0-9]{30,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "DK37",
+    "what": "RELE-5 I10 — paths and globs carry a credential verbatim",
+    "file": "src/desk/primitives.ts",
+    "from": "    .refine((p) => !p.split(\"/\").some(isGitDirName), \"nothing under .git\")\n    .refine(...NO_CREDENTIAL);",
+    "to": "    .refine((p) => !p.split(\"/\").some(isGitDirName), \"nothing under .git\");"
+  },
+  {
+    "id": "DK38",
+    "what": "RELE-5 — a glob reaches .git through metacharacters",
+    "file": "src/desk/primitives.ts",
+    "from": "  .refine((g) => !g.split(\"/\").some(globCanNameGitDir), \"nothing under .git\");",
+    "to": ";"
+  },
+  {
+    "id": "DK39",
+    "what": "RELE-5 I1 — a lease may predate its unit's approval",
+    "file": "src/desk/protocol.ts",
+    "from": "unit.approval && Date.parse(unit.approval.approved_at) > Date.parse(lease.issued_at)",
+    "to": "false as boolean"
+  },
+  {
+    "id": "DK40",
+    "what": "RELE-5 I9 — any ZWJ is exempt, not only between pictographs",
+    "file": "src/desk/primitives.ts",
+    "from": ".replace(EMOJI_ZWJ_RE, \"\")",
+    "to": ".replace(/\\u200d/gu, \"\")"
+  },
+  {
+    "id": "DK41",
+    "what": "RELE-5 I1 — next may hand out a submitted unit",
+    "file": "src/desk/protocol.ts",
+    "from": "if (unit.state !== \"leased\") issue(",
+    "to": "if (false as boolean) issue("
+  },
+  {
+    "id": "DK42",
+    "what": "RELE-5 — .git. (NTFS alias) passes",
+    "file": "src/desk/primitives.ts",
+    "from": ".replace(/\\.+$/, \"\") === \".git\"",
+    "to": " === \".git\""
   }
 ]
