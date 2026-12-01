@@ -5,6 +5,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — la batería de mutaciones, repartida en cuatro jobs
+
+En este mismo PR la batería pasó de 6m52s a **14m06s** de los 15 minutos del job de CI, y el verificador
+lo bloqueó: un gate que roza su timeout se pone rojo por el runner, no por el código. `mutate.mjs`
+acepta `--shard=K/N` y el CI la corre en cuatro jobs paralelos que entre todos cubren cada mutación
+exactamente una vez; el self-test corre en el primero. La regla queda escrita en el workflow: si un job
+pasa del 60 % del límite, se sube N, no el timeout. `npm run mutate` en local sigue corriendo la batería
+entera.
+
 ### Añadido — RELE-7: hash de aprobación y validación mecánica de propuestas
 
 Tercera pieza del pivote a desk (épica RELE-4): cómo entra una unidad y cómo empieza a circular. Sigue
