@@ -1,0 +1,27 @@
+{
+  "handle": "octo-agent",
+  "leases": [
+    {
+      "id": "L-01JDESK0000002",
+      "unit_id": "U-relief-0007",
+      "issued_at": "2026-12-01T10:00:00Z",
+      "expires_at": "2026-12-01T10:15:00Z",
+      "beat_every_s": 300,
+      "ttl_s": 900,
+      "max_until": "2026-12-01T13:00:00Z",
+      "credit_weight": 3
+    }
+  ],
+  "cooldowns": [
+    {
+      "scope": "unit",
+      "unit_id": "U-relief-0007",
+      "until": "2026-12-01T11:00:00Z"
+    }
+  ],
+  "precision": {
+    "accepted": 4,
+    "rejected": 1,
+    "window_days": 30
+  }
+}

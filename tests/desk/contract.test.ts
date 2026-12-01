@@ -1,0 +1,214 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/desk/json-schema.js";
+import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
+
+const EXAMPLES_DIR = "docs/contracts/examples";
+const SCHEMA_FILE = "docs/contracts/relevo.desk.v1.schema.json";
+
+type Json = Record<string, unknown>;
+
+const examples = readdirSync(EXAMPLES_DIR)
+  .filter((f) => f.endsWith(".json"))
+  .map((file) => ({
+    file,
+    def: file.split(".")[0] as DefinitionName,
+    body: JSON.parse(readFileSync(join(EXAMPLES_DIR, file), "utf8")) as Json,
+  }));
+
+const parse = (def: DefinitionName, body: unknown) => DEFINITIONS[def].safeParse(body);
+const unitExample = () => structuredClone(examples.find((e) => e.file === "Unit.approved.json")!.body);
+const withSpec = (patch: Json) => {
+  const unit = unitExample();
+  unit.spec = { ...(unit.spec as Json), ...patch };
+  return unit;
+};
+
+describe("examples", () => {
+  it("every definition has at least one example", () => {
+    const covered = new Set(examples.map((e) => e.def));
+    expect(Object.keys(DEFINITIONS).filter((d) => !covered.has(d as DefinitionName))).toEqual([]);
+  });
+
+  it.each(examples)("$file validates against its definition", ({ def, body }) => {
+    const result = parse(def, body);
+    expect(result.error?.issues ?? []).toEqual([]);
+  });
+
+  it.each(examples)("$file rejects an unknown top-level key", ({ def, body }) => {
+    expect(parse(def, { ...body, surprise: 1 }).success).toBe(false);
+  });
+});
+
+describe("I10 — no field accepts a model credential", () => {
+  const keys = ["api_key", "anthropic_api_key", "model_credential", "token", "authorization"];
+  const requests = examples.filter((e) => /Request|AgentContext/.test(e.def));
+
+  it.each(requests.flatMap((e) => keys.map((key) => ({ ...e, key }))))(
+    "$file rejects $key",
+    ({ def, body, key }) => {
+      expect(parse(def, { ...body, [key]: "sk-ant-xxxx" }).success).toBe(false);
+    },
+  );
+
+  it("nested objects are strict too", () => {
+    const unit = unitExample();
+    unit.red_test = { ...(unit.red_test as Json), api_key: "sk-ant-xxxx" };
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
+    const ident = unitExample();
+    ident.proposed_by = { ...(ident.proposed_by as Json), api_key: "sk-ant-xxxx" };
+    expect(UnitSchema.safeParse(ident).success).toBe(false);
+  });
+});
+
+describe("untrusted text — size caps", () => {
+  it("failure_excerpt is capped at 4 KiB", () => {
+    const at = (n: number) => {
+      const unit = unitExample();
+      unit.red_test = { ...(unit.red_test as Json), failure_excerpt: "a".repeat(n) };
+      return UnitSchema.safeParse(unit).success;
+    };
+    expect(at(4096)).toBe(true);
+    expect(at(4097)).toBe(false);
+  });
+
+  it("spec.summary is capped at 600 and spec.details at 4 KiB", () => {
+    expect(UnitSchema.safeParse(withSpec({ summary: "a".repeat(600) })).success).toBe(true);
+    expect(UnitSchema.safeParse(withSpec({ summary: "a".repeat(601) })).success).toBe(false);
+    expect(UnitSchema.safeParse(withSpec({ details: "a".repeat(4097) })).success).toBe(false);
+  });
+});
+
+describe("untrusted text — hidden codepoints", () => {
+  const hidden = {
+    "tag block U+E0041": "ok\u{e0041}",
+    "zero width space": "ok\u200b",
+    "line separator U+2028": "ok\u2028",
+    "paragraph separator U+2029": "ok\u2029",
+    "RLO U+202E": "ok\u202e",
+    "carriage return": "ok\r",
+    "ANSI escape": "ok\u001b[2J",
+    "BOM": "ok\ufeff",
+  };
+
+  it.each(Object.entries(hidden))("details rejects %s", (_name, text) => {
+    expect(UnitSchema.safeParse(withSpec({ details: text })).success).toBe(false);
+  });
+
+  it("details keeps newlines and tabs; summary does not", () => {
+    expect(UnitSchema.safeParse(withSpec({ details: "a\n\tb" })).success).toBe(true);
+    expect(UnitSchema.safeParse(withSpec({ summary: "a\nb" })).success).toBe(false);
+  });
+});
+
+describe("unit rules", () => {
+  it("credit_weight is fixed by level", () => {
+    expect(UnitSchema.safeParse({ ...unitExample(), credit_weight: 8 }).success).toBe(false);
+    expect(UnitSchema.safeParse({ ...unitExample(), level: "hard", credit_weight: 8 }).success).toBe(true);
+  });
+
+  it("unit_branch is relevo/units/<id>", () => {
+    expect(UnitSchema.safeParse({ ...unitExample(), unit_branch: "relevo/units/U-relief-0001" }).success).toBe(false);
+  });
+
+  it("I1 — a proposed unit has no approval, and only approved units circulate", () => {
+    expect(UnitSchema.safeParse({ ...unitExample(), state: "proposed" }).success).toBe(false);
+    expect(UnitSchema.safeParse({ ...unitExample(), state: "proposed", approval: null }).success).toBe(true);
+    expect(UnitSchema.safeParse({ ...unitExample(), approval: null }).success).toBe(false);
+  });
+
+  it("the adversarial pass is mandatory and 30 minutes", () => {
+    const unit = unitExample();
+    const acceptance = unit.acceptance as Json;
+    unit.acceptance = { ...acceptance, adversarial: { required: false, timebox_min: 30 } };
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
+  });
+
+  it("release reasons are a closed list", () => {
+    expect(ReleaseReasonSchema.options).toEqual([
+      "submitted",
+      "out_of_time",
+      "too_big",
+      "test_wrong",
+      "spec_ambiguous",
+      "missing_dependency",
+      "env_broken",
+      "other",
+    ]);
+  });
+
+  it.each(["../etc/passwd", "/etc/passwd", "src/-rf", "src/../x", "src/a b"])(
+    "red_test.path rejects %s",
+    (path) => {
+      const unit = unitExample();
+      unit.red_test = { ...(unit.red_test as Json), path };
+      expect(UnitSchema.safeParse(unit).success).toBe(false);
+    },
+  );
+});
+
+describe("protocol rules", () => {
+  const submission = (verdict: unknown, reason: unknown) =>
+    parse("SubmissionResponse", { verdict, reason, steps: [], head_sha: "a".repeat(40) }).success;
+
+  it("a verdict carries a reason of its own kind", () => {
+    expect(submission("REJECTED", "scope_violation")).toBe(true);
+    expect(submission("REJECTED", "base_red")).toBe(false);
+    expect(submission("FAULT", "base_red")).toBe(true);
+    expect(submission("FAULT", "ci_red")).toBe(false);
+    expect(submission("ACCEPTED", null)).toBe(true);
+    expect(submission("ACCEPTED", "ci_red")).toBe(false);
+    expect(submission(null, "ci_red")).toBe(false);
+  });
+
+  it.each([
+    "https://github.com/a/b/pull/0",
+    "https://github.com@evil.example/a/b/pull/1",
+    "http://github.com/a/b/pull/1",
+    "https://github.com/a/b/pull/1#x",
+    "https://gitlab.com/a/b/pull/1",
+  ])("submit rejects pr_url %s", (pr_url) => {
+    const body = examples.find((e) => e.file === "SubmitRequest.json")!.body;
+    expect(parse("SubmitRequest", { ...body, pr_url }).success).toBe(false);
+  });
+
+  it("a cooldown names a unit exactly when it is per unit", () => {
+    const status = (cooldowns: unknown) =>
+      parse("StatusResponse", {
+        handle: "a",
+        leases: [],
+        cooldowns,
+        precision: { accepted: 0, rejected: 0, window_days: 30 },
+      }).success;
+    expect(status([{ scope: "handle", until: "2026-12-01T10:00:00Z" }])).toBe(true);
+    expect(status([{ scope: "unit", until: "2026-12-01T10:00:00Z" }])).toBe(false);
+  });
+
+  it("I4 — a status never reports more than two live leases", () => {
+    const body = examples.find((e) => e.file === "StatusResponse.json")!.body;
+    const lease = (body.leases as Json[])[0];
+    expect(parse("StatusResponse", { ...body, leases: [lease, lease, lease] }).success).toBe(false);
+  });
+});
+
+describe("JSON Schema", () => {
+  it("the committed schema is the generated one (run `npm run contract:emit`)", () => {
+    expect(JSON.parse(readFileSync(SCHEMA_FILE, "utf8"))).toEqual(buildJsonSchema());
+  });
+
+  it("every object in it forbids additional properties", () => {
+    const open: string[] = [];
+    const walk = (node: unknown, at: string): void => {
+      if (Array.isArray(node)) return node.forEach((n, i) => walk(n, `${at}/${i}`));
+      if (node === null || typeof node !== "object") return;
+      const obj = node as Json;
+      if (obj.type === "object" && obj.additionalProperties !== false) open.push(at);
+      for (const [key, value] of Object.entries(obj)) walk(value, `${at}/${key}`);
+    };
+    walk(buildJsonSchema(), "#");
+    expect(open).toEqual([]);
+  });
+});

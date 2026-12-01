@@ -21,7 +21,8 @@
     "dev": "tsx src/index.ts",
     "gate": "npm run typecheck && npm run lint && npm test && npm run mutate && npm run smoke",
     "mutate": "node scripts/mutate.mjs --self-test && node scripts/mutate.mjs",
-    "smoke": "npm run build && node scripts/smoke.mjs"
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "contract:emit": "tsx scripts/emit-desk-schema.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

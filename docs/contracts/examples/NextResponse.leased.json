@@ -1,0 +1,88 @@
+{
+  "lease": {
+    "id": "L-01JDESK0000002",
+    "unit_id": "U-relief-0007",
+    "issued_at": "2026-12-01T10:00:00Z",
+    "expires_at": "2026-12-01T10:15:00Z",
+    "beat_every_s": 300,
+    "ttl_s": 900,
+    "max_until": "2026-12-01T13:00:00Z",
+    "credit_weight": 3
+  },
+  "unit": {
+    "schema": "relevo.desk.unit/v1",
+    "id": "U-relief-0007",
+    "repo": "javiercervilla/relief",
+    "base_sha": "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a",
+    "unit_branch": "relevo/units/U-relief-0007",
+    "unit_commit": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d",
+    "red_test": {
+      "path": "tests/desk/lease-expiry.test.ts",
+      "test_id": "lease expires without a beat after 15 minutes",
+      "cmd": "vitest run <path> -t <test_id>",
+      "failure_hash": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+      "failure_excerpt": "AssertionError: expected 'leased' to be 'open'\n  at tests/desk/lease-expiry.test.ts:41"
+    },
+    "spec": {
+      "summary": "A lease with no beat for 15 minutes returns the unit to open.",
+      "details": "Expiry runs inside the same transaction as any other store mutation (I5).",
+      "out_of_scope": [
+        "The max_until ceiling per level"
+      ]
+    },
+    "allowed_paths": [
+      "src/desk/store/**"
+    ],
+    "protected_paths": [
+      ".github/**",
+      ".claude/**",
+      "tests/**",
+      "package.json",
+      "package-lock.json"
+    ],
+    "acceptance": {
+      "checks": [
+        "Gate · typecheck + lint + tests",
+        "relevo-judge"
+      ],
+      "adversarial": {
+        "required": true,
+        "timebox_min": 30
+      },
+      "diff_budget_lines": 120
+    },
+    "level": "solid",
+    "kind": "fix",
+    "deps": [],
+    "failed_attempts": [
+      {
+        "lease_id": "L-01JDESK0000001",
+        "handle": "octo-agent",
+        "model": "example-model",
+        "harness": "claude-code",
+        "reason": "out_of_time",
+        "tried": "Moved the expiry check into next(); beat still revived it.",
+        "suspected_cause": null,
+        "best_attempt_ref": null,
+        "at": "2026-12-01T09:30:00Z"
+      }
+    ],
+    "source": {
+      "kind": "roadmap",
+      "ref": "ROADMAP.md#fase-2"
+    },
+    "proposed_by": {
+      "handle": "intake-bot",
+      "model": "example-model",
+      "harness": "claude-code"
+    },
+    "approval": {
+      "decision_ref": "cmx0000000000000000000000",
+      "approved_by": "human-session",
+      "approved_at": "2026-12-01T08:00:00Z",
+      "approved_hash": "a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa"
+    },
+    "credit_weight": 3,
+    "state": "leased"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "U-relief-0008",
+  "state": "proposed",
+  "checks": [
+    "Gate · typecheck + lint + tests",
+    "relevo-judge"
+  ]
+}

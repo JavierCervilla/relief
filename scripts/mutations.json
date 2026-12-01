@@ -369,5 +369,82 @@
     "file": "src/schema/task.ts",
     "from": "      a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();",
     "to": "      a !== undefined && b !== undefined && a === b;"
+  },
+  {
+    "id": "DK1",
+    "what": "RELE-5 I10 — the unit stops being strict",
+    "file": "src/desk/unit.ts",
+    "from": "    state: UnitStateSchema,\n  })\n  .strict()",
+    "to": "    state: UnitStateSchema,\n  })\n  .loose()"
+  },
+  {
+    "id": "DK2",
+    "what": "RELE-5 I10 — the agent context accepts unknown keys (a credential)",
+    "file": "src/desk/protocol.ts",
+    "from": "join_sha256: Sha256Hex })\n  .strict();",
+    "to": "join_sha256: Sha256Hex })\n  .loose();"
+  },
+  {
+    "id": "DK3",
+    "what": "RELE-5 — release reasons widen to a free string",
+    "file": "src/desk/unit.ts",
+    "from": "  \"env_broken\",\n  \"other\",\n]);",
+    "to": "  \"env_broken\",\n  \"other\",\n  \"anything\",\n]);"
+  },
+  {
+    "id": "DK4",
+    "what": "RELE-5 — failure_excerpt loses its 4 KiB cap",
+    "file": "src/desk/unit.ts",
+    "from": "failure_excerpt: untrustedBlock(4 * KIB)",
+    "to": "failure_excerpt: untrustedBlock(1_000_000)"
+  },
+  {
+    "id": "DK5",
+    "what": "RELE-5 I9 — the hidden-codepoint filter drops the tag block and U+2028",
+    "file": "src/desk/primitives.ts",
+    "from": "\\u2028-\\u202e",
+    "to": "\\u202a-\\u202e"
+  },
+  {
+    "id": "DK6",
+    "what": "RELE-5 — credit no longer fixed by level",
+    "file": "src/desk/unit.ts",
+    "from": "unit.credit_weight !== CREDIT_WEIGHT[unit.level]",
+    "to": "unit.credit_weight < 0"
+  },
+  {
+    "id": "DK7",
+    "what": "RELE-5 I1 — an unapproved unit can circulate",
+    "file": "src/desk/unit.ts",
+    "from": "unit.state !== \"withdrawn\" && unit.approval === null",
+    "to": "unit.state !== \"withdrawn\" && unit.approval === undefined"
+  },
+  {
+    "id": "DK8",
+    "what": "RELE-5 — a verdict may carry a reason of the other kind",
+    "file": "src/desk/protocol.ts",
+    "from": "return s.reason !== null && rejected.has(s.reason);",
+    "to": "return s.reason !== null;"
+  },
+  {
+    "id": "DK9",
+    "what": "RELE-5 — summary accepts newlines",
+    "file": "src/desk/primitives.ts",
+    "from": "multiline || !NEWLINE_RE.test(s)",
+    "to": "true || !NEWLINE_RE.test(s)"
+  },
+  {
+    "id": "DK10",
+    "what": "RELE-5 — paths accept ..",
+    "file": "src/desk/primitives.ts",
+    "from": ".refine((p) => !p.split(\"/\").includes(\"..\"), \"no .. segment\")",
+    "to": ""
+  },
+  {
+    "id": "DK11",
+    "what": "RELE-5 — the tag block leaves the filter",
+    "file": "src/desk/primitives.ts",
+    "from": "\\u{e0000}-\\u{e007f}",
+    "to": "\\u{e0000}"
   }
 ]

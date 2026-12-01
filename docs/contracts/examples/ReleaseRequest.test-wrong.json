@@ -1,0 +1,6 @@
+{
+  "lease_id": "L-01JDESK0000002",
+  "reason": "test_wrong",
+  "tried": "Fixed expiry; the test asserts open but the spec says approved.",
+  "suspected_cause": "The assertion contradicts §2 of the spec."
+}

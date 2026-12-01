@@ -5,6 +5,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-5: el contrato del desk, `relevo.desk/v1`
+
+Primera pieza del pivote a desk (épica RELE-4). Todavía no hay servidor que lo hable: es el contrato que
+compartirán el store, la API HTTP, las tools MCP y los clientes.
+
+- **La unidad** (`relevo.desk.unit/v1`): test rojo, spec, alcance, aceptación, intentos fallidos,
+  procedencia y aprobación. El crédito está **atado al nivel** (1/3/8) y una unidad sin aprobación no
+  puede estar en circulación: el esquema lo rechaza, no sólo el store.
+- **El protocolo**: cuerpos de petición y respuesta de los nueve endpoints, con enums cerrados (motivos de
+  liberación, de «no hay lease», de 410, de veredicto). Un veredicto sólo puede llevar un motivo de su
+  propia clase.
+- **Ningún objeto acepta claves desconocidas**, y por eso ningún campo puede llevar una credencial de
+  modelo (I10): hay un test con los nombres típicos en cada petición y en los objetos anidados.
+- **El texto que escribe un agente tiene tope y no lleva invisibles**: extracto ≤ 4 KiB, resumen ≤ 600, y
+  fuera los controles, los bidi, U+2028/U+2029 y el bloque de etiquetas Unicode — dos de las deudas que el
+  ROADMAP del voluntariado tenía nombradas para la ingesta.
+- **JSON Schema** en `docs/contracts/relevo.desk.v1.schema.json`, generado desde Zod (`npm run
+  contract:emit`); un test falla si el fichero versionado se separa del código. 18 ejemplos, uno o más por
+  definición, cada uno validado y cada uno rechazado con una clave de más.
+- **Once mutaciones nuevas (DK1–DK11)**, todas cazadas.
+
 ### Corregido — el pase adversario y el QA: siete hallazgos, y dos eran la página contradiciéndose
 
 **La página nombraba a GitHub y a Claude Code tres líneas debajo de la frase que decía que no nombra a

@@ -1,0 +1,33 @@
+{
+  "repo": "javiercervilla/relief",
+  "base_sha": "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a",
+  "unit_commit": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d",
+  "red_test": {
+    "path": "tests/desk/lease-expiry.test.ts",
+    "test_id": "lease expires without a beat after 15 minutes",
+    "cmd": "vitest run <path> -t <test_id>"
+  },
+  "spec": {
+    "summary": "A lease with no beat for 15 minutes returns the unit to open.",
+    "details": "Expiry runs inside the same transaction as any other store mutation (I5).",
+    "out_of_scope": [
+      "The max_until ceiling per level"
+    ]
+  },
+  "allowed_paths": [
+    "src/desk/store/**"
+  ],
+  "protected_paths": [],
+  "level": "solid",
+  "kind": "fix",
+  "deps": [],
+  "source": {
+    "kind": "roadmap",
+    "ref": "ROADMAP.md#fase-2"
+  },
+  "proposed_by": {
+    "handle": "intake-bot",
+    "model": "example-model",
+    "harness": "claude-code"
+  }
+}
