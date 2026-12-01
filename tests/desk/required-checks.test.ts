@@ -55,4 +55,12 @@ describe("desk.config.json required_checks", () => {
   it.each(loadDeskConfig("desk.config.json").required_checks)("«%s» is a job name ci.yml produces", (check) => {
     expect(ciNames).toContain(check);
   });
+
+  // Design §4/§7: the security ladder (secrets, SAST, dependency CVEs) is part of every unit's
+  // acceptance. Without it J5 would accept a submission that leaks a secret while CI is red.
+  it("requires the security ladder", () => {
+    expect(loadDeskConfig("desk.config.json").required_checks).toContain(
+      "Guardián · escalera de seguridad (secretos + SAST + deps)",
+    );
+  });
 });

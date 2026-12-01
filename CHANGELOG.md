@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Seguridad — la escalera de seguridad, exigida a toda unidad
+
+`desk.config.json` no la tenía en `required_checks` (venía así de RELE-7), y el diseño (§7) la pide en la
+aceptación: sin ella, el juez habría aceptado un envío que filtra un secreto o mete un patrón SAST con el
+CI de seguridad en rojo. Añadida, con un test que lo fija y su mutación. La contrapartida es fallar cerrado:
+un aviso nuevo de dependencias en `main` deja las propuestas en `base_checks_red` hasta arreglarlo.
+
 ### Retirado — RELE-8: la superficie de voluntariado
 
 Cuarta pieza del pivote a desk (épica RELE-4, decisión P6): el Relevo de voluntariado sale del repo y lo

@@ -1104,5 +1104,12 @@
     "file": ".github/workflows/ci.yml",
     "from": "        shard: [1, 2, 3, 4]",
     "to": "        shard: [1, 2, 3]"
+  },
+  {
+    "id": "RC3",
+    "what": "RELE-8 — the security ladder is no longer a required check (design §7)",
+    "file": "desk.config.json",
+    "from": "    \"Guardián · escalera de seguridad (secretos + SAST + deps)\",\n",
+    "to": ""
   }
 ]

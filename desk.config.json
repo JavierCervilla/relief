@@ -13,6 +13,7 @@
   ],
   "required_checks": [
     "Gate · typecheck + lint + tests",
+    "Guardián · escalera de seguridad (secretos + SAST + deps)",
     "Gate · la batería sabe ponerse roja (1/4)",
     "Gate · la batería sabe ponerse roja (2/4)",
     "Gate · la batería sabe ponerse roja (3/4)",
