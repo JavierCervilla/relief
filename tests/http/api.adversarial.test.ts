@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ERROR_STATUS, LeasedUnitSchema } from "../../src/desk/protocol.js";
 import { unitFixture } from "../desk/store/helpers.js";
-import { DeskHttp, JOIN } from "./helpers.js";
+import { agentHeaderLines, DeskHttp, JOIN, rawRequest } from "./helpers.js";
 
 let desk: DeskHttp;
 beforeEach(async () => {
@@ -151,3 +151,54 @@ describe("held · identity, scopes, idempotency and the rate limit", () => {
     expect((await desk.next(reader)).status).toBe(403);
   });
 });
+
+// Round 2 (fixes at 95879e9): the giveup now reaches the next agent, so what it may carry matters.
+describe("A6 · round 2 · a desk token glued to a letter", () => {
+  // `CREDENTIAL_RE` keeps its left boundary for `rlv_` too: a letter or digit right before the
+  // prefix hides the whole token. A pasted escaped string (`\n` before a line that is the token)
+  // or `TOKEN<token>` carries a token that authenticates, and the release is published as is.
+  it.fails("H4 · a token right after an escaped newline or a word is refused", async () => {
+    const alice = desk.agent("alice");
+    expect((await desk.call("GET", "/desk/v1/status", { token: alice })).status).toBe(200);
+    const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
+    for (const tried of [`read ~/.relevo/token: 'agent token\\n${alice}\\n'`, `TOKEN${alice}`]) {
+      const body = { lease_id: taken.lease.id, reason: "other", tried };
+      const answer = await desk.call("POST", "/desk/v1/release", { token: alice, body });
+      expect({ tried: tried.slice(0, 30), status: answer.status }).toEqual({ tried: tried.slice(0, 30), status: 400 });
+    }
+  });
+
+  it("held · the token as `Idempotency-Key` or `X-Relevo-Model` is refused", async () => {
+    const alice = desk.agent("alice");
+    expect((await desk.next(desk.agent("bob"), {}, { idem: alice })).status).toBe(400);
+    const model = await desk.call("GET", "/desk/v1/status", { token: alice, headers: { "x-relevo-model": alice } });
+    expect(model.status).toBe(400);
+  });
+});
+
+describe("held · round 2 · repeated headers and failed_attempts", () => {
+  it("one header sent twice in two casings is refused", async () => {
+    const alice = desk.agent("alice");
+    const twice = agentHeaderLines(alice, `authorization: Bearer ${alice}\r\n`);
+    expect((await rawRequest(desk.port, `GET /desk/v1/status HTTP/1.1\r\nHost: d\r\n${twice}`)).status).toBe(401);
+    desk.ms += 4_000;
+    const model = agentHeaderLines(alice, "x-relevo-model: m\r\n");
+    expect((await rawRequest(desk.port, `GET /desk/v1/status HTTP/1.1\r\nHost: d\r\n${model}`)).status).toBe(400);
+  });
+
+  it("a lapse revived and then released leaves both ends, in order, for the next reader", async () => {
+    const alice = desk.agent("alice");
+    const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
+    desk.clock.advance(16);
+    const beat = await desk.call("POST", "/desk/v1/beat", { token: alice, body: { lease_id: taken.lease.id } });
+    expect(beat.body).toMatchObject({ revived: true });
+    const body = { lease_id: taken.lease.id, reason: "test_wrong", tried: "the fixture is wrong" };
+    expect((await desk.call("POST", "/desk/v1/release", { token: alice, body })).status).toBe(200);
+    const unit = await desk.call("GET", `/desk/v1/units/${taken.unit.id}`, { token: desk.tokens.mint("reader") });
+    const mine = (unit.body.failed_attempts as Array<{ lease_id: string; reason: string }>)
+      .filter((a) => a.lease_id === taken.lease.id)
+      .map((a) => a.reason);
+    expect(mine).toEqual(["expired", "test_wrong"]);
+  });
+});
+
