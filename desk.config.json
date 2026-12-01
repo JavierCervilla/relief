@@ -14,14 +14,16 @@
   "required_checks": [
     "Gate · typecheck + lint + tests",
     "Guardián · escalera de seguridad (secretos + SAST + deps)",
-    "Gate · la batería sabe ponerse roja (1/8)",
-    "Gate · la batería sabe ponerse roja (2/8)",
-    "Gate · la batería sabe ponerse roja (3/8)",
-    "Gate · la batería sabe ponerse roja (4/8)",
-    "Gate · la batería sabe ponerse roja (5/8)",
-    "Gate · la batería sabe ponerse roja (6/8)",
-    "Gate · la batería sabe ponerse roja (7/8)",
-    "Gate · la batería sabe ponerse roja (8/8)"
+    "Gate · la batería sabe ponerse roja (1/10)",
+    "Gate · la batería sabe ponerse roja (2/10)",
+    "Gate · la batería sabe ponerse roja (3/10)",
+    "Gate · la batería sabe ponerse roja (4/10)",
+    "Gate · la batería sabe ponerse roja (5/10)",
+    "Gate · la batería sabe ponerse roja (6/10)",
+    "Gate · la batería sabe ponerse roja (7/10)",
+    "Gate · la batería sabe ponerse roja (8/10)",
+    "Gate · la batería sabe ponerse roja (9/10)",
+    "Gate · la batería sabe ponerse roja (10/10)"
   ],
   "diff_budget_lines": { "warmup": 40, "solid": 120, "hard": 400 },
   "max_pending_proposals": 5
