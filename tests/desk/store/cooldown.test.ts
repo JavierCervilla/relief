@@ -42,6 +42,21 @@ describe("I14 — three lapses in a row put the handle in cooldown for 60 min", 
     expect(next(a, "alice").lease).not.toBeNull();
   });
 
+  it("three lapses found in one sweep are counted in time order: the cooldown is dated at the latest", () => {
+    lapse();
+    const beaten = leaseId(next(a, "alice"));
+    next(a, "alice", { another: true });
+    next(a, "bob");
+    h.clock.advance(5);
+    a.beat("alice", beaten);
+    // 10:30 alice and bob lapse, 10:35 alice's beaten lease; nobody sweeps until 10:40.
+    h.clock.advance(20);
+    expect(checkedStatus(a, "alice").cooldowns[0]).toEqual({ scope: "handle", until: "2026-12-01T11:35:00.000Z" });
+    expect(checkedStatus(a, "bob").cooldowns).toEqual([
+      { scope: "unit", unit_id: "U-relief-0001", until: "2026-12-01T11:30:00.000Z" },
+    ]);
+  });
+
   it("a cooldown restarts the count: after it one more lapse does not re-trigger, three do", () => {
     lapse();
     lapse();
@@ -55,10 +70,18 @@ describe("I14 — three lapses in a row put the handle in cooldown for 60 min", 
 
   it("a lapse counts even if a beat revives the lease afterwards", () => {
     lapse();
-    lapse();
     const id = lapse();
     expect(a.beat("alice", id)).toMatchObject({ revived: true });
-    expect(whyNone(next(a, "alice", { another: true }))).toBe("cooldown");
+    h.clock.advance(15);
+    expect(whyNone(next(a, "alice"))).toBe("cooldown");
+  });
+
+  it("the third lapse cannot be revived: the cooldown wins over the revive", () => {
+    lapse();
+    lapse();
+    const id = lapse();
+    expectGone(a.beat("alice", id), "lease_lost");
+    expect(checkedStatus(a, "alice").leases).toEqual([]);
   });
 });
 

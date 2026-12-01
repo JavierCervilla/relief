@@ -63,7 +63,7 @@ export function unitCooldowns(db: DatabaseSync, handle: string, now: number): Ar
   const rows = db
     .prepare(
       `SELECT unit_id, MAX(at) AS ended FROM unit_cooldowns WHERE handle = $handle AND at > $since
-       GROUP BY unit_id ORDER BY unit_id LIMIT 99`,
+       GROUP BY unit_id ORDER BY unit_id`,
     )
     .all({ handle, since: now - COOLDOWN_MS }) as Array<{ unit_id: string; ended: number }>;
   return rows.map((r) => ({ unit_id: r.unit_id, until: r.ended + COOLDOWN_MS }));

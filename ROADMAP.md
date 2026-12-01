@@ -14,6 +14,8 @@ esta sección (fases 0–4 del voluntariado) queda como histórico hasta que REL
       endpoints, JSON Schema versionado en `docs/contracts/` con test de deriva, y ejemplos verificados
 - [x] **RELE-6 · Store transaccional SQLite con los invariantes del lease** (I3, I4, I5, I12, I14), cada uno
       con su mutación vista en rojo
+- [x] **RELE-24 · Fix forward del store**: revivir respeta I4 e I14, `status` no corta los enfriamientos,
+      y dos mutantes supervivientes cazados
 - [ ] RELE-7 · Hash de aprobación y validación mecánica de propuestas (I2, I11)
 - [ ] RELE-8 · Retirar la superficie de voluntariado y migrar los invariantes probados
 - [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit

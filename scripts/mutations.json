@@ -806,10 +806,10 @@
   },
   {
     "id": "DS14",
-    "what": "I4 — a revive makes a third live lease",
+    "what": "I4 — a revive ignores the handle's live leases (a third one)",
     "file": "src/desk/store/lease-ops.ts",
-    "from": "liveLeases(db, handle).length >= MAX_LIVE_LEASES",
-    "to": "false"
+    "from": "  if (liveLeases(db, handle).length > 0) return false;\n",
+    "to": ""
   },
   {
     "id": "DS15",
@@ -887,5 +887,47 @@
     "file": "src/desk/store/sqlite-store.ts",
     "from": "HandleSchema.parse(h).toLowerCase()",
     "to": "HandleSchema.parse(h)"
+  },
+  {
+    "id": "DS23",
+    "what": "I4 — a revive gives a second live lease to a handle that never asked for another",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "liveLeases(db, handle).length > 0",
+    "to": "liveLeases(db, handle).length > 1"
+  },
+  {
+    "id": "DS24",
+    "what": "I14 — a revive hands a live lease to a handle in cooldown",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "return handleCooldownUntil(db, handle, now) === null;",
+    "to": "return true;"
+  },
+  {
+    "id": "DS25",
+    "what": "status — reports at most 99 unit cooldowns while next withholds more",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "GROUP BY unit_id ORDER BY unit_id`",
+    "to": "GROUP BY unit_id ORDER BY unit_id LIMIT 99`"
+  },
+  {
+    "id": "DS26",
+    "what": "status — the contract caps unit cooldowns at 100 again",
+    "file": "src/desk/protocol.ts",
+    "from": "cooldowns: z.array(CooldownSchema).max(1000),",
+    "to": "cooldowns: z.array(CooldownSchema).max(100),"
+  },
+  {
+    "id": "DS27",
+    "what": "I14 — lapses of one sweep are counted latest first (cooldown misdated)",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "ORDER BY expires_at, rowid",
+    "to": "ORDER BY expires_at DESC, rowid"
+  },
+  {
+    "id": "DS28",
+    "what": "busy timeout — a second connection fails at once instead of waiting for the lock",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "new DatabaseSync(path, { timeout: busyTimeoutMs })",
+    "to": "new DatabaseSync(path)"
   }
 ]

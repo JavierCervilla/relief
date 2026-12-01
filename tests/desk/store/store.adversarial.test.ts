@@ -234,7 +234,7 @@ describe("A1 handles — case and Unicode", () => {
 });
 
 describe("A6 I4 — the second live lease only with another: true", () => {
-  it.fails("a revive does not give a second live lease to a handle that never asked for another", () => {
+  it("a revive does not give a second live lease to a handle that never asked for another", () => {
     seed(1, 2);
     const old = lid(nx(a, "alice"));
     ms += 16 * MIN;
@@ -248,7 +248,7 @@ describe("A6 I4 — the second live lease only with another: true", () => {
 });
 
 describe("A6 I14 — a handle in cooldown receives no lease for 60 min", () => {
-  it.fails("a revive during the I14 cooldown does not hand the handle a live lease", () => {
+  it("a revive during the I14 cooldown does not hand the handle a live lease", () => {
     seed(1, 2, 3);
     nx(a, "alice");
     ms += 15 * MIN;
@@ -264,7 +264,7 @@ describe("A6 I14 — a handle in cooldown receives no lease for 60 min", () => {
 });
 
 describe("A10 status() consistency with next()", () => {
-  it.fails("status lists every unit next() withholds from the handle (more than 99 unit cooldowns)", () => {
+  it("status lists every unit next() withholds from the handle (more than 99 unit cooldowns)", () => {
     const N = 120;
     for (let n = 1; n <= N; n += 1) a.seed(unitFixture(n));
     for (let n = 1; n <= N; n += 1) {
