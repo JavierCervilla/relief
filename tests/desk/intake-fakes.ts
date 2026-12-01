@@ -54,6 +54,7 @@ export const added = (path: string, extra: Partial<FileChange> = {}): FileChange
   oldMode: "000000",
   newMode: "100644",
   binary: false,
+  tooLarge: false,
   ...extra,
 });
 
@@ -82,7 +83,7 @@ export const run = (status: "passed" | "failed", output = RED_OUTPUT, extra: Par
   exitCode: status === "failed" ? 1 : 0,
   output,
   loadError: false,
-  cases: [{ ancestorTitles: [], title: TEST_ID, status }],
+  cases: [{ file: RED_PATH, ancestorTitles: [], title: TEST_ID, status }],
   ...extra,
 });
 

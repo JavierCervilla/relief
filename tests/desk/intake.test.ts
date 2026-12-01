@@ -39,7 +39,7 @@ describe("intake — a valid proposal becomes a proposed, unapproved unit", () =
     expect(unit).toMatchObject({ state: "proposed", approval: null, failed_attempts: [], credit_weight: 3 });
     expect(unit.acceptance.diff_budget_lines).toBe(w.config.diff_budget_lines.solid);
     expect(result.approvedHash).toBe(approvalHash(unit));
-    expect(unit.red_test.failure_excerpt).toContain("tests/desk/lease-expiry.test.ts > expired (<duration>)");
+    expect(unit.red_test.failure_excerpt).toContain("FAIL <root>/tests/desk/lease-expiry.test.ts > expired (12ms)");
     expect(w.runner.requests[0]?.argv).toEqual(["npx", "vitest", "run", RED_PATH, "-t", `^${unit.red_test.test_id}$`]);
   });
 
@@ -78,6 +78,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     ["a symlink", "special_file", (w, p) => (w.git.diff.push(added("tests/l.test.ts", { newMode: "120000" })), p)],
     ["a submodule", "special_file", (w, p) => (w.git.diff.push(added("tests/s.test.ts", { newMode: "160000" })), p)],
     ["an executable", "special_file", (w, p) => (w.git.diff.push(added("tests/x.test.ts", { newMode: "100755" })), p)],
+    ["a file too large to read", "file_too_large", (w, p) => (w.git.diff.push(added("tests/h.test.ts", { tooLarge: true })), p)],
     ["a binary", "binary_file", (w, p) => (w.git.diff.push(added("tests/b.test.ts", { binary: true })), p)],
     ["a mode change", "mode_change", (w, p) => (w.git.diff.push(added("tests/m.test.ts", { status: "M", oldMode: "100644", newMode: "100755" })), p)],
     ["a diff too large to read", "diff_too_large", (w, p) => ((w.git.tooLarge = true), p)],
@@ -114,7 +115,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     ["a file that fails to load (exit 1, no case)", "load_error", [{ ...failed("SyntaxError"), loadError: true, cases: [] }]],
     ["a load error on the 3rd run only", "load_error", [failed("boom"), failed("boom"), { ...failed("x"), loadError: true }]],
     ["no case selected, exit 1", "red_not_isolated", [{ ...failed("No test found"), cases: [] }]],
-    ["only skipped cases", "red_not_isolated", [{ ...failed("x"), cases: [{ ancestorTitles: [], title: TEST_ID, status: "skipped" }] }]],
+    ["only skipped cases", "red_not_isolated", [{ ...failed("x"), cases: [{ file: RED_PATH, ancestorTitles: [], title: TEST_ID, status: "skipped" }] }]],
     [
       "-t matched two cases (substring)",
       "red_not_isolated",
@@ -122,16 +123,21 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
         {
           ...failed("x"),
           cases: [
-            { ancestorTitles: [], title: TEST_ID, status: "failed" },
-            { ancestorTitles: [], title: `${TEST_ID} again`, status: "passed" },
+            { file: RED_PATH, ancestorTitles: [], title: TEST_ID, status: "failed" },
+            { file: RED_PATH, ancestorTitles: [], title: `${TEST_ID} again`, status: "passed" },
           ],
         },
       ],
     ],
     [
+      "the red case is in another file than red_test.path",
+      "red_wrong_file",
+      [{ ...failed("x"), cases: [{ file: `${RED_PATH}.bak.test.ts`, ancestorTitles: [], title: TEST_ID, status: "failed" }] }],
+    ],
+    [
       "the case that ran sits in a describe the id does not name",
       "test_id_mismatch",
-      [{ ...failed("x"), cases: [{ ancestorTitles: ["suite"], title: TEST_ID, status: "failed" }] }],
+      [{ ...failed("x"), cases: [{ file: RED_PATH, ancestorTitles: ["suite"], title: TEST_ID, status: "failed" }] }],
     ],
   ];
 
@@ -143,7 +149,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
   });
 
   it("a case inside describes is named by its path joined with \" > \", the form -t matches", async () => {
-    const nested = { ancestorTitles: ["store", "expiry"], title: "lapses (15 min)", status: "failed" as const };
+    const nested = { file: RED_PATH, ancestorTitles: ["store", "expiry"], title: "lapses (15 min)", status: "failed" as const };
     w.runner.results = [run("failed", "boom", { cases: [nested] })];
     const withId = (testId: string) => ({ ...proposal(), red_test: { path: RED_PATH, test_id: testId, cmd: "vitest-one" } });
     expect(reasonOf(await intake(withId("store expiry lapses (15 min)"), w))).toBe("test_id_mismatch");

@@ -28,6 +28,7 @@ const AssertionSchema = z.object({
 const ReportSchema = z.object({
   testResults: z.array(
     z.object({
+      name: z.string(),
       status: z.string(),
       message: z.string().optional(),
       assertionResults: z.array(AssertionSchema),
@@ -41,18 +42,32 @@ function statusOf(status: string): CaseStatus {
   return "skipped";
 }
 
+/** vitest names a file by its absolute path; the desk names it relative to the checkout. */
+function relativeTo(root: string, name: string): string {
+  let end = root.length;
+  while (end > 0 && root.charCodeAt(end - 1) === 47) end--;
+  const prefix = `${root.slice(0, end)}/`;
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name;
+}
+
 /**
- * The per-case part of a RunResult from vitest's JSON report (`--reporter=json`). A file that
- * failed with a message failed outside its cases (it did not load, or a hook threw): that is a
- * load error. A report that does not parse is one too: no evidence is no red.
+ * The per-case part of a RunResult from vitest's JSON report (`--reporter=json`), each case with
+ * its file relative to `root`. A file that failed with a message failed outside its cases (it did
+ * not load, or a hook threw): that is a load error. A report that does not parse is one too: no
+ * evidence is no red.
  */
-export function parseVitestJson(report: unknown): Pick<RunResult, "loadError" | "cases"> {
+export function parseVitestJson(report: unknown, root: string): Pick<RunResult, "loadError" | "cases"> {
   const parsed = ReportSchema.safeParse(report);
   if (!parsed.success) return { loadError: true, cases: [] };
   const files = parsed.data.testResults;
   const loadError = files.some((f) => f.status === "failed" && (f.message ?? "") !== "");
   const cases: CaseResult[] = files.flatMap((f) =>
-    f.assertionResults.map((a) => ({ ancestorTitles: a.ancestorTitles, title: a.title, status: statusOf(a.status) })),
+    f.assertionResults.map((a) => ({
+      file: relativeTo(root, f.name),
+      ancestorTitles: a.ancestorTitles,
+      title: a.title,
+      status: statusOf(a.status),
+    })),
   );
   return { loadError, cases };
 }

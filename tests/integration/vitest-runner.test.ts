@@ -5,19 +5,22 @@
  */
 
 import { execFile } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadDeskConfig, resolveCommand } from "../../src/desk/config.js";
+import { intake } from "../../src/desk/intake.js";
 import { casePath, type RunResult } from "../../src/desk/ports.js";
 import { parseVitestJson } from "../../src/desk/vitest-report.js";
+import { added, proposal, world } from "../desk/intake-fakes.js";
 
 const VITEST = resolve("node_modules/vitest/vitest.mjs");
 const INNER = "inner (x.y)+?";
 const META = "a.b (c)+? [d] $e ^f |g";
+const SIB = "tests/sib.test.ts";
 
 const FIXTURE = `import { describe, expect, it } from "vitest";
 describe("outer", () => {
@@ -49,7 +52,7 @@ function runVitest(name: string, path: string, testId: string): Promise<void> {
       } catch {
         // No report: parseVitestJson turns that into a load error.
       }
-      runs[name] = parseVitestJson(parsed);
+      runs[name] = parseVitestJson(parsed, dir);
       done();
     });
   });
@@ -59,11 +62,16 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), "desk-vitest-"));
   writeFileSync(join(dir, "fixture.test.ts"), FIXTURE);
   writeFileSync(join(dir, "broken.test.ts"), 'import "./missing.js";\nit("x", () => {});\n');
+  // `vitest run tests/sib.test.ts` also runs this sibling: the path filter is a substring.
+  mkdirSync(join(dir, "tests"));
+  writeFileSync(join(dir, SIB), 'import { it } from "vitest";\nit("other", () => {});\n');
+  writeFileSync(join(dir, `${SIB}.bak.test.ts`), 'import { expect, it } from "vitest";\nit("case", () => { expect(1).toBe(2); });\n');
   await Promise.all([
     runVitest("one", "fixture.test.ts", `outer > ${INNER} > case one`),
     runVitest("meta", "fixture.test.ts", `outer > ${INNER} > ${META}`),
     runVitest("spaces", "fixture.test.ts", `outer ${INNER} case one`),
     runVitest("broken", "broken.test.ts", "x"),
+    runVitest("sibling", SIB, "case"),
   ]);
 }, 90_000);
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -87,5 +95,19 @@ describe("test_id against real vitest", () => {
 
   it("a file that does not load is a load error with no case", () => {
     expect(runs.broken).toEqual({ loadError: true, cases: [] });
+  });
+
+  it("a sibling whose path contains red_test.path runs too, and intake refuses its case", async () => {
+    expect(ran("sibling").map((c) => [c.file, casePath(c), c.status])).toEqual([[`${SIB}.bak.test.ts`, "case", "failed"]]);
+    const w = world();
+    try {
+      w.git.diff = [added(SIB), added(`${SIB}.bak.test.ts`)];
+      w.runner.results = [{ exitCode: 1, output: "FAIL", root: dir, ...(runs.sibling ?? { loadError: true, cases: [] }) }];
+      const base = proposal();
+      const result = await intake({ ...base, red_test: { path: SIB, test_id: "case", cmd: "vitest-one" } }, w);
+      expect(result.accepted ? "accepted" : result.reason).toBe("red_wrong_file");
+    } finally {
+      w.store.close();
+    }
   });
 });

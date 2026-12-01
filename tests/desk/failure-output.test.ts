@@ -16,11 +16,11 @@ describe("failure output normalization — exactly what is documented, determini
     ["ANSI colour (CSI)", "\u001b[31mFAIL\u001b[39m x", "FAIL x"],
     ["ANSI cursor and OSC hyperlink", "\u001b[2K\u001b]8;;http://x\u0007link\u001b]8;;\u001b\\ ok", "link ok"],
     ["CRLF and lone CR", "a\r\nb\rc", "a\nb\nc"],
-    ["the run's root", "/tmp/run-7/tests/a.test.ts:4:2", "tests/a.test.ts:4:2", "/tmp/run-7"],
-    ["the run's root with a trailing slash", "/tmp/run-7/tests/a.test.ts", "tests/a.test.ts", "/tmp/run-7/"],
-    ["other absolute paths", "at f (/home/u/node_modules/v/i.js:1:2)", "at f (<abs>:1:2)"],
-    ["file:// URLs", "at file:///home/u/x.js:3", "at <abs>:3"],
-    ["Windows paths", "at C:\\Users\\u\\x.ts:3", "at <abs>:3"],
+    ["the run's root", "/tmp/run-7/tests/a.test.ts:4:2", "<root>/tests/a.test.ts:4:2", "/tmp/run-7"],
+    ["the run's root with a trailing slash", "at file:///tmp/run-7/a.ts", "at file://<root>/a.ts", "/tmp/run-7/"],
+    ["only the root, not a longer sibling", "/tmp/run-70/a.ts /tmp/run-7/a.ts", "/tmp/run-70/a.ts <root>/a.ts", "/tmp/run-7"],
+    ["other absolute paths are kept", "at f (/home/u/node_modules/v/i.js:1:2)", "at f (/home/u/node_modules/v/i.js:1:2)"],
+    ["Windows paths are kept", "at C:\\Users\\u\\x.ts:3", "at C:\\Users\\u\\x.ts:3"],
     ["ISO timestamps", "start 2026-12-01T10:00:00.123Z end 2026-12-01 10:00:00+01:00", "start <time> end <time>"],
     ["clock times", "Start at 05:22:28 and 9:05:07.5", "Start at <time> and <time>"],
     ["durations", "(12ms) 1.5 s 3\u00b5s 4us 7ns 2min Duration 464ms", "(<duration>) <duration> <duration> <duration> <duration> <duration> Duration <duration>"],
@@ -32,6 +32,12 @@ describe("failure output normalization — exactly what is documented, determini
   it("keeps what tells two failures apart: numbers, relative paths, a fraction, a URL", () => {
     const text = "expected 3/4 to be 5 in src/a.ts:10 see https://example.com/a/b";
     expect(norm(text)).toBe(text);
+  });
+
+  it("URL routes and /regex/ literals are values: different ones hash differently", () => {
+    const failure = (got: string) => failureHash(norm(`AssertionError: expected '${got}' to be '/units'`, "/tmp/r"));
+    expect(failure("/units/x")).not.toBe(failure("/admin/purge"));
+    expect(failure("/a+/")).not.toBe(failure("/b+/"));
   });
 
   it("two runs differing only in noise hash the same; a different assertion does not", () => {
@@ -86,6 +92,13 @@ describe("failure output normalization — linear on agent-controlled output", (
 });
 
 describe("failure excerpt — at most 4 KiB, fit for the untrusted-text contract", () => {
+  it("is the run's own output: ANSI and root replaced, times, durations and paths as printed", () => {
+    const output = "\u001b[31mFAIL\u001b[0m /tmp/run-1/tests/a.test.ts 10:00:01 (12ms)\r\nexpected '/units/x' to be '/units'  \n";
+    expect(failureExcerpt(output, "/tmp/run-1")).toBe(
+      "FAIL <root>/tests/a.test.ts 10:00:01 (12ms)\nexpected '/units/x' to be '/units'",
+    );
+  });
+
   it("keeps the head within 4096 UTF-8 bytes, also with multibyte characters", () => {
     for (const unit of ["x", "\u00e9", "\u20ac"]) {
       const excerpt = failureExcerpt(unit.repeat(5000));

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { binaryPaths, ExecGitPort, parseRaw } from "../../src/desk/git-port.js";
-import type { FileChange } from "../../src/desk/ports.js";
+import { MAX_BLOB_BYTES, MAX_BLOBS_READ, type FileChange } from "../../src/desk/ports.js";
 
 /** A throwaway repo, isolated from the user's git config (signing, hooks, templates). */
 class TempRepo {
@@ -56,6 +56,12 @@ beforeAll(() => {
   repo.git("update-index", "--add", "--cacheinfo", `160000,${sha.base},vendor/sub`);
   repo.git("commit", "-q", "-m", "submodule");
   sha.sub = repo.git("rev-parse", "HEAD");
+  repo.write("tests/late.test.ts", Buffer.concat([Buffer.from(`//${"x".repeat(9000)}\n`), Buffer.from([0xff, 0xfe])]));
+  repo.write("tests/huge.test.ts", "a".repeat(MAX_BLOB_BYTES + 1));
+  repo.write("tests/fine.test.ts", "// caf\u00e9\n");
+  sha.content = repo.commit("content checks");
+  for (let i = 0; i <= MAX_BLOBS_READ; i++) repo.write(`tests/many/${i}.test.ts`, `// ${i}\n`);
+  sha.many = repo.commit("too many files");
   port = new ExecGitPort(repo.dir);
 });
 afterAll(() => rmSync(repo.dir, { recursive: true, force: true }));
@@ -83,6 +89,18 @@ describe("GitPort over real git, against a temp repo", () => {
     expect(await port.changes(sha.head ?? "", sha.sub ?? "")).toEqual([
       expect.objectContaining({ status: "A", path: "vendor/sub", newMode: "160000" }),
     ]);
+  });
+
+  it("reads every added blob whole: invalid UTF-8 past byte 8000 is binary, an oversized file is tooLarge", async () => {
+    const changes = (await port.changes(sha.sub ?? "", sha.content ?? "")) as FileChange[];
+    const byPath = Object.fromEntries(changes.map((c) => [c.path, c]));
+    expect(byPath["tests/late.test.ts"]).toMatchObject({ binary: true, tooLarge: false });
+    expect(byPath["tests/huge.test.ts"]).toMatchObject({ tooLarge: true });
+    expect(byPath["tests/fine.test.ts"]).toMatchObject({ binary: false, tooLarge: false });
+  });
+
+  it("more added files than it reads is too_large, before reading any", async () => {
+    expect(await port.changes(sha.content ?? "", sha.many ?? "")).toEqual({ error: "too_large" });
   });
 
   it("a diff larger than the buffer is a typed too_large, not a throw", async () => {

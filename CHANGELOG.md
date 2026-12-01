@@ -22,11 +22,15 @@ sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/
   propuestas, el commit cuelga solo de la base, su diff solo añade ficheros de test (sin binarios,
   enlaces, submódulos ni cambios de modo), checks en verde en la base; y al final el test se corre tres
   veces y tiene que fallar las tres con la misma huella. El rojo se lee caso a caso, no del código de
-  salida: en cada pasada el fichero carga, corre exactamente un caso, su ruta (los `describe` y su
-  título, unidos por « > ») es exactamente el `test_id` y es ese caso el que falla. El desk nunca pasa
+  salida: en cada pasada el fichero carga, corre exactamente un caso, es del fichero `red_test.path`
+  (vitest filtra ficheros por subcadena), su ruta (los `describe` y su título, unidos por « > ») es
+  exactamente el `test_id` y es ese caso el que falla. El desk nunca pasa
   el `test_id` tal cual a `-t`: lo pasa anclado y escapado, y un test contra el vitest instalado
   comprueba que así se selecciona ese caso y solo ese. La huella se calcula sobre el primer MiB de
-  salida, sin colores, horas, duraciones ni rutas absolutas, en tiempo lineal (una salida hostil no
+  salida, sin colores, horas ni duraciones y con el directorio de la ejecución cambiado por `<root>`;
+  ninguna otra ruta se toca, porque una ruta de URL o una expresión regular en una aserción es lo que
+  el fallo compara. Lo que lee la persona es la salida real de la primera ejecución (sin colores y con
+  `<root>`, horas y duraciones tal cual), hasta 4 KiB. Todo en tiempo lineal (una salida hostil no
   bloquea el desk). Cada rechazo lleva su motivo.
 - **Publicar exige el hash actual, y cada aprobación sirve una sola vez**: una aprobación de otra versión
   de la unidad no la publica, y una decisión del ledger que ya publicó no vuelve a publicar (tampoco
@@ -34,9 +38,11 @@ sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/
   nadie la recibe; se abre sola cuando se mergean.
 - **`GitPort` real** sobre `git`, sin shell, con un entorno mínimo (sin la configuración global ni la del
   sistema) y con cada SHA validado antes de llegar a git, probado contra repos temporales; un diff
-  demasiado grande es un rechazo con motivo, no un error.
+  demasiado grande es un rechazo con motivo, no un error. Lee entero cada fichero añadido (hasta 256 KiB
+  cada uno y 50 ficheros): un byte NUL o UTF-8 inválido en cualquier punto es binario, no solo en los
+  primeros 8000 bytes que mira git.
 - Cada regla de la verificación del plan, y cada motivo de rechazo y de `publish`, tiene un test y una
-  mutación vista en rojo (RI1–RI63).
+  mutación vista en rojo (RI1–RI72).
 
 ### Corregido — RELE-24: arreglo hacia delante del store del desk
 

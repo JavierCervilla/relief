@@ -8,7 +8,7 @@ import { matchesGlob } from "node:path";
 import type { z } from "zod";
 
 import type { DeskConfig } from "./config.js";
-import type { ChecksPort, FileChange, GitPort } from "./ports.js";
+import { MAX_BLOB_BYTES, type ChecksPort, type FileChange, type GitPort } from "./ports.js";
 import { RepoPathSchema } from "./primitives.js";
 import type { ProposalRequestSchema } from "./protocol.js";
 
@@ -26,6 +26,7 @@ export const INTAKE_REASONS = [
   "mode_change",
   "not_add_only",
   "special_file",
+  "file_too_large",
   "binary_file",
   "not_a_test",
   "red_test_missing",
@@ -34,6 +35,7 @@ export const INTAKE_REASONS = [
   "runner_error",
   "load_error",
   "red_not_isolated",
+  "red_wrong_file",
   "test_id_mismatch",
   "red_passes",
   "red_flaky",
@@ -86,6 +88,7 @@ function fileProblem(change: FileChange, testGlobs: readonly string[]): Rejectio
   }
   if (change.status !== "A") return reject("not_add_only", `only added files, got ${change.status}: ${at}`);
   if (change.newMode !== REGULAR_FILE) return reject("special_file", `mode ${change.newMode}: ${at}`);
+  if (change.tooLarge) return reject("file_too_large", `over ${MAX_BLOB_BYTES} bytes: ${at}`);
   if (change.binary) return reject("binary_file", `binary: ${at}`);
   if (!testGlobs.some((glob) => matchesGlob(change.path, glob))) return reject("not_a_test", `not a test file: ${at}`);
   return null;

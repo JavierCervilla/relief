@@ -4,11 +4,12 @@
  * become an option; `--` ends the revisions; output is read with `-z`, so no path is quoted.
  */
 
+import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { Sha1Hex } from "./primitives.js";
-import type { FileChange, FileStatus, GitPort } from "./ports.js";
+import { MAX_BLOB_BYTES, MAX_BLOBS_READ, type FileChange, type FileStatus, type GitPort } from "./ports.js";
 
 const run = promisify(execFile);
 const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -37,6 +38,14 @@ function gitEnv(): NodeJS.ProcessEnv {
 
 const isOverflow = (error: unknown): boolean =>
   (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+
+/** A line of `--raw`, with the blob it adds (all zeros when there is none). */
+export type RawChange = Omit<FileChange, "binary" | "tooLarge"> & { blob: string };
+
+const isAddedRegular = (c: RawChange): boolean => c.status === "A" && (c.newMode === "100644" || c.newMode === "100755");
+
+/** Binary for the desk: a NUL byte or invalid UTF-8 anywhere, not only in git's first 8000 bytes. */
+export const isBinaryContent = (content: Buffer): boolean => content.includes(0) || !isUtf8(content);
 
 export class ExecGitPort implements GitPort {
   readonly #dir: string;
@@ -87,23 +96,51 @@ export class ExecGitPort implements GitPort {
       throw error;
     }
     const binary = binaryPaths(numstat);
-    return parseRaw(raw).map((c) => ({ ...c, binary: binary.has(c.path) }));
+    const raws = parseRaw(raw);
+    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return { error: "too_large" };
+    const changes: FileChange[] = [];
+    // One after the other: at most MAX_BLOBS_READ small reads, and no burst of git processes.
+    for (const entry of raws) {
+      const { blob, ...change } = entry;
+      const content = isAddedRegular(entry) ? await this.#blob(blob) : null;
+      const tooLarge = content === "too_large";
+      const badContent = content instanceof Buffer && isBinaryContent(content);
+      changes.push({ ...change, binary: binary.has(change.path) || badContent, tooLarge });
+    }
+    return changes;
+  }
+
+  /** The whole blob, or `too_large` past MAX_BLOB_BYTES. */
+  async #blob(sha: string): Promise<Buffer | "too_large"> {
+    try {
+      const { stdout } = await run("git", ["cat-file", "blob", Sha1Hex.parse(sha)], {
+        cwd: this.#dir,
+        encoding: "buffer",
+        maxBuffer: MAX_BLOB_BYTES,
+        timeout: TIMEOUT_MS,
+        env: gitEnv(),
+      });
+      return stdout;
+    } catch (error) {
+      if (isOverflow(error)) return "too_large";
+      throw error;
+    }
   }
 }
 
 /** `:<old mode> <new mode> <old sha> <new sha> <status>[score]\0<path>\0[<new path>\0]` */
-export function parseRaw(raw: string): Array<Omit<FileChange, "binary">> {
+export function parseRaw(raw: string): RawChange[] {
   const tokens = raw.split("\0");
-  const changes: Array<Omit<FileChange, "binary">> = [];
+  const changes: RawChange[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const meta = tokens[i] ?? "";
     if (!meta.startsWith(":")) continue;
-    const [oldMode = "", newMode = "", , , code = ""] = meta.slice(1).split(" ");
+    const [oldMode = "", newMode = "", , blob = "", code = ""] = meta.slice(1).split(" ");
     const status = (STATUSES.has(code.charAt(0)) ? code.charAt(0) : "X") as FileStatus;
     const twoPaths = status === "R" || status === "C";
     const first = tokens[i + 1] ?? "";
     const second = twoPaths ? (tokens[i + 2] ?? "") : null;
-    changes.push({ status, path: second ?? first, oldPath: twoPaths ? first : null, oldMode, newMode });
+    changes.push({ status, path: second ?? first, oldPath: twoPaths ? first : null, oldMode, newMode, blob });
     i += twoPaths ? 2 : 1;
   }
   return changes;

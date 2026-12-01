@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { casePath } from "../../src/desk/ports.js";
 import { parseVitestJson, testIdPattern } from "../../src/desk/vitest-report.js";
 
-const file = (status: string, assertionResults: unknown[], message = "") => ({ status, message, assertionResults });
+const ROOT = "/tmp/run-1";
+const file = (status: string, assertionResults: unknown[], message = "", name = `${ROOT}/tests/a.test.ts`) => ({
+  name,
+  status,
+  message,
+  assertionResults,
+});
 const assertion = (title: string, status: string, ancestorTitles: string[] = ["outer"]) => ({
   ancestorTitles,
   title,
@@ -40,7 +46,7 @@ describe("parseVitestJson — vitest's JSON report to per-case results", () => {
         ]),
       ],
     };
-    const { loadError, cases } = parseVitestJson(report);
+    const { loadError, cases } = parseVitestJson(report, ROOT);
     expect(loadError).toBe(false);
     expect(cases.map((c) => [casePath(c), c.status])).toEqual([
       ["outer > case one", "failed"],
@@ -50,12 +56,19 @@ describe("parseVitestJson — vitest's JSON report to per-case results", () => {
     ]);
   });
 
+  it("names each case's file relative to the root; a file outside it keeps its absolute name", () => {
+    const report = {
+      testResults: [file("failed", [assertion("a", "failed")]), file("failed", [assertion("b", "failed")], "", "/elsewhere/b.test.ts")],
+    };
+    expect(parseVitestJson(report, `${ROOT}/`).cases.map((c) => c.file)).toEqual(["tests/a.test.ts", "/elsewhere/b.test.ts"]);
+  });
+
   it("a file that failed with a message is a load error, even next to a good file", () => {
     const report = { testResults: [file("passed", [assertion("a", "passed")]), file("failed", [], "Cannot find module")] };
-    expect(parseVitestJson(report).loadError).toBe(true);
+    expect(parseVitestJson(report, ROOT).loadError).toBe(true);
   });
 
   it.each([null, {}, { testResults: [{ status: "failed" }] }, "not json"])("an unreadable report is a load error: %j", (r) => {
-    expect(parseVitestJson(r)).toEqual({ loadError: true, cases: [] });
+    expect(parseVitestJson(r, ROOT)).toEqual({ loadError: true, cases: [] });
   });
 });
