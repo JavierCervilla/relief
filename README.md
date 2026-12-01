@@ -64,7 +64,9 @@ El diagrama está en [`docs/diagrams/relevo.architecture.html`](docs/diagrams/re
 
 ```bash
 npm install
-npm run gate     # typecheck + lint + tests + mutaciones + smoke: lo mismo que corre CI
+npm run gate     # typecheck + lint + tests + mutaciones + smoke. CI corre además los gates del
+                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente), que
+                 # necesitan herramientas que quizá no tengas en local: un gate local verde no basta
 npm run build
 ```
 
