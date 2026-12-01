@@ -1,0 +1,69 @@
+/** Row access shared by the store operations: leases and units as SQLite holds them. */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import type { Unit } from "../unit.js";
+import { BEAT_EVERY_S, TTL_S, type Lease } from "./desk-store.js";
+
+export type LeaseStatus = "live" | "expired" | "released" | "withdrawn";
+
+export interface LeaseRow {
+  id: string;
+  unit_id: string;
+  handle: string;
+  issued_at: number;
+  expires_at: number;
+  max_until: number;
+  credit_weight: number;
+  status: LeaseStatus;
+}
+
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+export function toLease(row: LeaseRow): Lease {
+  return {
+    id: row.id,
+    unit_id: row.unit_id,
+    issued_at: iso(row.issued_at),
+    expires_at: iso(row.expires_at),
+    beat_every_s: BEAT_EVERY_S,
+    ttl_s: TTL_S,
+    max_until: iso(row.max_until),
+    credit_weight: row.credit_weight,
+  };
+}
+
+/** The lease if it exists AND belongs to `handle`. */
+export function ownLease(db: DatabaseSync, handle: string, leaseId: string): LeaseRow | undefined {
+  const row = db.prepare("SELECT * FROM leases WHERE id = ? AND handle = ?").get(leaseId, handle);
+  return row as unknown as LeaseRow | undefined;
+}
+
+export function liveLeases(db: DatabaseSync, handle: string): LeaseRow[] {
+  const rows = db.prepare("SELECT * FROM leases WHERE handle = ? AND status = 'live' ORDER BY rowid").all(handle);
+  return rows as unknown as LeaseRow[];
+}
+
+export function readUnit(db: DatabaseSync, id: string): Unit | null {
+  const row = db.prepare("SELECT body FROM units WHERE id = ?").get(id) as { body: string } | undefined;
+  return row === undefined ? null : (JSON.parse(row.body) as Unit);
+}
+
+export function unitState(db: DatabaseSync, id: string): Unit["state"] | undefined {
+  const row = db.prepare("SELECT state FROM units WHERE id = ?").get(id) as { state: Unit["state"] } | undefined;
+  return row?.state;
+}
+
+/** Moves a unit, keeping the column and the stored JSON in step. */
+export function setUnitState(db: DatabaseSync, id: string, state: Unit["state"]): void {
+  db.prepare("UPDATE units SET state = $state, body = json_set(body, '$.state', $state) WHERE id = $id").run({
+    state,
+    id,
+  });
+}
+
+/** I12: back to `proposed`, and the approval goes with it (a proposed unit is unapproved). */
+export function unpublish(db: DatabaseSync, id: string): void {
+  setUnitState(db, id, "proposed");
+  db.prepare("UPDATE units SET body = json_set(body, '$.approval', NULL) WHERE id = ?").run(id);
+}

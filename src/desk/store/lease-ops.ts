@@ -1,0 +1,81 @@
+/** `beat` and `release` (design §3): what an agent does with a lease it already holds. */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import type { ReleaseReason } from "../unit.js";
+import {
+  MAX_LIVE_LEASES,
+  TTL_MS,
+  type BeatResult,
+  type GoneResponse,
+  type ReleaseRequest,
+  type ReleaseResult,
+} from "./desk-store.js";
+import { liveLeases, ownLease, setUnitState, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
+
+const NOT_FOUND = { error: "not_found" } as const;
+
+/** I12: these four say the unit itself is wrong, so no other agent is offered it. */
+const OUT_OF_CIRCULATION: ReadonlySet<ReleaseReason> = new Set([
+  "test_wrong",
+  "spec_ambiguous",
+  "missing_dependency",
+  "env_broken",
+]);
+
+type Standing = { kind: "live" } | { kind: "revivable" } | { kind: "gone"; reason: GoneResponse["reason"] };
+
+const gone = (reason: GoneResponse["reason"]): Standing => ({ kind: "gone", reason });
+
+/** Whether a lease was issued on the same unit after this one: someone took the unit since. */
+function retaken(db: DatabaseSync, lease: LeaseRow): boolean {
+  const row = db
+    .prepare("SELECT 1 AS x FROM leases WHERE unit_id = ? AND rowid > (SELECT rowid FROM leases WHERE id = ?)")
+    .get(lease.unit_id, lease.id);
+  return row !== undefined;
+}
+
+/**
+ * A lapsed lease revives only if nobody took its unit since, the unit is still open, and the
+ * ceiling has not passed. Anything else is lost (`lease_lost` is the closest closed reason).
+ */
+function standing(db: DatabaseSync, lease: LeaseRow, now: number): Standing {
+  const unit = unitState(db, lease.unit_id);
+  if (unit === "withdrawn") return gone("unit_withdrawn");
+  if (lease.status === "live") return { kind: "live" };
+  const lapsed = lease.status === "expired" && unit === "open" && now < lease.max_until;
+  if (lapsed && !retaken(db, lease)) return { kind: "revivable" };
+  return gone("lease_lost");
+}
+
+export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now: number): BeatResult {
+  const lease = ownLease(db, handle, leaseId);
+  if (lease === undefined) return NOT_FOUND;
+  const s = standing(db, lease, now);
+  if (s.kind === "gone") return { withdrawn: true, reason: s.reason };
+  // A revive issues no new lease, but it would make one more live lease: I4 still applies.
+  if (s.kind === "revivable" && liveLeases(db, handle).length >= MAX_LIVE_LEASES) {
+    return { withdrawn: true, reason: "lease_lost" };
+  }
+  const expires = Math.min(now + TTL_MS, lease.max_until);
+  db.prepare("UPDATE leases SET status = 'live', expires_at = ?, ended_at = NULL WHERE id = ?").run(expires, lease.id);
+  setUnitState(db, lease.unit_id, "leased");
+  const expires_at = new Date(expires).toISOString();
+  return s.kind === "revivable" ? { expires_at, state: "leased", revived: true } : { expires_at, state: "leased" };
+}
+
+export function releaseLease(db: DatabaseSync, handle: string, request: ReleaseRequest, now: number): ReleaseResult {
+  if (request.reason === "submitted") return { error: "not_supported" };
+  const lease = ownLease(db, handle, request.lease_id);
+  if (lease === undefined) return NOT_FOUND;
+  const s = standing(db, lease, now);
+  if (s.kind === "gone") return { withdrawn: true, reason: s.reason };
+  db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
+    request.reason,
+    now,
+    lease.id,
+  );
+  if (OUT_OF_CIRCULATION.has(request.reason)) unpublish(db, lease.unit_id);
+  else setUnitState(db, lease.unit_id, "open");
+  return { released: true };
+}
