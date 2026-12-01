@@ -114,18 +114,18 @@ describe("A9 a revived lease while J1-J3 run", () => {
   // units (`reopenOrphans`) and the release; `expireLapsed` reopens every `leased` unit with no live
   // lease. One more lapse (or a release, which leaves the state alone) and bob gets the unit while
   // alice's submission is judging.
-  it.fails("the unit is submitted while alice's submission is judging", async () => {
+  it("the unit is submitted while alice's submission is judging", async () => {
     expect(await judgedAfterRevive()).toBe("judging");
     expect(unitState()).toBe("submitted");
   });
 
-  it.fails("after a revive, a second lapse does not hand the judging unit to bob", async () => {
+  it("after a revive, a second lapse does not hand the judging unit to bob", async () => {
     expect(await judgedAfterRevive()).toBe("judging");
     desk.clock.advance(16);
     expect(await bobsUnits()).not.toContain("U-relief-0001");
   });
 
-  it.fails("after a revive, a release does not hand the judging unit to bob", async () => {
+  it("after a revive, a release does not hand the judging unit to bob", async () => {
     expect(await judgedAfterRevive()).toBe("judging");
     const released = await desk.call("POST", "/desk/v1/release", {
       token: alice,

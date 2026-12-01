@@ -154,6 +154,19 @@ export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgem
     id,
   );
   if (judgement.verdict === "REJECTED") giveBack(db, row);
+  else if (judgement.verdict === null) holdForVerdict(db, row);
+}
+
+/**
+ * The one point where a judging unit is fixed in place (H7): once J1-J3 pass, the unit is
+ * `submitted` whatever happened to it while the judge awaited the forge (a lapse and a revive leave
+ * it `leased`). From here `JUDGING_UNITS` keeps it there: `reopenOrphans` and a release skip it, the
+ * lazy expiry only reopens `leased` units, and a beat keeps a `submitted` unit `submitted`.
+ * `bindOrRefuse` already checked that the lease is live, so its unit is this one.
+ */
+function holdForVerdict(db: DatabaseSync, row: SubmissionRow): void {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease !== undefined) setUnitState(db, lease.unit_id, "submitted");
 }
 
 export function readSubmission(db: DatabaseSync, handle: string, id: string): SubmissionResponse | null {

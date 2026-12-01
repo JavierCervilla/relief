@@ -2679,5 +2679,12 @@
     "file": "src/desk/glob-match.ts",
     "from": "export function matchesRepoGlob(path: string, glob: string, dot: boolean): boolean {\n",
     "to": "export function matchesRepoGlob(path: string, glob: string, dot: boolean): boolean {\n  if (!dot) return process.getBuiltinModule(\"node:path\").matchesGlob(path, glob);\n"
+  },
+  {
+    "id": "DS60",
+    "what": "RELE-11 H7 — J1-J3 recorded after a revive leave the judging unit leased, so a lapse or a release hands it out",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  else if (judgement.verdict === null) holdForVerdict(db, row);\n",
+    "to": ""
   }
 ]

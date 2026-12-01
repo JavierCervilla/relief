@@ -51,6 +51,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   estrellas en un segmento frente a un nombre largo y bloqueaba el desk. Una prueba diferencial
   confirma las mismas respuestas que node y otra que el caso largo responde en menos de 50 ms.
   Mutación RJ33.
+- **Quinta ronda (H7)**: si el lease caduca mientras J1 espera al forge y el agente lo revive con un
+  latido, la unidad quedaba `leased` con un envío en juicio, y otra caducidad o un `release` se la daban a
+  otro agente. Ahora, al registrar J1–J3 en verde, la unidad pasa a `submitted` pase lo que pase en medio,
+  y desde ahí la regla única de envío en juicio la mantiene fuera de la cola. Las tres repros adversarias
+  pasan a gate. Mutación DS60.
 - **Pendiente, declarado**: J3 compara `unit_commit..head` tal cual, así que mergear `main` cuenta lo
   que cambió `main` (debería comparar contra la base del merge); el tercer `REJECTED` aún no devuelve la
   unidad a `open` con 60 min de enfriamiento ni entra en `failed_attempts` (RELE-12); los envíos sobre

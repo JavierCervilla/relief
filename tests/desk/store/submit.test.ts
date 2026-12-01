@@ -245,6 +245,19 @@ describe("one pull request per lease, settled when J1 is recorded (RELE-11 round
   });
 });
 
+describe("a revived lease while J1-J3 run (RELE-11 round 5, H7)", () => {
+  it("J1-J3 recorded after a lapse and a revive put the unit back to submitted, and a second lapse keeps it", () => {
+    const id = idOf(submit());
+    h.clock.advance(16);
+    expect(store.beat("alice", lease)).toMatchObject({ revived: true, state: "leased" });
+    store.recordJudgement(id, PASSED);
+    expect(store.unit("U-relief-0001")?.state).toBe("submitted");
+    h.clock.advance(16);
+    expect(store.unit("U-relief-0001")?.state).toBe("submitted");
+    expect(next(store, "bob").lease).toBeNull();
+  });
+});
+
 describe("a release while a submission is judging (RELE-11 round 3, H6)", () => {
   it("out_of_time after J1-J3 passed keeps the unit submitted, out of the queue", () => {
     store.recordJudgement(idOf(submit()), PASSED);
