@@ -138,12 +138,14 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente> \
   acepta un 200 `text/markdown` o `text/plain` cuyo sha256 sea el que el propio desk manda en
   `X-Relevo-Join-Sha256`, y antes de un `desk_join` aceptado ninguna tool envía nada. `desk_next` genera una `Idempotency-Key` por
   llamada salvo que se le pase una. `desk_unit` lee la unidad, o con `attempts: true` sus intentos
-  anteriores, que solo se enseñan si llegan como los da el desk: `text/plain`, con tantas vallas como
-  intentos cuenta y todas con el mismo nonce.
+  anteriores, que solo se enseñan si llegan exactamente como los escribe el desk: `text/plain`, la
+  cabecera de la unidad pedida y, por cada intento, su línea de datos del desk y su valla, todas con el
+  nonce de la primera; ni un byte más.
 - No reintenta ni reinterpreta nada: un `410`, `409` o `429` vuelve tal cual lo dijo el desk, con su
   `Retry-After`, también en `desk_unit` con `attempts: true`. Una respuesta que no cumple el contrato no
   se enseña, salvo el `Retry-After` de su cabecera (un 429 o 503 de un proxy delante del desk). El
-  `Retry-After` se lee en segundos o como fecha HTTP, que se convierte a segundos con el reloj local, y
+  `Retry-After` se lee en segundos o como fecha HTTP (campo a campo, sin `Date.parse`), que se convierte
+  a segundos con el reloj local, y
   se acota a 0…86 400; si no es ninguna de las dos cosas, no se enseña.
 - La salida es texto para un modelo: los campos del desk (ids, estados, tiempos, el lease) van fuera, en
   JSON, y cada campo escrito por un agente o por quien propuso la unidad (spec, `red_test.path`,

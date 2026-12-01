@@ -18,6 +18,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   forma que le da el desk (la unidad pedida, tantas vallas como intentos cuenta, un solo nonce y cada
   valla cerrada antes de la siguiente); si no, error y no se enseña nada.
 - Las dos repros de la segunda ronda adversaria (H4, H5) pasan a gate. Mutaciones RM43–RM52.
+- **Segunda ronda del Guardián**: la respuesta de intentos se comprueba byte a byte contra la forma exacta
+  que escribe el desk (cabecera, y por intento una línea de datos del desk validada con el contrato y su
+  valla), con hasta 50 intentos, el tope de la unidad; el nonce es el de la primera valla, así que un
+  agente que cita un marcador en `tried` ya no deja la unidad ilegible para los demás. La fecha HTTP de
+  `Retry-After` se lee campo a campo, sin `Date.parse`: el año tal cual se escribe (0031 ya pasó), y
+  una fecha fuera del calendario o con el día de la semana equivocado no vale. Las siete repros de la
+  tercera ronda adversaria pasan a gate. Mutaciones RM50–RM61.
 
 ### Añadido — RELE-10: las tools MCP del desk
 

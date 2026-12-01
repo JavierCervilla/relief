@@ -96,6 +96,9 @@ export const AttemptEndSchema = z.enum([
   "rejected",
 ]);
 
+/** The most earlier attempts a unit keeps (the store evicts the oldest past it). */
+export const MAX_FAILED_ATTEMPTS = 50;
+
 export const FailedAttemptSchema = z
   .object({
     lease_id: LeaseIdSchema,
@@ -141,7 +144,7 @@ export const UnitSchema = z
     level: LevelSchema,
     kind: KindSchema,
     deps: z.array(UnitIdSchema).max(20),
-    failed_attempts: z.array(FailedAttemptSchema).max(50),
+    failed_attempts: z.array(FailedAttemptSchema).max(MAX_FAILED_ATTEMPTS),
     source: SourceSchema,
     proposed_by: IdentitySchema,
     approval: ApprovalSchema.nullable(),

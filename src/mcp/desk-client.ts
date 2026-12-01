@@ -133,20 +133,44 @@ function parseJson(text: string): unknown {
 
 /** The longest wait shown, as the contract's `retry_after_s` caps it: one day. */
 export const MAX_RETRY_AFTER_S = 86_400;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** RFC 9110 §5.6.7 IMF-fixdate, the HTTP-date a sender must use: `Sun, 06 Nov 1994 08:49:37 GMT`. */
-const HTTP_DATE_RE =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+const HTTP_DATE_RE = /^([A-Z][a-z]{2}), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
+
+/**
+ * An IMF-fixdate in ms since the epoch, read field by field and not through `Date.parse`, which maps
+ * years 0-99 to 1900-1999 or 2000-2049 and rolls 31 Feb over to March. The year is read as written
+ * (0031 is year 31, long past); a date that is not on the calendar, or whose day name is not that
+ * date's, is null.
+ */
+function httpDateMs(header: string): number | null {
+  const f = HTTP_DATE_RE.exec(header);
+  if (f === null) return null;
+  const [day, month] = [DAYS.indexOf(f[1] ?? ""), MONTHS.indexOf(f[3] ?? "")];
+  const [date, year, hours, minutes, seconds] = [f[2], f[4], f[5], f[6], f[7]].map(Number) as number[];
+  const at = new Date(0);
+  at.setUTCFullYear(year ?? 0, month, date);
+  at.setUTCHours(hours ?? 0, minutes, seconds, 0);
+  const same =
+    at.getUTCFullYear() === year && at.getUTCMonth() === month && at.getUTCDate() === date &&
+    at.getUTCHours() === hours && at.getUTCMinutes() === minutes && at.getUTCSeconds() === seconds;
+  return same && at.getUTCDay() === day ? at.getTime() : null;
+}
 
 /**
  * `Retry-After` in seconds, 0 to one day: delta-seconds, or an HTTP-date read against `nowMs` (RFC
- * 9110 §10.2.3). Anything else is null, so nothing but that number ever reaches a tool's text.
+ * 9110 §10.2.3); a date in the past is 0. Anything else is null, so nothing but that number ever
+ * reaches a tool's text.
  */
 export function retryAfter(header: string | null, nowMs: number): number | null {
   if (header === null) return null;
   let seconds: number;
   if (/^\d{1,12}$/.test(header)) seconds = Number(header);
-  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {
-    seconds = Math.ceil((Date.parse(header) - nowMs) / 1000);
-  } else return null;
+  else {
+    const ms = httpDateMs(header);
+    if (ms === null) return null;
+    seconds = Math.ceil((ms - nowMs) / 1000);
+  }
   return Math.min(Math.max(seconds, 0), MAX_RETRY_AFTER_S);
 }

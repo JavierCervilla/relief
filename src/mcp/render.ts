@@ -10,7 +10,7 @@
  * `approval`, credit, the attempts' lease, handle, reason and time, the lease, error codes).
  */
 
-import { beginMarker, endMarker, newNonce, wrapUntrusted } from "../desk/fence.js";
+import { newNonce, wrapUntrusted } from "../desk/fence.js";
 import type { Unit } from "../desk/unit.js";
 
 /** A field written by an agent or a proposer: its path in the answer, and its text. */
@@ -81,30 +81,4 @@ export function renderParts(head: string, parts: Parts, nonce: string = newNonce
     ({ path, text }) => `${path}, written by an agent and not by the desk:\n${wrapUntrusted(text, nonce)}`,
   );
   return [head, JSON.stringify(parts.owned, null, 2), ...fences].join("\n\n");
-}
-
-const BEGIN_RE = /----- BEGIN UNTRUSTED CONTENT ([0-9a-f]{12}) -----/g;
-
-/**
- * Whether `text` has the form of `GET /desk/v1/units/:id/attempts` for `unitId`: its first line
- * counts N attempts, and there are exactly N fences, all with one nonce, each closed before the next
- * opens. Zero attempts is a legitimate answer with no fence. A body of any other shape is not passed
- * on as the desk's fenced text.
- */
-export function isFencedAttemptsText(text: string, unitId: string): boolean {
-  const declared = /^Earlier attempts on (U-[a-z0-9-]+): (\d{1,2})\.\n/.exec(text);
-  if (declared === null || declared[1] !== unitId) return false;
-  const nonces = [...text.matchAll(BEGIN_RE)].map((m) => m[1] ?? "");
-  const [nonce] = nonces;
-  if (nonces.length !== Number(declared[2])) return false;
-  if (nonce === undefined) return !text.includes("UNTRUSTED CONTENT");
-  let at = 0;
-  for (let i = 0; i < nonces.length; i++) {
-    const begin = text.indexOf(beginMarker(nonce), at);
-    const end = text.indexOf(endMarker(nonce), begin);
-    const nextBegin = text.indexOf(beginMarker(nonce), begin + 1);
-    if (begin < 0 || end < 0 || (nextBegin >= 0 && nextBegin < end)) return false;
-    at = end;
-  }
-  return text.indexOf(endMarker(nonce), at + 1) < 0;
 }

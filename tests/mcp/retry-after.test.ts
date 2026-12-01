@@ -21,6 +21,8 @@ describe("retryAfter", () => {
       expect({ value, seconds: retryAfter(value, NOW) }).toEqual({ value, seconds: null });
     }
     expect(retryAfter(null, NOW)).toBeNull();
+    // A day name that is not the date's (1 Jan 2030 is a Tuesday) makes it no date.
+    expect(retryAfter("Wed, 01 Jan 2030 00:01:00 GMT", NOW)).toBeNull();
   });
 
 });

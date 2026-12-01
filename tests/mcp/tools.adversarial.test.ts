@@ -189,8 +189,9 @@ describe("the token stays in (held)", () => {
 
   it("the token in the attempts text and in JOIN.md comes out replaced", async () => {
     let token = "";
-    // RELE-27: the attempts text must have the desk's fenced form to be shown at all.
-    const body = () => `Earlier attempts on ${UNIT}: 1.\n\n${wrapUntrusted(`${token} and again ${token}`)}\n`;
+    // RELE-27: the attempts text must have the desk's exact fenced form to be shown at all.
+    const facts = "attempt 1 of 1: lease L-01JDESK0000001, handle octo-agent, reason out_of_time, at 2026-12-01T09:30:00Z";
+    const body = () => `Earlier attempts on ${UNIT}: 1.\n\n${facts}\n${wrapUntrusted(`${token} and again ${token}`)}\n`;
     const echo = () => new Response(body(), { status: 200, headers: { "content-type": "text/plain" } });
     await joined(intercept("/attempts", echo));
     token = h.config.token;

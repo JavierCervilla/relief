@@ -2082,8 +2082,8 @@
     "id": "RM43",
     "what": "RELE-27 H5 — an HTTP-date Retry-After is not read",
     "file": "src/mcp/desk-client.ts",
-    "from": "  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {",
-    "to": "  else if (false) {"
+    "from": "    const ms = httpDateMs(header);",
+    "to": "    const ms = null;"
   },
   {
     "id": "RM44",
@@ -2103,8 +2103,8 @@
     "id": "RM46",
     "what": "RELE-27 H5 — any date Date.parse accepts is taken, not only the IMF-fixdate",
     "file": "src/mcp/desk-client.ts",
-    "from": "  else if (HTTP_DATE_RE.test(header) && !Number.isNaN(Date.parse(header))) {",
-    "to": "  else if (!Number.isNaN(Date.parse(header))) {"
+    "from": "    const ms = httpDateMs(header);",
+    "to": "    const ms = Number.isNaN(Date.parse(header)) ? null : Date.parse(header);"
   },
   {
     "id": "RM47",
@@ -2129,23 +2129,86 @@
   },
   {
     "id": "RM50",
-    "what": "RELE-27 — the attempts text may carry more or fewer fences than it counts",
-    "file": "src/mcp/render.ts",
-    "from": "  if (nonces.length !== Number(declared[2])) return false;\n",
-    "to": ""
+    "what": "RELE-27 — the attempts text may carry more after its last block than the final newline",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  return text.slice(at) === \"\\n\";",
+    "to": "  return text.slice(at).endsWith(\"\\n\");"
+  },
+  {
+    "id": "RM51",
+    "what": "RELE-27 — an attempts text that counts none may carry anything after its head",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (n === 0) return text === `${head[0]}\\n`;",
+    "to": "  if (n === 0) return true;"
   },
   {
     "id": "RM52",
     "what": "RELE-27 — the attempts text may be another unit's",
-    "file": "src/mcp/render.ts",
-    "from": "  if (declared === null || declared[1] !== unitId) return false;",
-    "to": "  if (declared === null) return false;"
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (head === null || head[1] !== unitId || n > MAX_FAILED_ATTEMPTS) return false;",
+    "to": "  if (head === null || n > MAX_FAILED_ATTEMPTS) return false;"
   },
   {
-    "id": "RM51",
-    "what": "RELE-27 — an attempts text that counts none may carry a stray marker",
-    "file": "src/mcp/render.ts",
-    "from": "  if (nonce === undefined) return !text.includes(\"UNTRUSTED CONTENT\");",
-    "to": "  if (nonce === undefined) return true;"
+    "id": "RM53",
+    "what": "RELE-27 r2 H2 — the fence nonce is taken from the last begin marker, one an agent may have quoted",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  const nonce = NONCE_RE.exec(text)?.[1];",
+    "to": "  const nonce = [...text.matchAll(new RegExp(NONCE_RE, \"g\"))].at(-1)?.[1];"
+  },
+  {
+    "id": "RM54",
+    "what": "RELE-27 r2 H1 — the desk's facts line of each attempt is not checked",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (!text.startsWith(\"\\n\\n\", at) || lineEnd < 0 || !isFactsLine(text.slice(at + 2, lineEnd), i, n)) return false;",
+    "to": "    if (!text.startsWith(\"\\n\\n\", at) || lineEnd < 0) return false;"
+  },
+  {
+    "id": "RM55",
+    "what": "RELE-27 r2 H1 — the facts line's fields are not checked against the contract",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  return (\n    LeaseIdSchema.safeParse(m[3]).success &&\n    HandleSchema.safeParse(m[4]).success &&\n    AttemptEndSchema.safeParse(m[5]).success &&\n    Timestamp.safeParse(m[6]).success\n  );",
+    "to": "  return [LeaseIdSchema, HandleSchema, AttemptEndSchema, Timestamp].length === 4;"
+  },
+  {
+    "id": "RM56",
+    "what": "RELE-27 r2 — the attempts count is not bounded by the unit's cap",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "  if (head === null || head[1] !== unitId || n > MAX_FAILED_ATTEMPTS) return false;",
+    "to": "  if (head === null || head[1] !== unitId) return false;"
+  },
+  {
+    "id": "RM57",
+    "what": "RELE-27 r2 — an agent's text may carry the response's nonce",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (end < 0 || text.slice(start, end).includes(nonce)) return false;",
+    "to": "    if (end < 0) return false;"
+  },
+  {
+    "id": "RM58",
+    "what": "RELE-27 r2 H1 — the fence's warning and begin marker are not checked",
+    "file": "src/mcp/attempts-form.ts",
+    "from": "    if (!text.startsWith(before, lineEnd + 1)) return false;\n",
+    "to": ""
+  },
+  {
+    "id": "RM59",
+    "what": "RELE-27 r2 H3 — an HTTP-date off the calendar (31 Feb, 25:00) rolls over instead of being refused",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  const same =\n",
+    "to": "  const same = true ||\n"
+  },
+  {
+    "id": "RM60",
+    "what": "RELE-27 r2 H3 — the day name of an HTTP-date is not checked",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  return same && at.getUTCDay() === day ? at.getTime() : null;",
+    "to": "  return same ? at.getTime() : null;"
+  },
+  {
+    "id": "RM61",
+    "what": "RELE-27 r2 H3 — a two-digit year in an HTTP-date is mapped to 19xx/20xx",
+    "file": "src/mcp/desk-client.ts",
+    "from": "  at.setUTCFullYear(year ?? 0, month, date);",
+    "to": "  at.setTime(Date.UTC(year ?? 0, month, date));"
   }
 ]

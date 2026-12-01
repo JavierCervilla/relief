@@ -25,7 +25,8 @@ import {
 import { UnitSchema } from "../desk/unit.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
-import { isFencedAttemptsText, renderParts, unitParts, type Parts } from "./render.js";
+import { isFencedAttemptsText } from "./attempts-form.js";
+import { renderParts, unitParts, type Parts } from "./render.js";
 
 const GONE = 410;
 /** The schema each status of an endpoint must match; any other status >= 400 is an error body. */
