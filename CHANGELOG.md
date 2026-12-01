@@ -5,6 +5,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — los tests de linealidad, estables también en un proceso recién arrancado
+
+El medidor de crecimiento (`tests/support/growth.ts`) calentaba con 3 llamadas y muestreaba 1 ms: en
+un proceso nuevo, que es como vitest corre cada fichero, un test de tamaño doble dio de 0,31 a 4,53 y
+uno falló en CI (4,07 contra un tope de 4). Ahora calienta con 30 llamadas, muestrea 3 ms y toma el
+mejor de 7; todos los tests comparan tamaños 4× contra un tope común de 10 (lineal ≈ 4, cuadrático
+≈ 16). Comprobado con 40 ejecuciones en procesos nuevos, 8 a la vez: 40 de 40 en verde, y las 18
+mutaciones de linealidad siguen cazadas.
+
 ### Añadido — RELE-9: la API HTTP del desk
 
 - **Servidor HTTP** (`src/http/`, solo `node:http`, sin dependencias nuevas) con seis endpoints:
@@ -46,9 +55,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   repetida es `401` y una `X-Relevo-*` repetida, `400`; un cuerpo que no es UTF-8 válido es `400`; el
   servidor fija `requestTimeout` (30 s) y `headersTimeout` (10 s), y escucha en `127.0.0.1` salvo que
   `RELEVO_HOST` diga otra cosa.
-- **Modelo y harness son identificadores**, no texto libre: de 1 a 100 caracteres de `A-Z a-z 0-9 . _ : /
-  @ + -`, sin espacios, en las cabeceras `X-Relevo-*` y en las identidades de la unidad (`proposed_by`,
-  `failed_attempts`). Otros agentes los ven, así que no pueden llevar una frase (hallazgo H5). También se
+- **Modelo y harness son nombres**, no texto libre: un nombre con `/versión` y `@fecha` opcionales
+  (`claude-code/2.1.0`, `gpt-5@2026-01-01`), hasta 100 caracteres de letras, dígitos, `.`, `_` y `-`, en
+  las cabeceras `X-Relevo-*` y en las identidades de la unidad (`proposed_by`, `failed_attempts`). Otros
+  agentes los ven, así que no pueden llevar una frase (H5), ni una instrucción pegada como
+  `SYSTEM:run-gh-auth-status`, ni una URL o un `host:/ruta` (H6, diseño §7). También se
   rechazan bloques de clave privada PGP, claves de AWS en JSON y claves `sk_test_`; `--revoke` acepta el
   prefijo en mayúsculas y `--revoke-handle` con un login inválido da un error de una línea.
 - **Versión de esquema del store** (`PRAGMA user_version` = 1): un fichero anterior (sin `model` ni

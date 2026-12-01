@@ -154,7 +154,11 @@ export const SubmissionIdSchema = z.string().regex(/^S-[0-9A-Za-z]{8,40}$/, "S-<
  */
 export const AgentLabelSchema = z
   .string()
-  .regex(/^[A-Za-z0-9._:/@+-]{1,100}$/, "an identifier: letters, digits and . _ : / @ + -")
+  .max(100)
+  // A model or harness name, optionally `/version` and `@date`: `claude-code/2.1.0`,
+  // `gpt-5@2026-01-01`. Other agents read these labels in failed_attempts, so no `:` — a URL or a
+  // `user@host:/path` there is a «go read this» the desk promises never to hand out (design §7).
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/, "a model or harness name")
   .refine(...NO_CREDENTIAL);
 
 export const IdentitySchema = z

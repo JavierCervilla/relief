@@ -8,7 +8,7 @@ import {
   failureHash,
   normalizeFailureOutput,
 } from "../../src/desk/failure-output.js";
-import { growth } from "../support/growth.js";
+import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
 const norm = (s: string, root?: string): string => normalizeFailureOutput(s, root);
 
@@ -54,7 +54,6 @@ describe("failure output normalization — exactly what is documented, determini
 const normalize = (input: string) => () => void normalizeFailureOutput(input, "/tmp/r");
 
 /** Four times the input must cost well under 8 times the time: linear is ~4, quadratic ~16. */
-const LINEAR_AT_4X = 8;
 
 describe("failure output normalization — linear on agent-controlled output", () => {
   it("newlines alone grow linearly", () => {

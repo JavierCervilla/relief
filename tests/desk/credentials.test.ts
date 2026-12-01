@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { looksLikeCredential } from "../../src/desk/primitives.js";
-import { growth } from "../support/growth.js";
+import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
 const join = (...parts: string[]) => parts.join("");
 const B64 = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-Ab";
@@ -50,6 +50,6 @@ describe("credential shapes", () => {
 
   it("the unbounded shapes stay linear on long hostile text", () => {
     const text = (n: number) => `${"a".repeat(n)}://${"b".repeat(n)}:${"c".repeat(n)}`;
-    expect(growth(() => looksLikeCredential(text(2e4)), () => looksLikeCredential(text(8e4)))).toBeLessThan(8);
+    expect(growth(() => looksLikeCredential(text(2e4)), () => looksLikeCredential(text(8e4)))).toBeLessThan(LINEAR_AT_4X);
   });
 });

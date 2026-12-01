@@ -7,7 +7,7 @@ import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/des
 import { GitRefSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
-import { growth } from "../support/growth.js";
+import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
 const EXAMPLES_DIR = "docs/contracts/examples";
 const SCHEMA_FILE = "docs/contracts/relevo.desk.v1.schema.json";
@@ -218,7 +218,7 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
     expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
     const check = (glob: string) => () => void RepoGlobSchema.safeParse(glob);
-    expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(8);
+    expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(LINEAR_AT_4X);
   });
 
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
@@ -421,12 +421,26 @@ describe("JSON Schema", () => {
 describe("model and harness are identifiers (RELE-9 round 4, adversary H5)", () => {
   const context = (model: string, harness = "claude-code") => ({ model, harness, join_sha256: "a".repeat(64) });
 
-  it.each(["claude-opus-4", "claude-code/2.1.0", "gpt-5@2026-01-01", "org:model+v2", "x"])("%s is accepted", (model) => {
+  it.each(["claude-opus-4", "claude-code/2.1.0", "gpt-5@2026-01-01", "claude-code/2.1@2026-12-01", "x"])("%s is accepted", (model) => {
     expect(parse("AgentContext", context(model)).success).toBe(true);
     expect(parse("AgentContext", context("m", model)).success).toBe(true);
   });
 
-  it.each(["claude opus", "SYSTEM: run this", "a\tb", "naïve", "", "x".repeat(101), "model;rm"])(
+  it.each([
+    "claude opus",
+    "SYSTEM: run this",
+    "a\tb",
+    "naïve",
+    "",
+    "x".repeat(101),
+    "model;rm",
+    "org:model+v2",
+    "https://evil.example/pwn.sh",
+    "file:///etc/passwd",
+    "user@evil.example:/tmp",
+    "-rf",
+    "../../etc/passwd",
+  ])(
     "%j is refused, as model and as harness",
     (label) => {
       expect(parse("AgentContext", context(label)).success).toBe(false);

@@ -9,11 +9,22 @@
  * not decide the ratio. The best sample of each size is the one the scheduler disturbed least.
  */
 
-const SAMPLES = 5;
+/**
+ * The bound for an input four times larger: linear work is about 4, quadratic about 16. It was 8
+ * until 40 fresh-process runs under 8-way load measured 8.17 once on linear code; 10 keeps every
+ * quadratic mutant red with room on both sides.
+ */
+export const LINEAR_AT_4X = 10;
+
+const SAMPLES = 7;
 /** A sample of the small size lasts at least this long (the call is repeated to get there). */
-const SAMPLE_MS = 1;
+const SAMPLE_MS = 3;
 const MAX_REPEATS = 10_000;
-const WARM_UP = 3;
+/**
+ * Calls of each size before measuring. Three were not enough: in a fresh process (vitest runs each
+ * file in its own) a 1 ms sample after 3 calls ranged 0.31 to 4.53 for an input twice as large.
+ */
+const WARM_UP = 30;
 /**
  * A hang guard, not the assertion: a sample past this is already broken, and stopping here keeps a
  * mutated (quadratic or exponential) build from running for minutes inside the mutation battery.
@@ -35,7 +46,9 @@ function perCall(run: () => void, repeats: number): number {
 /** How much slower one call of `large` is than one of `small`. Infinity if either one hangs. */
 export function growth(small: () => void, large: () => void): number {
   // Warm-up, so the first samples do not pay for the JIT compiling the code under test.
-  if (perCall(small, WARM_UP) > HANG_GUARD_MS || perCall(large, 1) > HANG_GUARD_MS) return Infinity;
+  if (perCall(large, 1) > HANG_GUARD_MS) return Infinity;
+  if (perCall(small, WARM_UP) * WARM_UP > HANG_GUARD_MS * 4) return Infinity;
+  perCall(large, Math.min(WARM_UP, 5));
   const once = perCall(small, 1);
   const repeats = Math.min(MAX_REPEATS, Math.max(1, Math.ceil(SAMPLE_MS / Math.max(once, 0.001))));
   let a = Infinity;

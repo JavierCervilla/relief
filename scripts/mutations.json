@@ -1711,8 +1711,8 @@
     "id": "RH74",
     "what": "RELE-9 r4 H5 — model and harness may carry prose again (spaces allowed)",
     "file": "src/desk/primitives.ts",
-    "from": "/^[A-Za-z0-9._:/@+-]{1,100}$/",
-    "to": "/^[^\\t\\n]{1,100}$/"
+    "from": ".regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/, \"a model or harness name\")",
+    "to": ".regex(/^[^\\t\\n]{1,100}$/, \"a model or harness name\")"
   },
   {
     "id": "RH75",
@@ -1776,5 +1776,12 @@
     "file": "src/desk/store/sqlite-schema.ts",
     "from": "\"PRAGMA user_version = 1\"",
     "to": "\"PRAGMA user_version = 2\""
+  },
+  {
+    "id": "RH84",
+    "what": "RELE-9 — an agent label may carry a URL or host:path other agents will read",
+    "file": "src/desk/primitives.ts",
+    "from": "(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/",
+    "to": "(?:[\\/:@+][A-Za-z0-9._\\/:@+-]+)*$/"
   }
 ]

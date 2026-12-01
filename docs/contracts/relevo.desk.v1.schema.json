@@ -200,11 +200,13 @@
               },
               "model": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
               },
               "harness": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
               },
               "reason": {
                 "type": "string",
@@ -306,11 +308,13 @@
             },
             "model": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             },
             "harness": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             }
           },
           "required": [
@@ -459,11 +463,13 @@
       "properties": {
         "model": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
         },
         "harness": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
         },
         "join_sha256": {
           "type": "string",
@@ -758,11 +764,13 @@
                       },
                       "model": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                        "maxLength": 100,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                       },
                       "harness": {
                         "type": "string",
-                        "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                        "maxLength": 100,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                       },
                       "reason": {
                         "type": "string",
@@ -864,11 +872,13 @@
                     },
                     "model": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                      "maxLength": 100,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                     },
                     "harness": {
                       "type": "string",
-                      "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+                      "maxLength": 100,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                     }
                   },
                   "required": [
@@ -1527,11 +1537,13 @@
             },
             "model": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             },
             "harness": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             }
           },
           "required": [
