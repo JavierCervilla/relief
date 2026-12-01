@@ -70,7 +70,10 @@ describe("beat on a lapsed lease", () => {
     h.clock.advance(20);
     expect(a.beat("alice", id)).toEqual({ expires_at: "2026-12-01T10:35:00.000Z", state: "leased", revived: true });
     expect(whyNone(next(b, "bob"))).toBe("no_units");
-    expect(b.status("alice").cooldowns).toEqual([]);
+    // The lapse stays on record (I14, per-unit cooldown): the revive keeps the work, not a clean slate.
+    expect(b.status("alice").cooldowns).toEqual([
+      { scope: "unit", unit_id: "U-relief-0001", until: "2026-12-01T11:15:00.000Z" },
+    ]);
   });
 
   it("410 lease_lost when another handle holds the unit", () => {

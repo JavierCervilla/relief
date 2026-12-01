@@ -778,24 +778,24 @@
   },
   {
     "id": "DS10",
-    "what": "per-unit cooldown — the picker ignores out_of_time/other/expiry of this handle",
+    "what": "per-unit cooldown — the picker ignores out_of_time/other/lapse of this handle",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "         AND id NOT IN (SELECT unit_id FROM leases WHERE ${COOLING})\n",
+    "from": "         AND id NOT IN (SELECT unit_id FROM unit_cooldowns WHERE handle = $handle AND at > $since)\n",
     "to": ""
   },
   {
     "id": "DS11",
-    "what": "I14 — three expiries in a row put the handle in no cooldown",
+    "what": "I14 — three lapses in a row put the handle in no cooldown",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "if (rows.length < EXPIRY_STREAK || ",
-    "to": "if (true || "
+    "from": "WHERE handle = $handle AND streak >= $streak",
+    "to": "WHERE 0"
   },
   {
     "id": "DS12",
-    "what": "I14 reset — a release in between does not break the expiry streak",
-    "file": "src/desk/store/lease-rules.ts",
-    "from": "status IN ('expired', 'released')",
-    "to": "status = 'expired'"
+    "what": "I14 reset — a release in between does not break the lapse streak",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  resetStreak(db, handle);\n",
+    "to": ""
   },
   {
     "id": "DS13",
@@ -838,5 +838,54 @@
     "file": "src/desk/primitives.ts",
     "from": "      String.raw`github_pat_`,\n",
     "to": ""
+  },
+  {
+    "id": "DS16",
+    "what": "I14 — a cooldown does not restart the count (one lapse after it re-triggers)",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "SET streak = 0, cooldown_until = $until",
+    "to": "SET cooldown_until = $until"
+  },
+  {
+    "id": "DS17",
+    "what": "per-unit cooldown — a lapse no longer keeps the unit from that handle",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  SELECT handle, unit_id, at FROM lapses\n  UNION ALL\n",
+    "to": ""
+  },
+  {
+    "id": "DS18",
+    "what": "late release — a lapsed lease can still be released, laundering its lapse",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "if (s.kind !== \"live\") return { withdrawn: true, reason: s.kind === \"gone\" ? s.reason : \"lease_lost\" };",
+    "to": "if (s.kind === \"gone\") return { withdrawn: true, reason: s.reason };"
+  },
+  {
+    "id": "DS19",
+    "what": "I3 — a key replays a lease that is no longer live",
+    "file": "src/desk/store/next-op.ts",
+    "from": "WHERE handle = ? AND idem_key = ? AND status = 'live'",
+    "to": "WHERE handle = ? AND idem_key = ?"
+  },
+  {
+    "id": "DS20",
+    "what": "I3 — the schema allows two live leases on one unit",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "CREATE UNIQUE INDEX IF NOT EXISTS leases_one_live_per_unit ON leases(unit_id) WHERE status = 'live';\n",
+    "to": ""
+  },
+  {
+    "id": "DS21",
+    "what": "ownership — another handle's lease id is found and acted on",
+    "file": "src/desk/store/lease-rows.ts",
+    "from": "WHERE id = ? AND handle = ?",
+    "to": "WHERE id = ? AND ? IS NOT NULL"
+  },
+  {
+    "id": "DS22",
+    "what": "handles — ALICE and alice are two agents (I4/I14 bypassed by case)",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "HandleSchema.parse(h).toLowerCase()",
+    "to": "HandleSchema.parse(h)"
   }
 ]

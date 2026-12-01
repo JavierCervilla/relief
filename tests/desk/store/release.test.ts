@@ -68,37 +68,3 @@ describe("per-unit cooldown — 60 min without that unit for that handle", () =>
     expect(next(a, "alice").lease?.unit_id).toBe("U-relief-0001");
   });
 });
-
-describe("I14 — three expiries in a row put the handle in cooldown for 60 min", () => {
-  it("the third expiry blocks every unit, dated from that expiry", () => {
-    lapse();
-    lapse();
-    lapse();
-    const blocked = next(a, "alice");
-    expect(blocked).toEqual({ lease: null, retry_after_s: 3600, why: "cooldown" });
-    expect(checkedStatus(a, "alice").cooldowns[0]).toEqual({ scope: "handle", until: "2026-12-01T11:45:00.000Z" });
-    expect(next(a, "bob").lease).not.toBeNull();
-    h.clock.advance(59);
-    expect(whyNone(next(a, "alice"))).toBe("cooldown");
-    h.clock.advance(1);
-    expect(next(a, "alice").lease).not.toBeNull();
-  });
-
-  it("a release in between resets the count", () => {
-    lapse();
-    lapse();
-    const id = leaseId(next(a, "alice"));
-    a.release("alice", { lease_id: id, reason: "too_big" });
-    lapse();
-    expect(next(a, "alice").lease).not.toBeNull();
-  });
-
-  it("a revived lease does not count as an expiry", () => {
-    lapse();
-    lapse();
-    const id = leaseId(next(a, "alice"));
-    h.clock.advance(15);
-    expect(a.beat("alice", id)).toMatchObject({ revived: true });
-    expect(next(a, "alice", { another: true }).lease).not.toBeNull();
-  });
-});

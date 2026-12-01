@@ -37,6 +37,8 @@ export interface SqliteDeskStoreOptions {
 
 const IdempotencyKeySchema = z.string().min(1).max(200);
 const iso = (ms: number): string => new Date(ms).toISOString();
+/** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
+const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
 
 export class SqliteDeskStore implements DeskStore {
   readonly #db: DatabaseSync;
@@ -57,7 +59,11 @@ export class SqliteDeskStore implements DeskStore {
       this.#db.exec("COMMIT");
       return result;
     } catch (error) {
-      this.#db.exec("ROLLBACK");
+      try {
+        this.#db.exec("ROLLBACK");
+      } catch {
+        // The original error says what went wrong; a failed rollback must not hide it.
+      }
       throw error;
     }
   }
@@ -79,7 +85,7 @@ export class SqliteDeskStore implements DeskStore {
 
   next(input: NextInput): NextResponse {
     const checked: NextInput = {
-      handle: HandleSchema.parse(input.handle),
+      handle: handleOf(input.handle),
       idempotencyKey: IdempotencyKeySchema.parse(input.idempotencyKey),
       request: NextRequestSchema.parse(input.request),
     };
@@ -88,19 +94,19 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   beat(handle: string, leaseId: string): BeatResult {
-    const who = HandleSchema.parse(handle);
+    const who = handleOf(handle);
     const { lease_id } = LeaseRefSchema.parse({ lease_id: leaseId });
     return this.#tx((now) => beatLease(this.#db, who, lease_id, now));
   }
 
   release(handle: string, request: ReleaseRequest): ReleaseResult {
-    const who = HandleSchema.parse(handle);
+    const who = handleOf(handle);
     const checked = ReleaseRequestSchema.parse(request);
     return this.#tx((now) => releaseLease(this.#db, who, checked, now));
   }
 
   status(handle: string): StatusResponse {
-    const who = HandleSchema.parse(handle);
+    const who = handleOf(handle);
     return this.#tx((now) => {
       const units = unitCooldowns(this.#db, who, now).map((c) => ({
         scope: "unit" as const,

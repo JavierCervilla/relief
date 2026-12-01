@@ -47,6 +47,33 @@ describe("I3 — one unit, one live lease, across connections", () => {
     expect(b.unit("U-relief-0002")?.state).toBe("open");
   });
 
+  it("a key replays only a live lease: once released, the same key gets a fresh lease", () => {
+    const a = h.open();
+    a.seed(unitFixture(1));
+    const request = { handle: "alice", idempotencyKey: "same-key", request: {} };
+    const first = leaseId(checkedNext(a.next(request)));
+    a.release("alice", { lease_id: first, reason: "too_big" });
+    const again = leaseId(checkedNext(a.next(request)));
+    expect(again).not.toBe(first);
+    expect(a.status("alice").leases.map((l) => l.id)).toEqual([again]);
+  });
+
+  it("the schema itself refuses a second live lease on a unit", () => {
+    const a = h.open();
+    a.seed(unitFixture(1));
+    const first = next(a, "alice").lease;
+    const raw = new DatabaseSync(h.path);
+    const insert = raw.prepare(
+      `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight, status)
+       VALUES ('L-raw0000001', ?, 'bob', 'k', 0, 1, 2, 3, 'live')`,
+    );
+    try {
+      expect(() => insert.run(first?.unit_id ?? "")).toThrow(/UNIQUE/);
+    } finally {
+      raw.close();
+    }
+  });
+
   it("another key of the same handle does not issue a second lease on the same unit", () => {
     const a = h.open();
     a.seed(unitFixture(1));

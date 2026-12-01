@@ -11,6 +11,7 @@ import {
   type ReleaseRequest,
   type ReleaseResult,
 } from "./desk-store.js";
+import { resetStreak } from "./lease-rules.js";
 import { liveLeases, ownLease, setUnitState, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
 
 const NOT_FOUND = { error: "not_found" } as const;
@@ -64,17 +65,22 @@ export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now
   return s.kind === "revivable" ? { expires_at, state: "leased", revived: true } : { expires_at, state: "leased" };
 }
 
+/**
+ * Only a live lease can be released. A lapsed one is gone even if a beat could still revive it:
+ * releasing it would turn its lapse into a release and launder the expiry (I14, per-unit cooldown).
+ */
 export function releaseLease(db: DatabaseSync, handle: string, request: ReleaseRequest, now: number): ReleaseResult {
   if (request.reason === "submitted") return { error: "not_supported" };
   const lease = ownLease(db, handle, request.lease_id);
   if (lease === undefined) return NOT_FOUND;
   const s = standing(db, lease, now);
-  if (s.kind === "gone") return { withdrawn: true, reason: s.reason };
+  if (s.kind !== "live") return { withdrawn: true, reason: s.kind === "gone" ? s.reason : "lease_lost" };
   db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
     request.reason,
     now,
     lease.id,
   );
+  resetStreak(db, handle);
   if (OUT_OF_CIRCULATION.has(request.reason)) unpublish(db, lease.unit_id);
   else setUnitState(db, lease.unit_id, "open");
   return { released: true };

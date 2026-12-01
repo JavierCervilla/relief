@@ -31,13 +31,33 @@ CREATE TABLE IF NOT EXISTS leases (
 -- I3 again, in the schema: whatever the code does, a unit cannot hold two live leases.
 CREATE UNIQUE INDEX IF NOT EXISTS leases_one_live_per_unit ON leases(unit_id) WHERE status = 'live';
 CREATE INDEX IF NOT EXISTS leases_by_handle ON leases(handle, status);
+-- Every lapse of a lease, kept for good: a revive keeps the work, it does not erase the lapse.
+CREATE TABLE IF NOT EXISTS lapses (
+  lease_id TEXT NOT NULL REFERENCES leases(id),
+  unit_id TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS lapses_by_handle ON lapses(handle, at);
+-- I14: lapses in a row since the last release or the last cooldown, and that cooldown's end.
+CREATE TABLE IF NOT EXISTS handles (
+  handle TEXT PRIMARY KEY,
+  streak INTEGER NOT NULL,
+  cooldown_until INTEGER
+) STRICT;
+-- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
+CREATE VIEW IF NOT EXISTS unit_cooldowns AS
+  SELECT handle, unit_id, at FROM lapses
+  UNION ALL
+  SELECT handle, unit_id, ended_at AS at FROM leases
+  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
 `;
 
 /** Opens (and creates) the store file in WAL mode, so readers never block the one writer. */
 export function openDeskDb(path: string, busyTimeoutMs: number): DatabaseSync {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0) throw new RangeError("busyTimeoutMs");
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;`);
+  const db = new DatabaseSync(path, { timeout: busyTimeoutMs });
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(DDL);
   return db;
 }
