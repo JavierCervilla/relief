@@ -2,60 +2,35 @@
  * How the judge reads globs (J3): node's `path.matchesGlob`, the same matcher intake uses, which is
  * minimatch with `dot: false`. Each side fails closed. `allowed_paths` keep `dot: false`, so `*`,
  * `?` and `**` never match a segment that starts with a dot (`src/**` does not reach `src/.env`).
- * Protected globs are read with `dot: true`, so `**\/package.json` also catches
- * `.config/package.json`. On top of any glob, a path with a `.git` segment (any case, trailing
- * dots: `isGitDirName`) is never allowed and always protected, whatever a glob says.
+ * Protected globs are read by minimatch itself with `dot: true` (node's matcher has no `dot` option),
+ * so `**\/package.json` also catches `.config/package.json` and `**\/*.env` catches `.env`. On top
+ * of any glob, a path with a `.git` segment (any case, trailing dots: `isGitDirName`) is never
+ * allowed and always protected, whatever a glob says.
  */
 
 import { matchesGlob } from "node:path";
+
+import { minimatch } from "minimatch";
 
 import { isGitDirName, RepoPathSchema } from "../primitives.js";
 
 export const touchesGitDir = (path: string): boolean => path.split("/").some(isGitDirName);
 
 /**
- * A character no `*` or `?` refuses and no glob writes, standing in for the dot that starts a
- * segment: node's matcher has no `dot` option, so `dot: true` is read by hiding those dots from it.
+ * minimatch with node's own options for `path.matchesGlob` (no negation, no comments, a backslash is
+ * a path character, POSIX) plus `dot: true`, which node does not expose.
  */
-const DOT = "\uE000";
-
-/** Every dot that starts a segment of `path` becomes DOT. */
-const hideDots = (path: string): string =>
-  path
-    .split("/")
-    .map((segment) => (segment.startsWith(".") ? DOT + segment.slice(1) : segment))
-    .join("/");
-
-/** A class `[...]` at `i` with DOT added when it admits a dot, and where it ends; null if none. */
-function classAt(glob: string, i: number): { text: string; end: number } | null {
-  const close = glob.charAt(i) === "[" ? glob.indexOf("]", i + 1) : -1;
-  if (close < 0) return null;
-  const body = glob.slice(i + 1, close);
-  return { text: `[${body.includes(".") ? body + DOT : body}]`, end: close };
-}
-
-/**
- * The same, in a glob: a literal dot that starts a segment (also as the first character of a brace
- * alternative that starts one) becomes DOT, and a class that admits a dot admits DOT too.
- */
-function hideGlobDots(glob: string): string {
-  let out = "";
-  let segmentStart = true;
-  let braceAtStart = false;
-  for (let i = 0; i < glob.length; i++) {
-    const ch = glob.charAt(i);
-    const cls = classAt(glob, i);
-    out += cls?.text ?? (ch === "." && segmentStart ? DOT : ch);
-    i = cls?.end ?? i;
-    if (ch === "{" || ch === "}") braceAtStart = ch === "{" && segmentStart;
-    segmentStart = ch === "/" || (ch === "{" && segmentStart) || (ch === "," && braceAtStart);
-  }
-  return out;
-}
+const PROTECTED_OPTIONS = {
+  dot: true,
+  nonegate: true,
+  nocomment: true,
+  windowsPathsNoEscape: true,
+  platform: "linux",
+} as const;
 
 /** Protected: under `.git`, or matched by one of `globs` with `dot: true`. */
 export const isProtected = (path: string, globs: readonly string[]): boolean =>
-  touchesGitDir(path) || globs.some((glob) => matchesGlob(hideDots(path), hideGlobDots(glob)));
+  touchesGitDir(path) || globs.some((glob) => minimatch(path, glob, PROTECTED_OPTIONS));
 
 /** Allowed: not under `.git`, and matched by one of `globs`. */
 export const isAllowed = (path: string, globs: readonly string[]): boolean =>

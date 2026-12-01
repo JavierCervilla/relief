@@ -53,13 +53,13 @@ describe("A3 protected globs read with dot: true (the private-use substitution)"
   // brace that opened at a segment start. A dot right after the `}` of a group whose alternatives end
   // in `/` (`{,**/}.npmrc`, `{,src/}.env`) is left literal, while the path's dot became U+E000: the
   // glob no longer matches what `matchesGlob` alone matched before this round.
-  it.fails("a valid glob `{,**/}.npmrc` still protects web/.npmrc and .npmrc", () => {
+  it("a valid glob `{,**/}.npmrc` still protects web/.npmrc and .npmrc", () => {
     expect(RepoGlobSchema.safeParse("{,**/}.npmrc").success).toBe(true);
     expect(isProtected("web/.npmrc", ["{,**/}.npmrc"])).toBe(true);
     expect(isProtected(".npmrc", ["{,**/}.npmrc"])).toBe(true);
   });
 
-  it.fails("a repo that protects `{,**/}.npmrc` gets protected_path for web/.npmrc a unit names in allowed_paths", async () => {
+  it("a repo that protects `{,**/}.npmrc` gets protected_path for web/.npmrc a unit names in allowed_paths", async () => {
     deps = { ...deps, config: { ...deps.config, protected_paths: [...deps.config.protected_paths, "{,**/}.npmrc"] } };
     const unit = { ...unitOf(built), allowed_paths: ["src/desk/store/**", "web/.npmrc"] };
     expect(isAllowed("web/.npmrc", unit.allowed_paths)).toBe(true);
@@ -70,7 +70,7 @@ describe("A3 protected globs read with dot: true (the private-use substitution)"
   // Finding: under `dot: true` a `*` may match nothing before a dot (`*.env` matches `.env`, as
   // minimatch with `dot: true` does); after the substitution the leading dot is U+E000 and the
   // literal `.` of the glob has nothing to match.
-  it.fails("`**/*.env` protects .env and config/.env, as dot: true reads it", () => {
+  it("`**/*.env` protects .env and config/.env, as dot: true reads it", () => {
     expect(isProtected(".env", ["**/*.env"])).toBe(true);
     expect(isProtected("config/.env", ["**/*.env"])).toBe(true);
   });
@@ -84,7 +84,9 @@ describe("A3 protected globs read with dot: true (the private-use substitution)"
   });
 
   it("held: a path that holds U+E000 itself is not let through by the substitution", () => {
-    expect(isProtected("github/workflows/ci.yml", [".github/**"])).toBe(true);
+    // RELE-11 round 3: there is no substitution any more (minimatch reads dot: true itself), so this
+    // name is just another file, not protected; it is still not allowed, so J3 refuses it.
+    expect(isProtected("github/workflows/ci.yml", [".github/**"])).toBe(false);
     expect(isAllowed("github/workflows/ci.yml", ["src/**"])).toBe(false);
   });
 

@@ -4,12 +4,16 @@
  * judging with J4-J6 pending.
  */
 
+import { matchesGlob } from "node:path";
+
+import { minimatch } from "minimatch";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { loadDeskConfig } from "../../../src/desk/config.js";
 import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
+import { RepoGlobSchema } from "../../../src/desk/primitives.js";
 import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
 import type { Judgement, SubmissionCase } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
@@ -236,6 +240,40 @@ describe("the judge's glob reading (dot: false, and .git refused whatever the gl
     expect(isProtected("a/.env", ["{.env,x}"])).toBe(false);
     expect(isProtected("x,.b", ["{x,y},.b"])).toBe(true);
     expect(isAllowed(".config/package.json", ["**/package.json"])).toBe(false);
+  });
+
+  it.each([
+    ["web/.npmrc", "{,**/}.npmrc"],
+    [".npmrc", "{,**/}.npmrc"],
+    [".env", "{,src/}.env"],
+    ["src/.env", "{,src/}.env"],
+    ["lib/.eslintrc.json", "{src/,lib/}.eslintrc*"],
+    ["packages/web/.eslintrc.js", "{,packages/*/}.eslintrc*"],
+    [".env", "*.env"],
+    [".env", "**/*.env"],
+    [".test.ts", "**/*.test.ts"],
+  ])("protected with dot: true (RELE-11 round 3, H5): %s by %s", (path, glob) => {
+    expect(RepoGlobSchema.safeParse(glob).success).toBe(true);
+    expect(isProtected(path, [glob])).toBe(true);
+  });
+
+  it("differential: over schema-valid globs, protected is minimatch dot: true and never less than node's matcher", () => {
+    const parts = ["*", "**", "?", ".env", "*.env", ".npmrc", "{,src/}", "{,**/}", "[.]x", "src", "{a,.b}", ".eslintrc*"];
+    const paths = [".env", "src/.env", "a/b/.env", ".npmrc", "web/.npmrc", ".x", "src/.x", ".b", "a", "x.env", ".eslintrc.js"];
+    const dotTrue = { dot: true, nonegate: true, nocomment: true, windowsPathsNoEscape: true, platform: "linux" } as const;
+    let checked = 0;
+    for (const a of parts) {
+      for (const b of ["", ...parts]) {
+        const glob = b === "" ? a : `${a}${a.endsWith("/") ? "" : "/"}${b}`;
+        if (!RepoGlobSchema.safeParse(glob).success) continue;
+        for (const path of paths) {
+          checked += 1;
+          expect({ glob, path, got: isProtected(path, [glob]) }).toEqual({ glob, path, got: minimatch(path, glob, dotTrue) });
+          if (matchesGlob(path, glob)) expect({ glob, path, protected: isProtected(path, [glob]) }).toEqual({ glob, path, protected: true });
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(500);
   });
 
   it("a protected glob catches what it names, and nothing else", () => {

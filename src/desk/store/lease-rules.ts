@@ -94,9 +94,20 @@ export function reopenOrphans(db: DatabaseSync): void {
     `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')
      WHERE state = 'submitted'
        AND id NOT IN (SELECT unit_id FROM leases WHERE status = 'live')
-       AND id NOT IN (SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
-                      WHERE s.judged = 1 AND s.verdict IS NULL)`,
+       AND id NOT IN (${JUDGING_UNITS})`,
   ).run();
+}
+
+/**
+ * The units held by a judging submission: one of their leases sent a submission that passed J1-J3
+ * and has no verdict yet. A constant, not built from input. One rule for `reopenOrphans` and for a
+ * release (`isJudging`): neither hands such a unit to another agent before its verdict.
+ */
+const JUDGING_UNITS = `SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
+                      WHERE s.judged = 1 AND s.verdict IS NULL`;
+
+export function isJudging(db: DatabaseSync, unitId: string): boolean {
+  return db.prepare(`SELECT 1 AS x WHERE ? IN (${JUDGING_UNITS})`).get(unitId) !== undefined;
 }
 
 export function unitCooldowns(db: DatabaseSync, handle: string, now: number): Array<{ unit_id: string; until: number }> {

@@ -2425,8 +2425,8 @@
     "id": "DS31",
     "what": "RELE-11 — a submission J1 refused ties its PR to the lease",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "(bound = $bound OR (bound = $reserved",
-    "to": "(bound >= 0 OR (bound = $reserved"
+    "from": "WHERE id != $id AND bound = 1",
+    "to": "WHERE id != $id AND bound >= 0"
   },
   {
     "id": "DS32",
@@ -2509,8 +2509,8 @@
     "id": "DS43",
     "what": "RELE-11 — every submission is bound, J1 or not",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : 0;",
-    "to": "  const bound = BOUND;"
+    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? 1 : 0;",
+    "to": "  const bound = 1;"
   },
   {
     "id": "DS44",
@@ -2621,7 +2621,7 @@
     "id": "DS50",
     "what": "RELE-11 I5 — a submission waiting for J4-J6 no longer keeps its unit",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "\n       AND id NOT IN (SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle\n                      WHERE s.judged = 1 AND s.verdict IS NULL)",
+    "from": "\n       AND id NOT IN (${JUDGING_UNITS})",
     "to": ""
   },
   {
@@ -2630,34 +2630,6 @@
     "file": "src/desk/store/lease-rules.ts",
     "from": "WHERE s.judged = 1 AND s.verdict IS NULL",
     "to": "WHERE s.verdict IS NULL"
-  },
-  {
-    "id": "DS52",
-    "what": "RELE-11 H1 — the pull request is not reserved at submit, so two in flight both pass J1",
-    "file": "src/desk/store/submit-ops.ts",
-    "from": "  if (unit !== null && !conflict) db.prepare(",
-    "to": "  if (false as boolean) db.prepare("
-  },
-  {
-    "id": "DS53",
-    "what": "RELE-11 H1 — a submission on someone else's lease reserves its pull request",
-    "file": "src/desk/store/submit-ops.ts",
-    "from": "  if (unit !== null && !conflict) db.prepare(",
-    "to": "  if (!conflict) db.prepare("
-  },
-  {
-    "id": "DS54",
-    "what": "RELE-11 H1 — a reservation left on a lapsed lease still ties its pull request",
-    "file": "src/desk/store/submit-ops.ts",
-    "from": "(bound = $reserved AND lease_id IN (SELECT id FROM leases WHERE status = 'live'))",
-    "to": "bound = $reserved"
-  },
-  {
-    "id": "DS55",
-    "what": "RELE-11 H1 — a J1 refusal keeps its reservation",
-    "file": "src/desk/store/submit-ops.ts",
-    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : 0;",
-    "to": "  const bound = judgement.steps[0]?.status === \"pass\" ? BOUND : RESERVED;"
   },
   {
     "id": "DS56",
@@ -2675,23 +2647,30 @@
   },
   {
     "id": "RJ30",
-    "what": "RELE-11 L1 — protected globs are read with dot: false",
+    "what": "RELE-11 L1/H5 — protected globs are read by node's matcher with dot: false",
     "file": "src/desk/judge/paths.ts",
-    "from": "globs.some((glob) => matchesGlob(hideDots(path), hideGlobDots(glob)))",
-    "to": "globs.some((glob) => matchesGlob(path, glob))"
+    "from": "minimatch(path, glob, PROTECTED_OPTIONS)",
+    "to": "matchesGlob(path, glob)"
   },
   {
-    "id": "RJ31",
-    "what": "RELE-11 L1 — a dot that starts a brace alternative is not read with dot: true",
-    "file": "src/desk/judge/paths.ts",
-    "from": "(ch === \",\" && braceAtStart)",
-    "to": "false"
+    "id": "DS57",
+    "what": "RELE-11 H1/H4 — two J1 passes in flight both bind: no check when J1 is recorded",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (prConflict(db, row)) return leaseInvalid(",
+    "to": "  if (false as boolean) return leaseInvalid("
   },
   {
-    "id": "RJ32",
-    "what": "RELE-11 L1 — a class that admits a dot does not admit a leading one",
-    "file": "src/desk/judge/paths.ts",
-    "from": "body.includes(\".\") ? body + DOT : body",
-    "to": "body"
+    "id": "DS58",
+    "what": "RELE-11 H6 — a J1 pass is recorded on a lease that lapsed while the judge worked",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (ownLease(db, row.handle, row.lease_id)?.status !== \"live\") {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "DS59",
+    "what": "RELE-11 H6 — a release reopens a unit whose submission passed J1-J3 and is judging",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  else if (!isJudging(db, lease.unit_id)) setUnitState(",
+    "to": "  else setUnitState("
   }
 ]

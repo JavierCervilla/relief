@@ -12,7 +12,7 @@ import {
   type ReleaseRequest,
   type ReleaseResult,
 } from "./desk-store.js";
-import { handleCooldownUntil, resetStreak } from "./lease-rules.js";
+import { handleCooldownUntil, isJudging, resetStreak } from "./lease-rules.js";
 import { liveLeases, ownLease, setUnitState, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
 
 const NOT_FOUND = { error: "not_found" } as const;
@@ -115,6 +115,7 @@ export function releaseLease(
   resetStreak(db, handle);
   recordRelease(db, lease, request, agent ?? { model: lease.model, harness: lease.harness }, now);
   if (OUT_OF_CIRCULATION.has(request.reason)) unpublish(db, lease.unit_id);
-  else setUnitState(db, lease.unit_id, "open");
+  // A unit whose submission passed J1-J3 waits for its verdict (RELE-12) instead of reopening.
+  else if (!isJudging(db, lease.unit_id)) setUnitState(db, lease.unit_id, "open");
   return { released: true };
 }

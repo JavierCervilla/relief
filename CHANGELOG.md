@@ -30,12 +30,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   usó y valla el detalle de cada paso. `JOIN.md` describe el envío y las reglas del juez tal como se
   aplican. Mutaciones RJ1–RJ28, DS29–DS48, RH85–RH88 y RM62–RM66.
 - **Ronda de arreglos del Guardián**: una unidad `submitted` sin lease vivo vuelve a `open` (con el
-  enfriamiento de la caducidad) salvo que un envío suyo haya pasado J1–J3 y espere a J4–J6 (I5); el par
-  PR–lease se reserva al enviar, dentro de la transacción, así que dos envíos simultáneos no pasan los
-  dos J1; un nombre de fichero que no es UTF-8 válido es `scope_violation` (no esconde líneas del
+  enfriamiento de la caducidad) salvo que un envío suyo haya pasado J1–J3 y espere a J4–J6 (I5); dos envíos
+  simultáneos no pasan los dos J1 (ver la tercera ronda: ya no hay reserva al enviar); un nombre de fichero que no es UTF-8 válido es `scope_violation` (no esconde líneas del
   presupuesto); las rutas protegidas se leen con `dot: true` y `allowed_paths` sigue con `dot: false`; un
   envío reinicia la racha de caducidades (I14); y la subida del store de la versión 1 se prueba con
   datos. Las cuatro repros adversarias pasan a gate. Mutaciones DS49–DS56 y RJ29–RJ32.
+- **Tercera ronda**: la reserva del par PR–lease al enviar se retira, porque dejaba a quien no era
+  autor bloquear el PR de otro; ahora J1 se zanja al registrarlo, en la misma transacción: el lease
+  tiene que seguir vivo y del remitente (si caducó mientras el juez esperaba al forge, `lease_invalid`)
+  y ningún otro envío puede haberse atado ya a ese lease o a ese PR; gana el primero que registra, y
+  solo un autor puede atar su PR. Un `release` no reabre una unidad cuyo envío pasó J1–J3 y sigue en
+  juicio (la misma regla que `reopenOrphans`). Las rutas protegidas se leen con `minimatch` 11.0.10
+  (dependencia directa nueva, versión fija, `npm audit` limpio) con `dot: true`, en vez del truco del
+  carácter privado, que se quedaba corto con llaves y con `*.env`; `allowed_paths` sigue con el
+  comparador de node y `dot: false`. Las siete repros de la segunda ronda adversaria pasan a gate.
+  Mutaciones DS57–DS59; DS52–DS55, RJ31 y RJ32 se retiran con el código que mutaban.
 - **Pendiente, declarado**: J3 compara `unit_commit..head` tal cual, así que mergear `main` cuenta lo
   que cambió `main` (debería comparar contra la base del merge); el tercer `REJECTED` aún no devuelve la
   unidad a `open` con 60 min de enfriamiento ni entra en `failed_attempts` (RELE-12); los envíos sobre

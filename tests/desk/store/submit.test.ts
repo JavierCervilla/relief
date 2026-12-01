@@ -201,41 +201,62 @@ describe("I5: a unit being judged with no live lease goes back to the queue (REL
   });
 });
 
-describe("one pull request per lease, reserved at submit (RELE-11 fix round, H1)", () => {
-  it("a second pull request on the lease while the first is still being judged conflicts", () => {
-    idOf(submit("alice", sha(1)));
-    const second = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
-    expect("error" in second ? second.error : second.submission.prConflict).toBe(true);
+describe("one pull request per lease, settled when J1 is recorded (RELE-11 rounds 2-3, H1, H4, H6)", () => {
+  const PR8 = "https://github.com/javiercervilla/relief/pull/8";
+
+  it("two pull requests in flight on one lease: the first to record J1 binds, the second is lease_invalid", () => {
+    const first = idOf(submit("alice", sha(1)));
+    const second = idOf(submit("alice", sha(2), { pr: PR8 }));
+    store.recordJudgement(first, PASSED);
+    store.recordJudgement(second, PASSED);
+    expect(store.submission("alice", first)?.verdict).toBeNull();
+    expect(store.submission("alice", second)).toMatchObject({ verdict: "REJECTED", reason: "lease_invalid" });
   });
 
-  it("the same pull request on a second lease while the first is still being judged conflicts", () => {
-    idOf(submit());
+  it("one pull request in flight on two leases: the second to record is lease_invalid", () => {
+    const first = idOf(submit());
     store.seed(unitFixture(2));
     const other = leaseId(next(store, "alice", { another: true }));
-    const result = submit("alice", sha(2), { lease: other });
-    expect("error" in result ? result.error : result.submission.prConflict).toBe(true);
+    const second = idOf(submit("alice", sha(2), { lease: other }));
+    store.recordJudgement(first, PASSED);
+    store.recordJudgement(second, PASSED);
+    expect(store.submission("alice", second)?.reason).toBe("lease_invalid");
   });
 
-  it("a J1 refusal releases the reservation", () => {
-    const first = idOf(submit("alice", sha(1)));
-    store.recordJudgement(first, { ...REJECTED, reason: "lease_invalid", steps: [{ step: "J1", status: "fail" }] });
-    const second = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
-    expect("error" in second ? second.error : second.submission.prConflict).toBe(false);
-  });
-
-  it("a submission on someone else's lease reserves nothing", () => {
-    idOf(submit("mallory", sha(1), { pr: "https://github.com/javiercervilla/relief/pull/8" }));
+  it("nothing is reserved at submit: a submission still in flight ties nothing", () => {
+    idOf(submit("alice", sha(1), { pr: PR8 }));
     const mine = submit("alice", sha(2));
     expect("error" in mine ? mine.error : mine.submission.prConflict).toBe(false);
   });
 
-  it("a reservation left on a lapsed lease ties nothing", () => {
-    idOf(submit());
+  it("a lease that lapsed while the judge worked makes a J1 pass lease_invalid when recorded", () => {
+    const id = idOf(submit());
     h.clock.advance(16);
-    store.seed(unitFixture(2));
-    const other = leaseId(next(store, "alice"));
-    const result = submit("alice", sha(2), { lease: other });
-    expect("error" in result ? result.error : result.submission.prConflict).toBe(false);
+    store.recordJudgement(id, PASSED);
+    expect(store.submission("alice", id)).toMatchObject({ verdict: "REJECTED", reason: "lease_invalid" });
+    expect(store.unit("U-relief-0001")?.state).toBe("open");
+  });
+
+  it("a J1 refusal binds nothing", () => {
+    const first = idOf(submit("alice", sha(1)));
+    store.recordJudgement(first, { ...REJECTED, reason: "lease_invalid", steps: [{ step: "J1", status: "fail" }] });
+    const second = submit("alice", sha(2), { pr: PR8 });
+    expect("error" in second ? second.error : second.submission.prConflict).toBe(false);
+  });
+});
+
+describe("a release while a submission is judging (RELE-11 round 3, H6)", () => {
+  it("out_of_time after J1-J3 passed keeps the unit submitted, out of the queue", () => {
+    store.recordJudgement(idOf(submit()), PASSED);
+    expect(store.release("alice", { lease_id: lease, reason: "out_of_time" })).toEqual({ released: true });
+    expect(store.unit("U-relief-0001")?.state).toBe("submitted");
+    expect(next(store, "bob").lease).toBeNull();
+  });
+
+  it("out_of_time with a submission J1-J3 never judged reopens the unit", () => {
+    submit();
+    store.release("alice", { lease_id: lease, reason: "out_of_time" });
+    expect(store.unit("U-relief-0001")?.state).toBe("open");
   });
 });
 

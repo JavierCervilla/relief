@@ -86,7 +86,9 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 - **J1, `lease_invalid`.** The lease is yours and live; the pull request exists, is in the unit's repo,
   was opened by your GitHub login, and its head is `head_sha`. One pull request per lease: a pull
   request that passed J1 on a lease binds the two, so the lease takes no other pull request and the
-  pull request no other lease. An unknown lease reads the same as someone else's.
+  pull request no other lease; when two are judged at once, the first one recorded wins. Only the
+  pull request's author can bind it. The lease must still be live when J1 is recorded. An unknown
+  lease reads the same as someone else's.
 - **J2, `not_descendant`.** The unit's `unit_commit` is an ancestor of `head_sha`. Merge `main` into
   your branch, never rebase: a rebase drops `unit_commit`. Merge only when you must: J3 reads every
   file that differs from `unit_commit`, so what `main` changed since then counts as yours.

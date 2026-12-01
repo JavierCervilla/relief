@@ -41,23 +41,18 @@ function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined {
   return db.prepare("SELECT * FROM submissions WHERE id = ?").get(id) as SubmissionRow | undefined;
 }
 
-/** `bound`: 0 ties nothing, 1 J1 passed, 2 reserved at submit while J1 is being judged. */
-const BOUND = 1;
-const RESERVED = 2;
-
 /**
- * Only a submission that passed J1, or one reserved on a live lease of its sender while J1 runs,
- * ties a pull request to a lease: anyone can name any URL, and a submission J1 refused (or one left
- * on a lapsed lease) must not lock someone else's pull request or lease.
+ * Only a submission that passed J1 ties its pull request to its lease (`bound` = 1). J1 checked the
+ * forge's author against the sender first, so nobody binds a pull request they did not open: no
+ * one can lock someone else's pull request or lease by naming it.
  */
 function prConflict(db: DatabaseSync, row: SubmissionRow): boolean {
   const hit = db
     .prepare(
-      `SELECT 1 AS x FROM submissions WHERE id != $id
-         AND (bound = $bound OR (bound = $reserved AND lease_id IN (SELECT id FROM leases WHERE status = 'live')))
+      `SELECT 1 AS x FROM submissions WHERE id != $id AND bound = 1
          AND ((lease_id = $lease AND lower(pr_url) != lower($pr)) OR (lower(pr_url) = lower($pr) AND lease_id != $lease))`,
     )
-    .get({ id: row.id, lease: row.lease_id, pr: row.pr_url, bound: BOUND, reserved: RESERVED });
+    .get({ id: row.id, lease: row.lease_id, pr: row.pr_url });
   return hit !== undefined;
 }
 
@@ -74,16 +69,12 @@ function holdUnit(db: DatabaseSync, row: SubmissionRow): Unit | null {
 }
 
 /**
- * The submission's case for the judge. When the lease is held and nothing else ties it or its pull
- * request, the pair is reserved now, in the store's transaction: a second submission sent while
- * this one waits on the forge sees the reservation and J1 refuses it. Recording J1 turns the
- * reservation into a binding, or releases it.
+ * The submission's case for the judge. `prConflict` is read now, so a submission after a bound one
+ * is refused at once; two in flight together are settled when J1 is recorded (`bindOrRefuse`).
  */
 function caseOf(db: DatabaseSync, row: SubmissionRow, unit: Unit | null): SubmissionCase {
   const { id, handle, lease_id, pr_url, head_sha } = row;
-  const conflict = prConflict(db, row);
-  if (unit !== null && !conflict) db.prepare("UPDATE submissions SET bound = ? WHERE id = ?").run(RESERVED, id);
-  return { id, handle, lease_id, pr_url, head_sha, unit, prConflict: conflict };
+  return { id, handle, lease_id, pr_url, head_sha, unit, prConflict: prConflict(db, row) };
 }
 
 /** The same key again: the same submission, judged again while J1-J3 are not recorded on it. */
@@ -126,10 +117,35 @@ function giveBack(db: DatabaseSync, row: SubmissionRow): void {
   if (judging === undefined) setUnitState(db, lease.unit_id, "leased");
 }
 
-export function recordJudgementOp(db: DatabaseSync, id: string, judgement: Judgement): void {
+/** J1 red, every later step skipped. */
+function leaseInvalid(detail: string): Judgement {
+  const steps = JudgeStepSchema.options.map((step): Judgement["steps"][number] =>
+    step === "J1" ? { step, status: "fail", detail } : { step, status: "skipped" },
+  );
+  return { verdict: "REJECTED", reason: "lease_invalid", steps };
+}
+
+/**
+ * J1 passed out of the store's sight (the judge awaited the forge), so it is settled here, in the
+ * transaction that records it: the lease must still be the sender's and live, and no other
+ * submission may have been bound since to this lease with another pull request, or to this pull
+ * request on another lease. The first to record wins; the other is lease_invalid. Bindings only come
+ * from J1 passes, which need the sender to be the pull request's author: authorship decides.
+ */
+function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement): Judgement {
+  if (judgement.steps[0]?.status !== "pass") return judgement;
+  if (ownLease(db, row.handle, row.lease_id)?.status !== "live") {
+    return leaseInvalid("the lease lapsed or ended while the judge worked");
+  }
+  if (prConflict(db, row)) return leaseInvalid("one pull request per lease: the lease or the pull request is bound to another");
+  return judgement;
+}
+
+export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgement): void {
   const row = rowById(db, id);
   if (row === undefined || row.judged === 1) return;
-  const bound = judgement.steps[0]?.status === "pass" ? BOUND : 0;
+  const judgement = bindOrRefuse(db, row, proposed);
+  const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
   db.prepare("UPDATE submissions SET judged = 1, bound = ?, verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     bound,
     judgement.verdict,
