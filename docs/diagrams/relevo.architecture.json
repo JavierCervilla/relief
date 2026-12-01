@@ -4,45 +4,422 @@
   "meta": {
     "title": "Relevo desk: unidades con test rojo",
     "quality_profile": "showcase",
-    "viewBox": [1100, 580],
+    "viewBox": [
+      1260,
+      680
+    ],
     "views": [
-      { "id": "entrada", "label": "Como entra una unidad", "focus": ["proponente", "intake", "gitport", "repo", "runner", "checks", "store"], "note": "La logica de entrada exige tres rojos del puerto de runner y checks verdes; esos dos puertos aun no tienen implementacion." },
-      { "id": "aprobacion", "label": "Quien la publica", "focus": ["mantenedor", "store"], "note": "Solo se publica con el hash que la persona aprobo, y cada aprobacion sirve una vez." },
-      { "id": "pendiente", "label": "Lo que falta", "focus": ["mcp", "api", "contrato", "valla", "runner", "checks"], "note": "El binario MCP arranca sin tools; la API HTTP, las tools y el juez llegan en RELE-9 a RELE-13." }
+      {
+        "id": "entrada",
+        "label": "Como entra una unidad",
+        "focus": [
+          "proponente",
+          "intake",
+          "gitport",
+          "repo",
+          "runner",
+          "checks",
+          "store"
+        ],
+        "note": "La logica de entrada exige tres rojos del puerto de runner y checks verdes; esos dos puertos aun no tienen implementacion."
+      },
+      {
+        "id": "aprobacion",
+        "label": "Quien la publica",
+        "focus": [
+          "mantenedor",
+          "store"
+        ],
+        "note": "Solo se publica con el hash que la persona aprobo, y cada aprobacion sirve una vez."
+      },
+      {
+        "id": "api",
+        "label": "Como trabaja un agente",
+        "focus": [
+          "agente",
+          "api",
+          "bin",
+          "tokens",
+          "store",
+          "contrato"
+        ],
+        "note": "El agente llama a la API HTTP con un token; su handle sale del token, una peticion cada 2 s, y entrada y salida se validan con el contrato."
+      },
+      {
+        "id": "pendiente",
+        "label": "Lo que falta",
+        "focus": [
+          "mcp",
+          "valla",
+          "runner",
+          "checks"
+        ],
+        "note": "Las tools MCP (que aplican la valla) llegan en RELE-10; el juez, en RELE-11 a RELE-13."
+      }
     ]
   },
   "components": [
-    { "id": "repo", "type": "external", "label": "Repo git", "sublabel": "base y commit de unidad", "pos": [40, 110], "size": [140, 60] },
-    { "id": "proponente", "type": "external", "label": "Proponente", "sublabel": "commit con el test rojo", "pos": [260, 110], "size": [140, 60] },
-    { "id": "mantenedor", "type": "external", "label": "Mantenedor", "sublabel": "aprueba el hash", "pos": [480, 110], "size": [140, 60] },
-    { "id": "mcp", "type": "backend", "label": "Servidor MCP", "sublabel": "src/index.ts, sin tools", "pos": [700, 110], "size": [140, 60] },
-    { "id": "api", "type": "backend", "label": "API HTTP", "sublabel": "pendiente, RELE-9", "tag": "planificado", "pos": [920, 110], "size": [140, 60] },
-    { "id": "gitport", "type": "backend", "label": "GitPort", "sublabel": "ExecGitPort sobre git", "pos": [40, 300], "size": [140, 60] },
-    { "id": "intake", "type": "backend", "label": "Intake", "sublabel": "chequeos mecanicos", "pos": [260, 300], "size": [140, 60] },
-    { "id": "store", "type": "database", "label": "Desk store", "sublabel": "SQLite, leases", "pos": [480, 300], "size": [140, 60] },
-    { "id": "contrato", "type": "backend", "label": "Contrato", "sublabel": "relevo.desk/v1", "pos": [700, 300], "size": [140, 60] },
-    { "id": "valla", "type": "security", "label": "Valla con nonce", "sublabel": "texto no confiable", "pos": [920, 300], "size": [140, 60] },
-    { "id": "runner", "type": "backend", "label": "RunnerPort", "sublabel": "solo interfaz", "tag": "RELE-11/12", "pos": [260, 490], "size": [140, 60] },
-    { "id": "checks", "type": "backend", "label": "ChecksPort", "sublabel": "solo interfaz", "tag": "RELE-11/12", "pos": [480, 490], "size": [140, 60] }
+    {
+      "id": "repo",
+      "type": "external",
+      "label": "Repo git",
+      "sublabel": "base y commit de unidad",
+      "pos": [
+        40,
+        90
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "proponente",
+      "type": "external",
+      "label": "Proponente",
+      "sublabel": "commit con el test rojo",
+      "pos": [
+        250,
+        90
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "mantenedor",
+      "type": "external",
+      "label": "Mantenedor",
+      "sublabel": "aprueba el hash",
+      "pos": [
+        460,
+        90
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "tokens",
+      "type": "backend",
+      "label": "desk-token",
+      "sublabel": "CLI, guarda el sha256",
+      "pos": [
+        670,
+        90
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "bin",
+      "type": "backend",
+      "label": "relevo-desk",
+      "sublabel": "bin, src/http/main.ts",
+      "pos": [
+        880,
+        90
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "Servidor MCP",
+      "sublabel": "src/index.ts, sin tools",
+      "pos": [
+        1090,
+        420
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "api",
+      "type": "security",
+      "label": "API HTTP",
+      "sublabel": "node:http, valida I/O",
+      "pos": [
+        880,
+        255
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "agente",
+      "type": "external",
+      "label": "Agente",
+      "sublabel": "token de scope agent",
+      "pos": [
+        1090,
+        255
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "gitport",
+      "type": "backend",
+      "label": "GitPort",
+      "sublabel": "ExecGitPort sobre git",
+      "pos": [
+        40,
+        420
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "intake",
+      "type": "backend",
+      "label": "Intake",
+      "sublabel": "chequeos mecanicos",
+      "pos": [
+        250,
+        420
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "Desk store",
+      "sublabel": "SQLite, leases, tokens",
+      "pos": [
+        460,
+        420
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "contrato",
+      "type": "backend",
+      "label": "Contrato",
+      "sublabel": "relevo.desk/v1",
+      "pos": [
+        670,
+        585
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "valla",
+      "type": "security",
+      "label": "Valla con nonce",
+      "sublabel": "texto no confiable",
+      "pos": [
+        880,
+        585
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "RunnerPort",
+      "sublabel": "solo interfaz",
+      "pos": [
+        250,
+        585
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "tag": "RELE-11/12"
+    },
+    {
+      "id": "checks",
+      "type": "backend",
+      "label": "ChecksPort",
+      "sublabel": "solo interfaz",
+      "pos": [
+        460,
+        585
+      ],
+      "size": [
+        140,
+        60
+      ],
+      "tag": "RELE-11/12"
+    }
   ],
   "boundaries": [
-    { "kind": "region", "label": "src/desk", "wraps": ["gitport", "intake", "store", "contrato", "valla", "runner", "checks"] }
+    {
+      "kind": "region",
+      "label": "src/desk",
+      "wraps": [
+        "gitport",
+        "intake",
+        "store",
+        "contrato",
+        "valla",
+        "runner",
+        "checks"
+      ]
+    }
   ],
   "connections": [
-    { "id": "proponente-intake", "from": "proponente", "to": "intake", "label": "propuesta", "variant": "emphasis", "labelDy": 24 },
-    { "id": "intake-gitport", "from": "intake", "to": "gitport", "label": "diff" },
-    { "id": "gitport-repo", "from": "gitport", "to": "repo", "label": "git" },
-    { "id": "intake-runner", "from": "intake", "to": "runner", "label": "3 rojos", "variant": "dashed", "labelDy": 24 },
-    { "id": "intake-checks", "from": "intake", "to": "checks", "label": "checks", "variant": "dashed" },
-    { "id": "intake-store", "from": "intake", "to": "store", "label": "propone" },
-    { "id": "mantenedor-store", "from": "mantenedor", "to": "store", "label": "publica", "labelDy": 24 },
-    { "id": "contrato-store", "from": "contrato", "to": "store", "label": "tipos" },
-    { "id": "mcp-contrato", "from": "mcp", "to": "contrato", "label": "RELE-10", "variant": "dashed", "labelDy": 24 },
-    { "id": "api-valla", "from": "api", "to": "valla", "label": "RELE-9", "variant": "dashed", "labelDy": 24 }
+    {
+      "id": "proponente-intake",
+      "from": "proponente",
+      "to": "intake",
+      "label": "propuesta",
+      "variant": "emphasis",
+      "labelDy": 24
+    },
+    {
+      "id": "intake-gitport",
+      "from": "intake",
+      "to": "gitport",
+      "label": "diff"
+    },
+    {
+      "id": "gitport-repo",
+      "from": "gitport",
+      "to": "repo",
+      "label": "git"
+    },
+    {
+      "id": "intake-runner",
+      "from": "intake",
+      "to": "runner",
+      "label": "3 rojos",
+      "variant": "dashed",
+      "labelDy": 24
+    },
+    {
+      "id": "intake-checks",
+      "from": "intake",
+      "to": "checks",
+      "label": "checks",
+      "variant": "dashed"
+    },
+    {
+      "id": "intake-store",
+      "from": "intake",
+      "to": "store",
+      "label": "propone"
+    },
+    {
+      "id": "mantenedor-store",
+      "from": "mantenedor",
+      "to": "store",
+      "label": "publica",
+      "labelDy": 24
+    },
+    {
+      "id": "contrato-store",
+      "from": "contrato",
+      "to": "store",
+      "label": "tipos",
+      "via": [
+        [
+          740,
+          520
+        ],
+        [
+          530,
+          520
+        ]
+      ],
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "agente-api",
+      "from": "agente",
+      "to": "api",
+      "label": "Bearer",
+      "variant": "emphasis"
+    },
+    {
+      "id": "bin-api",
+      "from": "bin",
+      "to": "api",
+      "label": "arranca",
+      "labelDy": 24
+    },
+    {
+      "id": "api-store",
+      "from": "api",
+      "to": "store",
+      "label": "leases"
+    },
+    {
+      "id": "tokens-store",
+      "from": "tokens",
+      "to": "store",
+      "label": "sha256"
+    },
+    {
+      "id": "agente-mcp",
+      "from": "agente",
+      "to": "mcp",
+      "label": "RELE-10",
+      "variant": "dashed",
+      "labelDy": 24
+    },
+    {
+      "id": "mcp-valla",
+      "from": "mcp",
+      "to": "valla",
+      "label": "RELE-10",
+      "variant": "dashed"
+    }
   ],
   "cards": [
-    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Contrato estricto, store SQLite con leases", "Logica de entrada, hash y GitPort real"] },
-    { "dot": "amber", "title": "Lo que aun no", "items": ["Runner y checks: solo interfaces (RELE-11/12)", "Sin API HTTP, tools, juez ni despliegue"] },
-    { "dot": "cyan", "title": "La flecha que no existe", "items": ["El desk no llama a ningun modelo", "No recibe ni enruta credenciales"] }
+    {
+      "dot": "emerald",
+      "title": "Lo que funciona hoy",
+      "items": [
+        "Store SQLite con leases, intake y hash",
+        "API HTTP: tokens, rate limit, JOIN.md"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Lo que aun no",
+      "items": [
+        "Runner y checks: solo interfaces (RELE-11/12)",
+        "Sin tools MCP, juez ni despliegue"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "La flecha que no existe",
+      "items": [
+        "El desk no llama a ningun modelo",
+        "No recibe ni enruta credenciales"
+      ]
+    }
   ]
 }

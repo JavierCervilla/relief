@@ -30,6 +30,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - Un agente no ve una unidad `proposed` (sin aprobar, I1); un token `reader` sí.
 - 21 mutaciones nuevas (RH1–RH21), todas vistas en rojo; el smoke arranca también `relevo-desk` y
   `desk-token`.
+- **El diagrama de arquitectura** (`docs/diagrams/relevo.architecture.*`) enseña la API HTTP real, el
+  binario `relevo-desk`, el CLI `desk-token`, el agente que llama con su token, y la valla que aplicarán
+  las tools MCP de RELE-10.
 
 ### Corregido — RELE-26: parser YAML real y superficie MCP completa
 
