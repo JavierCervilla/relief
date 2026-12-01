@@ -6,9 +6,10 @@
  * and the server **did not start**. No test of `src/` can see that; only running what ships can.
  *
  * It pins the binary's whole MCP surface, not just the tools: `initialize` announces exactly the
- * `tools` capability, `tools/list` is EXACTLY `EXPECTED_TOOLS` (not a superset), and `prompts/list`
- * and `resources/list` answer «method not found» (-32601). A tool, prompt or resource nobody expected
- * is as much a change of contract as a missing tool (RELE-25).
+ * `tools` capability and no `instructions` (text a client hands the model); `tools/list`, followed
+ * through every `nextCursor` page, is EXACTLY `EXPECTED_TOOLS` (not a superset); and the prompt and
+ * resource methods answer «method not found» (-32601), announced or not. A tool, prompt, resource or
+ * instruction nobody expected is as much a change of contract as a missing tool (RELE-25, RELE-26).
  */
 
 import { spawn } from "node:child_process";
@@ -20,83 +21,102 @@ const EXPECTED_TOOLS = [];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
+const METHOD_NOT_FOUND = -32601;
+/** Methods the desk does not serve: each must answer «method not found», whatever it announces. */
+const UNSERVED = [
+  ["prompts/list", {}],
+  ["prompts/get", { name: "smoke" }],
+  ["resources/list", {}],
+  ["resources/read", { uri: "relevo://smoke" }],
+  ["resources/templates/list", {}],
+];
+/** More pages than any real tool list needs: a cursor that never ends is a failure, not a hang. */
+const MAX_PAGES = 50;
+
 const child = spawn("node", [join(ROOT, "dist/index.js")], { stdio: ["pipe", "pipe", "pipe"] });
 
-const send = (msg) => child.stdin.write(`${JSON.stringify(msg)}\n`);
-send({
-  jsonrpc: "2.0",
-  id: 1,
-  method: "initialize",
-  params: {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "smoke", version: "0" },
-  },
-});
-send({ jsonrpc: "2.0", method: "notifications/initialized" });
-send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
-send({ jsonrpc: "2.0", id: 3, method: "prompts/list", params: {} });
-send({ jsonrpc: "2.0", id: 4, method: "resources/list", params: {} });
-
-let out = "";
 let err = "";
-child.stdout.on("data", (chunk) => {
-  out += chunk;
-});
 child.stderr.on("data", (chunk) => {
   err += chunk;
 });
 
-const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
-
 function fail(message) {
   console.error(`smoke: ${message}`);
   if (err.trim() !== "") console.error(`stderr: ${err.trim()}`);
+  child.kill("SIGKILL");
   process.exit(1);
 }
 
-/** Every JSON-RPC response the server sent, by id. */
-function responses() {
-  const byId = new Map();
-  for (const line of out.split("\n")) {
-    if (line.trim() === "") continue;
+const timer = setTimeout(() => fail("the server did not answer within 15 s"), 15_000);
+
+/** Pending requests by id; each response line resolves its own. */
+const pending = new Map();
+let buffer = "";
+child.stdout.on("data", (chunk) => {
+  buffer += chunk;
+  const lines = buffer.split("\n");
+  buffer = lines.pop() ?? "";
+  for (const line of lines.filter((l) => l.trim() !== "")) {
     const msg = JSON.parse(line);
-    if (msg.id !== undefined) byId.set(msg.id, msg);
+    pending.get(msg.id)?.(msg);
+    pending.delete(msg.id);
   }
-  return byId;
-}
-
-/** The response with this id, or a failure if the server never sent it. */
-function answer(byId, id, method) {
-  const response = byId.get(id);
-  if (response === undefined) fail(`the server never answered ${method}`);
-  return response;
-}
-
-const METHOD_NOT_FOUND = -32601;
-
+});
 child.on("close", () => {
-  clearTimeout(timer);
-  const byId = responses();
-  const capabilities = Object.keys(answer(byId, 1, "initialize").result?.capabilities ?? {});
-  if (JSON.stringify(capabilities) !== JSON.stringify(["tools"])) {
-    fail(`expected only the tools capability and the server announced [${capabilities.join(", ")}]`);
-  }
-  const tools = answer(byId, 2, "tools/list");
-  if (tools.error !== undefined) fail(`tools/list failed: ${JSON.stringify(tools.error)}`);
-  const announced = tools.result.tools.map((tool) => tool.name).sort();
-  const expected = [...EXPECTED_TOOLS].sort();
-  if (JSON.stringify(announced) !== JSON.stringify(expected)) {
-    fail(`expected tools [${expected.join(", ")}] and the server announced [${announced.join(", ")}]`);
-  }
-  for (const [id, method] of [[3, "prompts/list"], [4, "resources/list"]]) {
-    const code = answer(byId, id, method).error?.code;
-    if (code !== METHOD_NOT_FOUND) fail(`${method} should be method not found and answered ${code ?? "a result"}`);
-  }
-  console.log(
-    `smoke: the binary starts, announces only tools, exactly the ${expected.length} expected, and no prompts or resources.`,
-  );
+  if (pending.size > 0) fail("the server exited before answering");
 });
 
+let nextId = 1;
+const send = (msg) => child.stdin.write(`${JSON.stringify(msg)}\n`);
+/** Sends one request and resolves with its whole JSON-RPC response (result or error). */
+function request(method, params) {
+  const id = nextId++;
+  const answered = new Promise((resolve) => pending.set(id, resolve));
+  send({ jsonrpc: "2.0", id, method, params });
+  return answered;
+}
+
+/** Every tool name across all `tools/list` pages. */
+async function allTools() {
+  const names = [];
+  let cursor;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const response = await request("tools/list", cursor === undefined ? {} : { cursor });
+    if (response.error !== undefined) fail(`tools/list failed: ${JSON.stringify(response.error)}`);
+    names.push(...response.result.tools.map((tool) => tool.name));
+    cursor = response.result.nextCursor;
+    if (cursor === undefined) return names;
+  }
+  return fail(`tools/list still had a nextCursor after ${MAX_PAGES} pages`);
+}
+
+const init = await request("initialize", {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "smoke", version: "0" },
+});
+send({ jsonrpc: "2.0", method: "notifications/initialized" });
+
+const capabilities = Object.keys(init.result?.capabilities ?? {});
+if (JSON.stringify(capabilities) !== JSON.stringify(["tools"])) {
+  fail(`expected only the tools capability and the server announced [${capabilities.join(", ")}]`);
+}
+if (init.result?.instructions !== undefined) fail("initialize carries instructions the desk does not give");
+
+const announced = (await allTools()).sort();
+const expected = [...EXPECTED_TOOLS].sort();
+if (JSON.stringify(announced) !== JSON.stringify(expected)) {
+  fail(`expected tools [${expected.join(", ")}] and the server announced [${announced.join(", ")}]`);
+}
+for (const [method, params] of UNSERVED) {
+  const code = (await request(method, params)).error?.code;
+  if (code !== METHOD_NOT_FOUND) fail(`${method} should be method not found and answered ${code ?? "a result"}`);
+}
+
+clearTimeout(timer);
+console.log(
+  `smoke: the binary starts, announces only tools, exactly the ${expected.length} expected, ` +
+    "no instructions, and serves no prompts or resources.",
+);
 // Closing stdin ends the stdio transport and, with it, the process.
-setTimeout(() => child.stdin.end(), 1_500);
+child.stdin.end();

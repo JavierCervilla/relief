@@ -5,6 +5,24 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-26: parser YAML real y superficie MCP completa
+
+La segunda ronda del pase adversario sobre RELE-25 (H4, H5) encontró más formas de engañar al pin y al
+smoke. Se cambia el mecanismo en vez de otro parche.
+
+- **El pin de `required_checks` lee `ci.yml` con el paquete `yaml`** (2.9.1, fijado, solo en tests; `npm
+  audit` limpio) y razona sobre el árbol: `on` en forma de texto, lista o mapa; una clave `if` con o sin
+  comillas; un job con `include`/`exclude` en la matriz no puede ser requerido; uno cuyo `needs`
+  (transitivo) llega a un job con `if` tampoco; un patrón de rama negado (`!`) o con comodines se
+  rechaza; y un documento con errores o avisos del parser se rechaza entero. Mutaciones RC7, RC8 y RC9
+  (las RC4–RC6 apuntan al código nuevo). Formas que antes se rechazaban porque el lector a mano no sabía
+  leerlas (`on: push`, `on: [push, pull_request]`, `"on":`, `push` en estilo flujo, matriz en lista de
+  bloque) ahora se entienden: corren en cada push a `main` y se aceptan, como hace GitHub.
+- **El smoke y el test en memoria fijan más superficie**: `initialize` sin `instructions`, `tools/list`
+  recorrida por todas sus páginas (`nextCursor`), y `prompts/get`, `resources/read` y
+  `resources/templates/list` responden «method not found» aunque nadie los anuncie. Mutaciones RS3 a RS7.
+- Los siete `it.fails` de H4 y H5 pasan a `it`.
+
 ### Corregido — RELE-25: arreglo hacia delante de la retirada
 
 Lo que encontró el pase adversario de RELE-8 (H2, H3) y una descripción que aún hablaba de voluntarios.

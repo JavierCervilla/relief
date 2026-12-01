@@ -1,6 +1,6 @@
 /**
- * The MCP surface of the desk server, over an in-memory transport: only the `tools` capability,
- * and prompts and resources not served. The smoke (`scripts/smoke.mjs`) pins the same on the built
+ * The MCP surface of the desk server, over an in-memory transport: only the `tools` capability, no
+ * `instructions`, no tools on any `tools/list` page, and prompts and resources not served. The smoke (`scripts/smoke.mjs`) pins the same on the built
  * binary, with the exact tool list; this is the fast copy the mutation battery runs.
  */
 
@@ -31,8 +31,28 @@ describe("desk MCP surface", () => {
     expect(Object.keys(client.getServerCapabilities() ?? {})).toEqual(["tools"]);
   });
 
-  it("does not serve prompts or resources: both lists are «method not found»", async () => {
+  it("gives the client no instructions to hand the model", () => {
+    expect(client.getInstructions()).toBeUndefined();
+  });
+
+  it("lists no tools, following every nextCursor page", async () => {
+    const names: string[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 50; page++) {
+      const result = await client.listTools(cursor === undefined ? {} : { cursor });
+      names.push(...result.tools.map((tool) => tool.name));
+      cursor = result.nextCursor;
+      if (cursor === undefined) break;
+    }
+    expect(cursor).toBeUndefined();
+    expect(names).toEqual([]);
+  });
+
+  it("does not serve prompts or resources: every such method is «method not found»", async () => {
     expect(await codeOf(client.listPrompts())).toBe(ErrorCode.MethodNotFound);
+    expect(await codeOf(client.getPrompt({ name: "x" }))).toBe(ErrorCode.MethodNotFound);
     expect(await codeOf(client.listResources())).toBe(ErrorCode.MethodNotFound);
+    expect(await codeOf(client.readResource({ uri: "relevo://x" }))).toBe(ErrorCode.MethodNotFound);
+    expect(await codeOf(client.listResourceTemplates())).toBe(ErrorCode.MethodNotFound);
   });
 });
