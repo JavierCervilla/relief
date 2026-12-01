@@ -1,15 +1,20 @@
 #!/usr/bin/env node
 /**
- * Smoke del binario construido: arranca `dist/index.js` por stdio y hace el saludo MCP de verdad.
+ * Smoke of the built binary: starts `dist/index.js` over stdio and does the real MCP handshake.
  *
- * Existe por un fallo concreto: `dist/` compilaba, el typecheck pasaba, los 45 tests pasaban y el
- * servidor **no arrancaba** porque nadie copiaba las fixtures a `dist/`. Ningún test de `src/` puede
- * ver eso; sólo ejecutar lo que se publica.
+ * It exists because of a concrete failure: `dist/` compiled, the typecheck passed, every test passed
+ * and the server **did not start**. No test of `src/` can see that; only running what ships can.
+ *
+ * It asserts the announced tool list is EXACTLY `EXPECTED_TOOLS`, not that it contains it: a tool
+ * nobody expected is as much a change of contract as a missing one.
  */
 
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+
+/** The desk's tools. Empty until RELE-10 binds the desk; that trajectory extends this list. */
+const EXPECTED_TOOLS = [];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,18 +45,34 @@ child.stderr.on("data", (chunk) => {
 
 const timer = setTimeout(() => child.kill("SIGKILL"), 15_000);
 
-const EXPECTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result"];
+function fail(message) {
+  console.error(`smoke: ${message}`);
+  if (err.trim() !== "") console.error(`stderr: ${err.trim()}`);
+  process.exit(1);
+}
+
+/** The `tools/list` response (id 2), or undefined if the server never sent it. */
+function toolsListResponse() {
+  for (const line of out.split("\n")) {
+    if (line.trim() === "") continue;
+    const msg = JSON.parse(line);
+    if (msg.id === 2) return msg;
+  }
+  return undefined;
+}
 
 child.on("close", () => {
   clearTimeout(timer);
-  const missing = EXPECTED.filter((tool) => !out.includes(`"${tool}"`));
-  if (missing.length > 0) {
-    console.error(`smoke: el servidor no anunció ${missing.join(", ")}`);
-    if (err.trim() !== "") console.error(`stderr: ${err.trim()}`);
-    process.exit(1);
+  const response = toolsListResponse();
+  if (response === undefined) fail("the server never answered tools/list");
+  if (response.error !== undefined) fail(`tools/list failed: ${JSON.stringify(response.error)}`);
+  const announced = response.result.tools.map((tool) => tool.name).sort();
+  const expected = [...EXPECTED_TOOLS].sort();
+  if (JSON.stringify(announced) !== JSON.stringify(expected)) {
+    fail(`expected tools [${expected.join(", ")}] and the server announced [${announced.join(", ")}]`);
   }
-  console.log(`smoke: el binario arranca y anuncia las ${EXPECTED.length} tools.`);
+  console.log(`smoke: the binary starts and announces exactly the ${expected.length} expected tools.`);
 });
 
-// Cerrar stdin termina el transporte stdio y con él el proceso.
+// Closing stdin ends the stdio transport and, with it, the process.
 setTimeout(() => child.stdin.end(), 1_500);

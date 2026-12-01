@@ -38,7 +38,7 @@ if (process.argv.includes("--self-test")) {
   // La limpieza va ANTES de cada `process.exit`, nunca en un `finally`: `process.exit` no ejecuta los
   // `finally`, así que el fixture roto se quedaba en el árbol y dejaba la suite en rojo. Lo encontró el
   // propio gate al correr `npm run mutate` justo después.
-  const run = spawnSync("node", [join(ROOT, "scripts/mutate.mjs"), "--only=M1"], {
+  const run = spawnSync("node", [join(ROOT, "scripts/mutate.mjs"), "--only=M10"], {
     cwd: ROOT,
     encoding: "utf8",
   });

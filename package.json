@@ -2,7 +2,7 @@
   "name": "relevo",
   "version": "0.1.0",
   "private": true,
-  "description": "Cola de micro-tareas de ONGs que un voluntario consume desde su propia sesión de Claude Code. Relevo nunca toca credenciales de modelo.",
+  "description": "A desk of work units for software repos: a maintainer approves units that carry a red test, and volunteers lease them from their own Claude Code session. Relevo never touches model credentials.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -12,7 +12,7 @@
     "relevo-mcp": "./dist/index.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
