@@ -45,6 +45,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   carácter privado, que se quedaba corto con llaves y con `*.env`; `allowed_paths` sigue con el
   comparador de node y `dot: false`. Las siete repros de la segunda ronda adversaria pasan a gate.
   Mutaciones DS57–DS59; DS52–DS55, RJ31 y RJ32 se retiran con el código que mutaban.
+- **Cuarta ronda (H8)**: `allowed_paths` y los `test_globs` de la entrada se comparan con el mismo
+  `minimatch` 11 fijado que las rutas protegidas, con `dot: false` y las opciones de node, a través de
+  una sola función (`matchesRepoGlob`); el `matchesGlob` de node tardaba segundos con un glob de varias
+  estrellas en un segmento frente a un nombre largo y bloqueaba el desk. Una prueba diferencial
+  confirma las mismas respuestas que node y otra que el caso largo responde en menos de 50 ms.
+  Mutación RJ33.
 - **Pendiente, declarado**: J3 compara `unit_commit..head` tal cual, así que mergear `main` cuenta lo
   que cambió `main` (debería comparar contra la base del merge); el tercer `REJECTED` aún no devuelve la
   unidad a `open` con 60 min de enfriamiento ni entra en `failed_attempts` (RELE-12); los envíos sobre

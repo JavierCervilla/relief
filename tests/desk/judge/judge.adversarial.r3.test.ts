@@ -39,7 +39,7 @@ describe("A10 judging one submission must not stall the desk", () => {
   // file name the submitter picks (180 underscores, no `.ts`), each call backtracks for seconds on
   // the desk's one event loop (240 underscores and two files: 27 s here); minimatch 11 (the
   // protected side) answers the same pair in a millisecond. Every other request waits meanwhile.
-  it.fails(
+  it(
     "J3 on one long file name against a five-star allowed glob ends within 1 s",
     async () => {
       expect(RepoGlobSchema.safeParse(STARRY).success).toBe(true);

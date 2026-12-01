@@ -640,7 +640,7 @@
     "id": "RI8",
     "what": "intake — a file outside test_globs is accepted",
     "file": "src/desk/intake-checks.ts",
-    "from": "  if (!testGlobs.some((glob) => matchesGlob(change.path, glob)))",
+    "from": "  if (!testGlobs.some((glob) => matchesRepoGlob(change.path, glob, false)))",
     "to": "  if (false as boolean)"
   },
   {
@@ -2369,15 +2369,15 @@
     "id": "RJ23",
     "what": "RELE-11 J3 — a glob that names .git allows it",
     "file": "src/desk/judge/paths.ts",
-    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path, glob));",
-    "to": "  globs.some((glob) => matchesGlob(path, glob));"
+    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesRepoGlob(path, glob, false));",
+    "to": "  globs.some((glob) => matchesRepoGlob(path, glob, false));"
   },
   {
     "id": "RJ24",
     "what": "RELE-11 J3 — the matcher lets * and ** reach dot files (dot: true)",
     "file": "src/desk/judge/paths.ts",
-    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path, glob));",
-    "to": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path.replace(/(^|\\/)\\./g, \"$1\"), glob));"
+    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesRepoGlob(path, glob, false));",
+    "to": "  !touchesGitDir(path) && globs.some((glob) => matchesRepoGlob(path, glob, true));"
   },
   {
     "id": "RJ25",
@@ -2647,10 +2647,10 @@
   },
   {
     "id": "RJ30",
-    "what": "RELE-11 L1/H5 — protected globs are read by node's matcher with dot: false",
+    "what": "RELE-11 L1/H5 — protected globs are read with dot: false",
     "file": "src/desk/judge/paths.ts",
-    "from": "minimatch(path, glob, PROTECTED_OPTIONS)",
-    "to": "matchesGlob(path, glob)"
+    "from": "globs.some((glob) => matchesRepoGlob(path, glob, true))",
+    "to": "globs.some((glob) => matchesRepoGlob(path, glob, false))"
   },
   {
     "id": "DS57",
@@ -2672,5 +2672,12 @@
     "file": "src/desk/store/lease-ops.ts",
     "from": "  else if (!isJudging(db, lease.unit_id)) setUnitState(",
     "to": "  else setUnitState("
+  },
+  {
+    "id": "RJ33",
+    "what": "RELE-11 H8 — dot: false globs go back to node's matchesGlob, which backtracks for seconds on a many-star glob",
+    "file": "src/desk/glob-match.ts",
+    "from": "export function matchesRepoGlob(path: string, glob: string, dot: boolean): boolean {\n",
+    "to": "export function matchesRepoGlob(path: string, glob: string, dot: boolean): boolean {\n  if (!dot) return process.getBuiltinModule(\"node:path\").matchesGlob(path, glob);\n"
   }
 ]
