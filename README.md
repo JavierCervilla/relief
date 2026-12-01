@@ -27,10 +27,13 @@ servicio**: todavía no hay nada que se pueda llamar desde fuera.
 - **El store SQLite** (`store/`): unidades y leases en transacciones, con los invariantes del lease. Un
   lease es exclusivo, como mucho dos vivos por agente, caduca sin latido, y tres caducidades seguidas sin
   envío dejan al agente una hora sin leases.
-- **La entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo si pasa
-  todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el commit
-  solo añada tests, checks en verde) y al final el test corrido tres veces, que tiene que fallar las tres
-  con la misma huella. Cada rechazo lleva su motivo.
+- **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
+  si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
+  commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
+  tres con la misma huella. Cada rechazo lleva su motivo. Habla con el exterior a través de puertos
+  (`ports.ts`): el de git tiene implementación real (`ExecGitPort`, sobre `git`); los de ejecutar el test
+  y leer los checks de CI son, por ahora, solo interfaces, probadas con dobles en los tests. Hasta que
+  lleguen sus implementaciones (RELE-11/12) no hay nada que ejecute un test de verdad.
 - **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un hash;
   cambiar cualquier parte de la unidad lo cambia, y publicar exige el hash actual.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
@@ -46,6 +49,8 @@ comprueba que los tests lo cazan.
 - **API HTTP**: ni endpoints, ni tokens, ni rate limit (RELE-9).
 - **Tools MCP**: el binario `relevo-mcp` arranca por stdio y **no anuncia ninguna tool** (RELE-10).
 - **Juez**: nada decide aún si un PR entra (RELE-11 a RELE-13).
+- **Runner y checks de CI**: los puertos para ejecutar el test rojo y leer los checks existen sin
+  implementación (RELE-11/12), así que la entrada de unidades aún no corre contra un repo de verdad.
 - **Ledger**: la aprobación en el Dashboard y el registro de merges (RELE-17).
 - **Despliegue**: no hay nada desplegado, y sin autenticación no se despliega (RELE-22).
 

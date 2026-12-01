@@ -21,7 +21,14 @@ que se probó allí y sigue sirviendo pasa al desk.
   mutación de la valla.
 - **El binario `relevo-mcp` arranca sin tools** hasta que llegue el binding del desk (RELE-10). El smoke
   comprueba que la lista anunciada es exactamente la esperada, hoy vacía, y no solo que la contiene.
-- README, descripción del paquete y diagrama de arquitectura reescritos para el desk tal como está hoy.
+- **`required_checks` nombraba un check que ya no existe**: desde RELE-7 la batería corre en cuatro jobs,
+  «Gate · la batería sabe ponerse roja (1/4)» a «(4/4)», y la entrada compara nombres exactos, así que
+  con un ChecksPort real toda propuesta habría salido `base_checks_red`. `desk.config.json` lista los
+  cuatro, y un test nuevo comprueba que cada check requerido es un job que `ci.yml` produce (con la
+  matriz expandida), con dos mutaciones (RC1, RC2) que renombran el job o quitan un reparto.
+- README, descripción del paquete y diagrama de arquitectura reescritos para el desk tal como está hoy:
+  los puertos de runner y de checks son solo interfaces hasta RELE-11/12, y el servidor MCP
+  (`src/index.ts`) queda fuera del desk.
 
 ### Cambiado — la batería de mutaciones, repartida en cuatro jobs
 

@@ -1090,5 +1090,19 @@
     "file": "src/desk/git-port.ts",
     "from": "    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return",
     "to": "    if (false as boolean) return"
+  },
+  {
+    "id": "RC1",
+    "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
+    "file": ".github/workflows/ci.yml",
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/4)"
+  },
+  {
+    "id": "RC2",
+    "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
+    "file": ".github/workflows/ci.yml",
+    "from": "        shard: [1, 2, 3, 4]",
+    "to": "        shard: [1, 2, 3]"
   }
 ]
