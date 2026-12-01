@@ -55,7 +55,8 @@ const CREDENTIAL_RE = new RegExp(
   String.raw`(?<![A-Za-z0-9])(?:` +
     [
       String.raw`sk-ant-[A-Za-z0-9_-]{8,}`,
-      String.raw`sk-[A-Za-z0-9_-]{20,}`,
+      // The generic prefix also needs no hyphen before it: «redacts-sk-prefixed-tokens» is a slug.
+      String.raw`(?<!-)sk-[A-Za-z0-9_-]{20,}`,
       String.raw`gh[pousr]_[A-Za-z0-9]{20,}`,
       String.raw`github_pat_`,
       String.raw`glpat-`,
@@ -156,9 +157,32 @@ export const RepoPathSchema = z
 /** Patterns one glob may expand to: the product of its brace groups' alternatives. */
 export const MAX_GLOB_EXPANSION = 64;
 
+/**
+ * The alternative count of each brace group, read by one left-to-right scan, or null when braces
+ * nest or do not balance. Counting and expanding share this reading: a count that parses braces
+ * differently from the expander undercounts (`{x{y}a,b}` counts 1, expands to 2, and 2^k when
+ * repeated), which was a CPU hang.
+ */
+function braceGroups(glob: string): number[] | null {
+  const counts: number[] = [];
+  let open = false;
+  for (const ch of glob) {
+    // A nested `{` restarts the group and leaves a stray `}` behind, so the balance check below
+    // refuses nesting too: one rule, no second reading.
+    if (ch === "{") {
+      open = true;
+      counts.push(1);
+    } else if (ch === "}") {
+      if (!open) return null;
+      open = false;
+    } else if (ch === "," && open) counts[counts.length - 1] = (counts.at(-1) ?? 1) + 1;
+  }
+  return open ? null : counts;
+}
+
 function braceExpansion(glob: string): number {
-  const groups = glob.match(/\{[^}]*\}/g) ?? [];
-  return groups.reduce((product, group) => product * group.split(",").length, 1);
+  const groups = braceGroups(glob);
+  return groups === null ? Infinity : groups.reduce((product, n) => product * n, 1);
 }
 
 function expandBraces(glob: string): string[] {
@@ -212,7 +236,10 @@ function segmentIsUnsafe(segment: string): boolean {
   const re = globToRegExp(segment);
   if (re === null) return true;
   if (segment.startsWith("*") || segment.startsWith("?")) return false;
-  return re.test(".git") || re.test(".git.");
+  // `.git` plus any trailing dots: NTFS drops them, as `isGitDirName` does for paths.
+  return Array.from({ length: segment.length + 1 }, (_, dots) => `.git${".".repeat(dots)}`).some((name) =>
+    re.test(name),
+  );
 }
 
 function isSafePattern(pattern: string): boolean {
@@ -232,7 +259,7 @@ export const RepoGlobSchema = z
   .max(300)
   .regex(GLOB_CHARS, "plain glob characters")
   .refine((g) => !g.includes(".."), "no .. (a numeric brace range)")
-  .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces")
+  .refine((g) => braceGroups(g) !== null, "balanced braces, none nested")
   .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns")
   .refine((g) => expansions(g).every(isSafePattern), `${INSIDE_WORK_TREE}, well-formed classes`)
   .refine(...NO_CREDENTIAL);

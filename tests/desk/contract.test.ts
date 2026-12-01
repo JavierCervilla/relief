@@ -200,6 +200,15 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(performance.now() - started).toBeLessThan(50);
   });
 
+  it("nested or unbalanced braces are refused without expanding them", () => {
+    const started = performance.now();
+    // Read as 1 alternative by a naive count, 2^16 once expanded inside out.
+    expect(RepoGlobSchema.safeParse("{x{y}a,b}".repeat(16)).success).toBe(false);
+    expect(RepoGlobSchema.safeParse("{a,b}}{c,d}").success).toBe(false);
+    expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
     expect(() => RepoGlobSchema.safeParse(glob)).not.toThrow();
     expect(RepoGlobSchema.safeParse(glob).success).toBe(false);

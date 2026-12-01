@@ -218,3 +218,20 @@ describe("Round 2 — re-attack on the fixes of db38a04", () => {
     expect(ok(untrustedLine(300), `TOKEN_${FAKE_KEY}`)).toBe(false);
   });
 });
+
+describe("Round 3 — re-attack on the fixes of e334935", () => {
+  it("A1 a glob cannot match a .git alias that the path schema refuses (.git.. on NTFS)", () => {
+    // isGitDirName strips every trailing dot, but segmentIsUnsafe only probes `.git` and `.git.`:
+    // `.git??` and `.git.?` match `.git..` (path.matchesGlob agrees) and match neither probe.
+    expect(ok(RepoPathSchema, ".git../config")).toBe(false); // refused today, as the alias it is
+    for (const glob of [".git??/config", ".git.?/config", ".git.[.]/config"]) {
+      expect(ok(RepoGlobSchema, glob), glob).toBe(false);
+    }
+  });
+
+  it("A2 over-block — a kebab word «sk» is a word, as «desk» and «task» are", () => {
+    // `-` now counts as a left boundary, so a slug with an «-sk-» segment followed by 20+
+    // characters reads as a key again: the round-1 false positive, one hyphen further.
+    expect(ok(untrustedLine(300), "redacts-sk-prefixed-tokens-in-logs")).toBe(true);
+  });
+});

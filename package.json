@@ -43,6 +43,7 @@
     "vitest": "^5.0.0"
   },
   "overrides": {
-    "brace-expansion@1": "^1.1.22"
+    "brace-expansion@1": "^1.1.22",
+    "cross-spawn": "^7.1.2"
   }
 }

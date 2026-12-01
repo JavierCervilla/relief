@@ -640,8 +640,8 @@
     "id": "DK38",
     "what": "RELE-5 — a glob segment reaches .git through wildcards or classes",
     "file": "src/desk/primitives.ts",
-    "from": "  return re.test(\".git\") || re.test(\".git.\");",
-    "to": "  return false;"
+    "from": "  return Array.from({ length: segment.length + 1 }",
+    "to": "  return false && Array.from({ length: segment.length + 1 }"
   },
   {
     "id": "DK42",
@@ -677,5 +677,26 @@
     "file": "src/desk/primitives.ts",
     "from": "const visible = text.replace(LINE_BREAKS_RE, \"\");",
     "to": "const visible = text.replace(LINE_BREAKS_RE, \"\").replace(/(?<=\\p{Extended_Pictographic})\\u200d(?=\\p{Extended_Pictographic})/gu, \"\");"
+  },
+  {
+    "id": "DK48",
+    "what": "RELE-5 — unbalanced braces pass",
+    "file": "src/desk/primitives.ts",
+    "from": "  return open ? null : counts;",
+    "to": "  return counts;"
+  },
+  {
+    "id": "DK49",
+    "what": "RELE-5 — a glob reaches the .git.. NTFS alias",
+    "file": "src/desk/primitives.ts",
+    "from": "{ length: segment.length + 1 }",
+    "to": "{ length: 2 }"
+  },
+  {
+    "id": "DK50",
+    "what": "RELE-5 — a kebab slug with -sk- reads as a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "String.raw`(?<!-)sk-[A-Za-z0-9_-]{20,}`",
+    "to": "String.raw`sk-[A-Za-z0-9_-]{20,}`"
   }
 ]
