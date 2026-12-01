@@ -25,7 +25,7 @@ import { hasHiddenCodepoint } from "./primitives.js";
 /** Nonce length in hex characters. 12 hex = 48 bits: plenty to be unguessable. */
 const NONCE_LENGTH = 12;
 
-function newNonce(): string {
+export function newNonce(): string {
   return randomUUID().replace(/-/g, "").slice(0, NONCE_LENGTH);
 }
 

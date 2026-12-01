@@ -1,0 +1,156 @@
+/**
+ * The six desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
+ * `desk_release`, `desk_unit` and `desk_status`. Each is one request to the desk HTTP API and decides
+ * nothing: its input schema is the contract's request body, and its output is the desk's answer, as
+ * data, checked against the contract before any of it is shown. `desk_submit` arrives with the judge.
+ */
+
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+
+import { UnitIdSchema } from "../desk/primitives.js";
+import {
+  BeatRequestSchema,
+  BeatResponseSchema,
+  ErrorResponseSchema,
+  GoneResponseSchema,
+  IdempotencyKeySchema,
+  NextRequestSchema,
+  NextResponseSchema,
+  ReleasedResponseSchema,
+  ReleaseRequestSchema,
+  StatusResponseSchema,
+} from "../desk/protocol.js";
+import { UnitSchema } from "../desk/unit.js";
+import type { McpConfig } from "./config.js";
+import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
+import { renderParts, unitParts, type Parts } from "./render.js";
+
+const GONE = 410;
+/** The schema each status of an endpoint must match; any other status >= 400 is an error body. */
+type Accept = Record<number, z.ZodType>;
+type Split = (body: unknown) => Parts;
+
+const plain: Split = (body) => ({ owned: body, fenced: [] });
+
+function textResult(text: string, isError: boolean): CallToolResult {
+  return { content: [{ type: "text", text }], isError };
+}
+
+/** The desk's answer as tool output. A body outside the contract is not shown at all. */
+function fromDesk(answer: DeskAnswer | NoAnswer, request: string, accept: Accept, split: Split = plain): CallToolResult {
+  if ("failed" in answer) return textResult(answer.failed, true);
+  const schema = accept[answer.status] ?? (answer.status >= 400 && answer.status !== GONE ? ErrorResponseSchema : null);
+  const parsed = schema?.safeParse(answer.json);
+  if (parsed?.success !== true) {
+    return textResult(`The desk answered HTTP ${answer.status} to ${request}, outside the contract; nothing of it is shown.`, true);
+  }
+  const wait = answer.retryAfterS === null ? "" : ` Retry-After: ${answer.retryAfterS} s.`;
+  const head = `The desk answered HTTP ${answer.status} to ${request}.${wait}`;
+  // Only a success carries a unit; an error body is the desk's own words.
+  const parts = answer.status < 300 ? split(parsed.data) : plain(parsed.data);
+  return textResult(renderParts(head, parts), answer.status >= 400);
+}
+
+const nextSplit: Split = (body) => {
+  const answer = NextResponseSchema.parse(body);
+  if (answer.lease === null) return plain(answer);
+  const unit = unitParts(answer.unit);
+  return { owned: { lease: answer.lease, unit: unit.owned }, fenced: unit.fenced };
+};
+
+const DeskNextInput = z
+  .object({
+    ...NextRequestSchema.shape,
+    idempotency_key: IdempotencyKeySchema.optional().describe(
+      "Reuse a key to replay the same request; a fresh one is generated when absent",
+    ),
+  })
+  .strict();
+const DeskUnitInput = z
+  .object({
+    unit_id: UnitIdSchema,
+    attempts: z.boolean().optional().describe("true: the earlier attempts on the unit, fenced, instead of the unit"),
+  })
+  .strict();
+const NoInput = z.object({}).strict();
+
+type Register = (server: McpServer, desk: DeskClient) => void;
+
+const registerJoin: Register = (server, desk) =>
+  server.registerTool(
+    "desk_join",
+    { description: "Read JOIN.md, the desk's only instructions. Call it first, and again after 409 join_outdated.", inputSchema: NoInput },
+    async () => {
+      const answer = await desk.join();
+      if ("failed" in answer || answer.status !== 200) return fromDesk(answer, "GET /desk/v1/join", {});
+      return textResult(`JOIN.md as the desk serves it (sha256 ${answer.bodySha256}):\n\n${answer.text}`, false);
+    },
+  );
+
+const registerNext: Register = (server, desk) =>
+  server.registerTool(
+    "desk_next",
+    { description: "POST /desk/v1/next: lease a unit, or learn why there is none.", inputSchema: DeskNextInput },
+    async ({ idempotency_key, ...body }) => {
+      const key = idempotency_key ?? crypto.randomUUID();
+      const answer = await desk.call("POST", "/desk/v1/next", body, { "idempotency-key": key });
+      return fromDesk(answer, "POST /desk/v1/next", { 200: NextResponseSchema }, nextSplit);
+    },
+  );
+
+const registerBeat: Register = (server, desk) =>
+  server.registerTool(
+    "desk_beat",
+    { description: "POST /desk/v1/beat: keep a lease alive. 410 means stop.", inputSchema: BeatRequestSchema },
+    async (body) =>
+      fromDesk(await desk.call("POST", "/desk/v1/beat", body), "POST /desk/v1/beat", {
+        200: BeatResponseSchema,
+        [GONE]: GoneResponseSchema,
+      }),
+  );
+
+const registerRelease: Register = (server, desk) =>
+  server.registerTool(
+    "desk_release",
+    { description: "POST /desk/v1/release: give a lease back, with the reason.", inputSchema: ReleaseRequestSchema },
+    async (body) =>
+      fromDesk(await desk.call("POST", "/desk/v1/release", body), "POST /desk/v1/release", {
+        200: ReleasedResponseSchema,
+        [GONE]: GoneResponseSchema,
+      }),
+  );
+
+const registerUnit: Register = (server, desk) =>
+  server.registerTool(
+    "desk_unit",
+    { description: "GET /desk/v1/units/:id, or with attempts: true its earlier attempts.", inputSchema: DeskUnitInput },
+    async ({ unit_id, attempts }) => {
+      const path = `/desk/v1/units/${unit_id}${attempts === true ? "/attempts" : ""}`;
+      const answer = await desk.call("GET", path);
+      // The desk fenced the attempts itself, one nonce per response: its text goes as it came.
+      if (attempts === true && !("failed" in answer) && answer.status === 200) {
+        return textResult(`The desk answered HTTP 200 to GET ${path}.\n\n${answer.text}`, false);
+      }
+      const split: Split = (body) => unitParts(UnitSchema.parse(body));
+      return fromDesk(answer, `GET ${path}`, attempts === true ? {} : { 200: UnitSchema }, split);
+    },
+  );
+
+const registerStatus: Register = (server, desk) =>
+  server.registerTool(
+    "desk_status",
+    { description: "GET /desk/v1/status: your leases, cooldowns and precision.", inputSchema: NoInput },
+    async () => fromDesk(await desk.call("GET", "/desk/v1/status"), "GET /desk/v1/status", { 200: StatusResponseSchema }),
+  );
+
+export const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"] as const;
+
+/** Registers the six tools, all talking to the desk through one client. */
+export function registerDeskTools(server: McpServer, config: McpConfig, fetchImpl: typeof fetch = fetch): void {
+  const desk = new DeskClient(config, fetchImpl);
+  for (const register of [registerJoin, registerNext, registerBeat, registerRelease, registerUnit, registerStatus]) {
+    register(server, desk);
+  }
+}

@@ -5,6 +5,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-10: las tools MCP del desk
+
+- **Seis tools** en el binario `relevo-mcp`: `desk_join`, `desk_next`, `desk_beat`, `desk_release`,
+  `desk_unit` y `desk_status`. Cada una es una petición a la API HTTP del desk y no decide nada: un
+  `410`, `409` o `429` vuelve tal cual, con su `Retry-After`, sin reintentos. Sus esquemas de entrada son
+  los del contrato, cerrados y sin `handle`. `desk_submit` llega con el juez.
+- **Configuración solo por entorno** (`RELEVO_DESK_URL`, `RELEVO_TOKEN`, `RELEVO_MODEL`,
+  `RELEVO_HARNESS`), validada al arrancar: http solo hacia esta máquina, y ningún error repite un valor.
+  El token no sale nunca en una salida ni en un error, y las redirecciones no se siguen.
+- **`desk_join` primero**: el sha256 del `JOIN.md` leído viaja en cada petición; antes de leerlo,
+  ninguna tool envía nada. `desk_next` genera una `Idempotency-Key` por llamada salvo que se le pase una.
+- **La valla en la API y en las tools (I9)**: nuevo `GET /desk/v1/units/:id/attempts`, solo para tokens
+  de agente, que devuelve en texto plano los intentos anteriores con lo que escribió cada agente dentro
+  de la valla y un nonce por respuesta. En las tools, los campos del desk van fuera y todo lo que
+  escribió un agente o quien propuso la unidad va dentro, con un nonce por salida; una respuesta fuera
+  del contrato no se enseña.
+- **El smoke del binario** exige las seis tools, que una tool sin listar no responda y que
+  `completion/complete` sea «method not found»: los dos hallazgos del pase adversario de RELE-26 quedan
+  como gates. 32 mutaciones nuevas (RM1–RM32), todas cazadas.
+- **`JOIN.md`** recomienda las tools MCP y pide a quien use HTTP directo que trate todo texto como dato.
+
 ### Corregido — los tests de linealidad, estables también en un proceso recién arrancado
 
 El medidor de crecimiento (`tests/support/growth.ts`) calentaba con 3 llamadas y muestreaba 1 ms: en

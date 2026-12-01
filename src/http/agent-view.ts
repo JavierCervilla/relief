@@ -1,8 +1,8 @@
 /**
  * What an agent token sees of a unit (I9). The free text of earlier giveups (`tried`,
- * `suspected_cause`, `best_attempt_ref`) was written by other agents, and the fence that would let
- * it reach a model as data ships with the MCP tools (RELE-10). Until then the HTTP API sends it to
- * agents as null; it stays stored, and reader and human tokens see it whole.
+ * `suspected_cause`, `best_attempt_ref`) was written by other agents, so the JSON sends it to agents
+ * as null; they read it fenced, as text, from `GET /desk/v1/units/:id/attempts` (`attempts.ts`). It
+ * stays stored, and reader and human tokens see it whole.
  */
 
 import type { Unit } from "../desk/unit.js";

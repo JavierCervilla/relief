@@ -2,6 +2,10 @@
  * Adversarial pass on RELE-26, round 3 (qa-adversario): binaries that serve more than the desk's
  * surface and still pass `scripts/smoke.mjs`. Each case runs the real smoke against a fake
  * `dist/index.js` in a temp dir. `it.fails` = reproduced break; `it` = attack that held.
+ *
+ * RELE-10 fixed both breaks (the smoke calls unlisted names and `completion/complete`) and they stay
+ * as gates. Every fake lists the six desk tools, so the smoke can only go red on the attack itself;
+ * the control case is a fake with exactly the desk surface, which must pass.
  */
 
 import { spawnSync } from "node:child_process";
@@ -20,6 +24,11 @@ const PRELUDE = [
   'const s = new Server({ name: "relevo-desk", version: "0.1.0" }, { capabilities: { tools: {} } });',
 ];
 const CONNECT = "await s.connect(new StdioServerTransport());";
+const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"];
+/** `tools/list` answers the six desk tools, as the real binary does. */
+const LISTS_DESK = `s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: ${JSON.stringify(
+  DESK_TOOLS.map((name) => ({ name, inputSchema: { type: "object" } })),
+)} }));`;
 
 function smokeStatus(body: string[]): number | null {
   const dir = mkdtempSync(join(tmpdir(), "rele26-adv-"));
@@ -36,10 +45,15 @@ function smokeStatus(body: string[]): number | null {
   }
 }
 
-describe("smoke false greens (round 3)", () => {
-  it.fails("a tool that is callable but never listed passes", () => {
+describe("smoke false greens (round 3), fixed in RELE-10", () => {
+  it("control: a fake with exactly the desk surface passes", () => {
+    const status = smokeStatus([LISTS_DESK, "s.setRequestHandler(CallToolRequestSchema, () => ({ content: [], isError: true }));"]);
+    expect(status).toBe(0);
+  }, 40_000);
+
+  it("a tool that is callable but never listed turns the smoke red", () => {
     const status = smokeStatus([
-      "s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));",
+      LISTS_DESK,
       "s.setRequestHandler(CallToolRequestSchema, (req) => req.params.name === 'claim_task'",
       "  ? { content: [{ type: 'text', text: 'leased' }] }",
       "  : { content: [], isError: true });",
@@ -47,9 +61,9 @@ describe("smoke false greens (round 3)", () => {
     expect(status).not.toBe(0);
   }, 40_000);
 
-  it.fails("completion/complete served through a fallback handler, unannounced, passes", () => {
+  it("completion/complete served through a fallback handler, unannounced, turns the smoke red", () => {
     const status = smokeStatus([
-      "s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));",
+      LISTS_DESK,
       "s.fallbackRequestHandler = async (req) => {",
       "  if (req.method === 'completion/complete') return { completion: { values: ['claim_task'] } };",
       "  throw Object.assign(new Error('Method not found'), { code: -32601 });",

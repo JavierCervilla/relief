@@ -1179,29 +1179,29 @@
     "id": "RS4",
     "what": "RELE-26 H5 — a second tools/list page (nextCursor) carries a tool",
     "file": "src/server.ts",
-    "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
-    "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return s;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
+    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
   },
   {
     "id": "RS5",
     "what": "RELE-26 H5 — prompts/get answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
-    "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return s;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS6",
     "what": "RELE-26 H5 — resources/read answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
-    "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return s;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS7",
     "what": "RELE-26 H5 — resources/templates/list answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
-    "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return s;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RH1",
@@ -1388,14 +1388,14 @@
   {
     "id": "RH27",
     "what": "RELE-9 H3 — a token without the rlv_ prefix is accepted",
-    "file": "src/desk/store/token-store.ts",
+    "file": "src/desk/primitives.ts",
     "from": "/^rlv_[A-Za-z0-9_-]{43}$/",
     "to": "/^(?:rlv_)?[A-Za-z0-9_-]{43}$/"
   },
   {
     "id": "RH28",
     "what": "RELE-9 H3 — an Idempotency-Key shaped like a desk token is accepted",
-    "file": "src/http/lease-handlers.ts",
+    "file": "src/desk/protocol.ts",
     "from": ".refine((key) => !looksLikeCredential(key));",
     "to": ".refine((key) => key.length > 0);"
   },
@@ -1783,5 +1783,229 @@
     "file": "src/desk/primitives.ts",
     "from": "(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/",
     "to": "(?:[\\/:@+][A-Za-z0-9._\\/:@+-]+)*$/"
+  },
+  {
+    "id": "RM1",
+    "what": "RELE-10 I9 — the attempts endpoint sends agent text unfenced",
+    "file": "src/http/attempts.ts",
+    "from": "      wrapUntrusted(attemptText(attempt), nonce),",
+    "to": "      attemptText(attempt),"
+  },
+  {
+    "id": "RM2",
+    "what": "RELE-10 I9 — the attempts endpoint uses a nonce per attempt, not one per response",
+    "file": "src/http/attempts.ts",
+    "from": "      wrapUntrusted(attemptText(attempt), nonce),",
+    "to": "      wrapUntrusted(attemptText(attempt)),"
+  },
+  {
+    "id": "RM3",
+    "what": "RELE-10 — the attempts endpoint is open to reader and human tokens",
+    "file": "src/http/routes.ts",
+    "from": "const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);",
+    "to": "const ATTEMPTS_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: attemptsHandler };"
+  },
+  {
+    "id": "RM4",
+    "what": "RELE-10 I1 — the attempts of a proposed unit reach an agent",
+    "file": "src/http/attempts.ts",
+    "from": "if (unit === null || unit.state === \"proposed\")",
+    "to": "if (unit === null)"
+  },
+  {
+    "id": "RM5",
+    "what": "RELE-10 — the attempts endpoint skips the agent headers and the JOIN.md hash",
+    "file": "src/http/routes.ts",
+    "from": "const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);",
+    "to": "const ATTEMPTS_ROUTE: Route = { scopes: AGENT, body: null, agentHeaders: false, run: attemptsHandler };"
+  },
+  {
+    "id": "RM6",
+    "what": "RELE-10 — the attempts endpoint does not check the unit id",
+    "file": "src/http/attempts.ts",
+    "from": "  if (!id.success) return failure(\"bad_request\", \"not a unit id\");\n  const unit = ctx.store.unit(id.data);",
+    "to": "  const unit = ctx.store.unit(ctx.param);"
+  },
+  {
+    "id": "RM7",
+    "what": "RELE-10 — tools send requests before desk_join, with no JOIN.md read",
+    "file": "src/mcp/desk-client.ts",
+    "from": "    if (this.#joinSha256 === null) {",
+    "to": "    if (this.#joinSha256 === null && path === \"\") {"
+  },
+  {
+    "id": "RM8",
+    "what": "RELE-10 — the client sends a hash that is not the one of the JOIN.md it read",
+    "file": "src/mcp/desk-client.ts",
+    "from": "      this.#joinSha256 = answer.bodySha256;",
+    "to": "      this.#joinSha256 = \"0\".repeat(64);"
+  },
+  {
+    "id": "RM9",
+    "what": "RELE-10 — next reuses one fixed Idempotency-Key instead of a fresh one per call",
+    "file": "src/mcp/tools.ts",
+    "from": "const key = idempotency_key ?? crypto.randomUUID();",
+    "to": "const key = idempotency_key ?? \"fixed-key-0001\";"
+  },
+  {
+    "id": "RM10",
+    "what": "RELE-10 — next ignores the caller's Idempotency-Key",
+    "file": "src/mcp/tools.ts",
+    "from": "const key = idempotency_key ?? crypto.randomUUID();",
+    "to": "const key = crypto.randomUUID();"
+  },
+  {
+    "id": "RM11",
+    "what": "RELE-10 — the client retries a 409, 410 or 429 instead of returning it",
+    "file": "src/mcp/desk-client.ts",
+    "from": "      const bytes = Buffer.from(await res.arrayBuffer());",
+    "to": "      const again = [409, 410, 429].includes(res.status) ? await this.#fetch(`${this.#config.deskUrl}${path}`, { method, headers }) : res;\n      const bytes = Buffer.from(await again.arrayBuffer());"
+  },
+  {
+    "id": "RM12",
+    "what": "RELE-10 I9 — a desk answer outside the contract is shown, unknown fields unfenced",
+    "file": "src/mcp/tools.ts",
+    "from": "  const parsed = schema?.safeParse(answer.json);",
+    "to": "  const parsed = { success: true as const, data: answer.json };"
+  },
+  {
+    "id": "RM13",
+    "what": "RELE-10 I9 — the tool output drops the fence",
+    "file": "src/mcp/render.ts",
+    "from": "written by an agent and not by the desk:\\n${wrapUntrusted(text, nonce)}`",
+    "to": "written by an agent and not by the desk:\\n${text}`"
+  },
+  {
+    "id": "RM14",
+    "what": "RELE-10 I9 — the tool output uses a nonce per field, not one per output",
+    "file": "src/mcp/render.ts",
+    "from": "${wrapUntrusted(text, nonce)}",
+    "to": "${wrapUntrusted(text)}"
+  },
+  {
+    "id": "RM15",
+    "what": "RELE-10 I9 — spec.summary goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      summary: take(\"spec.summary\", unit.spec.summary),",
+    "to": "      summary: unit.spec.summary,"
+  },
+  {
+    "id": "RM16",
+    "what": "RELE-10 I9 — spec.details goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      details: take(\"spec.details\", unit.spec.details),",
+    "to": "      details: unit.spec.details,"
+  },
+  {
+    "id": "RM17",
+    "what": "RELE-10 I9 — spec.out_of_scope goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      out_of_scope: unit.spec.out_of_scope.map((line, i) => take(`spec.out_of_scope[${i}]`, line)),",
+    "to": "      out_of_scope: unit.spec.out_of_scope,"
+  },
+  {
+    "id": "RM18",
+    "what": "RELE-10 I9 — failure_excerpt goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      failure_excerpt: take(\"red_test.failure_excerpt\", unit.red_test.failure_excerpt),",
+    "to": "      failure_excerpt: unit.red_test.failure_excerpt,"
+  },
+  {
+    "id": "RM19",
+    "what": "RELE-10 I9 — test_id goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      test_id: take(\"red_test.test_id\", unit.red_test.test_id),",
+    "to": "      test_id: unit.red_test.test_id,"
+  },
+  {
+    "id": "RM20",
+    "what": "RELE-10 I9 — source.ref goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    source: { ...unit.source, ref: take(\"source.ref\", unit.source.ref) },",
+    "to": "    source: unit.source,"
+  },
+  {
+    "id": "RM21",
+    "what": "RELE-10 I9 — the proposer's model and harness go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      model: take(\"proposed_by.model\", unit.proposed_by.model),\n      harness: take(\"proposed_by.harness\", unit.proposed_by.harness),",
+    "to": "      model: unit.proposed_by.model,\n      harness: unit.proposed_by.harness,"
+  },
+  {
+    "id": "RM22",
+    "what": "RELE-10 I9 — an earlier attempt's model and harness go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      model: take(`failed_attempts[${i}].model`, attempt.model),\n      harness: take(`failed_attempts[${i}].harness`, attempt.harness),",
+    "to": "      model: attempt.model,\n      harness: attempt.harness,"
+  },
+  {
+    "id": "RM23",
+    "what": "RELE-10 I9 — an earlier attempt's free text, when present, goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      tried: attempt.tried === null ? null : take(`failed_attempts[${i}].tried`, attempt.tried),",
+    "to": "      tried: attempt.tried,"
+  },
+  {
+    "id": "RM24",
+    "what": "RELE-10 — the token is not redacted from what a tool shows",
+    "file": "src/mcp/desk-client.ts",
+    "from": "    return text.replaceAll(this.#config.token, \"[desk token]\");",
+    "to": "    return text;"
+  },
+  {
+    "id": "RM25",
+    "what": "RELE-10 — the client follows a redirect, token and all",
+    "file": "src/mcp/desk-client.ts",
+    "from": "        redirect: \"error\",",
+    "to": "        redirect: \"follow\","
+  },
+  {
+    "id": "RM26",
+    "what": "RELE-10 — plain http to any host, the token in clear",
+    "file": "src/mcp/config.ts",
+    "from": "(url.protocol === \"http:\" && LOOPBACK.has(url.hostname))",
+    "to": "url.protocol === \"http:\""
+  },
+  {
+    "id": "RM27",
+    "what": "RELE-10 — a desk URL may carry credentials, a query or a fragment",
+    "file": "src/mcp/config.ts",
+    "from": "url.username !== \"\" || url.password !== \"\" || url.search !== \"\" || url.hash !== \"\"",
+    "to": "url.hash === \"#never\""
+  },
+  {
+    "id": "RM28",
+    "what": "RELE-10 — a malformed RELEVO_TOKEN is accepted",
+    "file": "src/mcp/config.ts",
+    "from": "  if (!TokenFormatSchema.safeParse(env.RELEVO_TOKEN).success) {",
+    "to": "  if (env.RELEVO_TOKEN === undefined) {"
+  },
+  {
+    "id": "RM29",
+    "what": "RELE-10 — RELEVO_MODEL is not checked as a label",
+    "file": "src/mcp/config.ts",
+    "from": "  const model = AgentLabelSchema.safeParse(env.RELEVO_MODEL);",
+    "to": "  const model = { success: env.RELEVO_MODEL !== undefined, data: env.RELEVO_MODEL ?? \"\" };"
+  },
+  {
+    "id": "RM30",
+    "what": "RELE-10 — an input schema accepts unknown keys (a handle)",
+    "file": "src/mcp/tools.ts",
+    "from": "const NoInput = z.object({}).strict();",
+    "to": "const NoInput = z.object({ handle: z.string().optional() });"
+  },
+  {
+    "id": "RM31",
+    "what": "RELE-10 — desk_unit with attempts: true reads the unit instead of its attempts",
+    "file": "src/mcp/tools.ts",
+    "from": "${attempts === true ? \"/attempts\" : \"\"}",
+    "to": "${attempts === true ? \"\" : \"\"}"
+  },
+  {
+    "id": "RM32",
+    "what": "RELE-10 — a tool error is returned as a success",
+    "file": "src/mcp/tools.ts",
+    "from": "  return textResult(renderParts(head, parts), answer.status >= 400);",
+    "to": "  return textResult(renderParts(head, parts), false);"
   }
 ]
