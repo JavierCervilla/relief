@@ -29,7 +29,7 @@ describe("desk-token", () => {
     const run = cli(["--scope", "agent", "--handle", "Alice", "--db", db]);
     expect(run.code).toBe(0);
     const token = run.out.trim();
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^rlv_[A-Za-z0-9_-]{43}$/);
     expect(run.out).toBe(`${token}\n`);
     const conn = new DatabaseSync(db);
     const rows = conn.prepare("SELECT * FROM tokens").all();
@@ -60,5 +60,35 @@ describe("token store", () => {
     expect(store.authenticate(`${agent.slice(0, -1)}A`)).toBeNull();
     expect(store.authenticate("short")).toBeNull();
     store.close();
+  });
+
+  it("refuses a token without the rlv_ prefix, even one whose hash is in the table", () => {
+    const path = join(dir, "legacy.db");
+    const store = new SqliteTokenStore({ path, clock: () => new Date() });
+    const legacy = "x".repeat(43);
+    const raw = new DatabaseSync(path);
+    raw.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, 'reader', NULL, 0)").run(hashToken(legacy));
+    raw.close();
+    expect(store.authenticate(legacy)).toBeNull();
+    store.close();
+  });
+});
+
+describe("desk-token --list and --revoke", () => {
+  it("lists scope, handle and date with only a short hash prefix, and revokes a token for good", () => {
+    const db = join(dir, "desk.db");
+    const token = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+    const listed = cli(["--list", "--db", db]);
+    expect(listed.code).toBe(0);
+    const [prefix, scope, handle] = listed.out.trim().split(/\s+/);
+    expect({ prefix, scope, handle }).toEqual({ prefix: hashToken(token).slice(0, 8), scope: "agent", handle: "alice" });
+    expect(listed.out).not.toContain(token);
+    expect(listed.out).not.toContain(hashToken(token).slice(0, 9));
+    expect(cli(["--revoke", token, "--db", db])).toMatchObject({ code: 0, out: "revoked\n" });
+    const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
+    expect(store.authenticate(token)).toBeNull();
+    store.close();
+    expect(cli(["--revoke", token, "--db", db]).code).toBe(1);
+    expect(cli(["--list", "--revoke", token, "--db", db]).code).toBe(2);
   });
 });

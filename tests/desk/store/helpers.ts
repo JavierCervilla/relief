@@ -51,11 +51,14 @@ export class Harness {
   }
 }
 
+/** What a test agent declares about itself (headers, in the HTTP API). */
+export const AGENT = { model: "test-model", harness: "vitest" };
+
 let keys = 0;
 /** `next` with a fresh Idempotency-Key, checked against the wire schema. */
 export function next(store: SqliteDeskStore, handle: string, request: Record<string, unknown> = {}): NextResponse {
   keys += 1;
-  return checkedNext(store.next({ handle, idempotencyKey: `k-${keys}`, request }));
+  return checkedNext(store.next({ handle, idempotencyKey: `k-${keys}`, request, agent: AGENT }));
 }
 
 export function checkedNext(response: NextResponse): NextResponse {

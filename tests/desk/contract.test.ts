@@ -384,6 +384,7 @@ describe("errors", () => {
       join_outdated: 409,
       rate_limited: 429,
       unavailable: 503,
+      internal_error: 500,
     });
   });
 

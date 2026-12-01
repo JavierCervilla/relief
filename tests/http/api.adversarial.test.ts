@@ -44,7 +44,7 @@ function agentHeaders(token: string): string {
 
 describe("A6 · a hostile request target", () => {
   // Node's parser accepts these targets; `new URL(req.url, base)` throws on them before routing.
-  it.fails("H1 · a malformed authority in the target answers a contract code, not 500", async () => {
+  it("H1 · a malformed authority in the target answers a contract code, not 500", async () => {
     const token = desk.agent("alice");
     for (const target of ["//[/desk/v1/status", "//a:b@/desk/v1/status", "//desk:99999/x"]) {
       desk.ms += 2_000;
@@ -57,9 +57,9 @@ describe("A6 · a hostile request target", () => {
     }
   });
 
-  it("H1b · the same 500 needs no token at all", async () => {
-    // Documents the reach of H1: it is answered before authentication and the rate limit.
-    expect(await rawStatus(desk.port, "//[/desk/v1/status", "")).toBe(500);
+  it("H1b · without a token the same target is a 400 too, answered before authentication", async () => {
+    // H1 fixed: the target is read first, so even an anonymous caller gets 400, never 500.
+    expect(await rawStatus(desk.port, "//[/desk/v1/status", "")).toBe(400);
   });
 
   it("held · dot segments and encoded slashes in /units/:id never reach another unit", async () => {
@@ -74,7 +74,7 @@ describe("A6 · a hostile request target", () => {
 describe("A3/A12 · release text the JOIN.md says the next agent reads", () => {
   // JOIN.md «What becomes public»: tried, suspected_cause, best_attempt_ref — «the next agent that
   // takes the unit reads it». Design §3: the structured giveup reaches it in `failed_attempts`.
-  it.fails("H2 · the next agent sees alice's giveup in the unit's failed_attempts", async () => {
+  it("H2 · the next agent sees alice's giveup in the unit's failed_attempts", async () => {
     const alice = desk.agent("alice");
     const bob = desk.agent("bob");
     const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
@@ -98,8 +98,8 @@ describe("A3/A12 · release text the JOIN.md says the next agent reads", () => {
 
 describe("A6 · credentials in free text", () => {
   // JOIN.md «Prerequisites»: «the desk refuses any field that looks like a credential». The desk's
-  // own bearer token (43 chars of base64url, no prefix) is the credential an agent holds.
-  it.fails("H3 · a release whose `tried` carries the agent's own desk token is refused", async () => {
+  // own bearer token (`rlv_` + 43 chars of base64url since H3) is the credential an agent holds.
+  it("H3 · a release whose `tried` carries the agent's own desk token is refused", async () => {
     const alice = desk.agent("alice");
     const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
     const body = { lease_id: taken.lease.id, reason: "other", tried: `curl -H 'Authorization: Bearer ${alice}'` };

@@ -80,6 +80,7 @@ describe("body cap: 64 KiB", () => {
     const over = await desk.call("POST", "/desk/v1/beat", { token, raw: padded(CAP + 1) });
     expect(over.status).toBe(400);
     expect(over.body.message).toMatch(/64 KiB/);
+    expect(over.headers.connection).toBe("close");
     const at = await desk.call("POST", "/desk/v1/beat", { token, raw: padded(CAP) });
     expect(at.status).toBe(404);
   });

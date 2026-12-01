@@ -30,7 +30,7 @@ const minted = spawnSync("node", [join(ROOT, "scripts/desk-token.mjs"), "--scope
   encoding: "utf8",
 });
 const token = minted.stdout.trim();
-if (minted.status !== 0 || !/^[A-Za-z0-9_-]{43}$/.test(token)) fail(`desk-token failed: ${minted.stderr.trim()}`);
+if (minted.status !== 0 || !/^rlv_[A-Za-z0-9_-]{43}$/.test(token)) fail(`desk-token failed: ${minted.stderr.trim()}`);
 for (const file of readdirSync(dir)) {
   if (readFileSync(join(dir, file)).includes(token)) fail(`the token was stored in clear in ${file}`);
 }

@@ -68,6 +68,8 @@ const CREDENTIAL_RE = new RegExp(
       String.raw`hf_[A-Za-z0-9]{30,}`,
       String.raw`xai-[A-Za-z0-9]{20,}`,
       String.raw`gsk_[A-Za-z0-9]{20,}`,
+      // The desk's own bearer token (RELE-9): pasted into a release, the next agent would read it.
+      String.raw`rlv_[A-Za-z0-9_-]{40,}`,
     ].join("|") +
     ")",
 );

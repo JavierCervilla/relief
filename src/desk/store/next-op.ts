@@ -40,12 +40,26 @@ function issue(db: DatabaseSync, input: NextInput, unitId: string, now: number, 
     expires_at: Math.min(now + TTL_MS, maxUntil),
     max_until: maxUntil,
     credit_weight: CREDIT_WEIGHT[level],
+    model: input.agent.model,
+    harness: input.agent.harness,
     status: "live",
   };
   db.prepare(
-    `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live')`,
-  ).run(row.id, unitId, input.handle, input.idempotencyKey, now, row.expires_at, maxUntil, row.credit_weight);
+    `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight,
+       model, harness, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live')`,
+  ).run(
+    row.id,
+    unitId,
+    input.handle,
+    input.idempotencyKey,
+    now,
+    row.expires_at,
+    maxUntil,
+    row.credit_weight,
+    row.model,
+    row.harness,
+  );
   setUnitState(db, unitId, "leased");
   return row;
 }

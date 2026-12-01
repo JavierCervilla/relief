@@ -15,6 +15,9 @@ export interface LeaseRow {
   expires_at: number;
   max_until: number;
   credit_weight: number;
+  /** What the agent declared when it took the lease. */
+  model: string;
+  harness: string;
   status: LeaseStatus;
 }
 

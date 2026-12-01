@@ -49,11 +49,8 @@ export function failure(error: ErrorCode, message: string, extras: ErrorExtras =
   return reply;
 }
 
-/**
- * The answer to anything that went wrong inside the desk. The contract has no code for it, so it
- * travels as `unavailable` (stop and come back) with status 500 and says nothing about the cause.
- */
-export const INTERNAL_ERROR = JSON.stringify({ error: "unavailable", message: "internal error" });
+/** The answer to anything that went wrong inside the desk: `500 internal_error`, and nothing about why. */
+export const INTERNAL_ERROR = JSON.stringify({ error: "internal_error", message: "internal error" });
 
 function write(res: ServerResponse, status: number, contentType: string, payload: string, headers = {}): void {
   res.writeHead(status, {

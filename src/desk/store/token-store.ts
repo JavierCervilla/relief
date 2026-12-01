@@ -20,12 +20,28 @@ export type TokenRecord = { scope: "agent"; handle: string } | { scope: "reader"
 
 /** 32 random bytes in base64url: 43 characters. */
 export const TOKEN_BYTES = 32;
+/**
+ * `rlv_` + the random part. The prefix makes a desk token recognisable wherever it is pasted: the
+ * contract refuses any field that carries one (`looksLikeCredential`), and so do secret scanners.
+ */
+export const TOKEN_PREFIX = "rlv_";
 /** What a presented token may look like before it is even hashed. */
-export const TokenFormatSchema = z.string().regex(/^[A-Za-z0-9_-]{43,200}$/);
+export const TokenFormatSchema = z.string().regex(/^rlv_[A-Za-z0-9_-]{43}$/);
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
+
+/** A token as `--list` shows it: never the token, and of its hash only a prefix to tell rows apart. */
+export interface TokenListing {
+  hash_prefix: string;
+  scope: TokenScope;
+  handle: string | null;
+  created_at: string;
+}
+
+/** Enough of the hash to tell tokens apart, far too little to search for one. */
+export const HASH_PREFIX_LENGTH = 8;
 
 export interface TokenStoreOptions {
   path: string;
@@ -46,7 +62,7 @@ export class SqliteTokenStore {
     const checked = TokenScopeSchema.parse(scope);
     if ((checked === "agent") !== (handle !== undefined)) throw new Error("a handle goes with the agent scope only");
     const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
-    const token = randomBytes(TOKEN_BYTES).toString("base64url");
+    const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
     this.#db
       .prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)")
       .run(hashToken(token), checked, who, this.#clock().getTime());
@@ -68,6 +84,26 @@ export class SqliteTokenStore {
     if (!timingSafeEqual(Buffer.from(row.hash, "hex"), Buffer.from(presented, "hex"))) return null;
     if (row.scope === "agent" && row.handle !== null) return { scope: "agent", handle: row.handle };
     return row.scope === "agent" ? null : { scope: row.scope, handle: null };
+  }
+
+  /** Removes the token. False if the desk never minted it (or it was already revoked). */
+  revoke(token: string): boolean {
+    return this.#db.prepare("DELETE FROM tokens WHERE hash = ?").run(hashToken(token)).changes > 0;
+  }
+
+  list(): TokenListing[] {
+    const rows = this.#db.prepare("SELECT hash, scope, handle, created_at FROM tokens ORDER BY created_at, hash").all() as Array<{
+      hash: string;
+      scope: TokenScope;
+      handle: string | null;
+      created_at: number;
+    }>;
+    return rows.map((r) => ({
+      hash_prefix: r.hash.slice(0, HASH_PREFIX_LENGTH),
+      scope: r.scope,
+      handle: r.handle,
+      created_at: new Date(r.created_at).toISOString(),
+    }));
   }
 
   close(): void {

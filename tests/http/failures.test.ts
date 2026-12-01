@@ -42,7 +42,7 @@ describe("server-side failures", () => {
   it("a response that does not match its schema is a 500 with a generic error, never sent", async () => {
     const answer = await statusWith(() => ({ handle: "alice", leases: [], cooldowns: [], secret: SECRET_DETAIL }));
     expect(answer.status).toBe(500);
-    expect(answer.body).toEqual({ error: "unavailable", message: "internal error" });
+    expect(answer.body).toEqual({ error: "internal_error", message: "internal error" });
     expect(answer.text).not.toContain("secret");
   });
 
@@ -52,7 +52,7 @@ describe("server-side failures", () => {
     });
     expect(answer.status).toBe(500);
     expect(answer.text).not.toContain("SELECT");
-    expect(answer.body).toEqual({ error: "unavailable", message: "internal error" });
+    expect(answer.body).toEqual({ error: "internal_error", message: "internal error" });
   });
 
   it("a store that cannot take the write lock is 503 unavailable with Retry-After", async () => {

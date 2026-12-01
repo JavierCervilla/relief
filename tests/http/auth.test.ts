@@ -25,7 +25,7 @@ function expectError(answer: { status: number; body: unknown }, status: number, 
 describe("bearer token", () => {
   it("no token is 401, and so is a token the desk never minted", async () => {
     expectError(await desk.call("GET", "/desk/v1/status"), 401, "unauthorized");
-    expectError(await desk.call("GET", "/desk/v1/status", { token: "x".repeat(43) }), 401, "unauthorized");
+    expectError(await desk.call("GET", "/desk/v1/status", { token: `rlv_${"x".repeat(43)}` }), 401, "unauthorized");
     const answer = await desk.call("POST", "/desk/v1/next", { body: {}, headers: { authorization: "Basic abc" } });
     expectError(answer, 401, "unauthorized");
   });

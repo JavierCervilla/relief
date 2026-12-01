@@ -6,6 +6,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
+import { recordAttempt } from "./attempts.js";
 import { COOLDOWN_MS, EXPIRY_STREAK, type NextRequest } from "./desk-store.js";
 
 interface Lapsing {
@@ -13,6 +14,23 @@ interface Lapsing {
   unit_id: string;
   handle: string;
   expires_at: number;
+  model: string;
+  harness: string;
+}
+
+/** A lapse is an attempt that ended with nothing to say: `expired`, at its expiry. */
+function recordLapse(db: DatabaseSync, lease: Lapsing): void {
+  recordAttempt(db, lease.unit_id, {
+    lease_id: lease.id,
+    handle: lease.handle,
+    model: lease.model,
+    harness: lease.harness,
+    reason: "expired",
+    tried: null,
+    suspected_cause: null,
+    best_attempt_ref: null,
+    at: new Date(lease.expires_at).toISOString(),
+  });
 }
 
 /**
@@ -41,7 +59,10 @@ export function resetStreak(db: DatabaseSync, handle: string): void {
  */
 export function expireLapsed(db: DatabaseSync, now: number): void {
   const lapsing = db
-    .prepare("SELECT id, unit_id, handle, expires_at FROM leases WHERE status = 'live' AND expires_at <= ? ORDER BY expires_at, rowid")
+    .prepare(
+      `SELECT id, unit_id, handle, expires_at, model, harness FROM leases
+       WHERE status = 'live' AND expires_at <= ? ORDER BY expires_at, rowid`,
+    )
     .all(now) as unknown as Lapsing[];
   for (const lease of lapsing) {
     db.prepare("UPDATE leases SET status = 'expired', ended_at = expires_at WHERE id = ?").run(lease.id);
@@ -52,6 +73,7 @@ export function expireLapsed(db: DatabaseSync, now: number): void {
       lease.expires_at,
     );
     countLapse(db, lease.handle, lease.expires_at);
+    recordLapse(db, lease);
   }
   db.prepare(
     `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')

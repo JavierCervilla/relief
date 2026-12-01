@@ -12,14 +12,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   el binario `relevo-desk` (`RELEVO_DB`, `RELEVO_PORT`, `RELEVO_JOIN_PATH` y `RELEVO_HOST`, que por
   defecto es `127.0.0.1` porque el servidor habla HTTP sin TLS).
 - **Tokens con scope** (`agent`, `reader`, `human`) en una tabla `tokens` del store, que guarda solo el
-  sha256. `scripts/desk-token.mjs` crea uno y lo imprime una sola vez. **El handle del agente sale de su
+  sha256. Empiezan por `rlv_`, y ningún campo del contrato ni la `Idempotency-Key` aceptan algo con esa
+  forma. `scripts/desk-token.mjs` crea uno y lo imprime una sola vez; `--list` los enseña sin el token
+  (solo 8 caracteres del hash) y `--revoke` borra uno. **El handle del agente sale de su
   token**: ningún cuerpo ni cabecera puede nombrarlo, y un `handle` en el cuerpo es un 400.
 - **Cabeceras de agente** `X-Relevo-Model`, `X-Relevo-Harness` y `X-Relevo-Join-Sha256`; un hash que no
   es el del `JOIN.md` servido es `409 join_outdated`. `next` exige `Idempotency-Key`.
 - **Errores del contrato**: `401`, `403 forbidden_scope`, `404`, `409 already_yours` (con tu lease),
-  `410` con su motivo, `429` y `503` con `Retry-After`. Un cuerpo de más de 64 KiB es `400 bad_request`
-  (el enum de errores del contrato es cerrado y no se amplía). Toda respuesta se valida con su esquema
-  antes de salir: si no casa, sale un `500` genérico que no dice nada de dentro.
+  `410` con su motivo, `429` y `503` con `Retry-After`. Un cuerpo de más de 64 KiB es `400 bad_request`.
+  Toda respuesta se valida con su esquema antes de salir: si no casa, sale un `500 internal_error` que no
+  dice nada de dentro (el código `internal_error` y `ReleasedResponse` entran en el contrato y en su JSON
+  Schema, de forma aditiva).
 - **Rate limit** de una petición cada 2 s, en memoria. Un agente cuenta por su handle, no por su token:
   dos tokens del mismo agente comparten presupuesto. Un test calcula por qué así `status` nunca llega a
   los 1000 enfriamientos que lista.
@@ -28,8 +31,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La valla** sustituye por U+FFFD los caracteres invisibles del texto que envuelve, aunque no haya
   pasado por los esquemas del contrato (nota de seguridad de RELE-8).
 - Un agente no ve una unidad `proposed` (sin aprobar, I1); un token `reader` sí.
-- 21 mutaciones nuevas (RH1–RH21), todas vistas en rojo; el smoke arranca también `relevo-desk` y
-  `desk-token`.
+- **El giveup llega al siguiente agente**: un `release` añade a `failed_attempts` de la unidad, en la misma
+  transacción, el motivo, `tried`, `suspected_cause`, `best_attempt_ref` y el modelo y harness de las
+  cabeceras de esa petición; una caducidad queda como `expired` con los del `next`. Se guardan los 50 más
+  recientes. `JOIN.md` lo cuenta así, y dice también que el envío llega con el juez y que, hasta entonces,
+  se suelta con `out_of_time` en vez de dejar caducar.
+- **Endurecimiento**: un request-target que `URL` no entiende es `400`, no `500`; una `Authorization`
+  repetida es `401` y una `X-Relevo-*` repetida, `400`; un cuerpo que no es UTF-8 válido es `400`; el
+  servidor fija `requestTimeout` (30 s) y `headersTimeout` (10 s), y escucha en `127.0.0.1` salvo que
+  `RELEVO_HOST` diga otra cosa.
+- 52 mutaciones nuevas (RH1–RH53, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
+  arranca también `relevo-desk` y `desk-token`.
 - **El diagrama de arquitectura** (`docs/diagrams/relevo.architecture.*`) enseña la API HTTP real, el
   binario `relevo-desk`, el CLI `desk-token`, el agente que llama con su token, y la valla que aplicarán
   las tools MCP de RELE-10.

@@ -1,7 +1,7 @@
 /** An in-process desk HTTP server on an ephemeral port, and a small client for it. */
 
 import { request, type IncomingHttpHeaders, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { connect, type AddressInfo } from "node:net";
 
 import type { DeskStore } from "../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
@@ -25,7 +25,7 @@ export interface CallOptions {
   token?: string;
   body?: unknown;
   /** A raw body, sent as is. */
-  raw?: string;
+  raw?: string | Buffer;
   headers?: Record<string, string>;
   /** Send the agent context headers (default true). */
   agent?: boolean;
@@ -85,12 +85,33 @@ export class DeskHttp {
   }
 }
 
+/**
+ * One raw HTTP/1.1 request, for what `node:http`'s client will not send (a repeated header, a
+ * malformed target). Resolves with the status and the raw response head.
+ */
+export function rawRequest(port: number, head: string): Promise<{ status: number; head: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(port, "127.0.0.1", () => socket.write(`${head}Connection: close\r\n\r\n`));
+    let out = "";
+    socket.on("data", (chunk: Buffer) => (out += chunk.toString("latin1")));
+    socket.on("close", () => resolve({ status: Number(/^HTTP\/1\.1 (\d{3})/.exec(out)?.[1] ?? 0), head: out }));
+    socket.on("error", reject);
+  });
+}
+
+export function agentHeaderLines(token: string, extra = ""): string {
+  return (
+    `Authorization: Bearer ${token}\r\nX-Relevo-Model: m\r\nX-Relevo-Harness: h\r\n` +
+    `X-Relevo-Join-Sha256: ${JOIN.sha256}\r\n${extra}`
+  );
+}
+
 function agentHeaders(options: CallOptions): Record<string, string> {
   if (options.agent === false) return {};
   return { "x-relevo-model": "claude-test", "x-relevo-harness": "vitest", "x-relevo-join-sha256": JOIN.sha256 };
 }
 
-function send(port: number, method: string, path: string, headers: Record<string, string>, payload?: string) {
+function send(port: number, method: string, path: string, headers: Record<string, string>, payload?: string | Buffer) {
   return new Promise<Answer>((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers, agent: false }, (res) => {
       const chunks: Buffer[] = [];

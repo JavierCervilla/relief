@@ -3,8 +3,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { ReleaseReason } from "../unit.js";
+import { recordAttempt } from "./attempts.js";
 import {
   TTL_MS,
+  type AgentIdentity,
   type BeatResult,
   type GoneResponse,
   type ReleaseRequest,
@@ -75,7 +77,29 @@ export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now
  * Only a live lease can be released. A lapsed one is gone even if a beat could still revive it:
  * releasing it would turn its lapse into a release and launder the expiry (I14, per-unit cooldown).
  */
-export function releaseLease(db: DatabaseSync, handle: string, request: ReleaseRequest, now: number): ReleaseResult {
+/** The giveup of a release, for the next agent that takes the unit. */
+function recordRelease(db: DatabaseSync, lease: LeaseRow, request: ReleaseRequest, agent: AgentIdentity, now: number) {
+  if (request.reason === "submitted") return;
+  recordAttempt(db, lease.unit_id, {
+    lease_id: lease.id,
+    handle: lease.handle,
+    model: agent.model,
+    harness: agent.harness,
+    reason: request.reason,
+    tried: request.tried ?? null,
+    suspected_cause: request.suspected_cause ?? null,
+    best_attempt_ref: request.best_attempt_ref ?? null,
+    at: new Date(now).toISOString(),
+  });
+}
+
+export function releaseLease(
+  db: DatabaseSync,
+  handle: string,
+  request: ReleaseRequest,
+  now: number,
+  agent?: AgentIdentity,
+): ReleaseResult {
   if (request.reason === "submitted") return { error: "not_supported" };
   const lease = ownLease(db, handle, request.lease_id);
   if (lease === undefined) return NOT_FOUND;
@@ -87,6 +111,7 @@ export function releaseLease(db: DatabaseSync, handle: string, request: ReleaseR
     lease.id,
   );
   resetStreak(db, handle);
+  recordRelease(db, lease, request, agent ?? { model: lease.model, harness: lease.harness }, now);
   if (OUT_OF_CIRCULATION.has(request.reason)) unpublish(db, lease.unit_id);
   else setUnitState(db, lease.unit_id, "open");
   return { released: true };

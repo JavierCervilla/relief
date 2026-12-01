@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS leases (
   expires_at INTEGER NOT NULL,
   max_until INTEGER NOT NULL,
   credit_weight INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  harness TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('live', 'expired', 'released', 'withdrawn')),
   end_reason TEXT,
   ended_at INTEGER

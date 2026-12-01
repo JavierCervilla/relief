@@ -1117,6 +1117,19 @@
       ],
       "additionalProperties": false
     },
+    "ReleasedResponse": {
+      "type": "object",
+      "properties": {
+        "released": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "released"
+      ],
+      "additionalProperties": false
+    },
     "SubmitRequest": {
       "type": "object",
       "properties": {
@@ -1598,7 +1611,8 @@
             "already_yours",
             "join_outdated",
             "rate_limited",
-            "unavailable"
+            "unavailable",
+            "internal_error"
           ]
         },
         "message": {

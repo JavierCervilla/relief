@@ -10,9 +10,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 
 import { HandleSchema, RepoSchema, UnitIdSchema } from "../primitives.js";
-import { LeaseRefSchema, NextRequestSchema, ReleaseRequestSchema } from "../protocol.js";
+import { AgentContextSchema, LeaseRefSchema, NextRequestSchema, ReleaseRequestSchema } from "../protocol.js";
 import { UnitSchema, type Unit } from "../unit.js";
 import type {
+  AgentIdentity,
   BeatResult,
   DeskStore,
   NextInput,
@@ -40,6 +41,7 @@ export interface SqliteDeskStoreOptions {
 }
 
 const IdempotencyKeySchema = z.string().min(1).max(200);
+const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true });
 const iso = (ms: number): string => new Date(ms).toISOString();
 /** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
 const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
@@ -109,6 +111,7 @@ export class SqliteDeskStore implements DeskStore {
       handle: handleOf(input.handle),
       idempotencyKey: IdempotencyKeySchema.parse(input.idempotencyKey),
       request: NextRequestSchema.parse(input.request),
+      agent: AgentIdentitySchema.parse(input.agent),
     };
     const leaseId = `L-${randomUUID().replaceAll("-", "")}`;
     return this.#tx((now) => nextLease(this.#db, checked, now, leaseId));
@@ -120,10 +123,11 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx((now) => beatLease(this.#db, who, lease_id, now));
   }
 
-  release(handle: string, request: ReleaseRequest): ReleaseResult {
+  release(handle: string, request: ReleaseRequest, agent?: AgentIdentity): ReleaseResult {
     const who = handleOf(handle);
     const checked = ReleaseRequestSchema.parse(request);
-    return this.#tx((now) => releaseLease(this.#db, who, checked, now));
+    const declared = agent === undefined ? undefined : AgentIdentitySchema.parse(agent);
+    return this.#tx((now) => releaseLease(this.#db, who, checked, now, declared));
   }
 
   status(handle: string): StatusResponse {

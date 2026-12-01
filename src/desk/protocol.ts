@@ -124,6 +124,9 @@ export const ReleaseRequestSchema = z
   })
   .strict();
 
+/** `200` of `POST /desk/v1/release`. */
+export const ReleasedResponseSchema = z.object({ released: z.literal(true) }).strict();
+
 export const SubmitRequestSchema = z
   .object({ lease_id: LeaseIdSchema, pr_url: PullRequestUrlSchema, head_sha: Sha1Hex })
   .strict();
@@ -228,6 +231,7 @@ export const ErrorCodeSchema = z.enum([
   "join_outdated",
   "rate_limited",
   "unavailable",
+  "internal_error",
 ]);
 export const ErrorResponseSchema = z
   .object({
@@ -252,4 +256,6 @@ export const ERROR_STATUS = {
   join_outdated: 409,
   rate_limited: 429,
   unavailable: 503,
+  /** Something failed inside the desk; the message never says what. */
+  internal_error: 500,
 } as const satisfies Record<z.infer<typeof ErrorCodeSchema>, number>;

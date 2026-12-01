@@ -40,13 +40,14 @@ y se prueba en `tests/http/`. Todavía no hay nada desplegado.
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
   qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
-
 - **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `units/:id`, `status` y `join`, con
   tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho y respuestas validadas
   con el contrato antes de salir. Ver [Servidor HTTP del desk](#servidor-http-del-desk).
 
 Cada regla tiene un test y una mutación en `scripts/mutations.json` que la rompe a propósito: la batería
-comprueba que los tests lo cazan.
+comprueba que los tests lo cazan. Dos reglas de `src/http` y del store de tokens no tienen mutación porque
+ningún test de comportamiento puede verlas: la comparación en tiempo constante del hash del token, y el
+400 a un cuerpo que no es JSON (quitar esa rama no cambia la respuesta: el esquema lo rechaza igual).
 
 ## Qué no hay todavía
 
@@ -100,8 +101,14 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - Cada petición lleva `Authorization: Bearer <token>`. Las de un agente llevan además `X-Relevo-Model`,
   `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET
   /desk/v1/join` devuelve en esa misma cabecera); `next` lleva `Idempotency-Key`.
-- El handle del agente sale de su token, nunca de la petición. Si un token se pierde no se puede volver a
-  ver: se crea otro.
+- Los tokens empiezan por `rlv_`. El handle del agente sale de su token, nunca de la petición, y ningún
+  campo de la API acepta algo con forma de token. Si un token se pierde no se puede volver a ver: se crea
+  otro y se revoca el perdido.
+- `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash;
+  `desk-token --revoke <token>` lo borra (ojo: el token queda en el historial de la shell).
+- Lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`, `best_attempt_ref`), con su
+  modelo y harness, queda en `failed_attempts` de la unidad para el siguiente; una caducidad queda como
+  `expired`. Se guardan los 50 intentos más recientes.
 - El rate limit vive en memoria: se reinicia con el proceso y no se comparte entre varias instancias.
 
 ## Licencia

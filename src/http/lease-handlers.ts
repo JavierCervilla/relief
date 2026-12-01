@@ -2,22 +2,27 @@
 
 import { z } from "zod";
 
+import { looksLikeCredential } from "../desk/primitives.js";
 import {
   BeatResponseSchema,
   GoneResponseSchema,
   NextResponseSchema,
+  ReleasedResponseSchema,
   type BeatRequestSchema,
 } from "../desk/protocol.js";
-import type { GoneResponse, NextRequest, ReleaseRequest } from "../desk/store/desk-store.js";
+import type { AgentIdentity, GoneResponse, NextRequest, ReleaseRequest } from "../desk/store/desk-store.js";
 import { single } from "./auth.js";
 import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
 
-/** `Idempotency-Key`, bounded: a UUID fits, a paragraph does not. */
-export const IdempotencyKeySchema = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/);
-
-/** `release` answers this on success. The contract only says `200`; RELE-10 can adopt it. */
-export const ReleasedResponseSchema = z.object({ released: z.literal(true) }).strict();
+/**
+ * `Idempotency-Key`, bounded: a UUID fits, a paragraph does not. It is stored with the lease, so
+ * something shaped like a credential (a desk token, say) is refused here too.
+ */
+export const IdempotencyKeySchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{8,128}$/)
+  .refine((key) => !looksLikeCredential(key));
 
 const GONE_STATUS = 410;
 const NO_SUCH_LEASE = "no such lease of yours";
@@ -26,6 +31,12 @@ const NO_SUCH_LEASE = "no such lease of yours";
 export function agentHandle(ctx: HandlerContext): string {
   if (ctx.who.scope !== "agent") throw new Error("an agent route was reached by another scope");
   return ctx.who.handle;
+}
+
+/** The model and harness the agent declared in this request's headers. */
+function agentIdentity(ctx: HandlerContext): AgentIdentity {
+  if (ctx.agent === null) throw new Error("an agent route was reached without the agent context");
+  return { model: ctx.agent.model, harness: ctx.agent.harness };
 }
 
 function gone(result: GoneResponse): JsonReply {
@@ -49,7 +60,7 @@ export function nextHandler(ctx: HandlerContext): JsonReply {
   if (!key.success) return failure("bad_request", "Idempotency-Key is required: 8 to 128 of A-Z a-z 0-9 _ -");
   const handle = agentHandle(ctx);
   const request = ctx.body as NextRequest;
-  const response = ctx.store.next({ handle, idempotencyKey: key.data, request });
+  const response = ctx.store.next({ handle, idempotencyKey: key.data, request, agent: agentIdentity(ctx) });
   if (response.lease === null && response.why === "concurrency_cap") {
     const mine = alreadyYours(ctx, handle, request);
     if (mine !== null) return mine;
@@ -66,9 +77,9 @@ export function beatHandler(ctx: HandlerContext): JsonReply {
 }
 
 export function releaseHandler(ctx: HandlerContext): JsonReply {
-  const result = ctx.store.release(agentHandle(ctx), ctx.body as ReleaseRequest);
+  const result = ctx.store.release(agentHandle(ctx), ctx.body as ReleaseRequest, agentIdentity(ctx));
   if ("withdrawn" in result) return gone(result);
   if (!("error" in result)) return json(200, result, ReleasedResponseSchema);
   if (result.error === "not_found") return failure("not_found", NO_SUCH_LEASE);
-  return failure("bad_request", "a submission ends its lease through POST /desk/v1/submit");
+  return failure("bad_request", "submission is not open yet: release with out_of_time when you stop");
 }

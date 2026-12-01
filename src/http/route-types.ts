@@ -1,12 +1,10 @@
 /** The shapes the router and the handlers share. */
 
-import type { IncomingHttpHeaders } from "node:http";
-
 import type { z } from "zod";
 
 import type { DeskStore } from "../desk/store/desk-store.js";
 import type { TokenScope } from "../desk/store/token-store.js";
-import type { AgentContext, Caller } from "./auth.js";
+import type { AgentContext, Caller, DistinctHeaders } from "./auth.js";
 import type { Reply } from "./reply.js";
 
 /** The JOIN.md the desk serves, and the sha256 of its bytes. */
@@ -21,7 +19,7 @@ export interface HandlerContext {
   who: Caller;
   /** Set for agent callers on every route but `join`. */
   agent: AgentContext | null;
-  headers: IncomingHttpHeaders;
+  headers: DistinctHeaders;
   /** Already checked against the route's body schema. */
   body: unknown;
   /** The `:id` of `/desk/v1/units/:id`, unchecked; empty elsewhere. */
