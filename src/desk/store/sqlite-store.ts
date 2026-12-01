@@ -1,0 +1,145 @@
+/**
+ * The desk store on SQLite (`node:sqlite`). Every operation is ONE `BEGIN IMMEDIATE` transaction:
+ * the write lock is taken up front, so two connections (two processes) serialize instead of both
+ * reading an open unit and both leasing it (I3). Lazy expiry (I5) runs first inside each one.
+ */
+
+import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+import { z } from "zod";
+
+import { HandleSchema, UnitIdSchema } from "../primitives.js";
+import { LeaseRefSchema, NextRequestSchema, ReleaseRequestSchema } from "../protocol.js";
+import { UnitSchema, type Unit } from "../unit.js";
+import type {
+  BeatResult,
+  DeskStore,
+  NextInput,
+  NextResponse,
+  ReleaseRequest,
+  ReleaseResult,
+  StatusResponse,
+} from "./desk-store.js";
+import { beatLease, releaseLease } from "./lease-ops.js";
+import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
+import { liveLeases, readUnit, toLease } from "./lease-rows.js";
+import { nextLease } from "./next-op.js";
+import { openDeskDb } from "./sqlite-schema.js";
+
+export interface SqliteDeskStoreOptions {
+  /** A file path (two stores on the same file share it) or `:memory:`. */
+  path: string;
+  clock: () => Date;
+  /** How long a writer waits for another connection's transaction. Default 5 s. */
+  busyTimeoutMs?: number;
+}
+
+const IdempotencyKeySchema = z.string().min(1).max(200);
+const iso = (ms: number): string => new Date(ms).toISOString();
+/** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
+const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
+
+export class SqliteDeskStore implements DeskStore {
+  readonly #db: DatabaseSync;
+  readonly #clock: () => Date;
+
+  constructor(options: SqliteDeskStoreOptions) {
+    this.#db = openDeskDb(options.path, options.busyTimeoutMs ?? 5000);
+    this.#clock = options.clock;
+  }
+
+  /** One transaction: lock, expire what lapsed (I5), run `fn`, commit; roll back on any throw. */
+  #tx<T>(fn: (now: number) => T): T {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const now = this.#clock().getTime();
+      expireLapsed(this.#db, now);
+      const result = fn(now);
+      this.#db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        this.#db.exec("ROLLBACK");
+      } catch {
+        // The original error says what went wrong; a failed rollback must not hide it.
+      }
+      throw error;
+    }
+  }
+
+  seed(input: unknown): Unit {
+    const unit = UnitSchema.parse(input);
+    return this.#tx(() => {
+      this.#db
+        .prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(unit.id, unit.repo, unit.level, unit.kind, unit.state, JSON.stringify(unit));
+      return unit;
+    });
+  }
+
+  unit(id: string): Unit | null {
+    const unitId = UnitIdSchema.parse(id);
+    return this.#tx(() => readUnit(this.#db, unitId));
+  }
+
+  next(input: NextInput): NextResponse {
+    const checked: NextInput = {
+      handle: handleOf(input.handle),
+      idempotencyKey: IdempotencyKeySchema.parse(input.idempotencyKey),
+      request: NextRequestSchema.parse(input.request),
+    };
+    const leaseId = `L-${randomUUID().replaceAll("-", "")}`;
+    return this.#tx((now) => nextLease(this.#db, checked, now, leaseId));
+  }
+
+  beat(handle: string, leaseId: string): BeatResult {
+    const who = handleOf(handle);
+    const { lease_id } = LeaseRefSchema.parse({ lease_id: leaseId });
+    return this.#tx((now) => beatLease(this.#db, who, lease_id, now));
+  }
+
+  release(handle: string, request: ReleaseRequest): ReleaseResult {
+    const who = handleOf(handle);
+    const checked = ReleaseRequestSchema.parse(request);
+    return this.#tx((now) => releaseLease(this.#db, who, checked, now));
+  }
+
+  status(handle: string): StatusResponse {
+    const who = handleOf(handle);
+    return this.#tx((now) => {
+      const units = unitCooldowns(this.#db, who, now).map((c) => ({
+        scope: "unit" as const,
+        unit_id: c.unit_id,
+        until: iso(c.until),
+      }));
+      const until = handleCooldownUntil(this.#db, who, now);
+      const own = until === null ? [] : [{ scope: "handle" as const, until: iso(until) }];
+      return {
+        handle: who,
+        leases: liveLeases(this.#db, who).map(toLease),
+        cooldowns: [...own, ...units],
+        // shortcut(until 2027-03-01 RELE-11): precision is 0/0 until the judge records
+        // verdicts; count accepted/rejected submissions of the last 30 days then.
+        precision: { accepted: 0, rejected: 0, window_days: 30 },
+      };
+    });
+  }
+
+  withdraw(unitId: string): boolean {
+    const id = UnitIdSchema.parse(unitId);
+    return this.#tx((now) => {
+      const changed = this.#db
+        .prepare("UPDATE units SET state = 'withdrawn', body = json_set(body, '$.state', 'withdrawn') WHERE id = ?")
+        .run(id).changes;
+      this.#db
+        .prepare("UPDATE leases SET status = 'withdrawn', ended_at = ? WHERE unit_id = ? AND status = 'live'")
+        .run(now, id);
+      return changed > 0;
+    });
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+}

@@ -712,5 +712,180 @@
     "file": "src/desk/glob-match.ts",
     "from": "token.kind === \"star\" ? [[i + 1, state]] : []",
     "to": "[]"
+  },
+  {
+    "id": "DS1",
+    "what": "I3 — the picker offers a unit that already has a live lease",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "WHERE state = 'open'",
+    "to": "WHERE state IN ('open', 'leased')"
+  },
+  {
+    "id": "DS2",
+    "what": "I3 — the same Idempotency-Key issues a new lease instead of returning the live one",
+    "file": "src/desk/store/next-op.ts",
+    "from": "if (replay !== undefined) return leased(db, replay);",
+    "to": "if (replay === null) return leased(db, replay);"
+  },
+  {
+    "id": "DS3",
+    "what": "I4 — a third live lease per handle",
+    "file": "src/desk/store/next-op.ts",
+    "from": "if (live >= MAX_LIVE_LEASES) return",
+    "to": "if (live > MAX_LIVE_LEASES) return"
+  },
+  {
+    "id": "DS4",
+    "what": "I4 — the second lease without another: true",
+    "file": "src/desk/store/next-op.ts",
+    "from": "live === 1 && request.another !== true",
+    "to": "live === 1 && false"
+  },
+  {
+    "id": "DS5",
+    "what": "I5 TTL — the transaction does not expire lapsed leases",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "      expireLapsed(this.#db, now);\n",
+    "to": ""
+  },
+  {
+    "id": "DS6",
+    "what": "I5 max_until — a beat extends past the level ceiling",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "Math.min(now + TTL_MS, lease.max_until)",
+    "to": "now + TTL_MS"
+  },
+  {
+    "id": "DS7",
+    "what": "revive — a lapsed lease nobody took cannot be revived",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "return { kind: \"revivable\" };",
+    "to": "return gone(\"lease_lost\");"
+  },
+  {
+    "id": "DS8",
+    "what": "lease_lost — a lease revives although someone else took its unit since",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "if (lapsed && !retaken(db, lease))",
+    "to": "if (lapsed)"
+  },
+  {
+    "id": "DS9",
+    "what": "I12 — test_wrong & co. return the unit to open instead of proposed",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "OUT_OF_CIRCULATION.has(request.reason)",
+    "to": "false"
+  },
+  {
+    "id": "DS10",
+    "what": "per-unit cooldown — the picker ignores out_of_time/other/lapse of this handle",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "         AND id NOT IN (SELECT unit_id FROM unit_cooldowns WHERE handle = $handle AND at > $since)\n",
+    "to": ""
+  },
+  {
+    "id": "DS11",
+    "what": "I14 — three lapses in a row put the handle in no cooldown",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "WHERE handle = $handle AND streak >= $streak",
+    "to": "WHERE 0"
+  },
+  {
+    "id": "DS12",
+    "what": "I14 reset — a release in between does not break the lapse streak",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  resetStreak(db, handle);\n",
+    "to": ""
+  },
+  {
+    "id": "DS13",
+    "what": "I5 max_until — a lapsed lease revives past its ceiling",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": " && now < lease.max_until",
+    "to": ""
+  },
+  {
+    "id": "DS14",
+    "what": "I4 — a revive makes a third live lease",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "liveLeases(db, handle).length >= MAX_LIVE_LEASES",
+    "to": "false"
+  },
+  {
+    "id": "DS15",
+    "what": "I12 — the unit goes back to proposed still carrying its approval",
+    "file": "src/desk/store/lease-rows.ts",
+    "from": "  db.prepare(\"UPDATE units SET body = json_set(body, '$.approval', NULL) WHERE id = ?\").run(id);\n",
+    "to": ""
+  },
+  {
+    "id": "DK53",
+    "what": "A1 fix forward — literal glob letters no longer fold case (.GIT*, .G?T)",
+    "file": "src/desk/glob-match.ts",
+    "from": "char: ch.toLowerCase()",
+    "to": "char: ch"
+  },
+  {
+    "id": "DK54",
+    "what": "A1 fix forward — a glob class no longer folds case (.[G]it)",
+    "file": "src/desk/glob-match.ts",
+    "from": ", \"i\");",
+    "to": ", \"\");"
+  },
+  {
+    "id": "DK55",
+    "what": "I10 fix forward — github_pat_ is not a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`github_pat_`,\n",
+    "to": ""
+  },
+  {
+    "id": "DS16",
+    "what": "I14 — a cooldown does not restart the count (one lapse after it re-triggers)",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "SET streak = 0, cooldown_until = $until",
+    "to": "SET cooldown_until = $until"
+  },
+  {
+    "id": "DS17",
+    "what": "per-unit cooldown — a lapse no longer keeps the unit from that handle",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  SELECT handle, unit_id, at FROM lapses\n  UNION ALL\n",
+    "to": ""
+  },
+  {
+    "id": "DS18",
+    "what": "late release — a lapsed lease can still be released, laundering its lapse",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "if (s.kind !== \"live\") return { withdrawn: true, reason: s.kind === \"gone\" ? s.reason : \"lease_lost\" };",
+    "to": "if (s.kind === \"gone\") return { withdrawn: true, reason: s.reason };"
+  },
+  {
+    "id": "DS19",
+    "what": "I3 — a key replays a lease that is no longer live",
+    "file": "src/desk/store/next-op.ts",
+    "from": "WHERE handle = ? AND idem_key = ? AND status = 'live'",
+    "to": "WHERE handle = ? AND idem_key = ?"
+  },
+  {
+    "id": "DS20",
+    "what": "I3 — the schema allows two live leases on one unit",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "CREATE UNIQUE INDEX IF NOT EXISTS leases_one_live_per_unit ON leases(unit_id) WHERE status = 'live';\n",
+    "to": ""
+  },
+  {
+    "id": "DS21",
+    "what": "ownership — another handle's lease id is found and acted on",
+    "file": "src/desk/store/lease-rows.ts",
+    "from": "WHERE id = ? AND handle = ?",
+    "to": "WHERE id = ? AND ? IS NOT NULL"
+  },
+  {
+    "id": "DS22",
+    "what": "handles — ALICE and alice are two agents (I4/I14 bypassed by case)",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "HandleSchema.parse(h).toLowerCase()",
+    "to": "HandleSchema.parse(h)"
   }
 ]

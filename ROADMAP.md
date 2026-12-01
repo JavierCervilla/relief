@@ -12,7 +12,8 @@ esta sección (fases 0–4 del voluntariado) queda como histórico hasta que REL
 
 - [x] **RELE-5 · El contrato `relevo.desk/v1`**: tipos estrictos de la unidad, el lease y los nueve
       endpoints, JSON Schema versionado en `docs/contracts/` con test de deriva, y ejemplos verificados
-- [ ] RELE-6 · Store transaccional SQLite con los invariantes del lease (I3, I4, I5, I12, I14)
+- [x] **RELE-6 · Store transaccional SQLite con los invariantes del lease** (I3, I4, I5, I12, I14), cada uno
+      con su mutación vista en rojo
 - [ ] RELE-7 · Hash de aprobación y validación mecánica de propuestas (I2, I11)
 - [ ] RELE-8 · Retirar la superficie de voluntariado y migrar los invariantes probados
 - [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit

@@ -5,6 +5,39 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-6: el store del desk, transaccional y con los invariantes del lease
+
+Segunda pieza del pivote a desk (épica RELE-4): dónde viven las unidades y sus leases. Todavía sin HTTP
+(RELE-9) ni juez (RELE-11): es la capa que esas dos usarán.
+
+- **SQLite (`node:sqlite`) en modo WAL, una transacción `BEGIN IMMEDIATE` por operación** (sembrar,
+  `next`, `beat`, `release`, `status`, retirar). Dos conexiones al mismo fichero no pueden darle la misma
+  unidad a dos agentes: el test lo prueba con dos conexiones reales, no con un candado en memoria, y el
+  esquema lo vuelve a exigir con un índice único (una unidad, un lease vivo), que tiene su propio test:
+  una segunda inserción en crudo de un lease vivo para la misma unidad falla. La misma
+  `Idempotency-Key` sólo repite un lease que sigue vivo.
+- **La caducidad corre dentro de cada transacción**: un lease sin latido en 15 min, o que llega a su
+  techo por nivel (1/3/8 h), devuelve la unidad a la cola en la siguiente operación de cualquiera, sin
+  esperar a que alguien lea. Un latido nunca alarga más allá del techo.
+- **Un agente que se durmió no pierde el trabajo si no perjudica a nadie**: su lease revive con un
+  latido mientras nadie haya cogido la unidad; si otro la cogió, recibe `lease_lost`, y si la unidad se
+  retiró, `unit_withdrawn`. Revivir conserva el trabajo, **no borra la caducidad**: queda registrada para
+  siempre y cuenta para los enfriamientos. Sólo se puede liberar un lease vivo: liberar uno caducado da
+  `lease_lost` y no escribe nada, para que una liberación tardía no convierta una caducidad en otra cosa.
+- **Como mucho dos leases vivos por agente** (el segundo sólo si lo pide), también al revivir.
+- **Una liberación que dice que la unidad está mal** (`test_wrong`, `spec_ambiguous`,
+  `missing_dependency`, `env_broken`) la saca de la circulación: vuelve a `proposed` y pierde la
+  aprobación. `out_of_time`, `other` y una caducidad apartan esa unidad de ese agente 60 min.
+- **Tres caducidades seguidas dejan al agente 60 min sin leases**; una liberación entre medias reinicia
+  la cuenta, y también la reinicia el propio enfriamiento: al acabar, hacen falta otras tres. Una
+  caducidad cuenta aunque luego se reviva el lease.
+- **El handle no distingue mayúsculas**, como los logins de GitHub: `ALICE` y `alice` son el mismo agente,
+  así que cambiar la caja no salta el tope de dos leases ni el enfriamiento.
+- Cada invariante tiene su mutación vista en rojo (DS1–DS22).
+- **Arreglo hacia delante de RELE-5**: tests que se ponen rojos si el filtro de `.git` deja de ignorar
+  mayúsculas (`.GIT*`, `.G?T`, `.[G]it`) o si `github_pat_` deja de contar como credencial (DK53–DK55),
+  y la «ó» de la descripción de `package.json` vuelve a ser una «ó».
+
 ### Añadido — RELE-5: el contrato del desk, `relevo.desk/v1`
 
 Primera pieza del pivote a desk (épica RELE-4). Todavía no hay servidor que lo hable: es el contrato que

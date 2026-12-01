@@ -1,0 +1,101 @@
+/**
+ * The time rules of the lease: lazy expiry (I5) and the cooldowns (per unit, and I14 per handle).
+ * A lapse is a permanent event (table `lapses`): reviving the lease later keeps the work but does
+ * not erase the lapse, so a squatter cannot launder expiries with a late beat.
+ */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import { COOLDOWN_MS, EXPIRY_STREAK, type NextRequest } from "./desk-store.js";
+
+interface Lapsing {
+  id: string;
+  unit_id: string;
+  handle: string;
+  expires_at: number;
+}
+
+/**
+ * I14 bookkeeping for one lapse: one more in the streak, and at the third the handle cools down
+ * for 60 min from that lapse and the streak starts over.
+ */
+function countLapse(db: DatabaseSync, handle: string, at: number): void {
+  db.prepare(
+    "INSERT INTO handles (handle, streak) VALUES (?, 1) ON CONFLICT(handle) DO UPDATE SET streak = streak + 1",
+  ).run(handle);
+  db.prepare(
+    "UPDATE handles SET streak = 0, cooldown_until = $until WHERE handle = $handle AND streak >= $streak",
+  ).run({ handle, until: at + COOLDOWN_MS, streak: EXPIRY_STREAK });
+}
+
+/** A release (or, later, a submit) breaks the streak. */
+export function resetStreak(db: DatabaseSync, handle: string): void {
+  db.prepare("UPDATE handles SET streak = 0 WHERE handle = ?").run(handle);
+}
+
+/**
+ * I5: every lease past its expiry lapses, and its unit goes back to `open`. Runs first in every
+ * write transaction. A beat never sets `expires_at` past `max_until`, so this one comparison also
+ * enforces the ceiling; the lapse is dated at `expires_at`, not at whoever noticed it, and lapses
+ * are counted in the order they happened.
+ */
+export function expireLapsed(db: DatabaseSync, now: number): void {
+  const lapsing = db
+    .prepare("SELECT id, unit_id, handle, expires_at FROM leases WHERE status = 'live' AND expires_at <= ? ORDER BY expires_at, rowid")
+    .all(now) as unknown as Lapsing[];
+  for (const lease of lapsing) {
+    db.prepare("UPDATE leases SET status = 'expired', ended_at = expires_at WHERE id = ?").run(lease.id);
+    db.prepare("INSERT INTO lapses (lease_id, unit_id, handle, at) VALUES (?, ?, ?, ?)").run(
+      lease.id,
+      lease.unit_id,
+      lease.handle,
+      lease.expires_at,
+    );
+    countLapse(db, lease.handle, lease.expires_at);
+  }
+  db.prepare(
+    `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')
+     WHERE state = 'leased' AND id NOT IN (SELECT unit_id FROM leases WHERE status = 'live')`,
+  ).run();
+}
+
+export function unitCooldowns(db: DatabaseSync, handle: string, now: number): Array<{ unit_id: string; until: number }> {
+  const rows = db
+    .prepare(
+      `SELECT unit_id, MAX(at) AS ended FROM unit_cooldowns WHERE handle = $handle AND at > $since
+       GROUP BY unit_id ORDER BY unit_id LIMIT 99`,
+    )
+    .all({ handle, since: now - COOLDOWN_MS }) as Array<{ unit_id: string; ended: number }>;
+  return rows.map((r) => ({ unit_id: r.unit_id, until: r.ended + COOLDOWN_MS }));
+}
+
+/** I14: the end of the handle's cooldown while it is in the future. */
+export function handleCooldownUntil(db: DatabaseSync, handle: string, now: number): number | null {
+  const row = db.prepare("SELECT cooldown_until FROM handles WHERE handle = ?").get(handle) as
+    | { cooldown_until: number | null }
+    | undefined;
+  const until = row?.cooldown_until ?? null;
+  return until !== null && until > now ? until : null;
+}
+
+/** The oldest open unit that matches the filters and is not cooling down for this handle. */
+export function pickUnit(db: DatabaseSync, handle: string, now: number, request: NextRequest): string | null {
+  const row = db
+    .prepare(
+      `SELECT id FROM units
+       WHERE state = 'open'
+         AND ($repo IS NULL OR repo = $repo)
+         AND ($level IS NULL OR level = $level)
+         AND ($kind IS NULL OR kind = $kind)
+         AND id NOT IN (SELECT unit_id FROM unit_cooldowns WHERE handle = $handle AND at > $since)
+       ORDER BY seq LIMIT 1`,
+    )
+    .get({
+      handle,
+      since: now - COOLDOWN_MS,
+      repo: request.repo ?? null,
+      level: request.level ?? null,
+      kind: request.kind ?? null,
+    }) as { id: string } | undefined;
+  return row?.id ?? null;
+}
