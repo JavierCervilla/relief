@@ -38,7 +38,10 @@ compartirán el store, la API HTTP, las tools MCP y los clientes.
   tope se comprueba **antes** de expandir nada, con **el mismo analizador** que expande: uno que contaba
   las llaves de otra forma leía `{x{y}a,b}` como una alternativa y lo expandía a 2^k repetido. Las llaves
   anidadas o desequilibradas se rechazan sin expandir, y una clase mal formada (`[z-a]`) es un error de
-  validación, nunca una excepción. `.git..` (y más puntos) cae igual en globs que en rutas. El primer tope —«4 grupos de
+  validación, nunca una excepción. `.git..` (y más puntos) cae igual en globs que en rutas, y la
+  comprobación ya **no construye ninguna RegExp a partir del glob**: un recorrido lineal del glob contra
+  el autómata de «`.git` + puntos» (`src/desk/glob-match.ts`). La versión con RegExp tardaba 24 s en
+  validar un glob de 38 caracteres (`.*.*.*…q`), lo encontraron a la vez `seguridad` y el pase adversario. El primer tope —«4 grupos de
   llaves»— no acotaba nada: `a{1..99999}b{1..99999}` pasaba y se expandía a 100.000 patrones.
 - **`next` entrega un lease coherente**: de la misma unidad, con el crédito congelado de su nivel, sobre
   una unidad aprobada antes de emitirlo (I1), en estado `leased`, con `max_until` dentro del techo del
@@ -50,11 +53,12 @@ compartirán el store, la API HTTP, las tools MCP y los clientes.
   definición, cada uno validado y cada uno rechazado con una clave de más. El esquema dice en su propio
   `$comment` que es **la forma, no las reglas**: las comprobaciones de seguridad son refinamientos de Zod
   y no viajan al JSON Schema.
-- **El pase adversario reprodujo catorce roturas en tres rondas**, y `seguridad` tres más en los
-  arreglos (dos caminos a una expansión exponencial y una excepción que escapaba de `safeParse`): todas
-  cerradas o decididas con su test. `tests/desk/contract.adversarial.test.ts` se
+- **El pase adversario reprodujo quince roturas en cuatro rondas**, y `seguridad` cuatro más en los
+  arreglos (dos caminos a una expansión exponencial, un backtracking catastrófico y una excepción que
+  escapaba de `safeParse`): todas cerradas o decididas con su test. La lección: cada arreglo de una
+  frontera abrió la siguiente rotura, así que cada ronda se volvió a atacar entera. `tests/desk/contract.adversarial.test.ts` se
   queda como trinquete.
-- **Mutaciones DK1–DK50** (47), todas cazadas: 100 en total.
+- **Mutaciones DK1–DK52** (49), todas cazadas: 102 en total.
 
 ### Seguridad — dependencias al día
 

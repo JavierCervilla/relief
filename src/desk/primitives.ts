@@ -8,6 +8,8 @@
 
 import { z } from "zod";
 
+import { canNameGitDir, tokenize } from "./glob-match.js";
+
 /**
  * Codepoints a human reviewer cannot see or that rewrite what they read. Whole Unicode categories,
  * so the list cannot fall behind: controls (Cc; tab and newline are allowed only where a field says
@@ -202,44 +204,17 @@ function expansions(glob: string): string[] {
   return braceExpansion(glob) <= MAX_GLOB_EXPANSION ? expandBraces(glob) : [];
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** A segment as a RegExp, or null when its character class is malformed (`[z-a]`). */
-function globToRegExp(pattern: string): RegExp | null {
-  let source = "";
-  for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i] ?? "";
-    const close = ch === "[" ? pattern.indexOf("]", i + 1) : -1;
-    if (ch === "*") source += "[^/]*";
-    else if (ch === "?") source += "[^/]";
-    else if (close > i) {
-      source += `[${pattern.slice(i + 1, close).replace(/[\\^]/g, "\\$&")}]`;
-      i = close;
-    } else source += escapeRegExp(ch);
-  }
-  try {
-    return new RegExp(`^${source}$`, "i");
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Whether one segment of an expanded glob can match the `.git` directory (`.git*`, `.gi?`,
- * `[.]git`), or has a malformed class. A segment that starts with `*` or `?` cannot match, because
- * the judge's matcher must not let a wildcard match a leading dot (`dot: false`, RELE-11); `**`
- * stays allowed.
+ * `[.]git`, `.git.?`), or has a malformed class. A segment that starts with `*` or `?` cannot match,
+ * because the judge's matcher must not let a wildcard match a leading dot (`dot: false`, RELE-11);
+ * `**` stays allowed.
  */
 function segmentIsUnsafe(segment: string): boolean {
-  const re = globToRegExp(segment);
-  if (re === null) return true;
+  const tokens = tokenize(segment);
+  if (tokens === null) return true;
   if (segment.startsWith("*") || segment.startsWith("?")) return false;
-  // `.git` plus any trailing dots: NTFS drops them, as `isGitDirName` does for paths.
-  return Array.from({ length: segment.length + 1 }, (_, dots) => `.git${".".repeat(dots)}`).some((name) =>
-    re.test(name),
-  );
+  return canNameGitDir(tokens);
 }
 
 function isSafePattern(pattern: string): boolean {

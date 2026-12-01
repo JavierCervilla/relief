@@ -209,6 +209,14 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(performance.now() - started).toBeLessThan(50);
   });
 
+  it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
+    const started = performance.now();
+    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}x`).success).toBe(true);
+    expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
+    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
     expect(() => RepoGlobSchema.safeParse(glob)).not.toThrow();
     expect(RepoGlobSchema.safeParse(glob).success).toBe(false);

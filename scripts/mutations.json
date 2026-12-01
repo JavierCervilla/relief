@@ -639,9 +639,9 @@
   {
     "id": "DK38",
     "what": "RELE-5 — a glob segment reaches .git through wildcards or classes",
-    "file": "src/desk/primitives.ts",
-    "from": "  return Array.from({ length: segment.length + 1 }",
-    "to": "  return false && Array.from({ length: segment.length + 1 }"
+    "file": "src/desk/glob-match.ts",
+    "from": "if (i === tokens.length && state === GIT_ACCEPT) return true;",
+    "to": "if (i === tokens.length && state === GIT_ACCEPT) return false;"
   },
   {
     "id": "DK42",
@@ -660,7 +660,7 @@
   {
     "id": "DK44",
     "what": "RELE-5 — a malformed character class throws out of safeParse",
-    "file": "src/desk/primitives.ts",
+    "file": "src/desk/glob-match.ts",
     "from": "  } catch {\n    return null;\n  }",
     "to": "  } finally {\n    // no-op\n  }"
   },
@@ -688,9 +688,9 @@
   {
     "id": "DK49",
     "what": "RELE-5 — a glob reaches the .git.. NTFS alias",
-    "file": "src/desk/primitives.ts",
-    "from": "{ length: segment.length + 1 }",
-    "to": "{ length: 2 }"
+    "file": "src/desk/glob-match.ts",
+    "from": "  { \".\": 4 },\n];",
+    "to": "  {},\n];"
   },
   {
     "id": "DK50",
@@ -698,5 +698,19 @@
     "file": "src/desk/primitives.ts",
     "from": "String.raw`(?<!-)sk-[A-Za-z0-9_-]{20,}`",
     "to": "String.raw`sk-[A-Za-z0-9_-]{20,}`"
+  },
+  {
+    "id": "DK51",
+    "what": "RELE-5 — a * stops absorbing characters (.git* and .*t slip through)",
+    "file": "src/desk/glob-match.ts",
+    "from": "next.push([token.kind === \"star\" ? i : i + 1, target])",
+    "to": "next.push([i + 1, target])"
+  },
+  {
+    "id": "DK52",
+    "what": "RELE-5 — a * no longer matches zero characters (.git*/config slips through)",
+    "file": "src/desk/glob-match.ts",
+    "from": "token.kind === \"star\" ? [[i + 1, state]] : []",
+    "to": "[]"
   }
 ]

@@ -235,3 +235,17 @@ describe("Round 3 — re-attack on the fixes of e334935", () => {
     expect(ok(untrustedLine(300), "redacts-sk-prefixed-tokens-in-logs")).toBe(true);
   });
 });
+
+describe("Round 4 — re-attack on the fixes of 08bc69d", () => {
+  it("A6 a hostile glob is validated in linear time (no catastrophic backtracking)", () => {
+    // segmentIsUnsafe now tests each segment's RegExp against `.git` plus up to segment.length
+    // dots. A segment `.*.*.*…q` becomes `^\.[^/]*\.[^/]*…q$`, which backtracks polynomially in
+    // the number of stars against `.git.....`. Measured: 30 chars 116 ms, 34 chars 1.8 s,
+    // 38 chars 24 s, 42 chars over 90 s; a proposal carries up to 200 globs. `..` is never
+    // written, so the earlier refines do not stop it, and Zod runs every refine anyway.
+    const glob = `src/.${"*.".repeat(13)}q`;
+    const started = performance.now();
+    RepoGlobSchema.safeParse(glob);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+});
