@@ -1,0 +1,89 @@
+/**
+ * What a REJECTED or a FAULT does to the lease and the unit (design doc RELE-4 §2, RELE-12). A
+ * verdict only moves a unit that is still `submitted` (or `leased` on the same live lease): a unit the
+ * person withdrew while the judge worked stays where it is.
+ * - REJECTED gives the unit back to its live lease; the third REJECTED of a lease ends it.
+ * - FAULT is never the agent's: no cooldown, no streak, no submission spent. The first of a lease
+ *   gives the unit back like a REJECTED; the second ends the lease and leaves the unit for a person
+ *   (`needs_review`).
+ */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import { recordAttempt } from "./attempts.js";
+import { ownLease, setUnitState, unitState, type LeaseRow } from "./lease-rows.js";
+import { isJudging } from "./lease-rules.js";
+
+/** The submission a verdict lands on: its id, and the lease and sender it is bound to. */
+export interface Judged {
+  id: string;
+  lease_id: string;
+  handle: string;
+}
+
+/** REJECTED submissions that end a lease. */
+export const MAX_REJECTED = 3;
+/** FAULT submissions of one lease that send its unit to a person. */
+export const MAX_FAULTS = 2;
+
+/**
+ * A REJECTED (or FAULT) gives the unit back to its live lease, unless another of its submissions is
+ * judging. With no live lease (it lapsed while the judge worked) there is nothing to give back to:
+ * `reopenOrphans` puts the unit back in the queue.
+ */
+export function giveBack(db: DatabaseSync, row: Judged): void {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease?.status !== "live" || unitState(db, lease.unit_id) !== "submitted") return;
+  const judging = db
+    .prepare("SELECT 1 AS x FROM submissions WHERE lease_id = ? AND handle = ? AND id != ? AND verdict IS NULL")
+    .get(row.lease_id, row.handle, row.id);
+  if (judging === undefined) setUnitState(db, lease.unit_id, "leased");
+}
+
+function verdicts(db: DatabaseSync, row: Judged, verdict: "REJECTED" | "FAULT"): number {
+  const got = db
+    .prepare("SELECT COUNT(*) AS n FROM submissions WHERE lease_id = ? AND handle = ? AND verdict = ?")
+    .get(row.lease_id, row.handle, verdict) as { n: number };
+  return got.n;
+}
+
+function endLease(db: DatabaseSync, lease: LeaseRow, reason: "rejected" | "needs_review", now: number): void {
+  db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
+    reason,
+    now,
+    lease.id,
+  );
+}
+
+/**
+ * The third REJECTED of a live lease ends it: the unit goes back to `open`, the attempt is recorded
+ * as `rejected` (one per lease, as a lapse) and `unit_cooldowns` keeps the unit from that handle for
+ * 60 min.
+ */
+function thirdRejected(db: DatabaseSync, row: Judged, now: number): void {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease?.status !== "live" || verdicts(db, row, "REJECTED") < MAX_REJECTED) return;
+  endLease(db, lease, "rejected", now);
+  const { handle, model, harness } = lease;
+  const nothing = { tried: null, suspected_cause: null, best_attempt_ref: null };
+  const at = new Date(now).toISOString();
+  recordAttempt(db, lease.unit_id, { lease_id: lease.id, handle, model, harness, reason: "rejected", ...nothing, at });
+  const state = unitState(db, lease.unit_id);
+  if ((state === "submitted" || state === "leased") && !isJudging(db, lease.unit_id)) {
+    setUnitState(db, lease.unit_id, "open");
+  }
+}
+
+export function settleRejected(db: DatabaseSync, row: Judged, now: number): void {
+  giveBack(db, row);
+  thirdRejected(db, row, now);
+}
+
+/** The second FAULT of a lease: the lease ends with no cooldown, and the unit waits for a person. */
+export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
+  if (verdicts(db, row, "FAULT") < MAX_FAULTS) return giveBack(db, row);
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease === undefined) return;
+  if (lease.status === "live") endLease(db, lease, "needs_review", now);
+  if (unitState(db, lease.unit_id) === "submitted") setUnitState(db, lease.unit_id, "needs_review");
+}

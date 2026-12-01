@@ -26,6 +26,7 @@ import type {
   Judgement,
   NextInput,
   NextResponse,
+  PendingVerdict,
   ProposeResult,
   PublishResult,
   ReleaseRequest,
@@ -43,6 +44,7 @@ import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
 import { openDeskDb } from "./sqlite-schema.js";
 import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
+import { pendingVerdictsOp, recordVerdictOp } from "./verdict-ops.js";
 
 export interface SqliteDeskStoreOptions {
   /** A file path (two stores on the same file share it) or `:memory:`. */
@@ -57,6 +59,14 @@ const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true
 const iso = (ms: number): string => new Date(ms).toISOString();
 /** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
 const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
+
+/** The same check the wire does: a verdict the response could not carry is never stored. */
+function checkedJudgement(id: string, judgement: Judgement): string {
+  const { verdict, reason, steps } = judgement;
+  if ((verdict as string | null) === "ACCEPTED") throw new Error("no path before J6 records ACCEPTED");
+  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40) });
+  return SubmissionIdSchema.parse(id);
+}
 
 export class SqliteDeskStore implements DeskStore {
   readonly #db: DatabaseSync;
@@ -178,11 +188,17 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   recordJudgement(id: string, judgement: Judgement): void {
-    const submissionId = SubmissionIdSchema.parse(id);
-    // The same check the wire does: a verdict the response could not carry is never stored.
-    const { verdict, reason, steps } = judgement;
-    SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40) });
-    this.#tx(() => recordJudgementOp(this.#db, submissionId, judgement));
+    const submissionId = checkedJudgement(id, judgement);
+    this.#tx((now) => recordJudgementOp(this.#db, submissionId, judgement, now));
+  }
+
+  pendingVerdicts(): PendingVerdict[] {
+    return this.#tx(() => pendingVerdictsOp(this.#db));
+  }
+
+  recordVerdict(id: string, judgement: Judgement): void {
+    const submissionId = checkedJudgement(id, judgement);
+    this.#tx((now) => recordVerdictOp(this.#db, submissionId, judgement, now));
   }
 
   withdraw(unitId: string): boolean {

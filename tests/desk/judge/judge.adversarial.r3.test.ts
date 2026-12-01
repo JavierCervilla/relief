@@ -14,7 +14,7 @@ import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
-import { buildRepo, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
+import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
 
 let built: Built;
 let forge: FakeForge;
@@ -26,7 +26,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(() => {
   forge = new FakeForge();
-  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge };
+  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
 });
 
 const STORE = "src/desk/store/";

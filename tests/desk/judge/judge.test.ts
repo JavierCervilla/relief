@@ -17,7 +17,7 @@ import { RepoGlobSchema } from "../../../src/desk/primitives.js";
 import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
 import type { Judgement, SubmissionCase } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
-import { buildRepo, FakeForge, PR_URL, unitOf, type Built, type Scenario } from "./scenarios.js";
+import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built, type Scenario } from "./scenarios.js";
 
 let built: Built;
 let forge: FakeForge;
@@ -29,7 +29,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(() => {
   forge = new FakeForge();
-  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge };
+  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
 });
 
 function caseFor(head: string, extra: Partial<SubmissionCase> = {}): SubmissionCase {

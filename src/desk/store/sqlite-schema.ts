@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS tokens (
 -- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
 -- head_sha. judged is 1 once J1-J3 are recorded; bound is 1 once J1 passed (settled in the
 -- transaction that records it), and only bound rows tie a pull request to a lease. steps is the
--- JSON of the response's steps.
+-- JSON of the response's steps. judged_at (RELE-12) is when J1-J3 were recorded: the judge's
+-- deadline for J4-J5 counts from it.
 CREATE TABLE IF NOT EXISTS submissions (
   id TEXT PRIMARY KEY,
   lease_id TEXT NOT NULL,
@@ -79,6 +80,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   head_sha TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   judged INTEGER NOT NULL DEFAULT 0 CHECK (judged IN (0, 1)),
+  judged_at INTEGER,
   bound INTEGER NOT NULL DEFAULT 0 CHECK (bound IN (0, 1)),
   verdict TEXT CHECK (verdict IN ('ACCEPTED', 'REJECTED', 'FAULT')),
   reason TEXT,
@@ -87,25 +89,32 @@ CREATE TABLE IF NOT EXISTS submissions (
   UNIQUE (lease_id, handle, head_sha)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
--- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
-CREATE VIEW IF NOT EXISTS unit_cooldowns AS
+-- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
+-- lease ended by its third REJECTED. A view holds no data: it is dropped and created on every open.
+DROP VIEW IF EXISTS unit_cooldowns;
+CREATE VIEW unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses
   UNION ALL
   SELECT handle, unit_id, ended_at AS at FROM leases
-  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
+  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other', 'rejected');
 `;
 
 /**
  * The shape of the tables above, kept in `PRAGMA user_version`. Version 1 is RELE-9's (leases carry
  * the agent's model and harness, tokens exist); version 2 adds `submissions` (RELE-11), and nothing
- * else, so a version-1 file is brought up to 2 by the `CREATE ... IF NOT EXISTS` above. A file
+ * else, so a version-1 file is brought up to 2 by the `CREATE ... IF NOT EXISTS` above. Version 3
+ * (RELE-12) adds `submissions.judged_at` (`V2_TO_V3`: a judged row of a version-2 file counts its
+ * deadline from its submission) and `rejected` in `unit_cooldowns`. A file
  * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 2;
+export const DESK_SCHEMA_VERSION = 3;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 2";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 3";
+
+const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
+UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
 
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
@@ -118,6 +127,7 @@ function ensureSchema(db: DatabaseSync, path: string): void {
     const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
     if (version === 0 && hasTables(db)) throw new Error(`${path}: a desk store older than schema version 1; start a new file`);
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
+    if (version === 2) db.exec(V2_TO_V3);
     db.exec(DDL);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");

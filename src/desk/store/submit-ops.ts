@@ -16,10 +16,11 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "./desk-store.js";
-import { ownLease, readUnit, setUnitState, unitState } from "./lease-rows.js";
+import { ownLease, readUnit, setUnitState } from "./lease-rows.js";
 import { resetStreak } from "./lease-rules.js";
+import { settleRejected } from "./verdict-rules.js";
 
-interface SubmissionRow {
+export interface SubmissionRow {
   id: string;
   lease_id: string;
   handle: string;
@@ -37,7 +38,7 @@ const DAY_MS = 86_400_000;
 /** The window of `status.precision` (design §6). */
 export const PRECISION_WINDOW_DAYS = 30;
 
-function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined {
+export function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined {
   return db.prepare("SELECT * FROM submissions WHERE id = ?").get(id) as SubmissionRow | undefined;
 }
 
@@ -90,9 +91,10 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   const same = db.prepare("SELECT * FROM submissions WHERE handle = ? AND idem_key = ?").get(handle, idempotencyKey);
   if (same !== undefined) return repeat(db, same as unknown as SubmissionRow, input);
   const mine = db
-    .prepare("SELECT id, head_sha FROM submissions WHERE lease_id = ? AND handle = ?")
-    .all(request.lease_id, handle) as Array<{ id: string; head_sha: string }>;
-  if (mine.length >= MAX_SUBMISSIONS) return { error: "too_many" };
+    .prepare("SELECT id, head_sha, verdict FROM submissions WHERE lease_id = ? AND handle = ?")
+    .all(request.lease_id, handle) as Array<{ id: string; head_sha: string; verdict: string | null }>;
+  // A FAULT was not the agent's: its re-judging is the next submission, and it spends none of the 3.
+  if (mine.filter((s) => s.verdict !== "FAULT").length >= MAX_SUBMISSIONS) return { error: "too_many" };
   const taken = mine.find((s) => s.head_sha === request.head_sha);
   if (taken !== undefined) return { error: "head_taken", submissionId: taken.id };
   db.prepare(
@@ -101,20 +103,6 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   ).run(id, request.lease_id, handle, idempotencyKey, request.pr_url, request.head_sha, now, PENDING_STEPS);
   const row = rowById(db, id) as SubmissionRow;
   return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
-}
-
-/**
- * A REJECTED gives the unit back to its live lease, unless another of its submissions is judging.
- * With no live lease (it lapsed while the judge worked) there is nothing to give back to: the lazy
- * expiry that opens this transaction already put the unit back in the queue (`reopenOrphans`).
- */
-function giveBack(db: DatabaseSync, row: SubmissionRow): void {
-  const lease = ownLease(db, row.handle, row.lease_id);
-  if (lease?.status !== "live" || unitState(db, lease.unit_id) !== "submitted") return;
-  const judging = db
-    .prepare("SELECT 1 AS x FROM submissions WHERE lease_id = ? AND handle = ? AND id != ? AND verdict IS NULL")
-    .get(row.lease_id, row.handle, row.id);
-  if (judging === undefined) setUnitState(db, lease.unit_id, "leased");
 }
 
 /** J1 red, every later step skipped. */
@@ -141,19 +129,15 @@ function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement
   return judgement;
 }
 
-export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgement): void {
+export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || row.judged === 1) return;
   const judgement = bindOrRefuse(db, row, proposed);
   const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
-  db.prepare("UPDATE submissions SET judged = 1, bound = ?, verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
-    bound,
-    judgement.verdict,
-    judgement.reason,
-    JSON.stringify(judgement.steps),
-    id,
-  );
-  if (judgement.verdict === "REJECTED") giveBack(db, row);
+  db.prepare(
+    "UPDATE submissions SET judged = 1, judged_at = ?, bound = ?, verdict = ?, reason = ?, steps = ? WHERE id = ?",
+  ).run(now, bound, judgement.verdict, judgement.reason, JSON.stringify(judgement.steps), id);
+  if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
   else if (judgement.verdict === null) holdForVerdict(db, row);
 }
 

@@ -5,6 +5,45 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
+
+- **J4, el test rojo en verde 3 de 3** (`src/desk/judge/red-step.ts`): el check run `relevo-judge` del
+  `head_sha` deja un informe `relevo.judge-report/v1` (`src/desk/judge/report.ts`, esquema estricto con
+  límites: 3 ejecuciones exactas, 500 casos, títulos de 300 caracteres, rutas de repo); un fixture en
+  `tests/desk/judge/fixtures/` es el contrato que tiene que producir el workflow (RELE-28). Cuenta como
+  verde solo el caso del fichero del test rojo con su `test_id`, `passed` (no `skipped`) y sin error de
+  carga: 3 de 3 pasa, 1 o 2 es `unstable_green`, 0 es `red_still_red`. Sin run, `pending`; cancelado,
+  `FAULT job_cancelled`; sin informe válido, de otro head o sin el test, `FAULT no_test_report`.
+- **J5, los checks de aceptación** (`src/desk/judge/checks-step.ts`): cada check congelado de la unidad,
+  en el `head_sha`, tiene que ser `success`; cualquier otra conclusión terminada (`skipped` y `neutral`
+  incluidas) es `ci_red` si en `main` está verde y `FAULT base_red` si no. `gate_red` no se emite.
+- **Veredicto ligado al head (I8)**: cada pasada vuelve a pedir el PR; si su head ya no es el enviado,
+  `REJECTED lease_invalid` en J1 («submit the new one»). Los checks se leen siempre por el `head_sha`
+  del envío. J4–J5 en verde no es `ACCEPTED`: J6 sigue `pending` y la unidad `submitted` hasta RELE-13;
+  ningún camino puede registrar `ACCEPTED`.
+- **El sondeo y su plazo** (`src/desk/judge/tick.ts`): `judgeTick` recorre los envíos pendientes, espera
+  al forge fuera de la transacción y registra dentro, una sola vez aunque compitan dos pasadas; un
+  forge que falla en un envío no para a los demás. A los 60 min de J1–J3 con J4 o J5 aún `pending` (o
+  sin respuesta), `FAULT runner_lost`: ninguna unidad espera sin fin (cierra L3 de RELE-11). El servidor
+  lo arranca cada 60 s solo si tiene juez; el binario de hoy no tiene.
+- **FAULT nunca cuenta contra el agente**: no gasta uno de los 3 envíos, no entra en `precision`, no
+  toca la racha de I14 ni da enfriamiento. La primera devuelve la unidad al lease (el re-juicio es un
+  envío nuevo con un head nuevo); la segunda del mismo lease lo termina y deja la unidad en
+  `needs_review` para una persona.
+- **Tercer `REJECTED` de un lease** (herencia de RELE-11): termina el lease, la unidad vuelve a `open`,
+  queda un intento `rejected` en `failed_attempts` y ese handle no la recibe en 60 min.
+- **H9**: un `release` con `test_wrong`, `spec_ambiguous`, `missing_dependency` o `env_broken` mientras
+  un envío del lease está en juicio responde `400` y no toca nada; tras el veredicto, sí. La repro
+  adversaria pasa a gate, reescrita sobre la promesa (otro agente nunca recibe la unidad en juicio).
+- **Store versión 3**: columna `judged_at` y la vista de enfriamientos con `rejected`; un fichero de la
+  versión 2 se actualiza solo, probado con datos. `JOIN.md` describe J4, J5, FAULT, el re-juicio, «no
+  hagas push mientras se juzga», el tercer `REJECTED` y el `release` rechazado.
+- **La batería de mutaciones pasa de 10 a 12 repartos** en CI y en `required_checks`. Mutaciones
+  RJ34–RJ60, DS61–DS78 y RH89–RH90.
+- **Pendiente, declarado**: el workflow `relevo-judge` que produce el informe es RELE-28; `gate_red` y
+  `red_not_reproducible` no se emiten; las FAULT se cuentan por lease, no por unidad; tras J4–J5 en
+  verde el juez ya no vuelve a mirar el head hasta J6 (RELE-13).
+
 ### Añadido — RELE-11: el envío y el juez J1–J3
 
 - **Envío**: `POST /desk/v1/submit` (`{lease_id, pr_url, head_sha}` + `Idempotency-Key`) responde

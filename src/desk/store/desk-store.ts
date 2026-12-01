@@ -57,7 +57,8 @@ export type PublishResult =
   | { published: true; state: "open" | "approved" }
   | NotFound
   | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" | "approval_reused" };
-export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported;
+/** `judging`: an I12 release while a submission of the unit waits for its verdict (H9). */
+export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported | { error: "judging" };
 
 /**
  * The model and harness an agent declares (headers of its request, design §6): counted, never
@@ -122,15 +123,30 @@ export type SubmitResult =
   | { error: "key_reused" }
   | { error: "head_taken"; submissionId: string };
 
-/** What J1-J3 decided: REJECTED with its reason, or still judging (null, null). */
+/**
+ * What the judge decided: REJECTED or FAULT with its reason, or still judging (null, null). No path
+ * before J6 (RELE-13) can say ACCEPTED, so the type cannot carry it.
+ */
 export interface Judgement {
-  verdict: "REJECTED" | null;
+  verdict: "REJECTED" | "FAULT" | null;
   reason: SubmissionResponse["reason"];
   steps: SubmissionResponse["steps"];
 }
 
-/** Submissions per lease and sender (design §2). */
+/** Submissions per lease and sender (design §2). A FAULT does not count: it was not the agent's. */
 export const MAX_SUBMISSIONS = 3;
+
+/** A submission whose J1-J3 passed and whose J4-J5 have not decided yet: the poller's work. */
+export interface PendingVerdict {
+  id: string;
+  handle: string;
+  pr_url: string;
+  head_sha: string;
+  /** The unit of the submission's lease, whatever became of the lease since. */
+  unit: Unit;
+  /** When J1-J3 were recorded (epoch ms, the store's clock): the judge's deadline counts from here. */
+  judgedAt: number;
+}
 
 export interface DeskStore {
   /**
@@ -165,6 +181,13 @@ export interface DeskStore {
    * the unit back to its live lease, unless another submission of the lease is still judging.
    */
   recordJudgement(id: string, judgement: Judgement): void;
+  /** Submissions with J1-J3 recorded, no verdict, and J4-J5 not green yet; oldest first. */
+  pendingVerdicts(): PendingVerdict[];
+  /**
+   * Records what a pass of J4-J5 decided, only while the submission has no verdict (two passes that
+   * race record once). REJECTED and FAULT release the unit (`submit-ops.ts`); J4-J5 green keeps it.
+   */
+  recordVerdict(id: string, judgement: Judgement): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   close(): void;

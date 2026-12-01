@@ -119,5 +119,11 @@ export interface RunnerPort {
 
 /** The latest conclusion of each named check run on `sha`; null when it has none. */
 export interface ChecksPort {
+  /** `sha` is a commit, or a branch name (`main`) for the latest commit of that branch. */
   conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>>;
+  /**
+   * The raw text of the report of the latest `relevo-judge` check run on `sha`, or null. The adapter
+   * interprets nothing: the desk parses it as untrusted (`judge/report.ts`).
+   */
+  judgeReport(repo: string, sha: string): Promise<string | null>;
 }

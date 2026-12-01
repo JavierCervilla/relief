@@ -74,5 +74,6 @@ export function releaseHandler(ctx: HandlerContext): JsonReply {
   if ("withdrawn" in result) return gone(result);
   if (!("error" in result)) return json(200, result, ReleasedResponseSchema);
   if (result.error === "not_found") return failure("not_found", NO_SUCH_LEASE);
+  if (result.error === "judging") return failure("bad_request", "a submission of this lease is being judged: wait for its verdict");
   return failure("bad_request", "submission is not open yet: release with out_of_time when you stop");
 }

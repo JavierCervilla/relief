@@ -28,6 +28,8 @@ function fakeStore(status: () => unknown): DeskStore {
     submit: refuse,
     submission: refuse,
     recordJudgement: refuse,
+    pendingVerdicts: refuse,
+    recordVerdict: refuse,
     withdraw: refuse,
     close: () => undefined,
   };
