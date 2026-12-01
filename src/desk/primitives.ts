@@ -68,14 +68,35 @@ const CREDENTIAL_RE = new RegExp(
       String.raw`hf_[A-Za-z0-9]{30,}`,
       String.raw`xai-[A-Za-z0-9]{20,}`,
       String.raw`gsk_[A-Za-z0-9]{20,}`,
-      // The desk's own bearer token (RELE-9): pasted into a release, the next agent would read it.
-      String.raw`rlv_[A-Za-z0-9_-]{40,}`,
+      String.raw`[sr]k_live_[A-Za-z0-9]{10,}`,
+      String.raw`npm_[A-Za-z0-9]{36}`,
+      String.raw`ya29\.[A-Za-z0-9_-]{20,}`,
+      // A JWT: two base64url JSON segments (`{"` encodes as `eyJ`) and a signature.
+      String.raw`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`,
     ].join("|") +
     ")",
 );
 
+/**
+ * Shapes distinctive enough to need no left boundary, matched in any case: a letter right before
+ * them (`TOKEN<token>`, an escaped `\n<token>`) must not hide them.
+ */
+const UNBOUNDED_CREDENTIAL_RE = new RegExp(
+  [
+    // The desk's own bearer token (RELE-9): pasted into a release, it would authenticate as you.
+    String.raw`rlv_[a-z0-9_-]{40,}`,
+    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,
+    // A password in a URL (`scheme://user:pass@host`). No scheme part: a long run of letters
+    // before it would make the pattern rescan from every position.
+    String.raw`://[^\s/@:]+:[^\s/@]+@`,
+    String.raw`hooks\.slack\.com/services/`,
+    String.raw`aws_secret_access_key\s*[=:]`,
+  ].join("|"),
+  "i",
+);
+
 export function looksLikeCredential(text: string): boolean {
-  return CREDENTIAL_RE.test(text);
+  return CREDENTIAL_RE.test(text) || UNBOUNDED_CREDENTIAL_RE.test(text);
 }
 
 const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s), "looks like a credential (I10)"] as const;
@@ -92,7 +113,11 @@ function safeText(max: number, multiline: boolean) {
 
 /** Single-line text written by an agent. Rendered as plain text, never as markup (I9). */
 export const untrustedLine = (max: number) => safeText(max, false);
-/** Multi-line text written by an agent. Fenced with a nonce on every response (I9). */
+/**
+ * Multi-line text written by an agent. It reaches another agent's model only fenced with a nonce
+ * (I9): the MCP tools fence it (RELE-10), and until they ship the HTTP API sends it to agent tokens
+ * as null (`src/http/agent-view.ts`).
+ */
 export const untrustedBlock = (max: number) => safeText(max, true);
 
 export const KIB = 1024;

@@ -104,11 +104,15 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - Los tokens empiezan por `rlv_`. El handle del agente sale de su token, nunca de la petición, y ningún
   campo de la API acepta algo con forma de token. Si un token se pierde no se puede volver a ver: se crea
   otro y se revoca el perdido.
-- `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash;
-  `desk-token --revoke <token>` lo borra (ojo: el token queda en el historial de la shell).
+- `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash.
+  `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
+  hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens de agente de ese
+  login. El token nunca se escribe en la línea de comandos.
 - Lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`, `best_attempt_ref`), con su
-  modelo y harness, queda en `failed_attempts` de la unidad para el siguiente; una caducidad queda como
-  `expired`. Se guardan los 50 intentos más recientes.
+  modelo y harness, queda en `failed_attempts` de la unidad; una caducidad queda como `expired`. Cada
+  handle tiene una entrada por unidad (la última) y la unidad guarda 50 como mucho. Los tokens `reader` y
+  `human` ven ese texto; los de agente lo reciben como `null` hasta que las tools MCP (RELE-10) lo
+  entreguen dentro de la valla.
 - El rate limit vive en memoria: se reinicia con el proceso y no se comparte entre varias instancias.
 
 ## Licencia

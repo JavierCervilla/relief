@@ -24,6 +24,7 @@ import {
 } from "../../src/desk/primitives.js";
 import { LeasedUnitSchema } from "../../src/desk/protocol.js";
 import { UnitSchema } from "../../src/desk/unit.js";
+import { growth } from "../support/growth.js";
 
 type Json = Record<string, any>;
 
@@ -243,9 +244,9 @@ describe("Round 4 — re-attack on the fixes of 08bc69d", () => {
     // the number of stars against `.git.....`. Measured: 30 chars 116 ms, 34 chars 1.8 s,
     // 38 chars 24 s, 42 chars over 90 s; a proposal carries up to 200 globs. `..` is never
     // written, so the earlier refines do not stop it, and Zod runs every refine anyway.
-    const glob = `src/.${"*.".repeat(13)}q`;
-    const started = performance.now();
-    RepoGlobSchema.safeParse(glob);
-    expect(performance.now() - started).toBeLessThan(100);
+    // Twice the stars, not four times: under the old regex 26 stars is minutes, and the hang guard
+    // only stops between runs. Linear is ~2 here, the backtracking regex far past 4.
+    const check = (stars: number) => () => void RepoGlobSchema.safeParse(`src/.${"*.".repeat(stars)}q`);
+    expect(growth(check(13), check(26))).toBeLessThan(4);
   });
 });

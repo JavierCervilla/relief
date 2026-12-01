@@ -1382,7 +1382,7 @@
     "id": "RH26",
     "what": "RELE-9 H3 — a desk token in free text no longer looks like a credential",
     "file": "src/desk/primitives.ts",
-    "from": "      String.raw`rlv_[A-Za-z0-9_-]{40,}`,\n",
+    "from": "    String.raw`rlv_[a-z0-9_-]{40,}`,\n",
     "to": ""
   },
   {
@@ -1564,7 +1564,147 @@
     "id": "RH53",
     "what": "RELE-9 — desk-token runs with several actions at once",
     "file": "src/http/token-cli.ts",
-    "from": "if (actions.filter(Boolean).length !== 1) return false;",
+    "from": "if (actions.length !== 1) return false;",
     "to": "if (false) return false;"
+  },
+  {
+    "id": "RH54",
+    "what": "RELE-9 r3 — one handle can fill failed_attempts and evict the others",
+    "file": "src/desk/store/attempts.ts",
+    "from": "const others = unit.failed_attempts.filter((t) => t.handle !== checked.handle);",
+    "to": "const others = unit.failed_attempts;"
+  },
+  {
+    "id": "RH55",
+    "what": "RELE-9 r3 I9 — next hands an agent the giveup text of other agents",
+    "file": "src/http/lease-handlers.ts",
+    "from": "{ ...response, unit: unitForAgent(response.unit) }",
+    "to": "response"
+  },
+  {
+    "id": "RH56",
+    "what": "RELE-9 r3 I9 — units/:id hands an agent the giveup text of other agents",
+    "file": "src/http/routes.ts",
+    "from": "ctx.who.scope === \"agent\" ? unitForAgent(unit) : unit",
+    "to": "unit"
+  },
+  {
+    "id": "RH57",
+    "what": "RELE-9 r3 I9 — the agent view keeps `tried`",
+    "file": "src/http/agent-view.ts",
+    "from": "    tried: null,\n",
+    "to": ""
+  },
+  {
+    "id": "RH58",
+    "what": "RELE-9 r3 H4 — a desk token glued to a word hides again",
+    "file": "src/desk/primitives.ts",
+    "from": "String.raw`rlv_[a-z0-9_-]{40,}`",
+    "to": "String.raw`(?<![A-Za-z0-9])rlv_[a-z0-9_-]{40,}`"
+  },
+  {
+    "id": "RH59",
+    "what": "RELE-9 r3 — the unbounded credential shapes become case-sensitive",
+    "file": "src/desk/primitives.ts",
+    "from": "  ].join(\"|\"),\n  \"i\",\n);",
+    "to": "  ].join(\"|\"),\n  \"\",\n);"
+  },
+  {
+    "id": "RH60",
+    "what": "RELE-9 r3 — PEM private keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH61",
+    "what": "RELE-9 r3 — passwords in URLs are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`://[^\\s/@:]+:[^\\s/@]+@`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH62",
+    "what": "RELE-9 r3 — Slack webhooks are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`hooks\\.slack\\.com/services/`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH63",
+    "what": "RELE-9 r3 — AWS secret key assignments are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`aws_secret_access_key\\s*[=:]`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH64",
+    "what": "RELE-9 r3 — JWTs are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH65",
+    "what": "RELE-9 r3 — Stripe live keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`[sr]k_live_[A-Za-z0-9]{10,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH66",
+    "what": "RELE-9 r3 — npm tokens are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`npm_[A-Za-z0-9]{36}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH67",
+    "what": "RELE-9 r3 — Google OAuth tokens are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`ya29\\.[A-Za-z0-9_-]{20,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH68",
+    "what": "RELE-9 r3 — a hash prefix shared by several tokens revokes one of them",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (matches.length > 1) return \"ambiguous\";",
+    "to": "if (false) return \"ambiguous\";"
+  },
+  {
+    "id": "RH69",
+    "what": "RELE-9 r3 — --revoke-handle deletes nothing",
+    "file": "src/desk/store/token-store.ts",
+    "from": "DELETE FROM tokens WHERE scope = 'agent' AND handle = ?",
+    "to": "DELETE FROM tokens WHERE scope = 'agent' AND 0 AND handle = ?"
+  },
+  {
+    "id": "RH70",
+    "what": "RELE-9 r3 — --revoke takes something that is not a hash prefix (the token itself)",
+    "file": "src/http/token-cli.ts",
+    "from": "  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke).success;\n",
+    "to": ""
+  },
+  {
+    "id": "RH71",
+    "what": "RELE-9 r3 — --revoke-handle is case-sensitive",
+    "file": "src/desk/store/token-store.ts",
+    "from": "const who = HandleSchema.parse(handle).toLowerCase();\n    return Number(",
+    "to": "const who = handle;\n    return Number("
+  },
+  {
+    "id": "RH72",
+    "what": "RELE-9 r3 — a store file from before schema versions is opened and half-used",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "if (version === 0 && hasTables(db)) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "id": "RH73",
+    "what": "RELE-9 r3 — a store file from a newer desk is opened",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "if (version > DESK_SCHEMA_VERSION) throw",
+    "to": "if (false) throw"
   }
 ]

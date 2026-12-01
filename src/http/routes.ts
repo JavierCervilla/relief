@@ -6,6 +6,7 @@
 import { UnitIdSchema } from "../desk/primitives.js";
 import { BeatRequestSchema, NextRequestSchema, ReleaseRequestSchema, StatusResponseSchema } from "../desk/protocol.js";
 import { UnitSchema } from "../desk/unit.js";
+import { unitForAgent } from "./agent-view.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route } from "./route-types.js";
@@ -17,7 +18,8 @@ const ANY_SCOPE = ["agent", "reader", "human"] as const;
 
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
- * it does not exist yet. A reader (the Dashboard's approval queue) does.
+ * it does not exist yet. A reader (the Dashboard's approval queue) does. An agent gets the earlier
+ * giveups without their free text (`agent-view.ts`).
  */
 function unitHandler(ctx: HandlerContext): Reply {
   const id = UnitIdSchema.safeParse(ctx.param);
@@ -26,7 +28,7 @@ function unitHandler(ctx: HandlerContext): Reply {
   if (unit === null || (ctx.who.scope === "agent" && unit.state === "proposed")) {
     return failure("not_found", "no such unit");
   }
-  return json(200, unit, UnitSchema);
+  return json(200, ctx.who.scope === "agent" ? unitForAgent(unit) : unit, UnitSchema);
 }
 
 function statusHandler(ctx: HandlerContext): Reply {

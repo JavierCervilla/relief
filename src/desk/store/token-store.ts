@@ -42,6 +42,8 @@ export interface TokenListing {
 
 /** Enough of the hash to tell tokens apart, far too little to search for one. */
 export const HASH_PREFIX_LENGTH = 8;
+/** How a token is named to revoke it: never the token itself, which would land in shell history. */
+export const HashPrefixSchema = z.string().regex(/^[0-9a-f]{8,64}$/);
 
 export interface TokenStoreOptions {
   path: string;
@@ -86,9 +88,26 @@ export class SqliteTokenStore {
     return row.scope === "agent" ? null : { scope: row.scope, handle: null };
   }
 
-  /** Removes the token. False if the desk never minted it (or it was already revoked). */
-  revoke(token: string): boolean {
-    return this.#db.prepare("DELETE FROM tokens WHERE hash = ?").run(hashToken(token)).changes > 0;
+  /**
+   * Removes the one token whose hash starts with `prefix` (at least 8 hex, as `list` shows it).
+   * Nothing is removed unless exactly one token matches.
+   */
+  revokeByHashPrefix(prefix: string): "revoked" | "none" | "ambiguous" {
+    const checked = HashPrefixSchema.parse(prefix);
+    const matches = this.#db
+      .prepare("SELECT hash FROM tokens WHERE substr(hash, 1, ?) = ?")
+      .all(checked.length, checked) as Array<{ hash: string }>;
+    const [only] = matches;
+    if (only === undefined) return "none";
+    if (matches.length > 1) return "ambiguous";
+    this.#db.prepare("DELETE FROM tokens WHERE hash = ?").run(only.hash);
+    return "revoked";
+  }
+
+  /** Removes every agent token of `handle`. Returns how many. */
+  revokeHandle(handle: string): number {
+    const who = HandleSchema.parse(handle).toLowerCase();
+    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope = 'agent' AND handle = ?").run(who).changes);
   }
 
   list(): TokenListing[] {

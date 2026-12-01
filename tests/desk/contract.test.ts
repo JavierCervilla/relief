@@ -7,6 +7,7 @@ import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/des
 import { GitRefSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
+import { growth } from "../support/growth.js";
 
 const EXAMPLES_DIR = "docs/contracts/examples";
 const SCHEMA_FILE = "docs/contracts/relevo.desk.v1.schema.json";
@@ -194,27 +195,30 @@ describe("refs, globs and commands that reach git or a shell", () => {
   // 2^16 alternatives, refused without expanding, so nothing is ever built: the expansion check
   // runs first and the other checks see no patterns. Not 2^60: under the mutation that removes the
   // guard it would never return and hang the battery. The pattern count is the measure, not time.
+  // Time grows with the glob's length when nothing is expanded, and with the brace product when it
+  // is: twice the groups is twice the text (ratio ~2) but 2^8 times the patterns. Ratios, not
+  // milliseconds, so a busy runner cannot turn this red.
+  const refusal = (glob: string) => () => {
+    expect(RepoGlobSchema.safeParse(glob).success).toBe(false);
+  };
+
   it("a glob with a huge brace product is refused without expanding it", () => {
-    const started = performance.now();
-    expect(RepoGlobSchema.safeParse("{a,b}".repeat(16)).success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(growth(refusal("{a,b}".repeat(8)), refusal("{a,b}".repeat(16)))).toBeLessThan(8);
   });
 
   it("nested or unbalanced braces are refused without expanding them", () => {
-    const started = performance.now();
     // Read as 1 alternative by a naive count, 2^16 once expanded inside out.
-    expect(RepoGlobSchema.safeParse("{x{y}a,b}".repeat(16)).success).toBe(false);
+    expect(growth(refusal("{x{y}a,b}".repeat(8)), refusal("{x{y}a,b}".repeat(16)))).toBeLessThan(8);
     expect(RepoGlobSchema.safeParse("{a,b}}{c,d}").success).toBe(false);
     expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
-    const started = performance.now();
     expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}x`).success).toBe(true);
     expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
     expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
+    const check = (glob: string) => () => void RepoGlobSchema.safeParse(glob);
+    expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(8);
   });
 
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {

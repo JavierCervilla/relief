@@ -9,6 +9,7 @@ import { connect } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ERROR_STATUS, LeasedUnitSchema } from "../../src/desk/protocol.js";
+import { UnitSchema } from "../../src/desk/unit.js";
 import { unitFixture } from "../desk/store/helpers.js";
 import { agentHeaderLines, DeskHttp, JOIN, rawRequest } from "./helpers.js";
 
@@ -71,10 +72,10 @@ describe("A6 · a hostile request target", () => {
   });
 });
 
-describe("A3/A12 · release text the JOIN.md says the next agent reads", () => {
-  // JOIN.md «What becomes public»: tried, suspected_cause, best_attempt_ref — «the next agent that
-  // takes the unit reads it». Design §3: the structured giveup reaches it in `failed_attempts`.
-  it("H2 · the next agent sees alice's giveup in the unit's failed_attempts", async () => {
+describe("A3/A12 · release text: stored for people, kept from agents until it can be fenced", () => {
+  // Round 3 (orchestrator decision): the giveup is stored and reader/human tokens read it whole;
+  // agent tokens get its free text as null until the fence ships with the MCP tools (RELE-10, I9).
+  it("H2 · alice's giveup is stored, a reader sees it, and the next agent gets its text as null", async () => {
     const alice = desk.agent("alice");
     const bob = desk.agent("bob");
     const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
@@ -89,10 +90,19 @@ describe("A3/A12 · release text the JOIN.md says the next agent reads", () => {
     expect(released.status).toBe(200);
     const next = LeasedUnitSchema.parse((await desk.next(bob)).body);
     expect(next.unit.id).toBe(taken.unit.id);
-    // The fixture already carries one attempt of someone else; alice's must be added to it.
-    expect(next.unit.failed_attempts).toContainEqual(
-      expect.objectContaining({ lease_id: taken.lease.id, handle: "alice", tried: giveup.tried }),
-    );
+    const unitPath = `/desk/v1/units/${taken.unit.id}`;
+    const asAgent = UnitSchema.parse((await desk.call("GET", unitPath, { token: bob })).body);
+    for (const unit of [next.unit, asAgent]) {
+      expect(unit.failed_attempts).toContainEqual(
+        expect.objectContaining({ lease_id: taken.lease.id, handle: "alice", tried: null, suspected_cause: null }),
+      );
+      expect(unit.failed_attempts.every((t) => t.tried === null && t.best_attempt_ref === null)).toBe(true);
+    }
+    for (const scope of ["reader", "human"] as const) {
+      const read = await desk.call("GET", unitPath, { token: desk.tokens.mint(scope), agent: false });
+      const text = { tried: giveup.tried, suspected_cause: giveup.suspected_cause, best_attempt_ref: giveup.best_attempt_ref };
+      expect(UnitSchema.parse(read.body).failed_attempts).toContainEqual(expect.objectContaining(text));
+    }
   });
 });
 
@@ -157,7 +167,7 @@ describe("A6 · round 2 · a desk token glued to a letter", () => {
   // `CREDENTIAL_RE` keeps its left boundary for `rlv_` too: a letter or digit right before the
   // prefix hides the whole token. A pasted escaped string (`\n` before a line that is the token)
   // or `TOKEN<token>` carries a token that authenticates, and the release is published as is.
-  it.fails("H4 · a token right after an escaped newline or a word is refused", async () => {
+  it("H4 · a token right after an escaped newline or a word is refused", async () => {
     const alice = desk.agent("alice");
     expect((await desk.call("GET", "/desk/v1/status", { token: alice })).status).toBe(200);
     const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
@@ -186,7 +196,9 @@ describe("held · round 2 · repeated headers and failed_attempts", () => {
     expect((await rawRequest(desk.port, `GET /desk/v1/status HTTP/1.1\r\nHost: d\r\n${model}`)).status).toBe(400);
   });
 
-  it("a lapse revived and then released leaves both ends, in order, for the next reader", async () => {
+  // Round 3: one handle keeps one entry in failed_attempts (seguridad, eviction), so the release
+  // replaces the lapse it followed; this case asserted both ends before that rule.
+  it("a lapse revived and then released leaves the release, the handle's latest, for the next reader", async () => {
     const alice = desk.agent("alice");
     const taken = LeasedUnitSchema.parse((await desk.next(alice)).body);
     desk.clock.advance(16);
@@ -198,7 +210,7 @@ describe("held · round 2 · repeated headers and failed_attempts", () => {
     const mine = (unit.body.failed_attempts as Array<{ lease_id: string; reason: string }>)
       .filter((a) => a.lease_id === taken.lease.id)
       .map((a) => a.reason);
-    expect(mine).toEqual(["expired", "test_wrong"]);
+    expect(mine).toEqual(["test_wrong"]);
   });
 });
 

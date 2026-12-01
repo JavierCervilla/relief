@@ -89,4 +89,35 @@ describe("failed_attempts", () => {
     expect(MAX_ATTEMPTS).toBe(50);
     expect(kept).toEqual([...old.slice(1).map((t) => t.lease_id), id]);
   });
+
+  it("one handle cannot evict the others: it keeps one entry, its latest", () => {
+    // seguridad: 60 cycles of next → release too_big used to push everyone else out of the 50.
+    const [example] = unitFixture(3).failed_attempts;
+    if (example === undefined) throw new Error("the fixture carries one attempt");
+    const others = Array.from({ length: MAX_ATTEMPTS - 1 }, (_, n) => ({
+      ...example,
+      handle: `agent-${n}`,
+      lease_id: `L-other${String(n).padStart(5, "0")}`,
+    }));
+    a.seed({ ...unitFixture(3), failed_attempts: others });
+    a.withdraw(UNIT);
+    const ids: string[] = [];
+    for (let n = 0; n < 3; n += 1) {
+      const id = leaseId(next(a, "mallory"));
+      a.release("mallory", { lease_id: id, reason: "too_big", tried: `attempt ${n}` });
+      ids.push(id);
+    }
+    const kept = UnitSchema.parse(a.unit("U-relief-0003")).failed_attempts;
+    expect(kept.filter((t) => t.handle !== "mallory")).toEqual(others);
+    expect(kept.filter((t) => t.handle === "mallory").map((t) => t.lease_id)).toEqual([ids[2]]);
+  });
+
+  it("a lapse revived by a beat and then released leaves one entry, the release", () => {
+    const id = leaseId(next(a, "alice"));
+    h.clock.advance(16);
+    expect(attempts().map((t) => t.reason)).toEqual(["expired"]);
+    expect(a.beat("alice", id)).toMatchObject({ revived: true });
+    a.release("alice", { lease_id: id, reason: "out_of_time", tried: "ran out" });
+    expect(attempts()).toEqual([expect.objectContaining({ lease_id: id, reason: "out_of_time", tried: "ran out" })]);
+  });
 });

@@ -1,18 +1,20 @@
 /**
  * `desk-token`: mints, lists and revokes the bearer tokens of the desk API. A minted token is
  * printed ONCE: the store keeps only its sha256, so a lost token cannot be shown again (mint another
- * and revoke the lost one). `--list` never prints a token, only a short prefix of its hash.
+ * and revoke the lost one). `--list` never prints a token, only a short prefix of its hash, and that
+ * prefix is how a token is revoked: the token itself never goes on a command line.
  *
  * Usage: desk-token --scope agent --handle <github-login> [--db <file>]
  *        desk-token --scope reader|human [--db <file>]
- *        desk-token --revoke <token> [--db <file>]
+ *        desk-token --revoke <hash-prefix> [--db <file>]    (8+ hex from --list, exactly one match)
+ *        desk-token --revoke-handle <login> [--db <file>]   (every agent token of that login)
  *        desk-token --list [--db <file>]
  * `--db` defaults to `RELEVO_DB`.
  */
 
 import { parseArgs } from "node:util";
 
-import { SqliteTokenStore, TokenScopeSchema } from "../desk/store/token-store.js";
+import { HashPrefixSchema, SqliteTokenStore, TokenScopeSchema } from "../desk/store/token-store.js";
 
 export interface CliIo {
   out: (text: string) => void;
@@ -21,8 +23,8 @@ export interface CliIo {
 }
 
 const USAGE =
-  "usage: desk-token --scope agent --handle <login> | --scope reader|human | --revoke <token> | --list" +
-  " [--db <file>]\n";
+  "usage: desk-token --scope agent --handle <login> | --scope reader|human | --revoke <hash-prefix>" +
+  " | --revoke-handle <login> | --list [--db <file>]\n";
 
 type Values = ReturnType<typeof parse>;
 
@@ -34,6 +36,7 @@ function parse(argv: string[]) {
       handle: { type: "string" },
       db: { type: "string" },
       revoke: { type: "string" },
+      "revoke-handle": { type: "string" },
       list: { type: "boolean" },
     },
     strict: true,
@@ -45,27 +48,37 @@ function list(store: SqliteTokenStore, io: CliIo): number {
   return 0;
 }
 
-function revoke(store: SqliteTokenStore, token: string, io: CliIo): number {
-  if (store.revoke(token)) {
+/** Exit 2 unless the prefix names exactly one token: a revoke never guesses. */
+function revoke(store: SqliteTokenStore, prefix: string, io: CliIo): number {
+  const result = store.revokeByHashPrefix(prefix);
+  if (result === "revoked") {
     io.out("revoked\n");
     return 0;
   }
-  io.err("desk-token: no such token\n");
-  return 1;
+  io.err(`desk-token: ${result === "none" ? "no token has" : "more than one token has"} that hash prefix\n`);
+  return 2;
+}
+
+function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): number {
+  const count = store.revokeHandle(handle);
+  io.out(`revoked ${count}\n`);
+  return count > 0 ? 0 : 1;
 }
 
 /** One action per run: mint, revoke or list. */
 function run(store: SqliteTokenStore, values: Values, io: CliIo): number {
   if (values.list === true) return list(store, io);
   if (values.revoke !== undefined) return revoke(store, values.revoke, io);
+  if (values["revoke-handle"] !== undefined) return revokeHandle(store, values["revoke-handle"], io);
   const scope = TokenScopeSchema.parse(values.scope);
   io.out(`${store.mint(scope, values.handle)}\n`);
   return 0;
 }
 
 function usable(values: Values): boolean {
-  const actions = [values.list === true, values.revoke !== undefined, values.scope !== undefined];
-  if (actions.filter(Boolean).length !== 1) return false;
+  const actions = [values.list, values.revoke, values["revoke-handle"], values.scope].filter((v) => v !== undefined);
+  if (actions.length !== 1) return false;
+  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke).success;
   return values.scope === undefined || TokenScopeSchema.safeParse(values.scope).success;
 }
 

@@ -276,7 +276,9 @@ describe("A10 status() consistency with next()", () => {
     const s = a.status("alice");
     expect(StatusResponseSchema.safeParse(s).success).toBe(true);
     expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
-  });
+    // 240 store transactions: about a second alone, past vitest's 5 s default on a loaded runner.
+    // The bound here is a hang guard, not what the test checks.
+  }, 30_000);
 });
 
 describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {

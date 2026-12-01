@@ -72,11 +72,44 @@ CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
 `;
 
+/**
+ * The shape of the tables above, kept in `PRAGMA user_version`. Version 1 is RELE-9's (leases carry
+ * the agent's model and harness, tokens exist). A file written before versions existed has the old
+ * leases table, which `CREATE TABLE IF NOT EXISTS` would leave as it is and every `next` would then
+ * fail; nothing older is deployed, so such a file is refused instead of migrated.
+ */
+export const DESK_SCHEMA_VERSION = 1;
+
+function hasTables(db: DatabaseSync): boolean {
+  return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
+}
+
+/** Creates the tables in a fresh file, or checks an existing one is this version. One writer at a time. */
+function ensureSchema(db: DatabaseSync, path: string): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+    if (version === 0 && hasTables(db)) throw new Error(`${path}: a desk store older than schema version 1; start a new file`);
+    if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
+    db.exec(DDL);
+    db.exec(`PRAGMA user_version = ${DESK_SCHEMA_VERSION}`);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 /** Opens (and creates) the store file in WAL mode, so readers never block the one writer. */
 export function openDeskDb(path: string, busyTimeoutMs: number): DatabaseSync {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0) throw new RangeError("busyTimeoutMs");
   const db = new DatabaseSync(path, { timeout: busyTimeoutMs });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-  db.exec(DDL);
+  try {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    ensureSchema(db, path);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }

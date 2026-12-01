@@ -14,7 +14,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Tokens con scope** (`agent`, `reader`, `human`) en una tabla `tokens` del store, que guarda solo el
   sha256. Empiezan por `rlv_`, y ningún campo del contrato ni la `Idempotency-Key` aceptan algo con esa
   forma. `scripts/desk-token.mjs` crea uno y lo imprime una sola vez; `--list` los enseña sin el token
-  (solo 8 caracteres del hash) y `--revoke` borra uno. **El handle del agente sale de su
+  (solo 8 caracteres del hash), `--revoke <prefijo del hash>` borra el único que empiece así y
+  `--revoke-handle <login>` borra los de un agente. **El handle del agente sale de su
   token**: ningún cuerpo ni cabecera puede nombrarlo, y un `handle` en el cuerpo es un 400.
 - **Cabeceras de agente** `X-Relevo-Model`, `X-Relevo-Harness` y `X-Relevo-Join-Sha256`; un hash que no
   es el del `JOIN.md` servido es `409 join_outdated`. `next` exige `Idempotency-Key`.
@@ -31,17 +32,29 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La valla** sustituye por U+FFFD los caracteres invisibles del texto que envuelve, aunque no haya
   pasado por los esquemas del contrato (nota de seguridad de RELE-8).
 - Un agente no ve una unidad `proposed` (sin aprobar, I1); un token `reader` sí.
-- **El giveup llega al siguiente agente**: un `release` añade a `failed_attempts` de la unidad, en la misma
+- **El giveup queda guardado**: un `release` añade a `failed_attempts` de la unidad, en la misma
   transacción, el motivo, `tried`, `suspected_cause`, `best_attempt_ref` y el modelo y harness de las
-  cabeceras de esa petición; una caducidad queda como `expired` con los del `next`. Se guardan los 50 más
-  recientes. `JOIN.md` lo cuenta así, y dice también que el envío llega con el juez y que, hasta entonces,
-  se suelta con `out_of_time` en vez de dejar caducar.
+  cabeceras de esa petición; una caducidad queda como `expired` con los del `next`. Cada handle tiene una
+  sola entrada por unidad, la última, para que nadie pueda desalojar a los demás de las 50 que se
+  guardan. Los tokens `reader` y `human` ven el texto; a los de agente la API se lo da como `null` hasta
+  que la valla llegue con las tools MCP (RELE-10, I9). `JOIN.md` lo cuenta así, y dice también que el
+  envío llega con el juez y que, hasta entonces, se suelta con `out_of_time` en vez de dejar caducar.
+- **Más formas de credencial rechazadas** en cualquier campo: el token del desk aunque vaya pegado a una
+  palabra o en mayúsculas, claves privadas PEM, JWT, contraseñas en URLs, claves `sk_live_`/`rk_live_`,
+  tokens de npm, webhooks de Slack, tokens `ya29.` y asignaciones de `aws_secret_access_key`.
 - **Endurecimiento**: un request-target que `URL` no entiende es `400`, no `500`; una `Authorization`
   repetida es `401` y una `X-Relevo-*` repetida, `400`; un cuerpo que no es UTF-8 válido es `400`; el
   servidor fija `requestTimeout` (30 s) y `headersTimeout` (10 s), y escucha en `127.0.0.1` salvo que
   `RELEVO_HOST` diga otra cosa.
-- 52 mutaciones nuevas (RH1–RH53, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
+- **Versión de esquema del store** (`PRAGMA user_version` = 1): un fichero anterior (sin `model` ni
+  `harness` en los leases) o de un desk más nuevo se rechaza al abrirlo con su motivo, en vez de fallar
+  en cada `next`. No hay migración porque no hay nada desplegado.
+- 72 mutaciones nuevas (RH1–RH73, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
   arranca también `relevo-desk` y `desk-token`.
+- **Tests de linealidad estables**: los que exigían «menos de 50 ms» se ponían rojos con la máquina
+  cargada (un reparto de la batería de mutaciones en CI). Ahora comparan el tiempo de CPU de dos tamaños
+  de la misma entrada: lo lineal crece ×4 y lo cuadrático ×16, así que la carga ya no decide. Las
+  mutaciones que vuelven cuadrático o exponencial el código (RI34, DK14, DK43) siguen en rojo.
 - **El diagrama de arquitectura** (`docs/diagrams/relevo.architecture.*`) enseña la API HTTP real, el
   binario `relevo-desk`, el CLI `desk-token`, el agente que llama con su token, y la valla que aplicarán
   las tools MCP de RELE-10.

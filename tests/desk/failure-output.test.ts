@@ -8,6 +8,7 @@ import {
   failureHash,
   normalizeFailureOutput,
 } from "../../src/desk/failure-output.js";
+import { growth } from "../support/growth.js";
 
 const norm = (s: string, root?: string): string => normalizeFailureOutput(s, root);
 
@@ -50,36 +51,34 @@ describe("failure output normalization — exactly what is documented, determini
   });
 });
 
-/** Milliseconds `normalizeFailureOutput` takes on `input`. */
-function timed(input: string): number {
-  const start = performance.now();
-  normalizeFailureOutput(input, "/tmp/r");
-  return performance.now() - start;
-}
+const normalize = (input: string) => () => void normalizeFailureOutput(input, "/tmp/r");
+
+/** Four times the input must cost well under 8 times the time: linear is ~4, quadratic ~16. */
+const LINEAR_AT_4X = 8;
 
 describe("failure output normalization — linear on agent-controlled output", () => {
-  it("1e6 newlines normalize in at most 50 ms", () => {
-    expect(timed("\n".repeat(1e6))).toBeLessThanOrEqual(50);
+  it("newlines alone grow linearly", () => {
+    expect(growth(normalize("\n".repeat(1e5)), normalize("\n".repeat(4e5)))).toBeLessThan(LINEAR_AT_4X);
   });
 
-  // Each input is a long run that a backtracking pattern would rescan from every position: a
-  // quadratic one needs seconds at this size, a linear one a few milliseconds.
-  const N = 5e4;
+  // Each input is a long run that a backtracking pattern would rescan from every position: four
+  // times the run costs sixteen times the time there, about four here.
+  const N = 1.25e4;
   it.each([
-    ["newlines between text", `x${"\n".repeat(N)}x`],
-    ["blanks before text", `x${" ".repeat(N)}x\n`],
-    ["blanks between lines", ` \n`.repeat(N)],
-    ["an unterminated CSI", `\u001b[${"0".repeat(N)}`],
-    ["an unterminated OSC", `\u001b]${"a".repeat(N)}`],
-    ["one long path segment", ` /${"a".repeat(N)}`],
-    ["many path starts", " /a".repeat(N)],
-    ["a long Windows path", `C:\\${"a\\".repeat(N)}`],
-    ["digits", "1".repeat(N)],
-    ["dotted digits", "1.".repeat(N)],
-    ["clock-like digits", "1:00:00.".repeat(N / 8)],
-    ["carriage returns", "\r".repeat(N)],
+    ["newlines between text", (n: number) => `x${"\n".repeat(n)}x`],
+    ["blanks before text", (n: number) => `x${" ".repeat(n)}x\n`],
+    ["blanks between lines", (n: number) => ` \n`.repeat(n)],
+    ["an unterminated CSI", (n: number) => `\u001b[${"0".repeat(n)}`],
+    ["an unterminated OSC", (n: number) => `\u001b]${"a".repeat(n)}`],
+    ["one long path segment", (n: number) => ` /${"a".repeat(n)}`],
+    ["many path starts", (n: number) => " /a".repeat(n)],
+    ["a long Windows path", (n: number) => `C:\\${"a\\".repeat(n)}`],
+    ["digits", (n: number) => "1".repeat(n)],
+    ["dotted digits", (n: number) => "1.".repeat(n)],
+    ["clock-like digits", (n: number) => "1:00:00.".repeat(n / 8)],
+    ["carriage returns", (n: number) => "\r".repeat(n)],
   ])("%s", (_what, input) => {
-    expect(timed(input)).toBeLessThanOrEqual(50);
+    expect(growth(normalize(input(N)), normalize(input(4 * N)))).toBeLessThan(LINEAR_AT_4X);
   });
 
   it("keeps the first 1 MiB and marks the cut, so outputs differing only past it hash the same", () => {

@@ -57,7 +57,7 @@ describe("token store", () => {
     expect(store.authenticate(agent)).toEqual({ scope: "agent", handle: "bob" });
     expect(store.authenticate(reader)).toEqual({ scope: "reader", handle: null });
     expect(store.authenticate(hashToken(agent))).toBeNull();
-    expect(store.authenticate(`${agent.slice(0, -1)}A`)).toBeNull();
+    expect(store.authenticate(`${agent.slice(0, -1)}${agent.endsWith("A") ? "B" : "A"}`)).toBeNull();
     expect(store.authenticate("short")).toBeNull();
     store.close();
   });
@@ -75,7 +75,7 @@ describe("token store", () => {
 });
 
 describe("desk-token --list and --revoke", () => {
-  it("lists scope, handle and date with only a short hash prefix, and revokes a token for good", () => {
+  it("lists scope, handle and date with only a short hash prefix, and revokes by that prefix", () => {
     const db = join(dir, "desk.db");
     const token = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
     const listed = cli(["--list", "--db", db]);
@@ -84,11 +84,41 @@ describe("desk-token --list and --revoke", () => {
     expect({ prefix, scope, handle }).toEqual({ prefix: hashToken(token).slice(0, 8), scope: "agent", handle: "alice" });
     expect(listed.out).not.toContain(token);
     expect(listed.out).not.toContain(hashToken(token).slice(0, 9));
-    expect(cli(["--revoke", token, "--db", db])).toMatchObject({ code: 0, out: "revoked\n" });
+    expect(cli(["--revoke", token, "--db", db]).code).toBe(2);
+    expect(cli(["--revoke", hashToken(token).slice(0, 7), "--db", db]).code).toBe(2);
+    expect(cli(["--revoke", prefix ?? "", "--db", db])).toMatchObject({ code: 0, out: "revoked\n" });
     const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
     expect(store.authenticate(token)).toBeNull();
     store.close();
-    expect(cli(["--revoke", token, "--db", db]).code).toBe(1);
-    expect(cli(["--list", "--revoke", token, "--db", db]).code).toBe(2);
+    expect(cli(["--revoke", prefix ?? "", "--db", db]).code).toBe(2);
+    expect(cli(["--list", "--revoke", prefix ?? "", "--db", db]).code).toBe(2);
+  });
+
+  it("a prefix shared by two tokens revokes neither", () => {
+    const path = join(dir, "shared.db");
+    const store = new SqliteTokenStore({ path, clock: () => new Date() });
+    const raw = new DatabaseSync(path);
+    const insert = raw.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, 'reader', NULL, 0)");
+    insert.run(`abcdef01${"0".repeat(56)}`);
+    insert.run(`abcdef01${"1".repeat(56)}`);
+    raw.close();
+    expect(store.revokeByHashPrefix("abcdef01")).toBe("ambiguous");
+    expect(store.list()).toHaveLength(2);
+    expect(store.revokeByHashPrefix(`abcdef01${"1".repeat(56)}`)).toBe("revoked");
+    expect(store.list()).toHaveLength(1);
+    store.close();
+  });
+
+  it("--revoke-handle removes every agent token of that login, whatever its case", () => {
+    const db = join(dir, "desk.db");
+    const first = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+    const second = cli(["--scope", "agent", "--handle", "Alice", "--db", db]).out.trim();
+    const bob = cli(["--scope", "agent", "--handle", "bob", "--db", db]).out.trim();
+    expect(cli(["--revoke-handle", "ALICE", "--db", db])).toMatchObject({ code: 0, out: "revoked 2\n" });
+    const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
+    expect([first, second].map((t) => store.authenticate(t))).toEqual([null, null]);
+    expect(store.authenticate(bob)).toEqual({ scope: "agent", handle: "bob" });
+    store.close();
+    expect(cli(["--revoke-handle", "alice", "--db", db]).code).toBe(1);
   });
 });

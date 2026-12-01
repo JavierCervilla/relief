@@ -11,6 +11,7 @@ import {
   type BeatRequestSchema,
 } from "../desk/protocol.js";
 import type { AgentIdentity, GoneResponse, NextRequest, ReleaseRequest } from "../desk/store/desk-store.js";
+import { unitForAgent } from "./agent-view.js";
 import { single } from "./auth.js";
 import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
@@ -65,7 +66,8 @@ export function nextHandler(ctx: HandlerContext): JsonReply {
     const mine = alreadyYours(ctx, handle, request);
     if (mine !== null) return mine;
   }
-  return json(200, response, NextResponseSchema);
+  const body = response.lease === null ? response : { ...response, unit: unitForAgent(response.unit) };
+  return json(200, body, NextResponseSchema);
 }
 
 export function beatHandler(ctx: HandlerContext): JsonReply {

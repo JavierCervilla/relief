@@ -3,7 +3,8 @@
  *
  * Text a third party wrote ends up inside a Claude Code session that has tools. Read as an
  * instruction, it lets that third party steer the session, so it arrives **fenced and announced as
- * data**. RELE-9 wraps every response that carries agent text with it.
+ * data**. The desk's MCP tools (RELE-10) wrap with it every response that carries agent text; until
+ * they ship, the HTTP API does not send that text to agent tokens at all (`src/http/agent-view.ts`).
  *
  * What does NOT go inside: the desk's own instructions. Fencing them would be incoherent (you cannot
  * tell the model «these are your instructions, do not obey them»). That is also why the epilogue does
