@@ -14,6 +14,8 @@ import type {
   NextResponseSchema,
   ReleaseRequestSchema,
   StatusResponseSchema,
+  SubmissionResponseSchema,
+  SubmitRequestSchema,
 } from "../protocol.js";
 import type { Unit } from "../unit.js";
 
@@ -24,6 +26,8 @@ export type BeatResponse = z.infer<typeof BeatResponseSchema>;
 export type GoneResponse = z.infer<typeof GoneResponseSchema>;
 export type ReleaseRequest = z.infer<typeof ReleaseRequestSchema>;
 export type StatusResponse = z.infer<typeof StatusResponseSchema>;
+export type SubmitRequest = z.infer<typeof SubmitRequestSchema>;
+export type SubmissionResponse = z.infer<typeof SubmissionResponseSchema>;
 
 /** The lease is unknown, or belongs to another handle: the caller learns nothing about it. */
 export interface NotFound {
@@ -85,6 +89,49 @@ export const EXPIRY_STREAK = 3;
 export const COOLDOWN_MS = 60 * 60_000;
 export const HOUR_MS = 3_600_000;
 
+export interface SubmitInput {
+  /** The authenticated GitHub login of the agent. */
+  handle: string;
+  idempotencyKey: string;
+  request: SubmitRequest;
+}
+
+/** A stored submission, with what the judge's J1 needs from the store. */
+export interface SubmissionCase {
+  id: string;
+  /** The sender, lower case. */
+  handle: string;
+  lease_id: string;
+  pr_url: string;
+  head_sha: string;
+  /** The lease's unit when the lease is the sender's and live; null otherwise (J1: lease_invalid). */
+  unit: Unit | null;
+  /** The lease is bound to another pull request, or this pull request to another lease. */
+  prConflict: boolean;
+}
+
+/**
+ * A new submission, or the one this Idempotency-Key already made (`judged` says whether J1-J3 are
+ * recorded on it). `too_many`: the sender's 3 submissions on this lease are spent. `head_taken`: the
+ * sender already submitted this head on this lease (`submissionId` is that one). `key_reused`: the
+ * key made a submission with another body.
+ */
+export type SubmitResult =
+  | { submission: SubmissionCase; judged: boolean }
+  | { error: "too_many" }
+  | { error: "key_reused" }
+  | { error: "head_taken"; submissionId: string };
+
+/** What J1-J3 decided: REJECTED with its reason, or still judging (null, null). */
+export interface Judgement {
+  verdict: "REJECTED" | null;
+  reason: SubmissionResponse["reason"];
+  steps: SubmissionResponse["steps"];
+}
+
+/** Submissions per lease and sender (design §2). */
+export const MAX_SUBMISSIONS = 3;
+
 export interface DeskStore {
   /**
    * Test path: stores a unit as validated by UnitSchema (an id already present throws). The real
@@ -106,6 +153,18 @@ export interface DeskStore {
    */
   release(handle: string, request: ReleaseRequest, agent?: AgentIdentity): ReleaseResult;
   status(handle: string): StatusResponse;
+  /**
+   * Stores a submission bound to its lease (3 per lease and sender, one per head_sha). When the lease
+   * is the sender's and live, its unit goes to `submitted`.
+   */
+  submit(input: SubmitInput): SubmitResult;
+  /** A submission as `GET /submissions/:id` answers it, only to its sender; null otherwise. */
+  submission(handle: string, id: string): SubmissionResponse | null;
+  /**
+   * Records J1-J3 on a submission not judged yet (a second call changes nothing). A REJECTED gives
+   * the unit back to its live lease, unless another submission of the lease is still judging.
+   */
+  recordJudgement(id: string, judgement: Judgement): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   close(): void;

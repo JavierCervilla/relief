@@ -5,6 +5,8 @@
  * the glob.
  */
 
+import { minimatch } from "minimatch";
+
 type Token =
   | { kind: "star" }
   | { kind: "any" }
@@ -82,4 +84,15 @@ function successors(tokens: readonly Token[], i: number, state: number): Array<[
     if (accepts(token, char)) next.push([token.kind === "star" ? i : i + 1, target]);
   }
   return next;
+}
+
+/**
+ * How the desk matches a repo path against a repo glob, everywhere (intake's test globs, the
+ * judge's allowed and protected paths): the pinned minimatch 11 with node's own options for
+ * `path.matchesGlob` (no negation, no comments, a backslash is a path character, POSIX), and `dot`
+ * chosen by the caller. Node's matcher backtracks for seconds on a glob with several stars in one
+ * segment against a long name (RELE-11 H8); minimatch answers at once.
+ */
+export function matchesRepoGlob(path: string, glob: string, dot: boolean): boolean {
+  return minimatch(path, glob, { dot, nonegate: true, nocomment: true, windowsPathsNoEscape: true, platform: "linux" });
 }

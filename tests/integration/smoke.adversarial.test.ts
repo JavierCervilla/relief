@@ -5,7 +5,7 @@
  * Each case puts a fake `dist/index.js` in a copy of the repo and runs the real smoke against it.
  * `it.fails` = reproduced break (the smoke should go red and exits 0); `it` = attack that held.
  *
- * Since RELE-10 the smoke expects the six desk tools, so every fake registers them: otherwise each
+ * Since RELE-10 the smoke expects the seven desk tools, so every fake registers them: otherwise each
  * would go red on the missing tools and none would test its attack. The control case must pass.
  */
 
@@ -43,8 +43,8 @@ function smokeStatus(body: string[]): number | null {
 
 const DESK = 'const s = new McpServer({ name: "relevo-desk", version: "0.1.0" }, { capabilities: { tools: {} } });';
 const CONNECT = "await s.connect(new StdioServerTransport());";
-const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"];
-/** The six desk tools on an McpServer `s`. */
+const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_submit", "desk_unit", "desk_status"];
+/** The seven desk tools on an McpServer `s`. */
 const SIX = `for (const n of ${JSON.stringify(DESK_TOOLS)}) s.registerTool(n, {}, () => ({ content: [] }));`;
 
 describe("smoke false greens", () => {

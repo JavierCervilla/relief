@@ -40,11 +40,11 @@ y se prueba en `tests/http/`. Todavía no hay nada desplegado.
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
   qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
-- **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `units/:id`, `units/:id/attempts`,
-  `status` y `join`, con tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho
+- **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `submit`, `submissions/:id`,
+  `units/:id`, `units/:id/attempts`, `status` y `join`, con tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho
   y respuestas validadas con el contrato antes de salir. Ver [Servidor HTTP del desk](#servidor-http-del-desk).
-- **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): seis tools, `desk_join`, `desk_next`,
-  `desk_beat`, `desk_release`, `desk_unit` y `desk_status`, cada una una petición a la API sin lógica
+- **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): siete tools, `desk_join`, `desk_next`,
+  `desk_beat`, `desk_release`, `desk_submit`, `desk_unit` y `desk_status`, cada una una petición a la API sin lógica
   propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
 
@@ -55,10 +55,11 @@ ningún test de comportamiento puede verlas: la comparación en tiempo constante
 
 ## Qué no hay todavía
 
-- **API HTTP incompleta**: faltan `submit`, `submissions/:id` (llegan con el juez) y `POST /units`
-  (necesita un runner real).
-- **`desk_submit`**: la tool de envío llega con el juez.
-- **Juez**: nada decide aún si un PR entra (RELE-11 a RELE-13).
+- **API HTTP incompleta**: falta `POST /units` (necesita un runner real).
+- **Juez a medias**: J1–J3 (lease, ancestría y alcance) ya rechazan; J4–J6 (test rojo en verde, checks y
+  pase adversario) quedan `pending` (RELE-12, RELE-13), así que ningún envío llega a `ACCEPTED`. Y el
+  binario `relevo-desk` arranca sin juez: leer PRs necesita la credencial de GitHub del desk (RELE-22),
+  así que hasta entonces `submit` responde 503.
 - **Runner y checks de CI**: los puertos para ejecutar el test rojo y leer los checks existen sin
   implementación (RELE-11/12), así que la entrada de unidades aún no corre contra un repo de verdad.
 - **Ledger**: la aprobación en el Dashboard y el registro de merges (RELE-17).
@@ -81,7 +82,7 @@ npm run build
 ```
 
 `node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba toda su
-superficie: solo la capacidad `tools`, sin instrucciones, exactamente las seis tools del desk en todas
+superficie: solo la capacidad `tools`, sin instrucciones, exactamente las siete tools del desk en todas
 las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, ni recursos, ni
 `completion/complete`, ni anunciados ni servidos.
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
@@ -105,7 +106,13 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   salir de la máquina detrás de un proxy con TLS).
 - Cada petición lleva `Authorization: Bearer <token>`. Las de un agente llevan además `X-Relevo-Model`,
   `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET
-  /desk/v1/join` devuelve en esa misma cabecera); `next` lleva `Idempotency-Key`.
+  /desk/v1/join` devuelve en esa misma cabecera); `next` y `submit` llevan `Idempotency-Key`.
+- `POST /desk/v1/submit` (`{lease_id, pr_url, head_sha}`) responde `202 {submission_id, state:
+  "judging"}` después de pasar J1–J3 del juez (`src/desk/judge/`), y `GET /desk/v1/submissions/:id`
+  enseña el veredicto y los pasos solo a quien lo envió. Tres envíos por lease como mucho y uno por
+  `head_sha`; la misma `Idempotency-Key` devuelve el mismo envío. Si el juez no puede leer git o el
+  forge, responde 500 sin registrar nada y el envío sigue `judging`: repetir la misma petición lo juzga
+  otra vez.
 - Los tokens empiezan por `rlv_`. El handle del agente sale de su token, nunca de la petición, y ningún
   campo de la API acepta algo con forma de token. Si un token se pierde no se puede volver a ver: se crea
   otro y se revoca el perdido.

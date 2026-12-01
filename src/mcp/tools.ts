@@ -1,15 +1,15 @@
 /**
- * The six desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
- * `desk_release`, `desk_unit` and `desk_status`. Each is one request to the desk HTTP API and decides
- * nothing: its input schema is the contract's request body, and its output is the desk's answer, as
- * data, checked against the contract before any of it is shown. `desk_submit` arrives with the judge.
+ * The seven desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
+ * `desk_release`, `desk_submit`, `desk_unit` and `desk_status`. Each is one request to the desk HTTP
+ * API and decides nothing: its input schema is the contract's request body, and its output is the
+ * desk's answer, as data, checked against the contract before any of it is shown.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import { UnitIdSchema } from "../desk/primitives.js";
+import { LeaseIdSchema, PullRequestUrlSchema, Sha1Hex, SubmissionIdSchema, UnitIdSchema } from "../desk/primitives.js";
 import {
   BeatRequestSchema,
   BeatResponseSchema,
@@ -21,12 +21,15 @@ import {
   ReleasedResponseSchema,
   ReleaseRequestSchema,
   StatusResponseSchema,
+  SubmissionResponseSchema,
+  SubmitRequestSchema,
+  SubmitResponseSchema,
 } from "../desk/protocol.js";
 import { UnitSchema } from "../desk/unit.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
 import { isFencedAttemptsText } from "./attempts-form.js";
-import { renderParts, unitParts, type Parts } from "./render.js";
+import { renderParts, submissionParts, unitParts, type Parts } from "./render.js";
 
 const GONE = 410;
 /** The schema each status of an endpoint must match; any other status >= 400 is an error body. */
@@ -90,6 +93,17 @@ const DeskUnitInput = z
   .object({
     unit_id: UnitIdSchema,
     attempts: z.boolean().optional().describe("true: the earlier attempts on the unit, fenced, instead of the unit"),
+  })
+  .strict();
+const DeskSubmitInput = z
+  .object({
+    lease_id: LeaseIdSchema.optional(),
+    pr_url: PullRequestUrlSchema.optional(),
+    head_sha: Sha1Hex.optional(),
+    idempotency_key: IdempotencyKeySchema.optional().describe(
+      "Repeat a submit with the key its answer named to judge it again; a fresh one is generated when absent",
+    ),
+    submission_id: SubmissionIdSchema.optional().describe("Alone: read that submission's verdict instead of submitting"),
   })
   .strict();
 const NoInput = z.object({}).strict();
@@ -160,6 +174,30 @@ const registerUnit: Register = (server, desk) =>
     },
   );
 
+const SUBMIT_USAGE = "desk_submit takes lease_id, pr_url and head_sha (and idempotency_key), or submission_id alone";
+const submissionSplit: Split = (body) => submissionParts(SubmissionResponseSchema.parse(body));
+
+const registerSubmit: Register = (server, desk) =>
+  server.registerTool(
+    "desk_submit",
+    {
+      description: "POST /desk/v1/submit: submit a lease's pull request to the judge. With submission_id alone, read its verdict.",
+      inputSchema: DeskSubmitInput,
+    },
+    async ({ submission_id, idempotency_key, ...body }) => {
+      if (submission_id !== undefined) {
+        if (Object.keys(body).length > 0 || idempotency_key !== undefined) return textResult(SUBMIT_USAGE, true);
+        const path = `/desk/v1/submissions/${submission_id}`;
+        return fromDesk(await desk.call("GET", path), `GET ${path}`, { 200: SubmissionResponseSchema }, submissionSplit);
+      }
+      const request = SubmitRequestSchema.safeParse(body);
+      if (!request.success) return textResult(SUBMIT_USAGE, true);
+      const key = idempotency_key ?? crypto.randomUUID();
+      const answer = await desk.call("POST", "/desk/v1/submit", request.data, { "idempotency-key": key });
+      return fromDesk(answer, `POST /desk/v1/submit with Idempotency-Key ${key}`, { 202: SubmitResponseSchema });
+    },
+  );
+
 const registerStatus: Register = (server, desk) =>
   server.registerTool(
     "desk_status",
@@ -167,12 +205,21 @@ const registerStatus: Register = (server, desk) =>
     async () => fromDesk(await desk.call("GET", "/desk/v1/status"), "GET /desk/v1/status", { 200: StatusResponseSchema }),
   );
 
-export const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"] as const;
+export const DESK_TOOLS = [
+  "desk_join",
+  "desk_next",
+  "desk_beat",
+  "desk_release",
+  "desk_submit",
+  "desk_unit",
+  "desk_status",
+] as const;
 
-/** Registers the six tools, all talking to the desk through one client. */
+/** Registers the seven tools, all talking to the desk through one client. */
 export function registerDeskTools(server: McpServer, config: McpConfig, client: Partial<ClientOptions> = {}): void {
   const desk = new DeskClient(config, client.fetchImpl, client.timeoutMs, client.now);
-  for (const register of [registerJoin, registerNext, registerBeat, registerRelease, registerUnit, registerStatus]) {
+  const all = [registerJoin, registerNext, registerBeat, registerRelease, registerSubmit, registerUnit, registerStatus];
+  for (const register of all) {
     register(server, desk);
   }
 }

@@ -25,6 +25,9 @@ function fakeStore(status: () => unknown): DeskStore {
     beat: refuse,
     release: refuse,
     status: status as DeskStore["status"],
+    submit: refuse,
+    submission: refuse,
+    recordJudgement: refuse,
     withdraw: refuse,
     close: () => undefined,
   };

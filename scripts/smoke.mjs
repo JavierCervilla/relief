@@ -21,10 +21,10 @@ import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The desk's tools (RELE-10). `desk_submit` joins them with the judge. */
-const EXPECTED_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"];
-/** Names that must not be callable: RELE-1's retired tools, and the one that waits for the judge. */
-const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result", "desk_submit"];
+/** The desk's tools (RELE-10), and `desk_submit`, which came with the judge (RELE-11). */
+const EXPECTED_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_submit", "desk_unit", "desk_status"];
+/** Names that must not be callable: RELE-1's retired tools. */
+const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result"];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 

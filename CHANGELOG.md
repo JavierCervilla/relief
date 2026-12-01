@@ -5,6 +5,65 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-11: el envío y el juez J1–J3
+
+- **Envío**: `POST /desk/v1/submit` (`{lease_id, pr_url, head_sha}` + `Idempotency-Key`) responde
+  `202 {submission_id, state: "judging"}` y `GET /desk/v1/submissions/:id` enseña el veredicto y los
+  pasos solo a quien lo envió. El envío queda ligado a su lease y a quien lo manda: tres como mucho por
+  lease, uno por `head_sha`, y la misma clave devuelve el mismo envío. La unidad pasa a `submitted` (un
+  latido ya no la devuelve a `leased`) y vuelve al lease con un `REJECTED`. `status.precision` cuenta ya
+  los veredictos de los últimos 30 días. El store pasa a la versión de esquema 2 (tabla `submissions`);
+  un fichero de la versión 1 se actualiza solo.
+- **Juez J1–J3** (`src/desk/judge/`), el primer rojo decide y todo sobre un único `head_sha`: J1
+  `lease_invalid` (lease vivo y propio, PR del repo de la unidad, abierto por el handle, con ese head, un
+  PR por lease) a través de un `ForgePort` nuevo, solo interfaz; J2 `not_descendant` (`unit_commit`
+  ancestro del head, con `git merge-base --is-ancestor`); J3 `protected_path` o `scope_violation` sobre
+  los ficheros de `unit_commit..head` que calcula el propio git del desk: lo protegido gana, `.git` se
+  rechaza diga lo que diga un glob, los globs no alcanzan ficheros con punto, y fuera quedan binarios
+  (blob entero, también en ficheros modificados), symlinks, submódulos, cambios de modo y lo que pase de
+  `diff_budget_lines`. J4–J6 quedan `pending` y el envío sigue `judging`.
+- **Fallo nuestro, no del agente**: si el forge o git no responden, ninguna razón FAULT del contrato
+  encaja, así que la respuesta es `500 internal_error`, no se registra nada y repetir con la misma clave
+  lo juzga otra vez. El binario `relevo-desk` arranca sin juez (la credencial de GitHub es de RELE-22) y
+  `submit` responde 503.
+- **`desk_submit`**: séptima tool MCP, capa fina sobre las dos rutas; nombra la `Idempotency-Key` que
+  usó y valla el detalle de cada paso. `JOIN.md` describe el envío y las reglas del juez tal como se
+  aplican. Mutaciones RJ1–RJ28, DS29–DS48, RH85–RH88 y RM62–RM66.
+- **Ronda de arreglos del Guardián**: una unidad `submitted` sin lease vivo vuelve a `open` (con el
+  enfriamiento de la caducidad) salvo que un envío suyo haya pasado J1–J3 y espere a J4–J6 (I5); dos envíos
+  simultáneos no pasan los dos J1 (ver la tercera ronda: ya no hay reserva al enviar); un nombre de fichero que no es UTF-8 válido es `scope_violation` (no esconde líneas del
+  presupuesto); las rutas protegidas se leen con `dot: true` y `allowed_paths` sigue con `dot: false`; un
+  envío reinicia la racha de caducidades (I14); y la subida del store de la versión 1 se prueba con
+  datos. Las cuatro repros adversarias pasan a gate. Mutaciones DS49–DS56 y RJ29–RJ32.
+- **Tercera ronda**: la reserva del par PR–lease al enviar se retira, porque dejaba a quien no era
+  autor bloquear el PR de otro; ahora J1 se zanja al registrarlo, en la misma transacción: el lease
+  tiene que seguir vivo y del remitente (si caducó mientras el juez esperaba al forge, `lease_invalid`)
+  y ningún otro envío puede haberse atado ya a ese lease o a ese PR; gana el primero que registra, y
+  solo un autor puede atar su PR. Un `release` no reabre una unidad cuyo envío pasó J1–J3 y sigue en
+  juicio (la misma regla que `reopenOrphans`). Las rutas protegidas se leen con `minimatch` 11.0.10
+  (dependencia directa nueva, versión fija, `npm audit` limpio) con `dot: true`, en vez del truco del
+  carácter privado, que se quedaba corto con llaves y con `*.env`; `allowed_paths` sigue con el
+  comparador de node y `dot: false`. Las siete repros de la segunda ronda adversaria pasan a gate.
+  Mutaciones DS57–DS59; DS52–DS55, RJ31 y RJ32 se retiran con el código que mutaban.
+- **Cuarta ronda (H8)**: `allowed_paths` y los `test_globs` de la entrada se comparan con el mismo
+  `minimatch` 11 fijado que las rutas protegidas, con `dot: false` y las opciones de node, a través de
+  una sola función (`matchesRepoGlob`); el `matchesGlob` de node tardaba segundos con un glob de varias
+  estrellas en un segmento frente a un nombre largo y bloqueaba el desk. Una prueba diferencial
+  confirma las mismas respuestas que node y otra que el caso largo responde en menos de 50 ms.
+  Mutación RJ33.
+- **Quinta ronda (H7)**: si el lease caduca mientras J1 espera al forge y el agente lo revive con un
+  latido, la unidad quedaba `leased` con un envío en juicio, y otra caducidad o un `release` se la daban a
+  otro agente. Ahora, al registrar J1–J3 en verde, la unidad pasa a `submitted` pase lo que pase en medio,
+  y desde ahí la regla única de envío en juicio la mantiene fuera de la cola. Las tres repros adversarias
+  pasan a gate. Mutación DS60.
+- **Pendiente, declarado**: J3 compara `unit_commit..head` tal cual, así que mergear `main` cuenta lo
+  que cambió `main` (debería comparar contra la base del merge); el tercer `REJECTED` aún no devuelve la
+  unidad a `open` con 60 min de enfriamiento ni entra en `failed_attempts` (RELE-12); los envíos sobre
+  leases desconocidos o ajenos se guardan y solo los acota el rate limit (L2); y el juez no tiene un
+  plazo global (L3).
+- **La batería de mutaciones se reparte en ocho jobs de CI en vez de seis**: con seis, dos repartos
+  tardaron 9m38s y 9m39s, por encima del 60 % del límite de 15 minutos. `required_checks` nombra los ocho.
+
 ### Corregido — RELE-27: fix forward de las tools MCP
 
 - **`deps` dentro de la valla**: los ids de unidad de `deps` vienen tal cual del cuerpo de la propuesta

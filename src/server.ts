@@ -1,7 +1,7 @@
 /**
  * The desk's MCP server, built apart from its transport so a test can talk to it in memory.
  *
- * It is a thin client of the desk HTTP API (RELE-10): six tools, each one request (`mcp/tools.ts`).
+ * It is a thin client of the desk HTTP API (RELE-10, RELE-11): seven tools, each one request (`mcp/tools.ts`).
  * It announces only the `tools` capability; prompts, resources and completion are not served at all,
  * and the client gets no `instructions`: the desk's only instructions are JOIN.md, read through
  * `desk_join` (RELE-25, RELE-26).

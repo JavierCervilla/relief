@@ -64,6 +64,29 @@ CREATE TABLE IF NOT EXISTS tokens (
   handle TEXT CHECK ((scope = 'agent') = (handle IS NOT NULL)),
   created_at INTEGER NOT NULL
 ) STRICT;
+-- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
+-- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
+-- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
+-- head_sha. judged is 1 once J1-J3 are recorded; bound is 1 once J1 passed (settled in the
+-- transaction that records it), and only bound rows tie a pull request to a lease. steps is the
+-- JSON of the response's steps.
+CREATE TABLE IF NOT EXISTS submissions (
+  id TEXT PRIMARY KEY,
+  lease_id TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  idem_key TEXT NOT NULL,
+  pr_url TEXT NOT NULL,
+  head_sha TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  judged INTEGER NOT NULL DEFAULT 0 CHECK (judged IN (0, 1)),
+  bound INTEGER NOT NULL DEFAULT 0 CHECK (bound IN (0, 1)),
+  verdict TEXT CHECK (verdict IN ('ACCEPTED', 'REJECTED', 'FAULT')),
+  reason TEXT,
+  steps TEXT NOT NULL,
+  UNIQUE (handle, idem_key),
+  UNIQUE (lease_id, handle, head_sha)
+) STRICT;
+CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
 -- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
 CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses
@@ -74,13 +97,15 @@ CREATE VIEW IF NOT EXISTS unit_cooldowns AS
 
 /**
  * The shape of the tables above, kept in `PRAGMA user_version`. Version 1 is RELE-9's (leases carry
- * the agent's model and harness, tokens exist). A file written before versions existed has the old
- * leases table, which `CREATE TABLE IF NOT EXISTS` would leave as it is and every `next` would then
- * fail; nothing older is deployed, so such a file is refused instead of migrated.
+ * the agent's model and harness, tokens exist); version 2 adds `submissions` (RELE-11), and nothing
+ * else, so a version-1 file is brought up to 2 by the `CREATE ... IF NOT EXISTS` above. A file
+ * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
+ * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 1;
+export const DESK_SCHEMA_VERSION = 2;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 1";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 2";
 
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;

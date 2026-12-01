@@ -189,7 +189,7 @@ function isInsideWorkTree(path: string): boolean {
 const INSIDE_WORK_TREE = "relative, inside the work tree: no empty, ., .., -leading or .git segment";
 
 /** `.git`, in any case and with the trailing dots Windows drops (`.git.` is `.git` on NTFS). */
-function isGitDirName(segment: string): boolean {
+export function isGitDirName(segment: string): boolean {
   return segment.toLowerCase().replace(/\.+$/, "") === ".git";
 }
 

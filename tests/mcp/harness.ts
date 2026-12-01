@@ -3,6 +3,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
+import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import { RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
 import type { McpConfig } from "../../src/mcp/config.js";
 import type { ClientOptions } from "../../src/mcp/tools.js";
@@ -30,13 +31,17 @@ export class McpHarness {
     readonly sent: Sent[],
   ) {}
 
-  /** A desk, an agent token for `handle`, and an MCP client whose server fetches through `fetchImpl`. */
+  /**
+   * A desk (with `judge`, if given), an agent token for `handle`, and an MCP client whose server
+   * fetches through `fetchImpl`.
+   */
   static async start(
     handle = "bob",
     fetchImpl: typeof fetch = fetch,
     options: Partial<Omit<ClientOptions, "fetchImpl">> = {},
+    judge?: JudgeDeps,
   ): Promise<McpHarness> {
-    const desk = await DeskHttp.start();
+    const desk = await DeskHttp.start(undefined, judge);
     const config = { deskUrl: desk.url, token: desk.agent(handle), model: "claude-opus-4", harness: "claude-code" };
     const sent: Sent[] = [];
     const recording: typeof fetch = (input, init) => {

@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "minimatch": "11.0.10",
     "zod": "^4.6.5"
   },
   "devDependencies": {

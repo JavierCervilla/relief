@@ -7,10 +7,13 @@
  * `proposed_by.handle`, `model` and `harness`, and of each failed attempt its `model`, `harness` and,
  * when present, `tried`, `suspected_cause` and `best_attempt_ref`. Outside, as JSON: what the desk or
  * a person set (ids, hashes, branch and commit, `cmd`, level, kind, state, `acceptance`,
- * `approval`, credit, the attempts' lease, handle, reason and time, the lease, error codes).
+ * `approval`, credit, the attempts' lease, handle, reason and time, the lease, error codes). From a
+ * submission, each step's `detail` (it names files an agent chose); its verdict, reason, steps and
+ * head stay outside.
  */
 
 import { newNonce, wrapUntrusted } from "../desk/fence.js";
+import type { SubmissionResponse } from "../desk/store/desk-store.js";
 import type { Unit } from "../desk/unit.js";
 
 /** A field written by an agent or a proposer: its path in the answer, and its text. */
@@ -73,6 +76,20 @@ export function unitParts(unit: Unit, at = "unit"): Parts {
     })),
   };
   return { owned, fenced };
+}
+
+/**
+ * A submission with each step's `detail` fenced: the desk wrote the line, but the paths in it are
+ * file names an agent chose (J3).
+ */
+export function submissionParts(submission: SubmissionResponse): Parts {
+  const fenced: Fenced[] = [];
+  const steps = submission.steps.map((step, i) => {
+    if (step.detail === undefined) return step;
+    fenced.push({ path: `steps[${i}].detail`, text: step.detail });
+    return { ...step, detail: FENCED_HERE };
+  });
+  return { owned: { ...submission, steps }, fenced };
 }
 
 /** The tool's text: the head line, the desk's JSON, then each fence under its path. */

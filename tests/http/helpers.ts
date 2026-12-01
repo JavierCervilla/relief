@@ -3,6 +3,7 @@
 import { request, type IncomingHttpHeaders, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 
+import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import type { DeskStore } from "../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
@@ -46,18 +47,22 @@ export class DeskHttp {
   readonly server: Server;
   port = 0;
 
-  /** The JOIN.md the server serves; a test may change it in place to make a client's copy outdated. */
-  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }) {
+  /**
+   * The JOIN.md the server serves; a test may change it in place to make a client's copy outdated.
+   * Without `judge`, the desk has none and `submit` answers 503.
+   */
+  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }, judge?: JudgeDeps) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
-    this.server = createDeskHttpServer({ store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms) });
+    const deps = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms) };
+    this.server = createDeskHttpServer(judge === undefined ? deps : { ...deps, judge });
   }
 
   get url(): string {
     return `http://127.0.0.1:${this.port}`;
   }
 
-  static async start(store?: DeskStore): Promise<DeskHttp> {
-    const desk = new DeskHttp(store);
+  static async start(store?: DeskStore, judge?: JudgeDeps): Promise<DeskHttp> {
+    const desk = new DeskHttp(store, { ...JOIN }, judge);
     await new Promise<void>((resolve) => desk.server.listen(0, "127.0.0.1", resolve));
     desk.port = (desk.server.address() as AddressInfo).port;
     return desk;

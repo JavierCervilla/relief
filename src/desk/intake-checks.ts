@@ -3,11 +3,10 @@
  * reason that rejects the proposal, or null. None of them runs the agent's code.
  */
 
-import { matchesGlob } from "node:path";
-
 import type { z } from "zod";
 
 import type { DeskConfig } from "./config.js";
+import { matchesRepoGlob } from "./glob-match.js";
 import { MAX_BLOB_BYTES, type ChecksPort, type FileChange, type GitPort } from "./ports.js";
 import { RepoPathSchema } from "./primitives.js";
 import type { ProposalRequestSchema } from "./protocol.js";
@@ -90,7 +89,7 @@ function fileProblem(change: FileChange, testGlobs: readonly string[]): Rejectio
   if (change.newMode !== REGULAR_FILE) return reject("special_file", `mode ${change.newMode}: ${at}`);
   if (change.tooLarge) return reject("file_too_large", `over ${MAX_BLOB_BYTES} bytes: ${at}`);
   if (change.binary) return reject("binary_file", `binary: ${at}`);
-  if (!testGlobs.some((glob) => matchesGlob(change.path, glob))) return reject("not_a_test", `not a test file: ${at}`);
+  if (!testGlobs.some((glob) => matchesRepoGlob(change.path, glob, false))) return reject("not_a_test", `not a test file: ${at}`);
   return null;
 }
 
