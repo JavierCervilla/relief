@@ -86,7 +86,7 @@ describe("desk-token --list and --revoke", () => {
     expect(listed.out).not.toContain(hashToken(token).slice(0, 9));
     expect(cli(["--revoke", token, "--db", db]).code).toBe(2);
     expect(cli(["--revoke", hashToken(token).slice(0, 7), "--db", db]).code).toBe(2);
-    expect(cli(["--revoke", prefix ?? "", "--db", db])).toMatchObject({ code: 0, out: "revoked\n" });
+    expect(cli(["--revoke", (prefix ?? "").toUpperCase(), "--db", db])).toMatchObject({ code: 0, out: "revoked\n" });
     const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
     expect(store.authenticate(token)).toBeNull();
     store.close();
@@ -120,5 +120,9 @@ describe("desk-token --list and --revoke", () => {
     expect(store.authenticate(bob)).toEqual({ scope: "agent", handle: "bob" });
     store.close();
     expect(cli(["--revoke-handle", "alice", "--db", db]).code).toBe(1);
+    expect(cli(["--revoke-handle", "not a login!", "--db", db])).toMatchObject({
+      code: 2,
+      err: "desk-token: not a GitHub login\n",
+    });
   });
 });

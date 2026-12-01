@@ -192,8 +192,8 @@
     "id": "DK28",
     "what": "RELE-5 I10 — Identity stops being strict",
     "file": "src/desk/primitives.ts",
-    "from": "    harness: untrustedLine(100),\n  })\n  .strict();",
-    "to": "    harness: untrustedLine(100),\n  })\n  .loose();"
+    "from": "    harness: AgentLabelSchema,\n  })\n  .strict();",
+    "to": "    harness: AgentLabelSchema,\n  })\n  .loose();"
   },
   {
     "id": "DK29",
@@ -1613,7 +1613,7 @@
     "id": "RH60",
     "what": "RELE-9 r3 — PEM private keys are not credentials",
     "file": "src/desk/primitives.ts",
-    "from": "    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,\n",
+    "from": "    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`,\n",
     "to": ""
   },
   {
@@ -1634,7 +1634,7 @@
     "id": "RH63",
     "what": "RELE-9 r3 — AWS secret key assignments are not credentials",
     "file": "src/desk/primitives.ts",
-    "from": "    String.raw`aws_secret_access_key\\s*[=:]`,\n",
+    "from": "    String.raw`aws_secret_access_key\"?\\s*[=:]`,\n",
     "to": ""
   },
   {
@@ -1648,7 +1648,7 @@
     "id": "RH65",
     "what": "RELE-9 r3 — Stripe live keys are not credentials",
     "file": "src/desk/primitives.ts",
-    "from": "      String.raw`[sr]k_live_[A-Za-z0-9]{10,}`,\n",
+    "from": "      String.raw`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}`,\n",
     "to": ""
   },
   {
@@ -1683,7 +1683,7 @@
     "id": "RH70",
     "what": "RELE-9 r3 — --revoke takes something that is not a hash prefix (the token itself)",
     "file": "src/http/token-cli.ts",
-    "from": "  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke).success;\n",
+    "from": "  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke.toLowerCase()).success;\n",
     "to": ""
   },
   {
@@ -1706,5 +1706,75 @@
     "file": "src/desk/store/sqlite-schema.ts",
     "from": "if (version > DESK_SCHEMA_VERSION) throw",
     "to": "if (false) throw"
+  },
+  {
+    "id": "RH74",
+    "what": "RELE-9 r4 H5 — model and harness may carry prose again (spaces allowed)",
+    "file": "src/desk/primitives.ts",
+    "from": "/^[A-Za-z0-9._:/@+-]{1,100}$/",
+    "to": "/^[^\\t\\n]{1,100}$/"
+  },
+  {
+    "id": "RH75",
+    "what": "RELE-9 r4 H5 — the agent context headers are free text again",
+    "file": "src/desk/protocol.ts",
+    "from": "model: AgentLabelSchema, harness: AgentLabelSchema, join_sha256",
+    "to": "model: untrustedLine(100), harness: untrustedLine(100), join_sha256"
+  },
+  {
+    "id": "RH76",
+    "what": "RELE-9 r4 H5 — the unit's identities (proposed_by, failed_attempts) are free text again",
+    "file": "src/desk/primitives.ts",
+    "from": "    model: AgentLabelSchema,\n    harness: AgentLabelSchema,\n",
+    "to": "    model: untrustedLine(100),\n    harness: untrustedLine(100),\n"
+  },
+  {
+    "id": "RH77",
+    "what": "RELE-9 r4 — a PGP private key block is not a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "PRIVATE KEY(?: BLOCK)?-----",
+    "to": "PRIVATE KEY-----"
+  },
+  {
+    "id": "RH78",
+    "what": "RELE-9 r4 — an AWS secret key in JSON is not a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "aws_secret_access_key\"?\\s*[=:]",
+    "to": "aws_secret_access_key\\s*[=:]"
+  },
+  {
+    "id": "RH79",
+    "what": "RELE-9 r4 — Stripe test keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "[sr]k_(?:live|test)_",
+    "to": "[sr]k_live_"
+  },
+  {
+    "id": "RH80",
+    "what": "RELE-9 r4 — --revoke refuses an upper-case hash prefix",
+    "file": "src/http/token-cli.ts",
+    "from": "HashPrefixSchema.safeParse(values.revoke.toLowerCase())",
+    "to": "HashPrefixSchema.safeParse(values.revoke)"
+  },
+  {
+    "id": "RH81",
+    "what": "RELE-9 r4 — --revoke passes an upper-case prefix to the store as is",
+    "file": "src/http/token-cli.ts",
+    "from": "revoke(store, values.revoke.toLowerCase(), io)",
+    "to": "revoke(store, values.revoke, io)"
+  },
+  {
+    "id": "RH82",
+    "what": "RELE-9 r4 — --revoke-handle with an invalid login dumps the validation error",
+    "file": "src/http/token-cli.ts",
+    "from": "if (!HandleSchema.safeParse(handle).success) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH83",
+    "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "\"PRAGMA user_version = 1\"",
+    "to": "\"PRAGMA user_version = 2\""
   }
 ]

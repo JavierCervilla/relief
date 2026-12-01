@@ -8,7 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { DESK_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
+import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
 
 let dir = "";
@@ -52,5 +52,11 @@ describe("store schema version", () => {
     raw.exec(`PRAGMA user_version = ${DESK_SCHEMA_VERSION + 1}`);
     raw.close();
     expect(() => open(path)).toThrow(/newer than this desk/);
+  });
+});
+
+describe("the schema version statement", () => {
+  it("is a literal that sets exactly DESK_SCHEMA_VERSION", () => {
+    expect(SET_SCHEMA_VERSION).toBe(`PRAGMA user_version = ${DESK_SCHEMA_VERSION}`);
   });
 });

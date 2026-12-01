@@ -79,6 +79,8 @@ CREATE VIEW IF NOT EXISTS unit_cooldowns AS
  * fail; nothing older is deployed, so such a file is refused instead of migrated.
  */
 export const DESK_SCHEMA_VERSION = 1;
+/** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 1";
 
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
@@ -92,7 +94,7 @@ function ensureSchema(db: DatabaseSync, path: string): void {
     if (version === 0 && hasTables(db)) throw new Error(`${path}: a desk store older than schema version 1; start a new file`);
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
     db.exec(DDL);
-    db.exec(`PRAGMA user_version = ${DESK_SCHEMA_VERSION}`);
+    db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

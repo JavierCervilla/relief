@@ -68,7 +68,7 @@ const CREDENTIAL_RE = new RegExp(
       String.raw`hf_[A-Za-z0-9]{30,}`,
       String.raw`xai-[A-Za-z0-9]{20,}`,
       String.raw`gsk_[A-Za-z0-9]{20,}`,
-      String.raw`[sr]k_live_[A-Za-z0-9]{10,}`,
+      String.raw`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}`,
       String.raw`npm_[A-Za-z0-9]{36}`,
       String.raw`ya29\.[A-Za-z0-9_-]{20,}`,
       // A JWT: two base64url JSON segments (`{"` encodes as `eyJ`) and a signature.
@@ -85,12 +85,13 @@ const UNBOUNDED_CREDENTIAL_RE = new RegExp(
   [
     // The desk's own bearer token (RELE-9): pasted into a release, it would authenticate as you.
     String.raw`rlv_[a-z0-9_-]{40,}`,
-    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY-----`,
+    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`,
     // A password in a URL (`scheme://user:pass@host`). No scheme part: a long run of letters
     // before it would make the pattern rescan from every position.
     String.raw`://[^\s/@:]+:[^\s/@]+@`,
     String.raw`hooks\.slack\.com/services/`,
-    String.raw`aws_secret_access_key\s*[=:]`,
+    // `aws_secret_access_key = …` in a config file, `"aws_secret_access_key": "…"` in JSON.
+    String.raw`aws_secret_access_key"?\s*[=:]`,
   ].join("|"),
   "i",
 );
@@ -146,11 +147,21 @@ export const LeaseIdSchema = z.string().regex(/^L-[0-9A-Za-z]{8,40}$/, "L-<id>")
 export const SubmissionIdSchema = z.string().regex(/^S-[0-9A-Za-z]{8,40}$/, "S-<id>");
 
 /** Self-declared: counted, never verified nor shown as fact (design §6). */
+/**
+ * A model or harness name an agent declares (`claude-opus-4`, `claude-code/2.1`). An identifier, not
+ * prose: no spaces, so it cannot carry a sentence to the next agent that reads it (adversary H5;
+ * other agents see it in `failed_attempts`, unfenced).
+ */
+export const AgentLabelSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._:/@+-]{1,100}$/, "an identifier: letters, digits and . _ : / @ + -")
+  .refine(...NO_CREDENTIAL);
+
 export const IdentitySchema = z
   .object({
     handle: HandleSchema,
-    model: untrustedLine(100),
-    harness: untrustedLine(100),
+    model: AgentLabelSchema,
+    harness: AgentLabelSchema,
   })
   .strict();
 

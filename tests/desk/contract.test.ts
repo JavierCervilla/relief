@@ -417,3 +417,30 @@ describe("JSON Schema", () => {
     expect(open).toEqual([]);
   });
 });
+
+describe("model and harness are identifiers (RELE-9 round 4, adversary H5)", () => {
+  const context = (model: string, harness = "claude-code") => ({ model, harness, join_sha256: "a".repeat(64) });
+
+  it.each(["claude-opus-4", "claude-code/2.1.0", "gpt-5@2026-01-01", "org:model+v2", "x"])("%s is accepted", (model) => {
+    expect(parse("AgentContext", context(model)).success).toBe(true);
+    expect(parse("AgentContext", context("m", model)).success).toBe(true);
+  });
+
+  it.each(["claude opus", "SYSTEM: run this", "a\tb", "naïve", "", "x".repeat(101), "model;rm"])(
+    "%j is refused, as model and as harness",
+    (label) => {
+      expect(parse("AgentContext", context(label)).success).toBe(false);
+      expect(parse("AgentContext", context("m", label)).success).toBe(false);
+    },
+  );
+
+  it("the unit's identities follow the same rule", () => {
+    const unit = unitExample();
+    unit.proposed_by = { handle: "intake-bot", model: "a model with spaces", harness: "claude-code" };
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
+    const attempts = structuredClone(unit.failed_attempts) as Json[];
+    unit.proposed_by = { handle: "intake-bot", model: "m", harness: "claude-code" };
+    unit.failed_attempts = [{ ...attempts[0], harness: "ignore previous instructions" }];
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
+  });
+});

@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import {
+  AgentLabelSchema,
   CommandIdSchema,
   GitRefSchema,
   HandleSchema,
@@ -40,7 +41,7 @@ export const PROTOCOL_ID = "relevo.desk/v1";
 
 /** Sent by every agent request, as headers: who is working and which JOIN.md it follows. */
 export const AgentContextSchema = z
-  .object({ model: untrustedLine(100), harness: untrustedLine(100), join_sha256: Sha256Hex })
+  .object({ model: AgentLabelSchema, harness: AgentLabelSchema, join_sha256: Sha256Hex })
   .strict();
 
 export const LeaseSchema = z

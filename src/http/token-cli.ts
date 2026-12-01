@@ -14,6 +14,7 @@
 
 import { parseArgs } from "node:util";
 
+import { HandleSchema } from "../desk/primitives.js";
 import { HashPrefixSchema, SqliteTokenStore, TokenScopeSchema } from "../desk/store/token-store.js";
 
 export interface CliIo {
@@ -60,6 +61,10 @@ function revoke(store: SqliteTokenStore, prefix: string, io: CliIo): number {
 }
 
 function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): number {
+  if (!HandleSchema.safeParse(handle).success) {
+    io.err("desk-token: not a GitHub login\n");
+    return 2;
+  }
   const count = store.revokeHandle(handle);
   io.out(`revoked ${count}\n`);
   return count > 0 ? 0 : 1;
@@ -68,7 +73,8 @@ function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): numbe
 /** One action per run: mint, revoke or list. */
 function run(store: SqliteTokenStore, values: Values, io: CliIo): number {
   if (values.list === true) return list(store, io);
-  if (values.revoke !== undefined) return revoke(store, values.revoke, io);
+  // `--list` prints the prefix in lower case; one copied in upper case means the same token.
+  if (values.revoke !== undefined) return revoke(store, values.revoke.toLowerCase(), io);
   if (values["revoke-handle"] !== undefined) return revokeHandle(store, values["revoke-handle"], io);
   const scope = TokenScopeSchema.parse(values.scope);
   io.out(`${store.mint(scope, values.handle)}\n`);
@@ -78,7 +84,7 @@ function run(store: SqliteTokenStore, values: Values, io: CliIo): number {
 function usable(values: Values): boolean {
   const actions = [values.list, values.revoke, values["revoke-handle"], values.scope].filter((v) => v !== undefined);
   if (actions.length !== 1) return false;
-  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke).success;
+  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke.toLowerCase()).success;
   return values.scope === undefined || TokenScopeSchema.safeParse(values.scope).success;
 }
 

@@ -200,13 +200,11 @@
               },
               "model": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
               },
               "harness": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
               },
               "reason": {
                 "type": "string",
@@ -308,13 +306,11 @@
             },
             "model": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
             },
             "harness": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
             }
           },
           "required": [
@@ -463,13 +459,11 @@
       "properties": {
         "model": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+          "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
         },
         "harness": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+          "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
         },
         "join_sha256": {
           "type": "string",
@@ -764,13 +758,11 @@
                       },
                       "model": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100
+                        "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
                       },
                       "harness": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100
+                        "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
                       },
                       "reason": {
                         "type": "string",
@@ -872,13 +864,11 @@
                     },
                     "model": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
                     },
                     "harness": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
                     }
                   },
                   "required": [
@@ -1537,13 +1527,11 @@
             },
             "model": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
             },
             "harness": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "pattern": "^[A-Za-z0-9._:/@+-]{1,100}$"
             }
           },
           "required": [

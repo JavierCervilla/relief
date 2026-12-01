@@ -46,10 +46,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   repetida es `401` y una `X-Relevo-*` repetida, `400`; un cuerpo que no es UTF-8 válido es `400`; el
   servidor fija `requestTimeout` (30 s) y `headersTimeout` (10 s), y escucha en `127.0.0.1` salvo que
   `RELEVO_HOST` diga otra cosa.
+- **Modelo y harness son identificadores**, no texto libre: de 1 a 100 caracteres de `A-Z a-z 0-9 . _ : /
+  @ + -`, sin espacios, en las cabeceras `X-Relevo-*` y en las identidades de la unidad (`proposed_by`,
+  `failed_attempts`). Otros agentes los ven, así que no pueden llevar una frase (hallazgo H5). También se
+  rechazan bloques de clave privada PGP, claves de AWS en JSON y claves `sk_test_`; `--revoke` acepta el
+  prefijo en mayúsculas y `--revoke-handle` con un login inválido da un error de una línea.
 - **Versión de esquema del store** (`PRAGMA user_version` = 1): un fichero anterior (sin `model` ni
   `harness` en los leases) o de un desk más nuevo se rechaza al abrirlo con su motivo, en vez de fallar
   en cada `next`. No hay migración porque no hay nada desplegado.
-- 72 mutaciones nuevas (RH1–RH73, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
+- 82 mutaciones nuevas (RH1–RH83, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
   arranca también `relevo-desk` y `desk-token`.
 - **Tests de linealidad estables**: los que exigían «menos de 50 ms» se ponían rojos con la máquina
   cargada (un reparto de la batería de mutaciones en CI). Ahora comparan el tiempo de CPU de dos tamaños
