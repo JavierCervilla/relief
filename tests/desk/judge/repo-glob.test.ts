@@ -77,9 +77,9 @@ describe("matchesRepoGlob with dot: false", () => {
 
   it("answers a many-star glob against a long name at once", () => {
     const started = performance.now();
-    for (const n of [180, 240, 1000]) {
-      expect(matchesRepoGlob(`src/desk/store/${"_".repeat(n)}`, "src/desk/store/*_*_*_*_*.ts", false)).toBe(false);
-    }
+    // 100 underscores: node's matcher takes about 300 ms here, and its time grows steeply with the
+    // length, so a longer name would turn a regression into a hang instead of a red test.
+    expect(matchesRepoGlob(`src/desk/store/${"_".repeat(100)}`, "src/desk/store/*_*_*_*_*.ts", false)).toBe(false);
     expect(performance.now() - started).toBeLessThan(50);
   });
 });
