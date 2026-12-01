@@ -19,12 +19,28 @@ compartirán el store, la API HTTP, las tools MCP y los clientes.
 - **Ningún objeto acepta claves desconocidas**, y por eso ningún campo puede llevar una credencial de
   modelo (I10): hay un test con los nombres típicos en cada petición y en los objetos anidados.
 - **El texto que escribe un agente tiene tope y no lleva invisibles**: extracto ≤ 4 KiB, resumen ≤ 600, y
-  fuera los controles, los bidi, U+2028/U+2029 y el bloque de etiquetas Unicode — dos de las deudas que el
-  ROADMAP del voluntariado tenía nombradas para la ingesta.
+  fuera categorías Unicode enteras (controles, formato —bidi, anchura cero, bloque de etiquetas—, uso
+  privado, sin asignar, U+2028/U+2029) más los invisibles que Unicode clasifica como marcas o letras:
+  **selectores de variación** (esconden un byte cada uno: `seguridad` coló «ignore previous instructions»
+  en la primera versión) y los rellenos de Hangul. Un test exige paridad con el gate de Unicode del repo.
+  Tampoco pasa una credencial pegada (`sk-ant-…`, `ghp_…`, `AKIA…`).
+- **Lo que acaba en git o en una shell va acotado**: `red_test.cmd` es el **nombre** de una entrada de la
+  lista cerrada del repo, nunca un comando; `best_attempt_ref` sigue las reglas de `git check-ref-format`;
+  los globs no admiten `!` (negación), ni más de 4 grupos de llaves, ni llaves anidadas, ni nada bajo
+  `.git`.
+- **`next` entrega un lease coherente**: de la misma unidad, con el crédito congelado de su nivel, sobre
+  una unidad aprobada (I1) y con `max_until` dentro del techo del nivel. `409 already_yours` devuelve
+  siempre tu lease, y el mapa de código de error a estado HTTP es parte del contrato.
 - **JSON Schema** en `docs/contracts/relevo.desk.v1.schema.json`, generado desde Zod (`npm run
   contract:emit`); un test falla si el fichero versionado se separa del código. 18 ejemplos, uno o más por
   definición, cada uno validado y cada uno rechazado con una clave de más.
-- **Once mutaciones nuevas (DK1–DK11)**, todas cazadas.
+- **Veintinueve mutaciones nuevas (DK1–DK30)**, todas cazadas (83 en total).
+
+### Seguridad — dependencias al día
+
+`npm audit fix` (sin `--force`) en la raíz y en `web/`: la escalera de seguridad estaba roja por avisos
+publicados después del último verde de `main`, entre ellos uno de Zod que agota memoria al validar
+colecciones grandes con tope — justo como valida este contrato. Zod pasa a 4.6.7; 0 vulnerabilidades.
 
 ### Corregido — el pase adversario y el QA: siete hallazgos, y dos eran la página contradiciéndose
 

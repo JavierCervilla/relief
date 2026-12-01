@@ -9,6 +9,8 @@
 import { z } from "zod";
 
 import {
+  CommandIdSchema,
+  GitRefSchema,
   IdentitySchema,
   KIB,
   LeaseIdSchema,
@@ -60,8 +62,7 @@ export const RedTestSchema = z
   .object({
     path: RepoPathSchema,
     test_id: untrustedLine(300),
-    /** An entry of the repo's closed command list, never free text: the desk runs it. */
-    cmd: untrustedLine(200),
+    cmd: CommandIdSchema,
     failure_hash: Sha256Hex,
     failure_excerpt: untrustedBlock(4 * KIB),
   })
@@ -89,9 +90,6 @@ export const AttemptEndSchema = z.enum([
   "expired",
   "rejected",
 ]);
-
-/** A git object or branch the next agent may reuse. */
-const GitRefSchema = z.string().regex(/^(?!-)[A-Za-z0-9._/-]{1,200}$/, "a git ref or SHA");
 
 export const FailedAttemptSchema = z
   .object({

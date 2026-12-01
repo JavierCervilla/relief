@@ -5,7 +5,7 @@
   "red_test": {
     "path": "tests/desk/lease-expiry.test.ts",
     "test_id": "lease expires without a beat after 15 minutes",
-    "cmd": "vitest run <path> -t <test_id>"
+    "cmd": "vitest-one"
   },
   "spec": {
     "summary": "A lease with no beat for 15 minutes returns the unit to open.",

@@ -6,6 +6,8 @@
 import { z } from "zod";
 
 import {
+  CommandIdSchema,
+  GitRefSchema,
   HandleSchema,
   KIB,
   LeaseIdSchema,
@@ -23,7 +25,9 @@ import {
   untrustedLine,
 } from "./primitives.js";
 import {
+  CREDIT_WEIGHT,
   KindSchema,
+  MAX_LEASE_HOURS,
   LevelSchema,
   ReleaseReasonSchema,
   SourceSchema,
@@ -63,8 +67,31 @@ export const NextRequestSchema = z
 
 export const NoLeaseWhySchema = z.enum(["no_units", "review_queue_full", "concurrency_cap", "cooldown"]);
 
+const HOUR_MS = 3_600_000;
+const LEASED_STATES = new Set(["leased", "submitted"]);
+
+/**
+ * A lease handed out with its unit must be about that unit, carry the credit frozen from its level,
+ * sit on an approved unit (I1) and end within the level's ceiling.
+ */
+export const LeasedUnitSchema = z
+  .object({ lease: LeaseSchema, unit: UnitSchema })
+  .strict()
+  .superRefine(({ lease, unit }, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["lease"], message });
+    if (lease.unit_id !== unit.id) issue("lease.unit_id must be unit.id");
+    if (lease.credit_weight !== CREDIT_WEIGHT[unit.level]) issue("credit frozen from the unit level");
+    if (!LEASED_STATES.has(unit.state) || unit.approval === null) issue("only an approved, leased unit (I1)");
+    const issued = Date.parse(lease.issued_at);
+    const until = Date.parse(lease.max_until);
+    if (!(issued < until && until - issued <= MAX_LEASE_HOURS[unit.level] * HOUR_MS)) {
+      issue("max_until within the level ceiling");
+    }
+    if (!(issued < Date.parse(lease.expires_at))) issue("expires_at after issued_at");
+  });
+
 export const NextResponseSchema = z.union([
-  z.object({ lease: LeaseSchema, unit: UnitSchema }).strict(),
+  LeasedUnitSchema,
   z
     .object({ lease: z.null(), retry_after_s: z.int().min(0).max(86_400), why: NoLeaseWhySchema })
     .strict(),
@@ -86,7 +113,7 @@ export const ReleaseRequestSchema = z
     reason: ReleaseReasonSchema,
     tried: untrustedBlock(2 * KIB).optional(),
     suspected_cause: untrustedBlock(2 * KIB).optional(),
-    best_attempt_ref: z.string().regex(/^(?!-)[A-Za-z0-9._/-]{1,200}$/).optional(),
+    best_attempt_ref: GitRefSchema.optional(),
   })
   .strict();
 
@@ -167,7 +194,7 @@ export const ProposalRequestSchema = z
     repo: RepoSchema,
     base_sha: Sha1Hex,
     unit_commit: Sha1Hex,
-    red_test: z.object({ path: RepoPathSchema, test_id: untrustedLine(300), cmd: untrustedLine(200) }).strict(),
+    red_test: z.object({ path: RepoPathSchema, test_id: untrustedLine(300), cmd: CommandIdSchema }).strict(),
     spec: SpecSchema,
     allowed_paths: z.array(RepoGlobSchema).min(1).max(100),
     protected_paths: z.array(RepoGlobSchema).max(100),
@@ -199,4 +226,20 @@ export const ErrorResponseSchema = z
     retry_after_s: z.int().min(0).max(86_400).optional(),
     lease: LeaseSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((e) => (e.error === "already_yours") === (e.lease !== undefined), {
+    message: "409 already_yours returns your lease, and only it carries one",
+    path: ["lease"],
+  });
+
+/** The HTTP status each error code travels with (design §3). */
+export const ERROR_STATUS = {
+  bad_request: 400,
+  unauthorized: 401,
+  forbidden_scope: 403,
+  not_found: 404,
+  already_yours: 409,
+  join_outdated: 409,
+  rate_limited: 429,
+  unavailable: 503,
+} as const satisfies Record<z.infer<typeof ErrorCodeSchema>, number>;

@@ -19,7 +19,7 @@
     "red_test": {
       "path": "tests/desk/lease-expiry.test.ts",
       "test_id": "lease expires without a beat after 15 minutes",
-      "cmd": "vitest run <path> -t <test_id>",
+      "cmd": "vitest-one",
       "failure_hash": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
       "failure_excerpt": "AssertionError: expected 'leased' to be 'open'\n  at tests/desk/lease-expiry.test.ts:41"
     },

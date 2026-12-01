@@ -1,24 +1,58 @@
 /**
  * Building blocks of the `relevo.desk/v1` contract: identifiers, hashes, paths and untrusted text.
  *
- * Everything here fails at the boundary. A value that reaches the store or the judge has already
- * been checked for shape and size, so neither of them has to re-validate it.
+ * Everything here fails at the boundary: a value that reaches the store or the judge has already
+ * been checked for shape and size. What a schema cannot know (that a command id exists in the repo's
+ * list, that a SHA exists in the repo) is checked by the server, and says so where it applies.
  */
 
 import { z } from "zod";
 
 /**
- * Codepoints a human reviewer cannot see or that rewrite what they read: C0/C1 controls (tab and
- * newline are allowed only where a field says so), zero-width marks, bidi overrides, U+2028/U+2029
- * and the Unicode tag block, which carries a whole hidden prompt through a visible string.
+ * Codepoints a human reviewer cannot see or that rewrite what they read. Whole Unicode categories,
+ * so the list cannot fall behind: controls (Cc; tab and newline are allowed only where a field says
+ * so), format characters (Cf: zero-width marks, bidi overrides, the tag block that carries a whole
+ * hidden prompt), private use (Co), lone surrogates (Cs), unassigned and noncharacters (Cn), and the
+ * line/paragraph separators (Zl, Zp). Plus the invisible ones that Unicode files as marks or letters:
+ * variation selectors (they hide one byte each), Hangul fillers and the other blanks that
+ * `security-gate/scripts/check-unicode-safety.mjs` flags. U+FE0F (emoji presentation) stays allowed,
+ * as in that gate.
  */
-const HIDDEN = String.raw`\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}`;
-const HIDDEN_RE = new RegExp(`[${HIDDEN}]`, "u");
-const NEWLINE_RE = /[\t\n]/;
+const HIDDEN_CATEGORY_RE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u;
+/** Inclusive ranges of the invisibles Unicode files as marks or letters. */
+const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x034f, 0x034f],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180b, 0x180f],
+  [0x2800, 0x2800],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0e],
+  [0xffa0, 0xffa0],
+  [0xe0100, 0xe01ef],
+];
+const LINE_BREAKS_RE = /[\t\n]/g;
+
+function isHiddenCodepoint(cp: number): boolean {
+  return HIDDEN_RANGES.some(([from, to]) => cp >= from && cp <= to);
+}
 
 /** True when `text` contains a codepoint that hides or reorders what a reader sees. */
 export function hasHiddenCodepoint(text: string): boolean {
-  return HIDDEN_RE.test(text);
+  const visible = text.replace(LINE_BREAKS_RE, "");
+  if (HIDDEN_CATEGORY_RE.test(visible)) return true;
+  for (const ch of visible) if (isHiddenCodepoint(ch.codePointAt(0) ?? 0)) return true;
+  return false;
+}
+
+/**
+ * Credential shapes that must never travel through the desk (I10, defense in depth: no field is
+ * meant for one, but free text could carry a pasted key).
+ */
+const CREDENTIAL_RE = /sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}/;
+
+export function looksLikeCredential(text: string): boolean {
+  return CREDENTIAL_RE.test(text);
 }
 
 function safeText(max: number, multiline: boolean) {
@@ -27,7 +61,8 @@ function safeText(max: number, multiline: boolean) {
     .min(1)
     .max(max)
     .refine((s) => !hasHiddenCodepoint(s), "contains a hidden or bidi codepoint")
-    .refine((s) => multiline || !NEWLINE_RE.test(s), "must be a single line");
+    .refine((s) => multiline || !/[\t\n]/.test(s), "must be a single line")
+    .refine((s) => !looksLikeCredential(s), "looks like a credential (I10)");
 }
 
 /** Single-line text written by an agent. Rendered as plain text, never as markup (I9). */
@@ -69,20 +104,51 @@ export const IdentitySchema = z
   .strict();
 
 const PATH_CHARS = /^[A-Za-z0-9._\-/@+]+$/;
-const GLOB_CHARS = /^[A-Za-z0-9._\-/@+*?{},[\]!]+$/;
+const GLOB_CHARS = /^[A-Za-z0-9._\-/@+*?{},[\]]+$/;
 
+/**
+ * A path relative to the repo root that names something inside the work tree: no absolute path, no
+ * empty, `.` or `..` segment, nothing under `.git`, and no segment starting with `-` (argument
+ * injection once it reaches `git`).
+ */
 function relative(base: z.ZodString) {
   return base
     .max(300)
-    .refine((p) => !p.startsWith("/"), "relative to the repo root")
-    .refine((p) => !p.split("/").includes(".."), "no .. segment")
-    .refine((p) => !p.split("/").some((seg) => seg.startsWith("-")), "no segment starting with -");
+    .refine((p) => {
+      const segments = p.split("/");
+      return segments.every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-"));
+    }, "relative, with no empty, ., .. or -leading segment")
+    .refine((p) => !p.split("/").includes(".git"), "nothing under .git");
 }
 
 /** A file path inside the repo. */
 export const RepoPathSchema = relative(z.string().regex(PATH_CHARS, "plain path characters"));
-/** A glob inside the repo (`allowed_paths`, `protected_paths`). */
-export const RepoGlobSchema = relative(z.string().regex(GLOB_CHARS, "plain glob characters"));
+
+/**
+ * A glob inside the repo (`allowed_paths`, `protected_paths`). `GLOB_CHARS` has no `!`: in most
+ * matchers a leading one negates, and one entry would turn a scope into «everything except». At most 4 brace groups and
+ * none nested, so expansion stays small (`{a,b}` x 60 is 2^60 patterns).
+ */
+export const RepoGlobSchema = relative(z.string().regex(GLOB_CHARS, "plain glob characters"))
+  .refine((g) => (g.match(/\{/g) ?? []).length <= 4, "at most 4 brace groups")
+  .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces");
+
+/**
+ * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no
+ * segment starting with `.` or ending in `.lock`, no `@{`, not `HEAD`.
+ */
+export const GitRefSchema = z
+  .string()
+  .regex(/^(?!-)[A-Za-z0-9._/-]{1,200}$/, "plain ref characters")
+  .refine((r) => r.split("/").every((seg) => seg !== "" && !seg.startsWith(".") && !seg.endsWith(".lock")), "a well-formed ref")
+  .refine((r) => !r.includes("..") && !r.endsWith(".") && r !== "HEAD" && r !== "@", "a well-formed ref");
+
+/**
+ * The name of an entry in the repo's closed command list (`desk.config.json`), never a command: the
+ * desk runs the entry it names, so free text here would be a shell injection. Membership in the list
+ * is checked by the server (RELE-7), which is the one place that reads the config.
+ */
+export const CommandIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,40}$/, "a command id from desk.config.json");
 
 /** A pull request on GitHub, the only forge the MVP judges. */
 export const PullRequestUrlSchema = z
