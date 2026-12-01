@@ -7,17 +7,24 @@
  *
  * It pins the binary's whole MCP surface, not just the tools: `initialize` announces exactly the
  * `tools` capability and no `instructions` (text a client hands the model); `tools/list`, followed
- * through every `nextCursor` page, is EXACTLY `EXPECTED_TOOLS` (not a superset); and the prompt and
- * resource methods answer «method not found» (-32601), announced or not. A tool, prompt, resource or
- * instruction nobody expected is as much a change of contract as a missing tool (RELE-25, RELE-26).
+ * through every `nextCursor` page, is EXACTLY `EXPECTED_TOOLS` (not a superset); a `tools/call` of a
+ * name that is not listed fails (a tool can be callable without being listed); and the prompt,
+ * resource and completion methods answer «method not found» (-32601), announced or not. A tool,
+ * prompt, resource or instruction nobody expected is as much a change of contract as a missing tool
+ * (RELE-25, RELE-26, RELE-10).
+ *
+ * The binary refuses to start without its configuration, so the smoke gives it one that points at a
+ * port where nothing listens: no step here calls a listed tool, so nothing reaches a desk.
  */
 
 import { spawn } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The desk's tools. Empty until RELE-10 binds the desk; that trajectory extends this list. */
-const EXPECTED_TOOLS = [];
+/** The desk's tools (RELE-10). `desk_submit` joins them with the judge. */
+const EXPECTED_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"];
+/** Names that must not be callable: RELE-1's retired tools, and the one that waits for the judge. */
+const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result", "desk_submit"];
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -29,11 +36,22 @@ const UNSERVED = [
   ["resources/list", {}],
   ["resources/read", { uri: "relevo://smoke" }],
   ["resources/templates/list", {}],
+  ["completion/complete", { ref: { type: "ref/prompt", name: "smoke" }, argument: { name: "a", value: "" } }],
 ];
+/** A configuration that is valid and reaches nothing: port 9 (discard) on this machine. */
+const SMOKE_ENV = {
+  RELEVO_DESK_URL: "http://127.0.0.1:9",
+  RELEVO_TOKEN: `rlv_${"0".repeat(43)}`,
+  RELEVO_MODEL: "smoke",
+  RELEVO_HARNESS: "smoke",
+};
 /** More pages than any real tool list needs: a cursor that never ends is a failure, not a hang. */
 const MAX_PAGES = 50;
 
-const child = spawn("node", [join(ROOT, "dist/index.js")], { stdio: ["pipe", "pipe", "pipe"] });
+const child = spawn("node", [join(ROOT, "dist/index.js")], {
+  stdio: ["pipe", "pipe", "pipe"],
+  env: { ...process.env, ...SMOKE_ENV },
+});
 
 let err = "";
 child.stderr.on("data", (chunk) => {
@@ -108,6 +126,10 @@ const expected = [...EXPECTED_TOOLS].sort();
 if (JSON.stringify(announced) !== JSON.stringify(expected)) {
   fail(`expected tools [${expected.join(", ")}] and the server announced [${announced.join(", ")}]`);
 }
+for (const name of UNLISTED) {
+  const response = await request("tools/call", { name, arguments: {} });
+  if (response.error === undefined && response.result?.isError !== true) fail(`the unlisted tool ${name} answered a call`);
+}
 for (const [method, params] of UNSERVED) {
   const code = (await request(method, params)).error?.code;
   if (code !== METHOD_NOT_FOUND) fail(`${method} should be method not found and answered ${code ?? "a result"}`);
@@ -116,7 +138,7 @@ for (const [method, params] of UNSERVED) {
 clearTimeout(timer);
 console.log(
   `smoke: the binary starts, announces only tools, exactly the ${expected.length} expected, ` +
-    "no instructions, and serves no prompts or resources.",
+    "no instructions, no unlisted tool answers, and serves no prompts, resources or completion.",
 );
 // Closing stdin ends the stdio transport and, with it, the process.
 child.stdin.end();

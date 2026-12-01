@@ -9,7 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { HandleSchema } from "../primitives.js";
+import { HandleSchema, TokenFormatSchema } from "../primitives.js";
 import { openDeskDb } from "./sqlite-schema.js";
 
 export const TokenScopeSchema = z.enum(["agent", "reader", "human"]);
@@ -25,8 +25,6 @@ export const TOKEN_BYTES = 32;
  * contract refuses any field that carries one (`looksLikeCredential`), and so do secret scanners.
  */
 export const TOKEN_PREFIX = "rlv_";
-/** What a presented token may look like before it is even hashed. */
-export const TokenFormatSchema = z.string().regex(/^rlv_[A-Za-z0-9_-]{43}$/);
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");

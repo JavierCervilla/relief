@@ -1,5 +1,5 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9) and who may call each. `submit`,
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10) and who may call each. `submit`,
  * `submissions/:id` (the judge, RELE-11…13) and `POST /units` (needs a real runner) come later.
  */
 
@@ -7,12 +7,14 @@ import { UnitIdSchema } from "../desk/primitives.js";
 import { BeatRequestSchema, NextRequestSchema, ReleaseRequestSchema, StatusResponseSchema } from "../desk/protocol.js";
 import { UnitSchema } from "../desk/unit.js";
 import { unitForAgent } from "./agent-view.js";
+import { attemptsHandler } from "./attempts.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route } from "./route-types.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
 const UNITS_PREFIX = "/desk/v1/units/";
+const ATTEMPTS_SUFFIX = "/attempts";
 const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
 
@@ -55,10 +57,15 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
 ]);
 const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
+/** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */
+const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
 
 export function matchRoute(method: string, pathname: string): { route: Route; param: string } | null {
   const exact = ROUTES.get(`${method} ${pathname}`);
   if (exact !== undefined) return { route: exact, param: "" };
+  if (method === "GET" && pathname.startsWith(UNITS_PREFIX) && pathname.endsWith(ATTEMPTS_SUFFIX)) {
+    return { route: ATTEMPTS_ROUTE, param: pathname.slice(UNITS_PREFIX.length, -ATTEMPTS_SUFFIX.length) };
+  }
   if (method === "GET" && pathname.startsWith(UNITS_PREFIX)) {
     return { route: UNIT_ROUTE, param: pathname.slice(UNITS_PREFIX.length) };
   }

@@ -22,6 +22,7 @@ import {
   Timestamp,
   UnitIdSchema,
   IdentitySchema,
+  looksLikeCredential,
   untrustedBlock,
   untrustedLine,
 } from "./primitives.js";
@@ -65,6 +66,15 @@ export const NextRequestSchema = z
     another: z.boolean().optional(),
   })
   .strict();
+
+/**
+ * `Idempotency-Key` of `next`, bounded: a UUID fits, a paragraph does not. It is stored with the
+ * lease, so something shaped like a credential (a desk token, say) is refused here too.
+ */
+export const IdempotencyKeySchema = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{8,128}$/)
+  .refine((key) => !looksLikeCredential(key));
 
 export const NoLeaseWhySchema = z.enum(["no_units", "review_queue_full", "concurrency_cap", "cooldown"]);
 

@@ -73,10 +73,10 @@ describe("A11 · required_checks pinned to ci.yml under a matrix variation", () 
     () => {
       const status = withCopy(
         (dir) => {
-          // CI variation: the shard leaves the name. GitHub then reports «… roja (1)» … «(4)».
+          // CI variation: the shard leaves the name. GitHub then reports «… roja (1)» … «(6)».
           rewrite(
             join(dir, ".github/workflows/ci.yml"),
-            "name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)",
+            "name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/6)",
             "name: Gate · la batería sabe ponerse roja",
           );
           const config = join(dir, "desk.config.json");

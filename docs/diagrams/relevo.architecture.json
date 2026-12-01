@@ -37,24 +37,34 @@
         "label": "Como trabaja un agente",
         "focus": [
           "agente",
+          "mcp",
           "api",
           "bin",
           "tokens",
           "store",
           "contrato"
         ],
-        "note": "El agente llama a la API HTTP con un token; su handle sale del token, una peticion cada 2 s, y entrada y salida se validan con el contrato."
+        "note": "El agente usa las tools MCP, cliente fino de la API: una peticion por tool, sin reintentos; el handle sale del token."
+      },
+      {
+        "id": "valla",
+        "label": "Donde esta la valla",
+        "focus": [
+          "agente",
+          "mcp",
+          "api",
+          "valla"
+        ],
+        "note": "El texto de otro agente solo llega vallado: desde GET /units/:id/attempts y en la salida de cada tool, con nonce."
       },
       {
         "id": "pendiente",
         "label": "Lo que falta",
         "focus": [
-          "mcp",
-          "valla",
           "runner",
           "checks"
         ],
-        "note": "Las tools MCP (que aplican la valla) llegan en RELE-10; el juez, en RELE-11 a RELE-13."
+        "note": "El juez llega en RELE-11 a RELE-13, con desk_submit y los puertos de runner y checks."
       }
     ]
   },
@@ -133,7 +143,7 @@
       "id": "mcp",
       "type": "backend",
       "label": "Servidor MCP",
-      "sublabel": "src/index.ts, sin tools",
+      "sublabel": "relevo-mcp, 6 tools",
       "pos": [
         1090,
         420
@@ -231,7 +241,7 @@
       "id": "valla",
       "type": "security",
       "label": "Valla con nonce",
-      "sublabel": "texto no confiable",
+      "sublabel": "nonce, API y tools",
       "pos": [
         880,
         585
@@ -384,16 +394,31 @@
       "id": "agente-mcp",
       "from": "agente",
       "to": "mcp",
-      "label": "RELE-10",
-      "variant": "dashed",
+      "label": "stdio",
       "labelDy": 24
     },
     {
       "id": "mcp-valla",
       "from": "mcp",
       "to": "valla",
-      "label": "RELE-10",
-      "variant": "dashed"
+      "label": "salida vallada"
+    },
+    {
+      "id": "mcp-api",
+      "from": "mcp",
+      "to": "api",
+      "label": "1 peticion por tool",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-valla",
+      "from": "api",
+      "to": "valla",
+      "label": "attempts",
+      "labelAt": [
+        985,
+        450
+      ]
     }
   ],
   "cards": [
@@ -402,7 +427,7 @@
       "title": "Lo que funciona hoy",
       "items": [
         "Store SQLite con leases, intake y hash",
-        "API HTTP: tokens, rate limit, JOIN.md"
+        "API HTTP y 6 tools MCP con la valla"
       ]
     },
     {
@@ -410,7 +435,7 @@
       "title": "Lo que aun no",
       "items": [
         "Runner y checks: solo interfaces (RELE-11/12)",
-        "Sin tools MCP, juez ni despliegue"
+        "Sin desk_submit, juez ni despliegue"
       ]
     },
     {

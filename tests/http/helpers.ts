@@ -8,6 +8,7 @@ import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
 import { loadJoin } from "../../src/http/join.js";
 import { RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
+import type { Join } from "../../src/http/route-types.js";
 import { createDeskHttpServer } from "../../src/http/server.js";
 import { Clock } from "../desk/store/helpers.js";
 
@@ -45,9 +46,14 @@ export class DeskHttp {
   readonly server: Server;
   port = 0;
 
-  constructor(store?: DeskStore) {
+  /** The JOIN.md the server serves; a test may change it in place to make a client's copy outdated. */
+  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
-    this.server = createDeskHttpServer({ store: this.store, tokens: this.tokens, join: JOIN, clock: () => new Date(this.ms) });
+    this.server = createDeskHttpServer({ store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms) });
+  }
+
+  get url(): string {
+    return `http://127.0.0.1:${this.port}`;
   }
 
   static async start(store?: DeskStore): Promise<DeskHttp> {

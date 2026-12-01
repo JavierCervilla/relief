@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 
-import { looksLikeCredential } from "../desk/primitives.js";
 import {
   BeatResponseSchema,
   GoneResponseSchema,
+  IdempotencyKeySchema,
   NextResponseSchema,
   ReleasedResponseSchema,
   type BeatRequestSchema,
@@ -15,15 +15,6 @@ import { unitForAgent } from "./agent-view.js";
 import { single } from "./auth.js";
 import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
-
-/**
- * `Idempotency-Key`, bounded: a UUID fits, a paragraph does not. It is stored with the lease, so
- * something shaped like a credential (a desk token, say) is refused here too.
- */
-export const IdempotencyKeySchema = z
-  .string()
-  .regex(/^[A-Za-z0-9_-]{8,128}$/)
-  .refine((key) => !looksLikeCredential(key));
 
 const GONE_STATUS = 410;
 const NO_SUCH_LEASE = "no such lease of yours";

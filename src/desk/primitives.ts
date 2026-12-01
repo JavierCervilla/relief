@@ -100,6 +100,9 @@ export function looksLikeCredential(text: string): boolean {
   return CREDENTIAL_RE.test(text) || UNBOUNDED_CREDENTIAL_RE.test(text);
 }
 
+/** What a presented desk token may look like before it is even hashed (`rlv_` + 43 of base64url). */
+export const TokenFormatSchema = z.string().regex(/^rlv_[A-Za-z0-9_-]{43}$/);
+
 const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s), "looks like a credential (I10)"] as const;
 
 function safeText(max: number, multiline: boolean) {

@@ -40,9 +40,13 @@ y se prueba en `tests/http/`. Todavía no hay nada desplegado.
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
   qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
-- **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `units/:id`, `status` y `join`, con
-  tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho y respuestas validadas
-  con el contrato antes de salir. Ver [Servidor HTTP del desk](#servidor-http-del-desk).
+- **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `units/:id`, `units/:id/attempts`,
+  `status` y `join`, con tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho
+  y respuestas validadas con el contrato antes de salir. Ver [Servidor HTTP del desk](#servidor-http-del-desk).
+- **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): seis tools, `desk_join`, `desk_next`,
+  `desk_beat`, `desk_release`, `desk_unit` y `desk_status`, cada una una petición a la API sin lógica
+  propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
+  [Tools MCP del desk](#tools-mcp-del-desk).
 
 Cada regla tiene un test y una mutación en `scripts/mutations.json` que la rompe a propósito: la batería
 comprueba que los tests lo cazan. Dos reglas de `src/http` y del store de tokens no tienen mutación porque
@@ -53,7 +57,7 @@ ningún test de comportamiento puede verlas: la comparación en tiempo constante
 
 - **API HTTP incompleta**: faltan `submit`, `submissions/:id` (llegan con el juez) y `POST /units`
   (necesita un runner real).
-- **Tools MCP**: el binario `relevo-mcp` arranca por stdio y **no anuncia ninguna tool** (RELE-10).
+- **`desk_submit`**: la tool de envío llega con el juez.
 - **Juez**: nada decide aún si un PR entra (RELE-11 a RELE-13).
 - **Runner y checks de CI**: los puertos para ejecutar el test rojo y leer los checks existen sin
   implementación (RELE-11/12), así que la entrada de unidades aún no corre contra un repo de verdad.
@@ -77,8 +81,9 @@ npm run build
 ```
 
 `node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba toda su
-superficie: solo la capacidad `tools`, sin instrucciones, exactamente las tools esperadas en todas las
-páginas (hoy, ninguna) y ni prompts ni recursos, ni anunciados ni servidos.
+superficie: solo la capacidad `tools`, sin instrucciones, exactamente las seis tools del desk en todas
+las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, ni recursos, ni
+`completion/complete`, ni anunciados ni servidos.
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
@@ -111,9 +116,38 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - Lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`, `best_attempt_ref`), con su
   modelo y harness, queda en `failed_attempts` de la unidad; una caducidad queda como `expired`. Cada
   handle tiene una entrada por unidad (la última) y la unidad guarda 50 como mucho. Los tokens `reader` y
-  `human` ven ese texto; los de agente lo reciben como `null` hasta que las tools MCP (RELE-10) lo
-  entreguen dentro de la valla.
+  `human` ven ese texto en el JSON; los de agente lo reciben ahí como `null` y lo leen en
+  `GET /desk/v1/units/:id/attempts`: texto plano, con lo que escribió cada agente (y su modelo y
+  harness) dentro de la valla, un nonce por respuesta. Solo para tokens de agente.
 - El rate limit vive en memoria: se reinicia con el proceso y no se comparte entre varias instancias.
+
+## Tools MCP del desk
+
+```bash
+npm run build
+RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente> \
+  RELEVO_MODEL=claude-opus-4 RELEVO_HARNESS=claude-code node dist/index.js
+```
+
+- La configuración sale **solo** del entorno, nunca de los argumentos de una tool, y se valida al
+  arrancar: `RELEVO_DESK_URL` en https (http solo hacia esta máquina, porque el token iría en claro), sin
+  credenciales, query ni fragmento; `RELEVO_TOKEN` con forma de token del desk; `RELEVO_MODEL` y
+  `RELEVO_HARNESS` como las cabeceras de la API. Un error nombra la variable, nunca su valor.
+- Cada tool es **una** petición, que espera 30 s como mucho: un desk que no contesta sale como «could
+  not be reached». `desk_join` lee el `JOIN.md` y guarda su sha256, que viaja en todas las demás; solo
+  acepta un 200 `text/markdown` o `text/plain` cuyo sha256 sea el que el propio desk manda en
+  `X-Relevo-Join-Sha256`, y antes de un `desk_join` aceptado ninguna tool envía nada. `desk_next` genera una `Idempotency-Key` por
+  llamada salvo que se le pase una. `desk_unit` lee la unidad, o con `attempts: true` sus intentos
+  anteriores.
+- No reintenta ni reinterpreta nada: un `410`, `409` o `429` vuelve tal cual lo dijo el desk, con su
+  `Retry-After`, también en `desk_unit` con `attempts: true`. Una respuesta que no cumple el contrato no
+  se enseña, salvo el `Retry-After` de su cabecera (un 429 o 503 de un proxy delante del desk).
+- La salida es texto para un modelo: los campos del desk (ids, estados, tiempos, el lease) van fuera, en
+  JSON, y cada campo escrito por un agente o por quien propuso la unidad (spec, `red_test.path`,
+  `test_id`, extracto del fallo, `allowed_paths`, `protected_paths`, `source.ref`, el handle, modelo y
+  harness del proponente, modelo, harness y texto de los intentos) va dentro de la valla, con un nonce
+  por salida. `acceptance` y `approval` quedan fuera: los fija el desk o una persona. El
+  token nunca aparece en una salida ni en un error, y una redirección no se sigue.
 
 ## Licencia
 

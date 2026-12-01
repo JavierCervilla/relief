@@ -1,21 +1,29 @@
 /**
  * The MCP surface of the desk server, over an in-memory transport: only the `tools` capability, no
- * `instructions`, no tools on any `tools/list` page, and prompts and resources not served. The smoke (`scripts/smoke.mjs`) pins the same on the built
- * binary, with the exact tool list; this is the fast copy the mutation battery runs.
+ * `instructions`, exactly the six desk tools on every `tools/list` page, an unlisted tool not
+ * callable, and prompts, resources and completion not served. The smoke (`scripts/smoke.mjs`) pins
+ * the same on the built binary; this is the fast copy the mutation battery runs.
  */
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { ErrorCode, McpError, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { createDeskServer } from "../../src/server.js";
+
+const SIX = ["desk_beat", "desk_join", "desk_next", "desk_release", "desk_status", "desk_unit"];
+/** RELE-1's retired tools, and the one that waits for the judge. */
+const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result", "desk_submit"];
+/** Nothing listens on port 9; no test here reaches the network. */
+const CONFIG = { deskUrl: "http://127.0.0.1:9", token: `rlv_${"A".repeat(43)}`, model: "m", harness: "h" };
 
 let client: Client;
 
 beforeEach(async () => {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createDeskServer().connect(serverSide);
+  await createDeskServer(CONFIG).connect(serverSide);
   client = new Client({ name: "surface-test", version: "0" });
   await client.connect(clientSide);
 });
@@ -26,6 +34,18 @@ const codeOf = (promise: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => (error instanceof McpError ? error.code : error),
   );
 
+async function allTools(): Promise<Tool[]> {
+  const tools: Tool[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 50; page++) {
+    const result = await client.listTools(cursor === undefined ? {} : { cursor });
+    tools.push(...result.tools);
+    cursor = result.nextCursor;
+    if (cursor === undefined) return tools;
+  }
+  throw new Error("tools/list never ended");
+}
+
 describe("desk MCP surface", () => {
   it("announces the tools capability and nothing else", () => {
     expect(Object.keys(client.getServerCapabilities() ?? {})).toEqual(["tools"]);
@@ -35,24 +55,33 @@ describe("desk MCP surface", () => {
     expect(client.getInstructions()).toBeUndefined();
   });
 
-  it("lists no tools, following every nextCursor page", async () => {
-    const names: string[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < 50; page++) {
-      const result = await client.listTools(cursor === undefined ? {} : { cursor });
-      names.push(...result.tools.map((tool) => tool.name));
-      cursor = result.nextCursor;
-      if (cursor === undefined) break;
-    }
-    expect(cursor).toBeUndefined();
-    expect(names).toEqual([]);
+  it("lists exactly the six desk tools, following every nextCursor page", async () => {
+    expect((await allTools()).map((tool) => tool.name).sort()).toEqual(SIX);
   });
 
-  it("does not serve prompts or resources: every such method is «method not found»", async () => {
+  it("every input schema is closed and has no handle: who calls is the token's business", async () => {
+    for (const tool of await allTools()) {
+      expect({ tool: tool.name, closed: tool.inputSchema.additionalProperties }).toEqual({ tool: tool.name, closed: false });
+      expect(Object.keys(tool.inputSchema.properties ?? {})).not.toContain("handle");
+    }
+    const out = await client.callTool({ name: "desk_status", arguments: { handle: "alice" } });
+    expect(out.isError).toBe(true);
+  });
+
+  it("an unlisted tool cannot be called", async () => {
+    for (const name of UNLISTED) {
+      const out = await client.callTool({ name, arguments: {} }).catch((error: unknown) => ({ isError: true, error }));
+      expect({ name, isError: out.isError }).toEqual({ name, isError: true });
+    }
+  });
+
+  it("does not serve prompts, resources or completion: every such method is «method not found»", async () => {
     expect(await codeOf(client.listPrompts())).toBe(ErrorCode.MethodNotFound);
     expect(await codeOf(client.getPrompt({ name: "x" }))).toBe(ErrorCode.MethodNotFound);
     expect(await codeOf(client.listResources())).toBe(ErrorCode.MethodNotFound);
     expect(await codeOf(client.readResource({ uri: "relevo://x" }))).toBe(ErrorCode.MethodNotFound);
     expect(await codeOf(client.listResourceTemplates())).toBe(ErrorCode.MethodNotFound);
+    const complete = { method: "completion/complete", params: { ref: { type: "ref/prompt", name: "x" }, argument: { name: "a", value: "" } } };
+    expect(await codeOf(client.request(complete, z.unknown()))).toBe(ErrorCode.MethodNotFound);
   });
 });
