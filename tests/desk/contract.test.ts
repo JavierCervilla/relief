@@ -191,6 +191,20 @@ describe("refs, globs and commands that reach git or a shell", () => {
     },
   );
 
+  // 2^16 alternatives, refused without expanding, so nothing is ever built: the expansion check
+  // runs first and the other checks see no patterns. Not 2^60: under the mutation that removes the
+  // guard it would never return and hang the battery. The pattern count is the measure, not time.
+  it("a glob with a huge brace product is refused without expanding it", () => {
+    const started = performance.now();
+    expect(RepoGlobSchema.safeParse("{a,b}".repeat(16)).success).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
+    expect(() => RepoGlobSchema.safeParse(glob)).not.toThrow();
+    expect(RepoGlobSchema.safeParse(glob).success).toBe(false);
+  });
+
   it("a glob accepts ordinary patterns", () => {
     expect(RepoGlobSchema.safeParse("src/{store,api}/**/*.ts").success).toBe(true);
     expect(RepoGlobSchema.safeParse("{a,b,c,d,e,f,g,h}/{a,b,c,d,e,f,g,h}").success).toBe(true);

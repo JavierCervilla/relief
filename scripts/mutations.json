@@ -427,13 +427,6 @@
     "to": "true || !/[\\t\\n]/.test(s)"
   },
   {
-    "id": "DK10",
-    "what": "RELE-5 — paths accept ..",
-    "file": "src/desk/primitives.ts",
-    "from": "seg !== \"..\" && ",
-    "to": ""
-  },
-  {
     "id": "DK5",
     "what": "RELE-5 I9 — the filter forgets U+2028/U+2029 (line and paragraph separators)",
     "file": "src/desk/primitives.ts",
@@ -474,13 +467,6 @@
     "file": "src/desk/primitives.ts",
     "from": "!looksLikeCredential(s)",
     "to": "true || !looksLikeCredential(s)"
-  },
-  {
-    "id": "DK17",
-    "what": "RELE-5 — paths may point inside .git",
-    "file": "src/desk/primitives.ts",
-    "from": "!p.split(\"/\").some(isGitDirName)",
-    "to": "true"
   },
   {
     "id": "DK18",
@@ -581,13 +567,6 @@
     "to": ""
   },
   {
-    "id": "DK32",
-    "what": "RELE-5 — .git is only refused in lower case",
-    "file": "src/desk/primitives.ts",
-    "from": "segment.toLowerCase().replace(",
-    "to": "segment.replace("
-  },
-  {
     "id": "DK33",
     "what": "RELE-5 — a lease may outlive its max_until",
     "file": "src/desk/protocol.ts",
@@ -605,7 +584,7 @@
     "id": "DK35",
     "what": "RELE-5 — the credential filter loses its left boundary (kebab-case words read as keys)",
     "file": "src/desk/primitives.ts",
-    "from": "String.raw`(?<![A-Za-z0-9_-])(?:` +",
+    "from": "String.raw`(?<![A-Za-z0-9])(?:` +",
     "to": "String.raw`(?:` +"
   },
   {
@@ -616,32 +595,11 @@
     "to": ""
   },
   {
-    "id": "DK37",
-    "what": "RELE-5 I10 — paths and globs carry a credential verbatim",
-    "file": "src/desk/primitives.ts",
-    "from": "    .refine((p) => !p.split(\"/\").some(isGitDirName), \"nothing under .git\")\n    .refine(...NO_CREDENTIAL);",
-    "to": "    .refine((p) => !p.split(\"/\").some(isGitDirName), \"nothing under .git\");"
-  },
-  {
-    "id": "DK38",
-    "what": "RELE-5 — a glob reaches .git through metacharacters",
-    "file": "src/desk/primitives.ts",
-    "from": "  .refine((g) => !g.split(\"/\").some(globCanNameGitDir), \"nothing under .git\");",
-    "to": ";"
-  },
-  {
     "id": "DK39",
     "what": "RELE-5 I1 — a lease may predate its unit's approval",
     "file": "src/desk/protocol.ts",
     "from": "unit.approval && Date.parse(unit.approval.approved_at) > Date.parse(lease.issued_at)",
     "to": "false as boolean"
-  },
-  {
-    "id": "DK40",
-    "what": "RELE-5 I9 — any ZWJ is exempt, not only between pictographs",
-    "file": "src/desk/primitives.ts",
-    "from": ".replace(EMOJI_ZWJ_RE, \"\")",
-    "to": ".replace(/\\u200d/gu, \"\")"
   },
   {
     "id": "DK41",
@@ -651,10 +609,73 @@
     "to": "if (false as boolean) issue("
   },
   {
+    "id": "DK10",
+    "what": "RELE-5 — paths accept ..",
+    "file": "src/desk/primitives.ts",
+    "from": "seg !== \".\" && seg !== \"..\" && ",
+    "to": "seg !== \".\" && "
+  },
+  {
+    "id": "DK17",
+    "what": "RELE-5 — paths may point inside .git",
+    "file": "src/desk/primitives.ts",
+    "from": " && !isGitDirName(seg));",
+    "to": ");"
+  },
+  {
+    "id": "DK32",
+    "what": "RELE-5 — .git is only refused in lower case",
+    "file": "src/desk/primitives.ts",
+    "from": "segment.toLowerCase().replace(",
+    "to": "segment.replace("
+  },
+  {
+    "id": "DK37",
+    "what": "RELE-5 I10 — paths carry a credential verbatim",
+    "file": "src/desk/primitives.ts",
+    "from": "  .refine(isInsideWorkTree, INSIDE_WORK_TREE)\n  .refine(...NO_CREDENTIAL);",
+    "to": "  .refine(isInsideWorkTree, INSIDE_WORK_TREE);"
+  },
+  {
+    "id": "DK38",
+    "what": "RELE-5 — a glob segment reaches .git through wildcards or classes",
+    "file": "src/desk/primitives.ts",
+    "from": "  return re.test(\".git\") || re.test(\".git.\");",
+    "to": "  return false;"
+  },
+  {
     "id": "DK42",
     "what": "RELE-5 — .git. (NTFS alias) passes",
     "file": "src/desk/primitives.ts",
     "from": ".replace(/\\.+$/, \"\") === \".git\"",
     "to": " === \".git\""
+  },
+  {
+    "id": "DK43",
+    "what": "RELE-5 — the glob checks expand an unbounded brace product (CPU)",
+    "file": "src/desk/primitives.ts",
+    "from": "return braceExpansion(glob) <= MAX_GLOB_EXPANSION ? expandBraces(glob) : [];",
+    "to": "return expandBraces(glob);"
+  },
+  {
+    "id": "DK44",
+    "what": "RELE-5 — a malformed character class throws out of safeParse",
+    "file": "src/desk/primitives.ts",
+    "from": "  } catch {\n    return null;\n  }",
+    "to": "  } finally {\n    // no-op\n  }"
+  },
+  {
+    "id": "DK45",
+    "what": "RELE-5 — braces expand per segment again ({.git/hooks,src}/* and {,src}/x pass)",
+    "file": "src/desk/primitives.ts",
+    "from": "expansions(g).every(isSafePattern)",
+    "to": "g.split(\"/\").every((seg) => expansions(seg).every(isSafePattern))"
+  },
+  {
+    "id": "DK46",
+    "what": "RELE-5 I9 — ZWJ between pictographs exempt again (hidden bit channel)",
+    "file": "src/desk/primitives.ts",
+    "from": "const visible = text.replace(LINE_BREAKS_RE, \"\");",
+    "to": "const visible = text.replace(LINE_BREAKS_RE, \"\").replace(/(?<=\\p{Extended_Pictographic})\\u200d(?=\\p{Extended_Pictographic})/gu, \"\");"
   }
 ]

@@ -114,9 +114,13 @@ describe("A11 JSON Schema vs Zod — the schema says it is the shape, not the ru
   });
 });
 
-describe("A2 over-block — legitimate text a maintainer writes", () => {
-  it("a ZWJ emoji sequence is accepted, as the repo's unicode gate allows it", () => {
-    expect(ok(untrustedLine(600), "Thanks \u{1F468}\u200D\u{1F4BB}")).toBe(true);
+describe("A2 — zero-width joiners", () => {
+  // Decision (RELE-5 round 4): every ZWJ is refused, also between pictographs. The exemption the
+  // repo's unicode gate makes cannot tell a real emoji sequence from two glyphs with an invisible
+  // joiner between them, which is a hidden bit per pair (adversarial round 2). Stricter than the gate,
+  // on purpose: a unit spec loses an emoji, not a meaning.
+  it("every ZWJ is refused, even between pictographs", () => {
+    expect(ok(untrustedLine(600), "Thanks \u{1F468}\u200D\u{1F4BB}")).toBe(false);
     expect(ok(untrustedLine(600), "a\u200Db")).toBe(false);
   });
 
@@ -181,5 +185,36 @@ describe("attacks that held", () => {
 
   it("every definition still validates its own examples", () => {
     expect(ok(DEFINITIONS.NextResponse, example("NextResponse.leased.json"))).toBe(true);
+  });
+});
+
+describe("Round 2 — re-attack on the fixes of db38a04", () => {
+  it("A1 a brace group that spans a / cannot reach .git", () => {
+    // Braces expand before the path is split: `{.git/hooks,src}/*` is `.git/hooks/*` and `src/*`
+    // (node's path.matchesGlob matches `.git/hooks/x` with it). The fix expands per segment.
+    expect(ok(RepoGlobSchema, "{.git/hooks,src}/*")).toBe(false);
+    expect(ok(RepoGlobSchema, "{src,.git/info}/*")).toBe(false);
+  });
+
+  it("A1 a brace alternative cannot make an absolute or -leading segment", () => {
+    // Pre-existing, same root cause: segment rules run before expansion.
+    // `{,src}/x` expands to `/x` (path.matchesGlob("/x", "{,src}/x") is true), `{-rf,src}` to `-rf`.
+    expect(ok(RepoGlobSchema, "{,src}/x")).toBe(false);
+    expect(ok(RepoGlobSchema, "{-rf,src}")).toBe(false);
+  });
+
+  it("A2 I9 a ZWJ between two pictographs that do not join is a hidden bit", () => {
+    // Not an emoji ZWJ sequence: it renders as two separate glyphs and the ZWJ is invisible, so the
+    // presence or absence of one between each pair carries a payload a reviewer cannot see.
+    const bits = "\u{1F600}\u200D\u{1F600}\u{1F600}\u200D\u{1F600}";
+    expect(ok(untrustedLine(600), bits)).toBe(false);
+    expect(ok(untrustedLine(600), "Copyright \u00A9\u200D\u2122")).toBe(false);
+  });
+
+  it("A7 I10 one leading character hides a key from the left boundary", () => {
+    // The boundary class includes `_`, `-` and alphanumerics, so a key glued to one of them passes,
+    // verbatim, in a structured field and in free text.
+    expect(ok(RepoPathSchema, `_${FAKE_KEY}.txt`)).toBe(false);
+    expect(ok(untrustedLine(300), `TOKEN_${FAKE_KEY}`)).toBe(false);
   });
 });

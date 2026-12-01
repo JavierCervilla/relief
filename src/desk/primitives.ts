@@ -32,12 +32,6 @@ const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0xe0100, 0xe01ef],
 ];
 const LINE_BREAKS_RE = /[\t\n]/g;
-/**
- * A zero-width joiner between two pictographs is an emoji sequence (a family, a profession), not a
- * hiding place: the repo's unicode gate exempts it too. Any other ZWJ, and every ZWNJ, stays hidden.
- */
-const EMOJI_ZWJ_RE =
-  /(?<=\p{Extended_Pictographic}(?:\u{fe0f})?\p{Emoji_Modifier}?)\u{200d}(?=\p{Extended_Pictographic})/gu;
 
 function isHiddenCodepoint(cp: number): boolean {
   return HIDDEN_RANGES.some(([from, to]) => cp >= from && cp <= to);
@@ -45,7 +39,7 @@ function isHiddenCodepoint(cp: number): boolean {
 
 /** True when `text` contains a codepoint that hides or reorders what a reader sees. */
 export function hasHiddenCodepoint(text: string): boolean {
-  const visible = text.replace(LINE_BREAKS_RE, "").replace(EMOJI_ZWJ_RE, "");
+  const visible = text.replace(LINE_BREAKS_RE, "");
   if (HIDDEN_CATEGORY_RE.test(visible)) return true;
   for (const ch of visible) if (isHiddenCodepoint(ch.codePointAt(0) ?? 0)) return true;
   return false;
@@ -56,8 +50,9 @@ export function hasHiddenCodepoint(text: string): boolean {
  * meant for one, but free text could carry a pasted key).
  */
 const CREDENTIAL_RE = new RegExp(
-  // Left boundary: «task-runner-…» or «desk-…» is a word, not a key.
-  String.raw`(?<![A-Za-z0-9_-])(?:` +
+  // Left boundary: «task-runner-…» or «desk-…» is a word, not a key. Only a letter or digit counts
+  // as part of a word, so `TOKEN_sk-ant-…` and `x-sk-ant-…` are still caught.
+  String.raw`(?<![A-Za-z0-9])(?:` +
     [
       String.raw`sk-ant-[A-Za-z0-9_-]{8,}`,
       String.raw`sk-[A-Za-z0-9_-]{20,}`,
@@ -137,39 +132,58 @@ const GLOB_CHARS = /^[A-Za-z0-9._\-/@+*?{},[\]]+$/;
  * empty, `.` or `..` segment, nothing under `.git`, and no segment starting with `-` (argument
  * injection once it reaches `git`).
  */
-function relative(base: z.ZodString) {
-  return base
-    .max(300)
-    .refine((p) => {
-      const segments = p.split("/");
-      return segments.every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-"));
-    }, "relative, with no empty, ., .. or -leading segment")
-    .refine((p) => !p.split("/").some(isGitDirName), "nothing under .git")
-    .refine(...NO_CREDENTIAL);
+function isInsideWorkTree(path: string): boolean {
+  return path
+    .split("/")
+    .every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-") && !isGitDirName(seg));
 }
+
+const INSIDE_WORK_TREE = "relative, inside the work tree: no empty, ., .., -leading or .git segment";
 
 /** `.git`, in any case and with the trailing dots Windows drops (`.git.` is `.git` on NTFS). */
 function isGitDirName(segment: string): boolean {
   return segment.toLowerCase().replace(/\.+$/, "") === ".git";
 }
 
-/** The alternatives of a brace-bounded segment, capped: the expansion check rejects the rest. */
-function expandBraces(segment: string, cap = MAX_GLOB_EXPANSION): string[] {
-  const group = /\{([^{}]*)\}/.exec(segment);
-  if (group === null) return [segment];
-  const head = segment.slice(0, group.index);
-  const tail = segment.slice(group.index + group[0].length);
-  return (group[1] ?? "")
-    .split(",")
-    .flatMap((alt) => expandBraces(head + alt + tail, cap))
-    .slice(0, cap);
+/** A file path inside the repo. */
+export const RepoPathSchema = z
+  .string()
+  .max(300)
+  .regex(PATH_CHARS, "plain path characters")
+  .refine(isInsideWorkTree, INSIDE_WORK_TREE)
+  .refine(...NO_CREDENTIAL);
+
+/** Patterns one glob may expand to: the product of its brace groups' alternatives. */
+export const MAX_GLOB_EXPANSION = 64;
+
+function braceExpansion(glob: string): number {
+  const groups = glob.match(/\{[^}]*\}/g) ?? [];
+  return groups.reduce((product, group) => product * group.split(",").length, 1);
+}
+
+function expandBraces(glob: string): string[] {
+  const group = /\{([^{}]*)\}/.exec(glob);
+  if (group === null) return [glob];
+  const head = glob.slice(0, group.index);
+  const tail = glob.slice(group.index + group[0].length);
+  return (group[1] ?? "").split(",").flatMap((alt) => expandBraces(head + alt + tail));
+}
+
+/**
+ * The patterns a glob stands for, braces expanded over the WHOLE glob (a group may span a `/`:
+ * `{.git/hooks,src}/*`). Empty when the product is over the cap, so no caller ever pays for an
+ * expansion the cap refuses: Zod runs every refine even after one has failed.
+ */
+function expansions(glob: string): string[] {
+  return braceExpansion(glob) <= MAX_GLOB_EXPANSION ? expandBraces(glob) : [];
 }
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function globToRegExp(pattern: string): RegExp {
+/** A segment as a RegExp, or null when its character class is malformed (`[z-a]`). */
+function globToRegExp(pattern: string): RegExp | null {
   let source = "";
   for (let i = 0; i < pattern.length; i++) {
     const ch = pattern[i] ?? "";
@@ -181,45 +195,47 @@ function globToRegExp(pattern: string): RegExp {
       i = close;
     } else source += escapeRegExp(ch);
   }
-  return new RegExp(`^${source}$`, "i");
+  try {
+    return new RegExp(`^${source}$`, "i");
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Whether a glob segment can match the `.git` directory: `{.git,src}`, `.git*`, `.gi?`, `[.]git`.
- * A segment that starts with `*` or `?` cannot, because globs do not match a leading dot (`**`
- * stays allowed).
+ * Whether one segment of an expanded glob can match the `.git` directory (`.git*`, `.gi?`,
+ * `[.]git`), or has a malformed class. A segment that starts with `*` or `?` cannot match, because
+ * the judge's matcher must not let a wildcard match a leading dot (`dot: false`, RELE-11); `**`
+ * stays allowed.
  */
-function globCanNameGitDir(segment: string): boolean {
-  return expandBraces(segment).some((alt) => {
-    if (alt.startsWith("*") || alt.startsWith("?")) return false;
-    const re = globToRegExp(alt);
-    return re.test(".git") || re.test(".git.");
-  });
+function segmentIsUnsafe(segment: string): boolean {
+  const re = globToRegExp(segment);
+  if (re === null) return true;
+  if (segment.startsWith("*") || segment.startsWith("?")) return false;
+  return re.test(".git") || re.test(".git.");
 }
 
-/** A file path inside the repo. */
-export const RepoPathSchema = relative(z.string().regex(PATH_CHARS, "plain path characters"));
-
-/** Patterns one glob may expand to: the product of its brace groups' alternatives. */
-export const MAX_GLOB_EXPANSION = 64;
-
-function braceExpansion(glob: string): number {
-  const groups = glob.match(/\{[^}]*\}/g) ?? [];
-  return groups.reduce((product, group) => product * group.split(",").length, 1);
+function isSafePattern(pattern: string): boolean {
+  return isInsideWorkTree(pattern) && !pattern.split("/").some(segmentIsUnsafe);
 }
 
 /**
  * A glob inside the repo (`allowed_paths`, `protected_paths`). `GLOB_CHARS` has no `!`: in most
  * matchers a leading one negates, and one entry would turn a scope into «everything except». Braces
  * are bounded: no nesting, no `..` anywhere (inside braces it is a numeric range, `{1..99999}`), and
- * at most \`MAX_GLOB_EXPANSION\` patterns once expanded, because the judge matches up to 200 globs
- * per proposal.
+ * at most `MAX_GLOB_EXPANSION` patterns once expanded, because the judge matches up to 200 globs
+ * per proposal. Every expanded pattern must be a path inside the work tree with well-formed
+ * classes: `{,src}/x` (absolute), `{-rf,src}` and `{.git/hooks,src}/*` are refused.
  */
-export const RepoGlobSchema = relative(z.string().regex(GLOB_CHARS, "plain glob characters"))
+export const RepoGlobSchema = z
+  .string()
+  .max(300)
+  .regex(GLOB_CHARS, "plain glob characters")
   .refine((g) => !g.includes(".."), "no .. (a numeric brace range)")
   .refine((g) => !/\{[^}]*\{/.test(g), "no nested braces")
   .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns")
-  .refine((g) => !g.split("/").some(globCanNameGitDir), "nothing under .git");
+  .refine((g) => expansions(g).every(isSafePattern), `${INSIDE_WORK_TREE}, well-formed classes`)
+  .refine(...NO_CREDENTIAL);
 
 /**
  * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no
