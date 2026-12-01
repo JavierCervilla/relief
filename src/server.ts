@@ -3,7 +3,7 @@
  *
  * It announces only the `tools` capability, and no tools until RELE-10 binds the desk. Declaring
  * `tools` up front makes `tools/list` answer an empty list instead of «method not found»; prompts
- * and resources are not served at all (RELE-25).
+ * and resources are not served at all, and the client gets no `instructions` (RELE-25, RELE-26).
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";

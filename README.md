@@ -71,8 +71,8 @@ npm run build
 ```
 
 `node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba toda su
-superficie: solo la capacidad `tools`, exactamente las tools esperadas (hoy, ninguna) y ni prompts ni
-recursos.
+superficie: solo la capacidad `tools`, sin instrucciones, exactamente las tools esperadas en todas las
+páginas (hoy, ninguna) y ni prompts ni recursos, ni anunciados ni servidos.
 
 ## Licencia
 

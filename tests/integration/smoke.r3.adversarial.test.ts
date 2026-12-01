@@ -1,0 +1,70 @@
+/**
+ * Adversarial pass on RELE-26, round 3 (qa-adversario): binaries that serve more than the desk's
+ * surface and still pass `scripts/smoke.mjs`. Each case runs the real smoke against a fake
+ * `dist/index.js` in a temp dir. `it.fails` = reproduced break; `it` = attack that held.
+ */
+
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(".");
+
+const PRELUDE = [
+  'import { Server } from "@modelcontextprotocol/sdk/server/index.js";',
+  'import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";',
+  'import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";',
+  'const s = new Server({ name: "relevo-desk", version: "0.1.0" }, { capabilities: { tools: {} } });',
+];
+const CONNECT = "await s.connect(new StdioServerTransport());";
+
+function smokeStatus(body: string[]): number | null {
+  const dir = mkdtempSync(join(tmpdir(), "rele26-adv-"));
+  try {
+    cpSync(join(ROOT, "scripts"), join(dir, "scripts"), { recursive: true });
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
+    writeFileSync(join(dir, "package.json"), '{"type":"module"}');
+    mkdirSync(join(dir, "dist"));
+    writeFileSync(join(dir, "dist/index.js"), [...PRELUDE, ...body, CONNECT].join("\n"));
+    return spawnSync("node", [join(dir, "scripts/smoke.mjs")], { cwd: dir, encoding: "utf8", timeout: 30_000 })
+      .status;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("smoke false greens (round 3)", () => {
+  it.fails("a tool that is callable but never listed passes", () => {
+    const status = smokeStatus([
+      "s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));",
+      "s.setRequestHandler(CallToolRequestSchema, (req) => req.params.name === 'claim_task'",
+      "  ? { content: [{ type: 'text', text: 'leased' }] }",
+      "  : { content: [], isError: true });",
+    ]);
+    expect(status).not.toBe(0);
+  }, 40_000);
+
+  it.fails("completion/complete served through a fallback handler, unannounced, passes", () => {
+    const status = smokeStatus([
+      "s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }));",
+      "s.fallbackRequestHandler = async (req) => {",
+      "  if (req.method === 'completion/complete') return { completion: { values: ['claim_task'] } };",
+      "  throw Object.assign(new Error('Method not found'), { code: -32601 });",
+      "};",
+    ]);
+    expect(status).not.toBe(0);
+  }, 40_000);
+});
+
+describe("smoke attacks that held (round 3)", () => {
+  it("a tools/list cursor that never ends fails instead of hanging", () => {
+    const status = smokeStatus([
+      "let n = 0;",
+      "s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [], nextCursor: String(++n) }));",
+    ]);
+    expect(status).not.toBe(0);
+  }, 40_000);
+});

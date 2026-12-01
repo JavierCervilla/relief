@@ -28,7 +28,7 @@ const safely = (yaml: string, name: string): boolean => {
 };
 
 describe("ciChecks false greens", () => {
-  it.fails("matrix `exclude:` drops a shard GitHub never runs, but its name is accepted", () => {
+  it("matrix `exclude:` drops a shard GitHub never runs, but its name is accepted", () => {
     const yaml =
       HEAD +
       "  shards:\n    name: Shard (${{ matrix.shard }}/2)\n    strategy:\n      matrix:\n" +
@@ -36,7 +36,7 @@ describe("ciChecks false greens", () => {
     expect(accepted(yaml, "Shard (2/2)")).toBe(false);
   });
 
-  it.fails("a job that `needs:` a pull_request-only job is skipped on main, but it is accepted", () => {
+  it("a job that `needs:` a pull_request-only job is skipped on main, but it is accepted", () => {
     const yaml =
       HEAD +
       JOB("pr", "PR only", "    if: github.event_name == 'pull_request'\n") +
@@ -44,23 +44,31 @@ describe("ciChecks false greens", () => {
     expect(accepted(yaml, "Gate")).toBe(false);
   });
 
-  it.fails('a job-level condition under a quoted key, `"if":`, is not seen', () => {
+  it('a job-level condition under a quoted key, `"if":`, is not seen', () => {
     const yaml = HEAD + JOB("gate", "Gate", "    \"if\": github.event_name == 'pull_request'\n");
     expect(accepted(yaml, "Gate")).toBe(false);
   });
 
-  it.fails("a branch filter that negates main after including it, `[main, '!main']`, is read as main", () => {
+  it("a branch filter that negates main after including it, `[main, '!main']`, is read as main", () => {
     const yaml = HEAD.replace('["main"]', "[main, '!main']") + JOB("gate", "Gate");
     expect(accepted(yaml, "Gate")).toBe(false);
   });
 });
 
 describe("ciChecks shapes that held (refused or loud)", () => {
+  // RELE-26 moved ciChecks to a real YAML parser. These four shapes were refused by the hand-written
+  // reader only because it could not read them; each one runs on every push to main, so the parser
+  // now accepts it, which is what GitHub does.
   it.each([
     ["`on:` as a string", HEAD.replace(/on:\n {2}push:\n.*\n {2}pull_request:\n/, "on: push\n")],
     ["`on:` as a list", HEAD.replace(/on:\n {2}push:\n.*\n {2}pull_request:\n/, "on: [push, pull_request]\n")],
     ['quoted `"on":`', HEAD.replace("on:", '"on":')],
     ["`push:` in flow style", HEAD.replace('  push:\n    branches: ["main"]\n', "  push: {branches: [main]}\n")],
+  ])("%s runs on every push to main: accepted", (_what, head) => {
+    expect(accepted(head + JOB("gate", "Gate"), "Gate")).toBe(true);
+  });
+
+  it.each([
     ["block-list branches", HEAD.replace('    branches: ["main"]\n', "    branches:\n      - feature\n")],
     ["a branches line with a comment", HEAD.replace('["main"]', '["dev"] # main')],
   ])("%s: the job is not accepted", (_what, head) => {
@@ -83,12 +91,12 @@ describe("ciChecks shapes that held (refused or loud)", () => {
     expect(accepted(HEAD + JOB("gate", '"Gate: tests"'), "Gate: tests")).toBe(true);
   });
 
-  it("a matrix axis written as a block list throws instead of guessing", () => {
+  it("a matrix axis written as a block list is read as a list (RELE-26: real parser), not guessed", () => {
     const yaml =
       HEAD +
       "  shards:\n    name: S (${{ matrix.shard }})\n    strategy:\n      matrix:\n        shard:\n" +
       "          - 1\n    steps:\n      - run: x\n";
-    expect(() => ciChecks(yaml)).toThrow();
+    expect(ciChecks(yaml)).toEqual([{ name: "S (1)", refused: null }]);
   });
 
   it("a job under an anchored key does not turn a refused job into an accepted one", () => {

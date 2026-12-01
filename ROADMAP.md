@@ -22,6 +22,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `src/desk/fence.ts` con sus mutaciones, y el binario MCP arranca sin tools hasta RELE-10
 - [x] **RELE-25 · Fix forward de la retirada**: `required_checks` solo acepta checks que existen en
       `main`, y el smoke fija toda la superficie MCP del binario
+- [x] **RELE-26 · Fix forward: parser YAML real y superficie MCP completa**: el pin de
+      `required_checks` razona sobre el árbol de `ci.yml`, y el smoke ve instrucciones, páginas y métodos
+      no anunciados
 - [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit
 - [ ] RELE-10 · Tools MCP del desk
 - [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git

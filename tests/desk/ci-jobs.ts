@@ -1,15 +1,22 @@
 /**
  * The check-run names `.github/workflows/ci.yml` produces on a push to `main`, which is the commit
- * intake reads (`baseChecksProblem` on `base_sha`). A job that cannot be shown to produce a check
- * there with a known name is refused, with the reason, instead of guessed:
- * - a matrix job with no `${{ matrix.* }}` in its name: GitHub appends the matrix values to it, in
- *   a format not verified here, so the name is not pinned;
- * - a job with a job-level `if:`: the expression is not evaluated here, and a condition such as
+ * intake reads (`baseChecksProblem` on `base_sha`). The workflow is read with a real YAML parser
+ * (RELE-26: three rounds of a hand-written reader each met a shape that fooled it) and the reasoning
+ * runs over the parsed tree. A job that cannot be shown to produce a check there, with a known name,
+ * is refused with the reason instead of guessed:
+ * - a job with its own `if:`: the expression is not evaluated here, and a condition such as
  *   `github.event_name == 'pull_request'` keeps the job off `main`;
- * - every job, when the workflow does not run on every push to `main` (no `push` trigger, a branch
- *   filter without `main`, or a `paths`/`branches-ignore`/`tags` filter).
- * It reads only the shapes this repo's YAML uses; anything else throws rather than passing.
+ * - a job whose `needs`, followed transitively, reaches a job with `if:`: it is skipped with it;
+ * - a matrix with `include`/`exclude`, or one that is not a map of value lists: the combinations
+ *   GitHub runs are not computed here;
+ * - a matrix job with no `${{ matrix.* }}` in its name: GitHub appends the matrix values to it, in
+ *   a format not verified here;
+ * - every job, when the workflow does not run on every push to `main`: no `push` trigger, a filter
+ *   other than `branches`, a negated (`!`) or glob pattern, or a branch list without `main`.
+ * A document the parser reports errors or warnings for throws.
  */
+
+import { parseDocument } from "yaml";
 
 export interface CiCheck {
   name: string;
@@ -17,87 +24,128 @@ export interface CiCheck {
   refused: string | null;
 }
 
-interface Job {
-  name: string;
-  matrix: Map<string, string[]> | null;
-  condition: string | null;
+type Tree = Record<string, unknown>;
+
+const PLACEHOLDER = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/;
+const EXPRESSION = /\$\{\{/;
+const MATCHES_EVERY_BRANCH = new Set(["*", "**"]);
+const isTree = (value: unknown): value is Tree =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** `on` as a map of event to its settings, from its string, list or map form; null if none of them. */
+function events(on: unknown): Tree | null {
+  if (typeof on === "string") return { [on]: null };
+  if (Array.isArray(on) && on.every((e) => typeof e === "string")) {
+    return Object.fromEntries(on.map((e: string) => [e, null]));
+  }
+  return isTree(on) ? on : null;
 }
 
-const TOP_KEY = /^[\w-]+:/;
-const JOB_KEY = /^ {2}[\w-]+:\s*$/;
-const JOB_NAME = /^ {4}name:\s*(.+?)\s*$/;
-const JOB_IF = /^ {4}if:\s*(.+?)\s*$/;
-const MATRIX = /^ {6}matrix:\s*$/;
-const MATRIX_LIST = /^ {8}([\w-]+):\s*\[(.*)\]\s*$/;
-const PLACEHOLDER = /\$\{\{\s*matrix\.([\w-]+)\s*\}\}/;
-const unquote = (value: string): string => value.trim().replace(/^["']|["']$/g, "");
-
-/** The lines of a top-level block (`on:`, `jobs:`), without its header. */
-function block(lines: string[], key: string): string[] {
-  const start = lines.findIndex((line) => line.startsWith(`${key}:`));
-  if (start === -1) return [];
-  const end = lines.findIndex((line, i) => i > start && TOP_KEY.test(line));
-  return lines.slice(start + 1, end === -1 ? undefined : end);
+function branchesProblem(branches: unknown): string | null {
+  if (!Array.isArray(branches) || !branches.every((b) => typeof b === "string")) {
+    return "push branches is not a list of patterns";
+  }
+  if (branches.some((b: string) => b.startsWith("!"))) return "a negated (!) push branch pattern is not evaluated here";
+  if (branches.some((b: string) => b === "main" || MATCHES_EVERY_BRANCH.has(b))) return null;
+  if (branches.some((b: string) => /[*?+[\]]/.test(b))) return "a glob push branch pattern is not evaluated here";
+  return "push does not include main";
 }
 
 /** Null when the workflow runs on every push to `main`, else why it does not. */
-export function pushToMainProblem(lines: string[]): string | null {
-  const on = block(lines, "on");
-  const push = on.findIndex((line) => /^ {2}push:\s*$/.test(line));
-  if (push === -1) return "the workflow has no `push` trigger, so no check runs on a main commit";
-  const end = on.findIndex((line, i) => i > push && /^ {2}\S/.test(line));
-  const filters = on.slice(push + 1, end === -1 ? undefined : end).filter((l) => /^ {4}\S/.test(l));
-  for (const filter of filters) {
-    const branches = /^ {4}branches:\s*\[(.*)\]\s*$/.exec(filter);
-    if (branches?.[1] === undefined) return `push filter «${filter.trim()}» is not evaluated here`;
-    if (!branches[1].split(",").map(unquote).includes("main")) return "push does not include main";
+export function pushToMainProblem(on: unknown): string | null {
+  const triggers = events(on);
+  if (triggers === null) return "`on` is not a string, a list or a map";
+  if (!("push" in triggers)) return "the workflow has no `push` trigger, so no check runs on a main commit";
+  const push = triggers["push"];
+  if (push === null || push === undefined) return null;
+  if (!isTree(push)) return "the push trigger is not a map";
+  const other = Object.keys(push).find((key) => key !== "branches");
+  if (other !== undefined) return `push filter «${other}» is not evaluated here`;
+  return branchesProblem(push["branches"]);
+}
+
+const needsOf = (job: unknown): string[] => {
+  const needs = isTree(job) ? job["needs"] : undefined;
+  if (needs === undefined) return [];
+  return (Array.isArray(needs) ? needs : [needs]).map(String);
+};
+
+/** The first job reached through `needs` (transitively) that has its own `if:`, or why it is unknown. */
+function conditionalNeed(jobs: Tree, id: string): string | null {
+  const seen = new Set<string>([id]);
+  const queue = needsOf(jobs[id]);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    if (seen.has(next)) continue;
+    seen.add(next);
+    const job = jobs[next];
+    if (!isTree(job)) return `needs «${next}», which is not a job of the workflow`;
+    if ("if" in job) return `needs «${next}», which has a job-level if`;
+    queue.push(...needsOf(job));
   }
   return null;
 }
 
-function readJobs(lines: string[]): Job[] {
-  const jobs: Job[] = [];
-  let current: Job | undefined;
-  for (const line of block(lines, "jobs")) {
-    if (JOB_KEY.test(line)) jobs.push((current = { name: "", matrix: null, condition: null }));
-    if (current === undefined) continue;
-    const name = JOB_NAME.exec(line);
-    if (name?.[1] !== undefined) current.name = unquote(name[1]);
-    const condition = JOB_IF.exec(line);
-    if (condition?.[1] !== undefined) current.condition = condition[1];
-    if (MATRIX.test(line)) current.matrix = new Map();
-    const axis = MATRIX_LIST.exec(line);
-    if (current.matrix && axis?.[1] !== undefined && axis[2] !== undefined) {
-      current.matrix.set(axis[1], axis[2].split(",").map(unquote));
+/** The matrix axes as lists of scalars, or why the matrix is not understood. */
+function matrixAxes(matrix: unknown): Map<string, string[]> | string {
+  if (!isTree(matrix)) return "the matrix is not a map (an expression is not evaluated here)";
+  if ("include" in matrix || "exclude" in matrix) return "matrix include/exclude is not evaluated here";
+  const axes = new Map<string, string[]>();
+  for (const [axis, values] of Object.entries(matrix)) {
+    if (!Array.isArray(values) || values.some((v) => isTree(v) || Array.isArray(v))) {
+      return `matrix axis «${axis}» is not a list of values`;
     }
+    axes.set(axis, values.map(String));
   }
-  return jobs;
+  return axes;
 }
 
-/** A job's name with every `${{ matrix.X }}` expanded, one name per combination. */
-function expand(name: string, matrix: Map<string, string[]>): string[] {
+/** A name with every `${{ matrix.X }}` expanded, one per combination; null if an axis is missing. */
+function expand(name: string, axes: Map<string, string[]>): string[] | null {
   const hit = PLACEHOLDER.exec(name);
   if (hit?.[1] === undefined) return [name];
-  const values = matrix.get(hit[1]);
-  if (values === undefined) throw new Error(`job name uses matrix.${hit[1]}, which has no inline list`);
-  return values.flatMap((value) => expand(name.replace(hit[0], value), matrix));
+  const values = axes.get(hit[1]);
+  if (values === undefined) return null;
+  const names = values.map((value) => expand(name.replace(hit[0], value), axes));
+  return names.some((n) => n === null) ? null : names.flat() as string[];
 }
 
-function jobChecks(job: Job): CiCheck[] {
-  if (job.condition !== null) {
-    return [{ name: job.name, refused: `job-level if: ${job.condition} (not evaluated here)` }];
+const refuse = (name: string, refused: string): CiCheck[] => [{ name, refused }];
+
+function matrixChecks(name: string, matrix: unknown): CiCheck[] {
+  const axes = matrixAxes(matrix);
+  if (typeof axes === "string") return refuse(name, axes);
+  if (!PLACEHOLDER.test(name)) {
+    return refuse(name, "matrix job named without ${{ matrix.* }}: GitHub appends the values");
   }
-  if (job.matrix === null) return [{ name: job.name, refused: null }];
-  if (!PLACEHOLDER.test(job.name)) {
-    return [{ name: job.name, refused: "matrix job named without ${{ matrix.* }}: GitHub appends the values" }];
-  }
-  return expand(job.name, job.matrix).map((name) => ({ name, refused: null }));
+  const names = expand(name, axes);
+  if (names === null) return refuse(name, "the name uses a matrix axis the matrix does not list");
+  if (names.some((n) => EXPRESSION.test(n))) return refuse(name, "an expression in the name is not evaluated here");
+  return names.map((n) => ({ name: n, refused: null }));
+}
+
+function jobChecks(jobs: Tree, id: string): CiCheck[] {
+  const job = jobs[id];
+  if (!isTree(job)) return refuse(id, "the job is not a map");
+  const name = job["name"] ?? id;
+  if (typeof name !== "string") return refuse(id, "the job name is not a string");
+  if ("if" in job) return refuse(name, `job-level if: ${String(job["if"])} (not evaluated here)`);
+  const need = conditionalNeed(jobs, id);
+  if (need !== null) return refuse(name, need);
+  const strategy = job["strategy"];
+  if (isTree(strategy) && "matrix" in strategy) return matrixChecks(name, strategy["matrix"]);
+  if (EXPRESSION.test(name)) return refuse(name, "an expression in the name is not evaluated here");
+  return [{ name, refused: null }];
 }
 
 /** Every job's check-run names on a push to `main`, each with why it is refused, if it is. */
 export function ciChecks(yaml: string): CiCheck[] {
-  const lines = yaml.split("\n");
-  const trigger = pushToMainProblem(lines);
-  const checks = readJobs(lines).flatMap(jobChecks);
+  const doc = parseDocument(yaml);
+  const problems = [...doc.errors, ...doc.warnings];
+  if (problems.length > 0) throw new Error(`ci.yml does not parse cleanly: ${problems[0]?.message ?? ""}`);
+  const workflow: unknown = doc.toJS();
+  if (!isTree(workflow) || !isTree(workflow["jobs"])) throw new Error("ci.yml has no jobs map");
+  const jobs = workflow["jobs"];
+  const trigger = pushToMainProblem(workflow["on"]);
+  const checks = Object.keys(jobs).flatMap((id) => jobChecks(jobs, id));
   return trigger === null ? checks : checks.map((check) => ({ ...check, refused: trigger }));
 }

@@ -27,6 +27,25 @@ describe("ciChecks — the check-run names ci.yml produces on a push to main", (
     expect(refusedOf(yaml, "Gate")).toMatch(/job-level if/);
   });
 
+  it("refuses a matrix with include or exclude: the combinations GitHub runs are not computed here", () => {
+    const yaml = HEAD + MATRIX_JOB("Shard (${{ matrix.shard }}/2)").replace("shard: [1, 2]\n", "shard: [1, 2]\n        include:\n          - shard: 3\n");
+    expect(refusedOf(yaml, "Shard (${{ matrix.shard }}/2)")).toMatch(/include\/exclude/);
+  });
+
+  it("refuses a job whose needs reach, two hops away, a job with a job-level if", () => {
+    const pr = "  pr:\n    if: github.event_name == 'pull_request'\n    runs-on: x\n";
+    const mid = "  mid:\n    needs: pr\n    runs-on: x\n";
+    const yaml = HEAD + pr + mid + JOB.replace("    runs-on", "    needs: [mid]\n    runs-on");
+    expect(refusedOf(yaml, "Gate")).toMatch(/needs «pr»/);
+  });
+
+  it.each([
+    ["a negated branch pattern", HEAD.replace('["main"]', '["main", "!main"]')],
+    ["a glob branch pattern", HEAD.replace('["main"]', '["ma*"]')],
+  ])("refuses every job on %s, which is not evaluated here", (_what, head) => {
+    expect(refusedOf(head + JOB, "Gate")).not.toBeNull();
+  });
+
   it.each([
     ["no push trigger", HEAD.replace('  push:\n    branches: ["main"]\n', "")],
     ["push to other branches", HEAD.replace('["main"]', '["release"]')],
