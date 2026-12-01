@@ -5,6 +5,7 @@
  */
 
 import { mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -337,16 +338,29 @@ describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {
     expect(a.status("alice").leases).toHaveLength(2);
   });
 
+  // The 1001 units and releases are written straight into SQLite in one transaction: through the store it took
+  // ~4 s, and the mutation battery runs the whole suite once per mutant, which blew the CI job's limit.
+  // The rows are exactly the ones `seed` and `release(other)` write; what is under test is what `status` reads.
   it.fails("status still parses against StatusResponseSchema with more than 1000 unit cooldowns", () => {
     const N = 1001;
-    for (let n = 1; n <= N; n += 1) a.seed(unitFixture(n));
+    const raw = new DatabaseSync(join(dir, "desk.db"));
+    const unit = raw.prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, 'open', ?)");
+    const insert = raw.prepare(
+      `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight,
+         status, end_reason, ended_at)
+       VALUES (?, ?, 'alice', ?, ?, ?, ?, 1, 'released', 'other', ?)`,
+    );
+    raw.exec("BEGIN IMMEDIATE");
     for (let n = 1; n <= N; n += 1) {
-      const id = lid(nx(a, "alice"));
-      a.release("alice", { lease_id: id, reason: "other" });
+      const fixture = unitFixture(n);
+      const unitId = String(fixture.id);
+      unit.run(unitId, String(fixture.repo), String(fixture.level), String(fixture.kind), JSON.stringify(fixture));
+      insert.run(`L-raw${String(n).padStart(8, "0")}`, unitId, `k${n}`, ms, ms + 15 * MIN, ms + 60 * MIN, ms);
     }
-    expect(why(nx(a, "alice"))).toBe("no_units");
+    raw.exec("COMMIT");
+    raw.close();
     const s = a.status("alice");
     expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
     expect(StatusResponseSchema.safeParse(s).error?.issues ?? []).toEqual([]);
-  }, 60_000);
+  });
 });
