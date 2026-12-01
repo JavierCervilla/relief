@@ -1,0 +1,106 @@
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { binaryPaths, ExecGitPort, parseRaw } from "../../src/desk/git-port.js";
+
+/** A throwaway repo, isolated from the user's git config (signing, hooks, templates). */
+class TempRepo {
+  readonly dir = mkdtempSync(join(tmpdir(), "desk-git-"));
+  readonly #env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+
+  constructor() {
+    this.git("init", "-q", "-b", "main");
+  }
+
+  git(...args: string[]): string {
+    const flags = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+    return execFileSync("git", [...flags, ...args], { cwd: this.dir, env: this.#env, encoding: "utf8" }).trim();
+  }
+
+  write(path: string, content: string | Buffer): void {
+    mkdirSync(join(this.dir, path, ".."), { recursive: true });
+    writeFileSync(join(this.dir, path), content);
+  }
+
+  commit(message: string): string {
+    this.git("add", "-A");
+    this.git("commit", "-q", "--allow-empty", "-m", message);
+    return this.git("rev-parse", "HEAD");
+  }
+}
+
+let repo: TempRepo;
+let port: ExecGitPort;
+const sha: Record<string, string> = {};
+
+beforeAll(() => {
+  repo = new TempRepo();
+  repo.write("src/a.ts", "export const a = 1;\n");
+  repo.write("src/run.sh", "echo hi\n");
+  repo.write("src/old name.ts", "export const moved = 1;\n".repeat(5));
+  repo.write("tests/gone.test.ts", "it('x', () => {});\n");
+  sha.base = repo.commit("base");
+  repo.write("tests/new é.test.ts", "it('red', () => { throw new Error(); });\n");
+  repo.write("tests/fixture.bin", Buffer.from([0, 1, 2, 0, 255]));
+  repo.write("src/a.ts", "export const a = 2;\n");
+  unlinkSync(join(repo.dir, "tests/gone.test.ts"));
+  repo.git("mv", "src/old name.ts", "src/new-name.ts");
+  chmodSync(join(repo.dir, "src/run.sh"), 0o755);
+  symlinkSync("../src/a.ts", join(repo.dir, "tests/link.test.ts"));
+  sha.head = repo.commit("everything at once");
+  repo.git("update-index", "--add", "--cacheinfo", `160000,${sha.base},vendor/sub`);
+  repo.git("commit", "-q", "-m", "submodule");
+  sha.sub = repo.git("rev-parse", "HEAD");
+  port = new ExecGitPort(repo.dir);
+});
+afterAll(() => rmSync(repo.dir, { recursive: true, force: true }));
+
+describe("GitPort over real git, against a temp repo", () => {
+  it("parents: the single parent, none for a root commit, null for an unknown commit", async () => {
+    expect(await port.parents(sha.head ?? "")).toEqual([sha.base]);
+    expect(await port.parents(sha.base ?? "")).toEqual([]);
+    expect(await port.parents("0123456789012345678901234567890123456789")).toBeNull();
+  });
+
+  it("changes: added, modified, deleted, renamed, mode change, symlink and binary", async () => {
+    const byPath = Object.fromEntries((await port.changes(sha.base ?? "", sha.head ?? "")).map((c) => [c.path, c]));
+    expect(byPath["tests/new é.test.ts"]).toMatchObject({ status: "A", newMode: "100644", binary: false });
+    expect(byPath["tests/fixture.bin"]).toMatchObject({ status: "A", binary: true });
+    expect(byPath["src/a.ts"]).toMatchObject({ status: "M", oldMode: "100644", newMode: "100644" });
+    expect(byPath["tests/gone.test.ts"]).toMatchObject({ status: "D", newMode: "000000" });
+    expect(byPath["src/new-name.ts"]).toMatchObject({ status: "R", oldPath: "src/old name.ts" });
+    expect(byPath["src/run.sh"]).toMatchObject({ status: "M", oldMode: "100644", newMode: "100755" });
+    expect(byPath["tests/link.test.ts"]).toMatchObject({ status: "A", newMode: "120000" });
+  });
+
+  it("changes: a submodule (gitlink) shows mode 160000", async () => {
+    expect(await port.changes(sha.head ?? "", sha.sub ?? "")).toEqual([
+      expect.objectContaining({ status: "A", path: "vendor/sub", newMode: "160000" }),
+    ]);
+  });
+
+  it("refuses anything that is not a full sha before it reaches git", async () => {
+    for (const bad of ["--output=/tmp/x", "HEAD", "main", `${sha.head ?? ""} `, "-n"]) {
+      await expect(port.parents(bad)).rejects.toThrow(/40-char/);
+      await expect(port.changes(sha.base ?? "", bad)).rejects.toThrow(/40-char/);
+    }
+  });
+});
+
+describe("-z parsers", () => {
+  it("raw: two paths for a rename or copy, one otherwise; a path may hold a tab or a colon", () => {
+    const raw = ":000000 100644 0 1 A\0:x\tb\0:100644 100644 1 2 R087\0old\0new\0";
+    expect(parseRaw(raw).map((c) => [c.status, c.oldPath, c.path])).toEqual([
+      ["A", null, ":x\tb"],
+      ["R", "old", "new"],
+    ]);
+  });
+
+  it("numstat: `-` is binary, for a plain path, a tabbed path and a rename target", () => {
+    expect([...binaryPaths("-\t-\ta\tb\0" + "1\t0\tc\0" + "-\t-\t\0old\0new\0")]).toEqual(["a\tb", "new"]);
+  });
+});

@@ -1,0 +1,104 @@
+/**
+ * `desk.config.json`: what one repo tells the desk (design doc RELE-4 §2, §4, §5). Strict: an
+ * unknown key is an error, so a typo cannot silently drop a rule.
+ */
+
+import { readFileSync } from "node:fs";
+
+import { z } from "zod";
+
+import { CommandIdSchema, hasHiddenCodepoint, RepoGlobSchema, RepoSchema } from "./primitives.js";
+
+/** Placeholders a command template may carry; the desk fills them from the proposal. */
+export const PATH_PLACEHOLDER = "<path>";
+export const TEST_ID_PLACEHOLDER = "<test_id>";
+
+/**
+ * Paths no fix may touch, whatever the repo says (§4). A repo adds to them, never removes. The
+ * repo's own `test_globs` and the unit's `red_test.path` join them when a unit is built.
+ */
+export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
+  ".github/**",
+  ".claude/**",
+  "**/vitest.config.*",
+  "**/vitest.setup.*",
+  "**/jest.config.*",
+  "**/jest.setup.*",
+  "**/conftest.py",
+  "**/eslint.config.*",
+  "**/.eslintrc*",
+  "**/.gitleaks*",
+  "**/.semgrep*",
+  ".semgrep/**",
+  ".english-gate/**",
+  ".living-canvas/**",
+  "**/package.json",
+  "**/package-lock.json",
+  "**/npm-shrinkwrap.json",
+  "**/pnpm-lock.yaml",
+  "**/yarn.lock",
+  "**/pyproject.toml",
+  "**/poetry.lock",
+  "**/requirements*.txt",
+  "**/Cargo.toml",
+  "**/Cargo.lock",
+  "**/go.mod",
+  "**/go.sum",
+  "**/CODEOWNERS",
+  "JOIN.md",
+  "desk.config.json",
+];
+
+/** Leaves room in a unit's 100 protected globs for the proposal's own extras. */
+const MAX_REPO_PROTECTED = 70;
+
+/** One argv entry of a command template. The program (first entry) takes no placeholder. */
+const ArgSchema = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((s) => !hasHiddenCodepoint(s), "contains a hidden or bidi codepoint");
+
+const TemplateSchema = z
+  .array(ArgSchema)
+  .min(1)
+  .max(30)
+  .refine((argv) => !(argv[0] ?? "").includes("<"), "the program is fixed, no placeholder in it");
+
+const budget = z.int().min(1).max(5000);
+
+export const DeskConfigSchema = z
+  .object({
+    repo: RepoSchema,
+    /** Closed list: a proposal names an entry, never a command (the desk runs it). */
+    commands: z
+      .record(CommandIdSchema, TemplateSchema)
+      .refine((c) => Object.keys(c).length >= 1 && Object.keys(c).length <= 20, "1 to 20 commands"),
+    test_globs: z.array(RepoGlobSchema).min(1).max(50),
+    /** Extras on top of DEFAULT_PROTECTED_PATHS. */
+    protected_paths: z.array(RepoGlobSchema).max(50),
+    required_checks: z.array(z.string().min(1).max(200)).min(1).max(30),
+    diff_budget_lines: z.object({ warmup: budget, solid: budget, hard: budget }).strict(),
+    /** I11: proposals waiting for the human, per repo. */
+    max_pending_proposals: z.int().min(1).max(50).default(5),
+  })
+  .strict()
+  // A unit holds at most 100 protected globs: the defaults, these two lists, then the proposal's.
+  .refine(
+    (c) => DEFAULT_PROTECTED_PATHS.length + c.protected_paths.length + c.test_globs.length <= MAX_REPO_PROTECTED,
+    `defaults + protected_paths + test_globs within ${MAX_REPO_PROTECTED} globs`,
+  );
+
+export type DeskConfig = z.infer<typeof DeskConfigSchema>;
+
+export function loadDeskConfig(path: string): DeskConfig {
+  return DeskConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+/** The argv of a command entry with its placeholders filled in. */
+export function resolveCommand(template: readonly string[], path: string, testId: string): string[] {
+  // Function replacers: a string replacement would expand `$&` and `$'` written by the agent.
+  return template.map((arg) =>
+    arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => testId),
+  );
+}

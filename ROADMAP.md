@@ -16,7 +16,8 @@ esta sección (fases 0–4 del voluntariado) queda como histórico hasta que REL
       con su mutación vista en rojo
 - [x] **RELE-24 · Fix forward del store**: revivir respeta I4 e I14, `status` no corta los enfriamientos,
       y dos mutantes supervivientes cazados
-- [ ] RELE-7 · Hash de aprobación y validación mecánica de propuestas (I2, I11)
+- [x] **RELE-7 · Hash de aprobación y validación mecánica de propuestas** (I2, I11): `desk.config.json`,
+      `POST /units` sin humano con motivo tipado, `GitPort` real sobre `git` y `publish` atado al hash
 - [ ] RELE-8 · Retirar la superficie de voluntariado y migrar los invariantes probados
 - [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit
 - [ ] RELE-10 · Tools MCP del desk

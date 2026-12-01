@@ -5,6 +5,28 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-7: hash de aprobación y validación mecánica de propuestas
+
+Tercera pieza del pivote a desk (épica RELE-4): cómo entra una unidad y cómo empieza a circular. Sigue
+sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/12).
+
+- **`desk.config.json` por repo** (el de `relief` en la raíz): lista cerrada de comandos como argumentos,
+  nunca como texto para una shell; qué ficheros cuentan como test; rutas protegidas extra (las de por
+  defecto van en código y no se pueden quitar); checks requeridos; presupuesto de diff por nivel; y como
+  mucho 5 propuestas esperando a una persona.
+- **Hash de aprobación (I2)**: sha256 del JSON canónico de lo que una persona aprueba (commit, test rojo,
+  spec, alcance, aceptación, nivel, tipo, dependencias, repo, base). Cambiar cualquiera lo cambia; el
+  estado, los intentos fallidos o la propia aprobación no.
+- **Validación de propuestas sin humano**, primero lo barato: esquema, comando de la lista, cola de
+  propuestas, el commit cuelga solo de la base, su diff solo añade ficheros de test (sin binarios,
+  enlaces, submódulos ni cambios de modo), checks en verde en la base; y al final el test se corre tres
+  veces y tiene que fallar las tres con la misma huella. La huella se calcula sobre la salida sin colores,
+  horas, duraciones ni rutas absolutas. Cada rechazo lleva su motivo.
+- **Publicar exige el hash actual**: una aprobación de otra versión de la unidad no la publica. Con
+  dependencias sin mergear queda aprobada y nadie la recibe; se abre sola cuando se mergean.
+- **`GitPort` real** sobre `git`, sin shell y con cada SHA validado antes de llegar a git, probado contra
+  repos temporales. Cada regla tiene su mutación vista en rojo (RI1–RI33).
+
 ### Corregido — RELE-24: arreglo hacia delante del store del desk
 
 Lo que encontraron el pase adversario y el verificador en RELE-6.

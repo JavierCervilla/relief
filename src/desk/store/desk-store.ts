@@ -35,6 +35,21 @@ export interface NotSupported {
 }
 
 export type BeatResult = BeatResponse | GoneResponse | NotFound;
+
+/** What intake hands the store: the store sets id, branch, state, approval, attempts and credit. */
+export type UnitDraft = Omit<
+  Unit,
+  "id" | "unit_branch" | "state" | "approval" | "failed_attempts" | "credit_weight"
+>;
+export type ProposeResult =
+  | { unit: Unit; approvedHash: string }
+  | { error: "queue_full" }
+  | { error: "invalid_unit"; detail: string };
+/** `hash_mismatch`: the approval is for another version of the unit (I2); it is not published. */
+export type PublishResult =
+  | { published: true; state: "open" | "approved" }
+  | NotFound
+  | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" };
 export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported;
 
 export interface NextInput {
@@ -57,9 +72,18 @@ export const COOLDOWN_MS = 60 * 60_000;
 export const HOUR_MS = 3_600_000;
 
 export interface DeskStore {
-  /** Stores a unit as validated by UnitSchema (an id already present throws). */
+  /**
+   * Test path: stores a unit as validated by UnitSchema (an id already present throws). The real
+   * entry is `propose` + `publish`.
+   */
   seed(unit: unknown): Unit;
   unit(id: string): Unit | null;
+  /** I11: units of `repo` in `proposed`. */
+  pendingProposals(repo: string): number;
+  /** A new `proposed` unit, unless the repo already has `maxPending` of them (I11). */
+  propose(draft: UnitDraft, maxPending: number): ProposeResult;
+  /** `proposed → approved/open`, only with an approval of the unit's current hash (I1, I2). */
+  publish(unitId: string, approval: unknown): PublishResult;
   next(input: NextInput): NextResponse;
   beat(handle: string, leaseId: string): BeatResult;
   release(handle: string, request: ReleaseRequest): ReleaseResult;

@@ -1,0 +1,101 @@
+/**
+ * `GitPort` over the `git` binary. Arguments always travel as an array through `execFile`, never a
+ * shell; every SHA is checked against `Sha1Hex` before it reaches git, so nothing an agent wrote can
+ * become an option; `--` ends the revisions; output is read with `-z`, so no path is quoted.
+ */
+
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+import { Sha1Hex } from "./primitives.js";
+import type { FileChange, FileStatus, GitPort } from "./ports.js";
+
+const run = promisify(execFile);
+const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const TIMEOUT_MS = 30_000;
+/** No external diff tool and no textconv filter: the desk reads what is stored, not a rendering. */
+const DIFF = ["diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv"];
+const STATUSES: ReadonlySet<string> = new Set(["A", "M", "D", "R", "C", "T", "U", "X"]);
+
+export class ExecGitPort implements GitPort {
+  readonly #dir: string;
+
+  /** `dir` is a clone of the repo; it is trusted configuration, not agent input. */
+  constructor(dir: string) {
+    this.#dir = dir;
+  }
+
+  async #git(args: string[]): Promise<string> {
+    const { stdout } = await run("git", ["-c", "core.quotepath=off", ...args], {
+      cwd: this.#dir,
+      encoding: "utf8",
+      maxBuffer: MAX_OUTPUT_BYTES,
+      timeout: TIMEOUT_MS,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    });
+    return stdout;
+  }
+
+  async parents(sha: string): Promise<string[] | null> {
+    const commit = Sha1Hex.parse(sha);
+    let out: string;
+    try {
+      out = await this.#git(["rev-list", "--parents", "-n", "1", commit, "--"]);
+    } catch (error) {
+      // git ran and said no (unknown object, not a commit); anything else is an outage.
+      if (typeof (error as { code?: unknown }).code === "number") return null;
+      throw error;
+    }
+    const [self, ...parents] = out.trim().split(/\s+/);
+    return self === commit ? parents : null;
+  }
+
+  async changes(base: string, head: string): Promise<FileChange[]> {
+    const revs = [Sha1Hex.parse(base), Sha1Hex.parse(head), "--"];
+    const [raw, numstat] = await Promise.all([
+      this.#git([...DIFF, "--raw", ...revs]),
+      this.#git([...DIFF, "--numstat", ...revs]),
+    ]);
+    const binary = binaryPaths(numstat);
+    return parseRaw(raw).map((c) => ({ ...c, binary: binary.has(c.path) }));
+  }
+}
+
+/** `:<old mode> <new mode> <old sha> <new sha> <status>[score]\0<path>\0[<new path>\0]` */
+export function parseRaw(raw: string): Array<Omit<FileChange, "binary">> {
+  const tokens = raw.split("\0");
+  const changes: Array<Omit<FileChange, "binary">> = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const meta = tokens[i] ?? "";
+    if (!meta.startsWith(":")) continue;
+    const [oldMode = "", newMode = "", , , code = ""] = meta.slice(1).split(" ");
+    const status = (STATUSES.has(code.charAt(0)) ? code.charAt(0) : "X") as FileStatus;
+    const twoPaths = status === "R" || status === "C";
+    const first = tokens[i + 1] ?? "";
+    const second = twoPaths ? (tokens[i + 2] ?? "") : null;
+    changes.push({ status, path: second ?? first, oldPath: twoPaths ? first : null, oldMode, newMode });
+    i += twoPaths ? 2 : 1;
+  }
+  return changes;
+}
+
+/** `<added>\t<deleted>\t<path>\0`, or `…\t\0<old>\0<new>\0` for a rename; `-` means binary. */
+export function binaryPaths(numstat: string): Set<string> {
+  const tokens = numstat.split("\0");
+  const binary = new Set<string>();
+  for (let i = 0; i < tokens.length; i++) {
+    // A path may hold a tab itself: only the first two tabs separate fields.
+    const token = tokens[i] ?? "";
+    const first = token.indexOf("\t");
+    const second = token.indexOf("\t", first + 1);
+    if (first < 0 || second < 0) continue;
+    const added = token.slice(0, first);
+    const deleted = token.slice(first + 1, second);
+    const path = token.slice(second + 1);
+    const renamed = path === "";
+    const target = renamed ? (tokens[i + 2] ?? "") : path;
+    if (added === "-" && deleted === "-") binary.add(target);
+    if (renamed) i += 2;
+  }
+  return binary;
+}
