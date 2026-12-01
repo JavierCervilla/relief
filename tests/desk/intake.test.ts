@@ -40,7 +40,7 @@ describe("intake — a valid proposal becomes a proposed, unapproved unit", () =
     expect(unit.acceptance.diff_budget_lines).toBe(w.config.diff_budget_lines.solid);
     expect(result.approvedHash).toBe(approvalHash(unit));
     expect(unit.red_test.failure_excerpt).toContain("tests/desk/lease-expiry.test.ts > expired (<duration>)");
-    expect(w.runner.requests[0]?.argv).toEqual(["npx", "vitest", "run", RED_PATH, "-t", unit.red_test.test_id]);
+    expect(w.runner.requests[0]?.argv).toEqual(["npx", "vitest", "run", RED_PATH, "-t", `^${unit.red_test.test_id}$`]);
   });
 
   it("protected_paths = defaults ∪ repo extras ∪ test globs ∪ the proposal's, none removable", async () => {
@@ -114,13 +114,25 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     ["a file that fails to load (exit 1, no case)", "load_error", [{ ...failed("SyntaxError"), loadError: true, cases: [] }]],
     ["a load error on the 3rd run only", "load_error", [failed("boom"), failed("boom"), { ...failed("x"), loadError: true }]],
     ["no case selected, exit 1", "red_not_isolated", [{ ...failed("No test found"), cases: [] }]],
-    ["only skipped cases", "red_not_isolated", [{ ...failed("x"), cases: [{ fullName: TEST_ID, status: "skipped" }] }]],
+    ["only skipped cases", "red_not_isolated", [{ ...failed("x"), cases: [{ ancestorTitles: [], title: TEST_ID, status: "skipped" }] }]],
     [
       "-t matched two cases (substring)",
       "red_not_isolated",
-      [{ ...failed("x"), cases: [{ fullName: TEST_ID, status: "failed" }, { fullName: `${TEST_ID} again`, status: "passed" }] }],
+      [
+        {
+          ...failed("x"),
+          cases: [
+            { ancestorTitles: [], title: TEST_ID, status: "failed" },
+            { ancestorTitles: [], title: `${TEST_ID} again`, status: "passed" },
+          ],
+        },
+      ],
     ],
-    ["the case that ran has a longer name", "test_id_mismatch", [{ ...failed("x"), cases: [{ fullName: `suite ${TEST_ID}`, status: "failed" }] }]],
+    [
+      "the case that ran sits in a describe the id does not name",
+      "test_id_mismatch",
+      [{ ...failed("x"), cases: [{ ancestorTitles: ["suite"], title: TEST_ID, status: "failed" }] }],
+    ],
   ];
 
   it.each(runs)("%s → %s, after exactly 3 runs", async (_name, reason, results) => {
@@ -128,6 +140,15 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     expect(reasonOf(await intake(proposal(), w))).toBe(reason);
     expect(w.runner.requests).toHaveLength(3);
     expect(w.store.pendingProposals(w.config.repo)).toBe(0);
+  });
+
+  it("a case inside describes is named by its path joined with \" > \", the form -t matches", async () => {
+    const nested = { ancestorTitles: ["store", "expiry"], title: "lapses (15 min)", status: "failed" as const };
+    w.runner.results = [run("failed", "boom", { cases: [nested] })];
+    const withId = (testId: string) => ({ ...proposal(), red_test: { path: RED_PATH, test_id: testId, cmd: "vitest-one" } });
+    expect(reasonOf(await intake(withId("store expiry lapses (15 min)"), w))).toBe("test_id_mismatch");
+    expect(reasonOf(await intake(withId("store > expiry > lapses (15 min)"), w))).toBe("accepted");
+    expect(w.runner.requests.at(-1)?.argv.at(-1)).toBe("^store > expiry > lapses \\(15 min\\)$");
   });
 
   it("3 reds that differ only in time, duration and absolute paths are one stable failure", async () => {

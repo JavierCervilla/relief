@@ -82,7 +82,7 @@ export const run = (status: "passed" | "failed", output = RED_OUTPUT, extra: Par
   exitCode: status === "failed" ? 1 : 0,
   output,
   loadError: false,
-  cases: [{ fullName: TEST_ID, status }],
+  cases: [{ ancestorTitles: [], title: TEST_ID, status }],
   ...extra,
 });
 

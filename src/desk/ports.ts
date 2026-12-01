@@ -42,21 +42,28 @@ export interface RunRequest {
 
 export type CaseStatus = "passed" | "failed" | "skipped";
 
-/** One test case the run collected. */
+/** One test case the run collected, as vitest's JSON reporter names it. */
 export interface CaseResult {
-  /** The ancestors' titles and the case's own, joined by single spaces (what `-t` matches). */
-  fullName: string;
+  /** The enclosing describe titles, outermost first. */
+  ancestorTitles: string[];
+  title: string;
   status: CaseStatus;
 }
 
+/** The form a `test_id` takes, and what `-t` matches: the case path joined by " > ". */
+export const casePath = (c: Pick<CaseResult, "ancestorTitles" | "title">): string =>
+  [...c.ancestorTitles, c.title].join(" > ");
+
 /**
  * What the real runner (RELE-11/12) must produce for one run, read from vitest's JSON reporter
- * (`--reporter=json --outputFile=<file>`), never from the exit code alone: the whole file's exit
- * code is 1 when the file fails to load, whatever `-t` selects, and `-t` is a substring pattern.
- * - `cases`: one entry per `testResults[].assertionResults[]`, with its `fullName`; vitest's
- *   `pending` and `todo` map to `skipped`.
- * - `loadError`: true when a file failed before its cases ran (a `testResults[]` entry with
- *   status `failed` and a `message`, or no report at all).
+ * (`--reporter=json --outputFile=<file>`, mapped by `parseVitestJson` in `vitest-report.ts`),
+ * never from the exit code alone: the whole file's exit code is 1 when the file fails to load,
+ * whatever `-t` selects.
+ * - `cases`: one entry per `testResults[].assertionResults[]`, with its `ancestorTitles` and
+ *   `title`; vitest's `pending`, `todo` and `skipped` map to `skipped`. Its `fullName` joins the
+ *   titles with single spaces, which is NOT what `-t` matches, so it is not used.
+ * - `loadError`: true when a file failed outside its cases (a `testResults[]` entry with status
+ *   `failed` and a `message`: it did not load, or a hook threw), or when there is no report.
  */
 export interface RunResult {
   /** null when the run did not end on its own (killed, timed out, lost). */

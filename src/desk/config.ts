@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { CommandIdSchema, hasHiddenCodepoint, RepoGlobSchema, RepoSchema } from "./primitives.js";
+import { testIdPattern } from "./vitest-report.js";
 
 /** Placeholders a command template may carry; the desk fills them from the proposal. */
 export const PATH_PLACEHOLDER = "<path>";
@@ -95,10 +96,13 @@ export function loadDeskConfig(path: string): DeskConfig {
   return DeskConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
 }
 
-/** The argv of a command entry with its placeholders filled in. */
+/**
+ * The argv of a command entry with its placeholders filled in. `<test_id>` never receives the id
+ * raw: it receives `testIdPattern(id)`, anchored and regex-escaped, so `-t` selects that one case.
+ */
 export function resolveCommand(template: readonly string[], path: string, testId: string): string[] {
   // Function replacers: a string replacement would expand `$&` and `$'` written by the agent.
   return template.map((arg) =>
-    arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => testId),
+    arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => testIdPattern(testId)),
   );
 }

@@ -22,18 +22,21 @@ sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/
   propuestas, el commit cuelga solo de la base, su diff solo añade ficheros de test (sin binarios,
   enlaces, submódulos ni cambios de modo), checks en verde en la base; y al final el test se corre tres
   veces y tiene que fallar las tres con la misma huella. El rojo se lee caso a caso, no del código de
-  salida: en cada pasada el fichero carga, corre exactamente un caso, se llama exactamente como el
-  `test_id` y es ese caso el que falla. La huella se calcula sobre el primer MiB de salida, sin colores,
-  horas, duraciones ni rutas absolutas, en tiempo lineal (una salida hostil no bloquea el desk). Cada
-  rechazo lleva su motivo.
+  salida: en cada pasada el fichero carga, corre exactamente un caso, su ruta (los `describe` y su
+  título, unidos por « > ») es exactamente el `test_id` y es ese caso el que falla. El desk nunca pasa
+  el `test_id` tal cual a `-t`: lo pasa anclado y escapado, y un test contra el vitest instalado
+  comprueba que así se selecciona ese caso y solo ese. La huella se calcula sobre el primer MiB de
+  salida, sin colores, horas, duraciones ni rutas absolutas, en tiempo lineal (una salida hostil no
+  bloquea el desk). Cada rechazo lleva su motivo.
 - **Publicar exige el hash actual, y cada aprobación sirve una sola vez**: una aprobación de otra versión
   de la unidad no la publica, y una decisión del ledger que ya publicó no vuelve a publicar (tampoco
   cuando un `test_wrong` devuelve la unidad a propuesta). Con dependencias sin mergear queda aprobada y
   nadie la recibe; se abre sola cuando se mergean.
-- **`GitPort` real** sobre `git`, sin shell, con un entorno mínimo y con cada SHA validado antes de llegar
-  a git, probado contra repos temporales; un diff demasiado grande es un rechazo con motivo, no un error.
+- **`GitPort` real** sobre `git`, sin shell, con un entorno mínimo (sin la configuración global ni la del
+  sistema) y con cada SHA validado antes de llegar a git, probado contra repos temporales; un diff
+  demasiado grande es un rechazo con motivo, no un error.
 - Cada regla de la verificación del plan, y cada motivo de rechazo y de `publish`, tiene un test y una
-  mutación vista en rojo (RI1–RI54).
+  mutación vista en rojo (RI1–RI63).
 
 ### Corregido — RELE-24: arreglo hacia delante del store del desk
 

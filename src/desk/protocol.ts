@@ -195,7 +195,10 @@ export const StatusResponseSchema = z
   })
   .strict();
 
-/** `POST /units`. The desk runs the test itself, so the proposal carries no failure hash. */
+/**
+ * `POST /units`. The desk runs the test itself, so the proposal carries no failure hash.
+ * `red_test.test_id` is the case path joined by " > " (see `RedTestSchema` in unit.ts).
+ */
 export const ProposalRequestSchema = z
   .object({
     repo: RepoSchema,

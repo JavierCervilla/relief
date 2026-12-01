@@ -47,6 +47,12 @@ if (process.argv.includes("--self-test")) {
   process.exit(0);
 }
 
+// tests/integration/ spawns the real vitest (about a second each run) to pin the test_id
+// contract (RELE-7). Running it under every mutant would add that second 180+ times to a CI job
+// with a 15-minute limit, and no mutant in mutations.json needs it to go red: each rule has a
+// fast unit test. `npm test`, in the CI gate job, still runs it on every push.
+const VITEST_ARGS = ["vitest", "run", "--silent", "--exclude", "tests/integration/**"];
+
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
 const selected = only ? mutations.filter((m) => only.has(m.id)) : mutations;
@@ -61,7 +67,7 @@ if (selected.length === 0) {
 // cazada con un test en rojo por otro motivo, y sobrevivía. Un verificador que no se verifica a sí
 // mismo miente en la dirección cómoda.
 {
-  const baseline = spawnSync("npx", ["vitest", "run", "--silent"], { cwd: ROOT, encoding: "utf8" });
+  const baseline = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
   if (baseline.status !== 0) {
     console.error("la suite ya está ROJA sin mutar: arréglala antes, o cada mutación saldrá 'cazada' por el fallo que ya hay");
     process.exit(2);
@@ -83,7 +89,7 @@ for (const mutation of selected) {
 
   writeFileSync(path, original.replace(mutation.from, mutation.to));
   try {
-    const run = spawnSync("npx", ["vitest", "run", "--silent"], { cwd: ROOT, encoding: "utf8" });
+    const run = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
     if (run.status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);

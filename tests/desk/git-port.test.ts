@@ -100,6 +100,20 @@ describe("GitPort over real git, against a temp repo", () => {
     }
   });
 
+  it("the global git config of the desk's HOME is not read (a broken one does not break the port)", async () => {
+    const saved = process.env.HOME;
+    const home = mkdtempSync(join(tmpdir(), "desk-home-"));
+    writeFileSync(join(home, ".gitconfig"), "[broken\n");
+    process.env.HOME = home;
+    try {
+      expect(await port.parents(sha.head ?? "")).toEqual([sha.base]);
+    } finally {
+      if (saved === undefined) delete process.env.HOME;
+      else process.env.HOME = saved;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("refuses anything that is not a full sha before it reaches git", async () => {
     for (const bad of ["--output=/tmp/x", "HEAD", "main", `${sha.head ?? ""} `, "-n"]) {
       await expect(port.parents(bad)).rejects.toThrow(/40-char/);

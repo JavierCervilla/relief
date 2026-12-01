@@ -2,13 +2,13 @@
  * The expensive check of proposal intake, run last (design doc RELE-4 §4 «Flakies»): the red test
  * fails 3 times out of 3 on `unit_commit`, with the same `failure_hash` every time. Red is read
  * from the run's per-case results, never from its exit code: on every run the file loads, exactly
- * one case runs, its full name is `red_test.test_id`, and that case is the one that fails.
+ * one case runs, its path (describe titles and its own, joined by " > ") is `red_test.test_id`, and that case is the one that fails.
  */
 
 import { resolveCommand, type DeskConfig } from "./config.js";
 import { failureExcerpt, failureHash, normalizeFailureOutput } from "./failure-output.js";
 import { reject, type ProposalRequest, type Rejection } from "./intake-checks.js";
-import type { RunnerPort, RunResult } from "./ports.js";
+import { casePath, type RunnerPort, type RunResult } from "./ports.js";
 
 export const RED_RUNS = 3;
 
@@ -34,7 +34,7 @@ function runProblem(run: RunResult, testId: string): Rejection | null {
   if (run.loadError) return reject("load_error", "the test file failed to load");
   const ran = run.cases.filter((c) => c.status !== "skipped");
   if (ran.length !== 1) return reject("red_not_isolated", `test_id selected ${ran.length} cases, not exactly 1`);
-  if (ran[0]?.fullName !== testId) return reject("test_id_mismatch", "the case that ran is not named test_id");
+  if (ran[0] === undefined || casePath(ran[0]) !== testId) return reject("test_id_mismatch", "the case that ran is not named test_id");
   return null;
 }
 

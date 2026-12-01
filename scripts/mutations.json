@@ -1212,10 +1212,10 @@
   },
   {
     "id": "RI41",
-    "what": "intake — the case that ran need only contain test_id",
+    "what": "intake — the case that ran need only contain test_id in its path",
     "file": "src/desk/intake-red.ts",
-    "from": "  if (ran[0]?.fullName !== testId) return",
-    "to": "  if (!(ran[0]?.fullName ?? \"\").includes(testId)) return"
+    "from": "  if (ran[0] === undefined || casePath(ran[0]) !== testId) return",
+    "to": "  if (ran[0] === undefined || !casePath(ran[0]).includes(testId)) return"
   },
   {
     "id": "RI42",
@@ -1307,5 +1307,68 @@
     "file": "src/desk/intake-checks.ts",
     "from": "  if (\"error\" in changes) return reject(\"diff_too_large\"",
     "to": "  if (false as boolean) return reject(\"diff_too_large\""
+  },
+  {
+    "id": "RI55",
+    "what": "test_id — passed raw to -t (substring regex, selects «case one more»)",
+    "file": "src/desk/config.ts",
+    "from": "() => testIdPattern(testId)",
+    "to": "() => testId"
+  },
+  {
+    "id": "RI56",
+    "what": "test_id — the -t pattern is not anchored",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  return `^${testId.replace(REGEX_META, \"\\\\$&\")}$`;",
+    "to": "  return testId.replace(REGEX_META, \"\\\\$&\");"
+  },
+  {
+    "id": "RI57",
+    "what": "test_id — regex metacharacters are not escaped",
+    "file": "src/desk/vitest-report.ts",
+    "from": "testId.replace(REGEX_META, \"\\\\$&\")",
+    "to": "testId"
+  },
+  {
+    "id": "RI58",
+    "what": "test_id — case path joined by spaces (vitest's fullName), not by \" > \"",
+    "file": "src/desk/ports.ts",
+    "from": "  [...c.ancestorTitles, c.title].join(\" > \");",
+    "to": "  [...c.ancestorTitles, c.title].join(\" \");"
+  },
+  {
+    "id": "RI59",
+    "what": "test_id — the describe titles are ignored",
+    "file": "src/desk/ports.ts",
+    "from": "  [...c.ancestorTitles, c.title].join(",
+    "to": "  [c.title].join("
+  },
+  {
+    "id": "RI60",
+    "what": "vitest report — a file that failed outside its cases is not a load error",
+    "file": "src/desk/vitest-report.ts",
+    "from": "f.status === \"failed\" && (f.message ?? \"\") !== \"\"",
+    "to": "false"
+  },
+  {
+    "id": "RI61",
+    "what": "vitest report — pending and todo are not mapped to skipped",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  if (status === \"passed\" || status === \"failed\") return status;",
+    "to": "  if (status !== \"\") return status as CaseStatus;"
+  },
+  {
+    "id": "RI62",
+    "what": "vitest report — an unreadable report is read as a clean run",
+    "file": "src/desk/vitest-report.ts",
+    "from": "  if (!parsed.success) return { loadError: true, cases: [] };",
+    "to": "  if (!parsed.success) return { loadError: false, cases: [] };"
+  },
+  {
+    "id": "RI63",
+    "what": "GitPort — the user's global git config is read",
+    "file": "src/desk/git-port.ts",
+    "from": "    GIT_CONFIG_GLOBAL: \"/dev/null\",\n",
+    "to": ""
   }
 ]

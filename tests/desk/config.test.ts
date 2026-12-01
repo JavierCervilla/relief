@@ -37,12 +37,12 @@ describe("desk.config.json", () => {
     expect(DeskConfigSchema.safeParse({ ...base(), ...patch }).success).toBe(false);
   });
 
-  it("fills placeholders without expanding $ patterns", () => {
+  it("fills <test_id> with the anchored, escaped pattern, without expanding $ patterns", () => {
     expect(resolveCommand(["vitest", "<path>", "-t", "<test_id>"], "tests/a.test.ts", "a $& b $' c")).toEqual([
       "vitest",
       "tests/a.test.ts",
       "-t",
-      "a $& b $' c",
+      "^a \\$& b \\$' c$",
     ]);
   });
 });

@@ -19,10 +19,17 @@ const STATUSES: ReadonlySet<string> = new Set(["A", "M", "D", "R", "C", "T", "U"
 
 /**
  * A minimal environment: nothing inherited reaches git but PATH and HOME, so no `GIT_DIR`,
- * `GIT_CONFIG_*`, `GIT_EXTERNAL_DIFF` or pager of the desk's own process changes what git reads.
+ * `GIT_CONFIG_*`, `GIT_EXTERNAL_DIFF` or pager of the desk's own process changes what git reads;
+ * and neither the system nor the user's global config is read (aliases, diff drivers, attributes).
  */
 function gitEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { LANG: "C", LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+  const env: NodeJS.ProcessEnv = {
+    LANG: "C",
+    LC_ALL: "C",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+  };
   if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
   if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
   return env;
