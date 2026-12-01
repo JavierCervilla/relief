@@ -11,27 +11,43 @@ import { Sha1Hex } from "./primitives.js";
 import type { FileChange, FileStatus, GitPort } from "./ports.js";
 
 const run = promisify(execFile);
-const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 /** No external diff tool and no textconv filter: the desk reads what is stored, not a rendering. */
 const DIFF = ["diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv"];
 const STATUSES: ReadonlySet<string> = new Set(["A", "M", "D", "R", "C", "T", "U", "X"]);
 
+/**
+ * A minimal environment: nothing inherited reaches git but PATH and HOME, so no `GIT_DIR`,
+ * `GIT_CONFIG_*`, `GIT_EXTERNAL_DIFF` or pager of the desk's own process changes what git reads.
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { LANG: "C", LC_ALL: "C", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+  if (process.env.PATH !== undefined) env.PATH = process.env.PATH;
+  if (process.env.HOME !== undefined) env.HOME = process.env.HOME;
+  return env;
+}
+
+const isOverflow = (error: unknown): boolean =>
+  (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+
 export class ExecGitPort implements GitPort {
   readonly #dir: string;
+  readonly #maxOutputBytes: number;
 
   /** `dir` is a clone of the repo; it is trusted configuration, not agent input. */
-  constructor(dir: string) {
+  constructor(dir: string, maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES) {
     this.#dir = dir;
+    this.#maxOutputBytes = maxOutputBytes;
   }
 
   async #git(args: string[]): Promise<string> {
     const { stdout } = await run("git", ["-c", "core.quotepath=off", ...args], {
       cwd: this.#dir,
       encoding: "utf8",
-      maxBuffer: MAX_OUTPUT_BYTES,
+      maxBuffer: this.#maxOutputBytes,
       timeout: TIMEOUT_MS,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      env: gitEnv(),
     });
     return stdout;
   }
@@ -50,12 +66,19 @@ export class ExecGitPort implements GitPort {
     return self === commit ? parents : null;
   }
 
-  async changes(base: string, head: string): Promise<FileChange[]> {
+  async changes(base: string, head: string): Promise<FileChange[] | { error: "too_large" }> {
     const revs = [Sha1Hex.parse(base), Sha1Hex.parse(head), "--"];
-    const [raw, numstat] = await Promise.all([
-      this.#git([...DIFF, "--raw", ...revs]),
-      this.#git([...DIFF, "--numstat", ...revs]),
-    ]);
+    let raw: string;
+    let numstat: string;
+    try {
+      [raw, numstat] = await Promise.all([
+        this.#git([...DIFF, "--raw", ...revs]),
+        this.#git([...DIFF, "--numstat", ...revs]),
+      ]);
+    } catch (error) {
+      if (isOverflow(error)) return { error: "too_large" };
+      throw error;
+    }
     const binary = binaryPaths(numstat);
     return parseRaw(raw).map((c) => ({ ...c, binary: binary.has(c.path) }));
   }

@@ -10,6 +10,8 @@ const OTHER_SHA = "0000000000000000000000000000000000000001";
 
 /** One edit per hashed field; the nested ones edit a single leaf. */
 const hashed: Array<[string, (u: Unit) => void]> = [
+  ["id", (u) => (u.id = "U-relief-0008")],
+  ["red_test.failure_excerpt", (u) => (u.red_test.failure_excerpt = "Another failure the human reads.")],
   ["unit_commit", (u) => (u.unit_commit = OTHER_SHA)],
   ["red_test.path", (u) => (u.red_test.path = "tests/other.test.ts")],
   ["red_test.test_id", (u) => (u.red_test.test_id = "another case")],

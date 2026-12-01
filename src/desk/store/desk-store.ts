@@ -45,11 +45,14 @@ export type ProposeResult =
   | { unit: Unit; approvedHash: string }
   | { error: "queue_full" }
   | { error: "invalid_unit"; detail: string };
-/** `hash_mismatch`: the approval is for another version of the unit (I2); it is not published. */
+/**
+ * `hash_mismatch`: the approval is for another version of the unit (I2). `approval_reused`: that
+ * ledger decision already published a unit once. Either way nothing is published.
+ */
 export type PublishResult =
   | { published: true; state: "open" | "approved" }
   | NotFound
-  | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" };
+  | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" | "approval_reused" };
 export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported;
 
 export interface NextInput {

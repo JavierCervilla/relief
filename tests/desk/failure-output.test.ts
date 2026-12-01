@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { UnitSchema } from "../../src/desk/unit.js";
 import {
+  MAX_OUTPUT_CHARS,
   EXCERPT_MAX_BYTES,
   failureExcerpt,
   failureHash,
@@ -40,6 +41,47 @@ describe("failure output normalization — exactly what is documented, determini
     expect(failureHash(a)).toBe(failureHash(b));
     expect(failureHash(a)).not.toBe(failureHash(c));
     expect(failureHash(a)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+/** Milliseconds `normalizeFailureOutput` takes on `input`. */
+function timed(input: string): number {
+  const start = performance.now();
+  normalizeFailureOutput(input, "/tmp/r");
+  return performance.now() - start;
+}
+
+describe("failure output normalization — linear on agent-controlled output", () => {
+  it("1e6 newlines normalize in at most 50 ms", () => {
+    expect(timed("\n".repeat(1e6))).toBeLessThanOrEqual(50);
+  });
+
+  // Each input is a long run that a backtracking pattern would rescan from every position: a
+  // quadratic one needs seconds at this size, a linear one a few milliseconds.
+  const N = 5e4;
+  it.each([
+    ["newlines between text", `x${"\n".repeat(N)}x`],
+    ["blanks before text", `x${" ".repeat(N)}x\n`],
+    ["blanks between lines", ` \n`.repeat(N)],
+    ["an unterminated CSI", `\u001b[${"0".repeat(N)}`],
+    ["an unterminated OSC", `\u001b]${"a".repeat(N)}`],
+    ["one long path segment", ` /${"a".repeat(N)}`],
+    ["many path starts", " /a".repeat(N)],
+    ["a long Windows path", `C:\\${"a\\".repeat(N)}`],
+    ["digits", "1".repeat(N)],
+    ["dotted digits", "1.".repeat(N)],
+    ["clock-like digits", "1:00:00.".repeat(N / 8)],
+    ["carriage returns", "\r".repeat(N)],
+  ])("%s", (_what, input) => {
+    expect(timed(input)).toBeLessThanOrEqual(50);
+  });
+
+  it("keeps the first 1 MiB and marks the cut, so outputs differing only past it hash the same", () => {
+    const head = "x".repeat(MAX_OUTPUT_CHARS);
+    const a = norm(`${head}A`);
+    expect(a.endsWith("\n<truncated>")).toBe(true);
+    expect(a).toBe(norm(`${head}B`));
+    expect(norm(head)).toBe(head);
   });
 });
 

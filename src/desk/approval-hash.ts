@@ -1,8 +1,9 @@
 /**
  * The approval hash (I2, design doc RELE-4 §1, §5): what a human approves is bound to a sha256 of
  * the unit's content. Change any field below and the hash changes, so an old approval no longer
- * publishes it. `state`, `failed_attempts`, `approval`, `source`, `proposed_by` and the derived
- * fields (`id`, `unit_branch`, `credit_weight`, `failure_excerpt`) are not part of it.
+ * publishes it. The unit `id` is in it, so two proposals of the same commit never share a hash, and
+ * so is `failure_excerpt`, which is literally what the human reads. `state`, `failed_attempts`,
+ * `approval`, `source`, `proposed_by` and the derived `unit_branch` and `credit_weight` are not.
  */
 
 import { createHash } from "node:crypto";
@@ -29,10 +30,11 @@ export function canonicalJson(value: unknown): string {
 
 /** The fields a human approves, and only those. */
 export function approvedContent(unit: Unit): Record<string, unknown> {
-  const { path, test_id, cmd, failure_hash } = unit.red_test;
+  const { path, test_id, cmd, failure_hash, failure_excerpt } = unit.red_test;
   return {
+    id: unit.id,
     unit_commit: unit.unit_commit,
-    red_test: { path, test_id, cmd, failure_hash },
+    red_test: { path, test_id, cmd, failure_hash, failure_excerpt },
     spec: unit.spec,
     allowed_paths: unit.allowed_paths,
     protected_paths: unit.protected_paths,

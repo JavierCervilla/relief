@@ -1088,8 +1088,8 @@
     "id": "RI23",
     "what": "failure hash — ANSI escapes are kept",
     "file": "src/desk/failure-output.ts",
-    "from": "  let text = output.replace(ANSI_RE, \"\")",
-    "to": "  let text = output"
+    "from": "  const text = stripRoot(capped.replace(ANSI_RE, \"\")",
+    "to": "  const text = stripRoot(capped"
   },
   {
     "id": "RI24",
@@ -1160,5 +1160,152 @@
     "file": "src/desk/git-port.ts",
     "from": "\"-z\", \"-M\",",
     "to": "\"-z\","
+  },
+  {
+    "id": "RI34",
+    "what": "failure hash — blank ends trimmed with a backtracking regex (quadratic, ReDoS)",
+    "file": "src/desk/failure-output.ts",
+    "from": "  return joined.slice(start, stop);",
+    "to": "  return joined.replace(/^\\n+|\\n+$/g, \"\");"
+  },
+  {
+    "id": "RI35",
+    "what": "failure hash — runner output is not capped at 1 MiB",
+    "file": "src/desk/failure-output.ts",
+    "from": "output.length > MAX_OUTPUT_CHARS ?",
+    "to": "false ?"
+  },
+  {
+    "id": "RI36",
+    "what": "I2 — the unit id is not in the approval hash (one decision fits two proposals)",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    id: unit.id,\n",
+    "to": ""
+  },
+  {
+    "id": "RI37",
+    "what": "I2 — the failure excerpt the human reads is not in the approval hash",
+    "file": "src/desk/approval-hash.ts",
+    "from": "failure_hash, failure_excerpt },",
+    "to": "failure_hash },"
+  },
+  {
+    "id": "RI38",
+    "what": "I1 — a ledger decision that already published may publish again",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (decisionUsed(db, checked.decision_ref)) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI39",
+    "what": "intake — a test file that fails to load counts as red",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (run.loadError) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI40",
+    "what": "intake — test_id may select more than one case",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (ran.length !== 1) return",
+    "to": "  if (ran.length === 0) return"
+  },
+  {
+    "id": "RI41",
+    "what": "intake — the case that ran need only contain test_id",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (ran[0]?.fullName !== testId) return",
+    "to": "  if (!(ran[0]?.fullName ?? \"\").includes(testId)) return"
+  },
+  {
+    "id": "RI42",
+    "what": "intake — red read from the exit code, not from the case",
+    "file": "src/desk/intake-red.ts",
+    "from": "  const reds = results.filter(isRed);",
+    "to": "  const reds = results.filter((r) => r.exitCode !== 0);"
+  },
+  {
+    "id": "RI43",
+    "what": "protected_paths — desk.config.json dropped from the defaults",
+    "file": "src/desk/config.ts",
+    "from": "  \"desk.config.json\",\n];",
+    "to": "];"
+  },
+  {
+    "id": "RI44",
+    "what": "intake — a proposal for another repo is not refused",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (proposal.repo.toLowerCase() !== config.repo.toLowerCase()) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RI45",
+    "what": "intake — a test id starting with - reaches the runner",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (proposal.red_test.test_id.startsWith(\"-\")) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI46",
+    "what": "intake — an unknown unit_commit is not told apart",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (parents === null) return reject",
+    "to": "  if (false as boolean) return reject"
+  },
+  {
+    "id": "RI47",
+    "what": "intake — a run that did not finish counts as evidence",
+    "file": "src/desk/intake-red.ts",
+    "from": "  if (run.exitCode === null) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI48",
+    "what": "publish — a unit that is not proposed can be published again",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (unit.state !== \"proposed\") return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI49",
+    "what": "publish — an approval dated after now publishes",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (Date.parse(checked.approved_at) > now) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RI50",
+    "what": "GitPort — an oversized diff throws instead of too_large",
+    "file": "src/desk/git-port.ts",
+    "from": "      if (isOverflow(error)) return { error: \"too_large\" };",
+    "to": "      if (false as boolean) return { error: \"too_large\" };"
+  },
+  {
+    "id": "RI51",
+    "what": "GitPort — git inherits the desk's whole environment",
+    "file": "src/desk/git-port.ts",
+    "from": "      env: gitEnv(),",
+    "to": "      env: process.env,"
+  },
+  {
+    "id": "RI52",
+    "what": "propose — an invalid draft is stored anyway",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (!parsed.success) return { error: \"invalid_unit\"",
+    "to": "  if (false as boolean) return { error: \"invalid_unit\""
+  },
+  {
+    "id": "RI53",
+    "what": "publish — an unknown unit is not told apart",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "  if (unit === null) return { error: \"not_found\" };",
+    "to": "  if (false as boolean) return { error: \"not_found\" };"
+  },
+  {
+    "id": "RI54",
+    "what": "intake — a too-large diff is read as a file list",
+    "file": "src/desk/intake-checks.ts",
+    "from": "  if (\"error\" in changes) return reject(\"diff_too_large\"",
+    "to": "  if (false as boolean) return reject(\"diff_too_large\""
   }
 ]

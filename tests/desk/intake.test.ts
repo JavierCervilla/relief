@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { approvalHash } from "../../src/desk/approval-hash.js";
-import { DEFAULT_PROTECTED_PATHS } from "../../src/desk/config.js";
 import { intake, type IntakeResult } from "../../src/desk/intake.js";
 import { ProposalResponseSchema } from "../../src/desk/protocol.js";
 import { UnitSchema } from "../../src/desk/unit.js";
-import { added, BASE, proposal, RED_PATH, UNIT_COMMIT, world, type World } from "./intake-fakes.js";
+import type { RunResult } from "../../src/desk/ports.js";
+import {
+  added,
+  BASE,
+  DESIGN_PROTECTED_PATHS,
+  proposal,
+  RED_PATH,
+  run,
+  TEST_ID,
+  UNIT_COMMIT,
+  world,
+  type World,
+} from "./intake-fakes.js";
 
 let w: World;
 beforeEach(() => {
@@ -36,7 +47,7 @@ describe("intake — a valid proposal becomes a proposed, unapproved unit", () =
     const result = await intake({ ...proposal(), protected_paths: ["src/secret/**"] }, w);
     if (!result.accepted) throw new Error(result.reason);
     const globs = result.unit.protected_paths;
-    for (const glob of [...DEFAULT_PROTECTED_PATHS, ...w.config.protected_paths, ...w.config.test_globs, "src/secret/**"]) {
+    for (const glob of [...DESIGN_PROTECTED_PATHS, ...w.config.protected_paths, ...w.config.test_globs, "src/secret/**"]) {
       expect(globs).toContain(glob);
     }
   });
@@ -69,6 +80,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     ["an executable", "special_file", (w, p) => (w.git.diff.push(added("tests/x.test.ts", { newMode: "100755" })), p)],
     ["a binary", "binary_file", (w, p) => (w.git.diff.push(added("tests/b.test.ts", { binary: true })), p)],
     ["a mode change", "mode_change", (w, p) => (w.git.diff.push(added("tests/m.test.ts", { status: "M", oldMode: "100644", newMode: "100755" })), p)],
+    ["a diff too large to read", "diff_too_large", (w, p) => ((w.git.tooLarge = true), p)],
     ["a red check on base", "base_checks_red", (w, p) => (w.checks.red.add(w.config.required_checks[0] ?? ""), p)],
   ];
 
@@ -90,12 +102,25 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     expect(w.checks.calls).toBe(0);
   });
 
-  const runs: Array<[string, string, Array<{ exitCode: number | null; output: string }>]> = [
-    ["a test that passes", "red_passes", [{ exitCode: 0, output: "ok" }]],
-    ["red 2 of 3", "red_flaky", [{ exitCode: 1, output: "boom" }, { exitCode: 1, output: "boom" }, { exitCode: 0, output: "ok" }]],
-    ["red 1 of 3", "red_flaky", [{ exitCode: 0, output: "ok" }, { exitCode: 1, output: "boom" }, { exitCode: 0, output: "ok" }]],
-    ["an unstable failure hash", "failure_unstable", [{ exitCode: 1, output: "boom 1" }, { exitCode: 1, output: "boom 2" }]],
-    ["a killed run", "runner_error", [{ exitCode: 1, output: "boom" }, { exitCode: null, output: "" }]],
+  const failed = (output: string) => run("failed", output);
+  const ok = run("passed", "ok");
+  const runs: Array<[string, string, RunResult[]]> = [
+    ["a test that passes", "red_passes", [ok]],
+    ["exit 1 but the case passed (a hook failed)", "red_passes", [{ ...ok, exitCode: 1 }]],
+    ["red 2 of 3", "red_flaky", [failed("boom"), failed("boom"), ok]],
+    ["red 1 of 3", "red_flaky", [ok, failed("boom"), ok]],
+    ["an unstable failure hash", "failure_unstable", [failed("boom 1"), failed("boom 2")]],
+    ["a killed run", "runner_error", [failed("boom"), { ...failed(""), exitCode: null }]],
+    ["a file that fails to load (exit 1, no case)", "load_error", [{ ...failed("SyntaxError"), loadError: true, cases: [] }]],
+    ["a load error on the 3rd run only", "load_error", [failed("boom"), failed("boom"), { ...failed("x"), loadError: true }]],
+    ["no case selected, exit 1", "red_not_isolated", [{ ...failed("No test found"), cases: [] }]],
+    ["only skipped cases", "red_not_isolated", [{ ...failed("x"), cases: [{ fullName: TEST_ID, status: "skipped" }] }]],
+    [
+      "-t matched two cases (substring)",
+      "red_not_isolated",
+      [{ ...failed("x"), cases: [{ fullName: TEST_ID, status: "failed" }, { fullName: `${TEST_ID} again`, status: "passed" }] }],
+    ],
+    ["the case that ran has a longer name", "test_id_mismatch", [{ ...failed("x"), cases: [{ fullName: `suite ${TEST_ID}`, status: "failed" }] }]],
   ];
 
   it.each(runs)("%s → %s, after exactly 3 runs", async (_name, reason, results) => {
@@ -107,9 +132,9 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
 
   it("3 reds that differ only in time, duration and absolute paths are one stable failure", async () => {
     w.runner.results = [
-      { exitCode: 1, output: "at /tmp/a/x.ts 10:00:01 (3ms)", root: "/tmp/a" },
-      { exitCode: 1, output: "at /tmp/b/x.ts 11:20:41 (9ms)", root: "/tmp/b" },
-      { exitCode: 1, output: "at /home/c/x.ts 12:00:00 (1.5 s)", root: "/home/c" },
+      run("failed", "at /tmp/a/x.ts 10:00:01 (3ms)", { root: "/tmp/a" }),
+      run("failed", "at /tmp/b/x.ts 11:20:41 (9ms)", { root: "/tmp/b" }),
+      run("failed", "at /home/c/x.ts 12:00:00 (1.5 s)", { root: "/home/c" }),
     ];
     expect(reasonOf(await intake(proposal(), w))).toBe("accepted");
   });

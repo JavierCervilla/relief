@@ -84,6 +84,10 @@ export function promoteReady(db: DatabaseSync): void {
   ).run();
 }
 
+function decisionUsed(db: DatabaseSync, decisionRef: string): boolean {
+  return db.prepare("SELECT 1 AS x FROM publications WHERE decision_ref = ?").get(decisionRef) !== undefined;
+}
+
 export function publishUnit(db: DatabaseSync, unitId: string, approval: unknown, now: number): PublishResult {
   const checked = ApprovalSchema.parse(approval);
   const unit = readUnit(db, unitId);
@@ -91,8 +95,15 @@ export function publishUnit(db: DatabaseSync, unitId: string, approval: unknown,
   if (unit.state !== "proposed") return { error: "not_proposed" };
   if (checked.approved_hash !== approvalHash(unit)) return { error: "hash_mismatch" };
   if (Date.parse(checked.approved_at) > now) return { error: "approval_in_future" };
+  if (decisionUsed(db, checked.decision_ref)) return { error: "approval_reused" };
   const approved = UnitSchema.parse({ ...unit, approval: checked, state: "approved" });
   db.prepare("UPDATE units SET state = 'approved', body = ? WHERE id = ?").run(JSON.stringify(approved), unitId);
+  db.prepare("INSERT INTO publications (decision_ref, unit_id, approved_hash, at) VALUES (?, ?, ?, ?)").run(
+    checked.decision_ref,
+    unitId,
+    checked.approved_hash,
+    now,
+  );
   promoteReady(db);
   return { published: true, state: unitState(db, unitId) === "open" ? "open" : "approved" };
 }

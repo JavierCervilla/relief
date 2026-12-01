@@ -23,8 +23,11 @@ export interface FileChange {
 export interface GitPort {
   /** The parents of a commit, or null when the repo has no such commit. */
   parents(sha: string): Promise<string[] | null>;
-  /** Every file that differs from `base` to `head`, renames detected. */
-  changes(base: string, head: string): Promise<FileChange[]>;
+  /**
+   * Every file that differs from `base` to `head`, renames detected; `too_large` when git's output
+   * does not fit the port's buffer (a diff no unit needs).
+   */
+  changes(base: string, head: string): Promise<FileChange[] | { error: "too_large" }>;
 }
 
 export interface RunRequest {
@@ -37,6 +40,24 @@ export interface RunRequest {
   argv: string[];
 }
 
+export type CaseStatus = "passed" | "failed" | "skipped";
+
+/** One test case the run collected. */
+export interface CaseResult {
+  /** The ancestors' titles and the case's own, joined by single spaces (what `-t` matches). */
+  fullName: string;
+  status: CaseStatus;
+}
+
+/**
+ * What the real runner (RELE-11/12) must produce for one run, read from vitest's JSON reporter
+ * (`--reporter=json --outputFile=<file>`), never from the exit code alone: the whole file's exit
+ * code is 1 when the file fails to load, whatever `-t` selects, and `-t` is a substring pattern.
+ * - `cases`: one entry per `testResults[].assertionResults[]`, with its `fullName`; vitest's
+ *   `pending` and `todo` map to `skipped`.
+ * - `loadError`: true when a file failed before its cases ran (a `testResults[]` entry with
+ *   status `failed` and a `message`, or no report at all).
+ */
 export interface RunResult {
   /** null when the run did not end on its own (killed, timed out, lost). */
   exitCode: number | null;
@@ -44,6 +65,8 @@ export interface RunResult {
   output: string;
   /** The checkout directory, so absolute paths under it become repo-relative. */
   root?: string;
+  loadError: boolean;
+  cases: CaseResult[];
 }
 
 export interface RunnerPort {

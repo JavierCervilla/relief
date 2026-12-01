@@ -29,8 +29,12 @@ export const INTAKE_REASONS = [
   "binary_file",
   "not_a_test",
   "red_test_missing",
+  "diff_too_large",
   "base_checks_red",
   "runner_error",
+  "load_error",
+  "red_not_isolated",
+  "test_id_mismatch",
   "red_passes",
   "red_flaky",
   "failure_unstable",
@@ -90,6 +94,7 @@ function fileProblem(change: FileChange, testGlobs: readonly string[]): Rejectio
 /** The diff of `unit_commit` only adds test files, the red test among them. */
 export async function diffProblem(proposal: ProposalRequest, git: GitPort, config: DeskConfig): Promise<Rejection | null> {
   const changes = await git.changes(proposal.base_sha, proposal.unit_commit);
+  if ("error" in changes) return reject("diff_too_large", "the diff of unit_commit is too large to read");
   for (const change of changes) {
     const problem = fileProblem(change, config.test_globs);
     if (problem !== null) return problem;

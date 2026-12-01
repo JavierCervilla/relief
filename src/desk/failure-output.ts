@@ -2,7 +2,9 @@
  * The output of a failing red test, made comparable across runs (design doc RELE-4 §2, §4
  * «Flakies»): `failure_hash` is the sha256 of the normalized output, and three runs must agree.
  *
- * `normalizeFailureOutput` strips, in this order and nothing else:
+ * `normalizeFailureOutput` first keeps only the first MAX_OUTPUT_CHARS UTF-16 units of the output
+ * and, when it cut, appends the line `<truncated>` (the same input always cuts at the same place,
+ * so the hash stays stable). Then it strips, in this order and nothing else:
  *   1. ANSI escapes: CSI (`ESC [ … final`), OSC (`ESC ] … BEL` or `ESC ] … ESC \`) and the
  *      two-byte `ESC <char>` forms.
  *   2. Carriage returns: `\r\n` and a lone `\r` become `\n`.
@@ -14,8 +16,11 @@
  *      offset) and clock times (`10:00:00`, `9:05:07.5`) become `<time>`.
  *   6. Durations: a number with `ns`, `us`, `\u00b5s`, `ms`, `s` or `min` (`12ms`, `1.5 s`)
  *      becomes `<duration>`.
- *   7. Trailing whitespace of every line, and blank lines at both ends.
- * Deterministic: a pure function of its input, no clock, no locale.
+ *   7. Trailing spaces, tabs, vertical tabs and form feeds of every line, then the newlines at both
+ *      ends.
+ * Deterministic: a pure function of its input, no clock, no locale. Linear: the output is agent
+ * code's and runs through here 3 times per proposal, so every pattern is anchored on a character
+ * that starts it and none can rescan a run (step 7 is a hand-written scan, not a regex).
  */
 
 import { createHash } from "node:crypto";
@@ -32,23 +37,60 @@ const ISO_TIME_RE = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z
 const CLOCK_RE = /\b\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\b/g;
 const DURATION_RE = /\b\d+(?:\.\d+)?\s?(?:ns|us|\u00b5s|ms|s|min)\b/g;
 
+/** Runner output beyond this is not normalized nor hashed (1 MiB of UTF-16 units). */
+export const MAX_OUTPUT_CHARS = 1024 * 1024;
+export const TRUNCATION_MARK = "\n<truncated>";
+
 /** Bytes of excerpt kept on the unit (`red_test.failure_excerpt`, design §2). */
 export const EXCERPT_MAX_BYTES = 4096;
 
+const NEWLINE = 10;
+/** Space, tab, vertical tab, form feed. */
+const isBlank = (code: number): boolean => code === 32 || code === 9 || code === 11 || code === 12;
+
+function stripRoot(text: string, root: string | undefined): string {
+  if (root === undefined) return text;
+  let end = root.length;
+  while (end > 0 && root.charCodeAt(end - 1) === 47) end--;
+  return end > 0 ? text.split(`${root.slice(0, end)}/`).join("") : text;
+}
+
+/** Step 7 in one pass: copies the text in slices, skipping the blanks that end a line. */
+export function trimLines(text: string): string {
+  const parts: string[] = [];
+  let copyFrom = 0;
+  let lineStart = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (i < text.length && text.charCodeAt(i) !== NEWLINE) continue;
+    let end = i;
+    while (end > lineStart && isBlank(text.charCodeAt(end - 1))) end--;
+    if (end < i) {
+      parts.push(text.slice(copyFrom, end));
+      copyFrom = i;
+    }
+    lineStart = i + 1;
+  }
+  parts.push(text.slice(copyFrom));
+  const joined = parts.join("");
+  let start = 0;
+  let stop = joined.length;
+  while (start < stop && joined.charCodeAt(start) === NEWLINE) start++;
+  while (stop > start && joined.charCodeAt(stop - 1) === NEWLINE) stop--;
+  return joined.slice(start, stop);
+}
+
 export function normalizeFailureOutput(output: string, root?: string): string {
-  let text = output.replace(ANSI_RE, "").replace(/\r\n?/g, "\n");
-  if (root !== undefined && root.length > 1) text = text.split(`${root.replace(/\/+$/, "")}/`).join("");
-  return text
-    .replace(FILE_URL_RE, "")
-    .replace(POSIX_ABS_RE, "<abs>")
-    .replace(WINDOWS_ABS_RE, "<abs>")
-    .replace(ISO_TIME_RE, "<time>")
-    .replace(CLOCK_RE, "<time>")
-    .replace(DURATION_RE, "<duration>")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .join("\n")
-    .replace(/^\n+|\n+$/g, "");
+  const capped = output.length > MAX_OUTPUT_CHARS ? output.slice(0, MAX_OUTPUT_CHARS) + TRUNCATION_MARK : output;
+  const text = stripRoot(capped.replace(ANSI_RE, "").replaceAll("\r\n", "\n").replaceAll("\r", "\n"), root);
+  return trimLines(
+    text
+      .replace(FILE_URL_RE, "")
+      .replace(POSIX_ABS_RE, "<abs>")
+      .replace(WINDOWS_ABS_RE, "<abs>")
+      .replace(ISO_TIME_RE, "<time>")
+      .replace(CLOCK_RE, "<time>")
+      .replace(DURATION_RE, "<duration>"),
+  );
 }
 
 export function failureHash(normalized: string): string {

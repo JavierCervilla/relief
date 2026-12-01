@@ -8,6 +8,40 @@ import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 export const BASE = "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a";
 export const UNIT_COMMIT = "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d";
 export const RED_PATH = "tests/desk/lease-expiry.test.ts";
+export const TEST_ID = "lease expires without a beat after 15 minutes";
+
+/** The design's §4 list, pinned as literals: the code must not drift from it. */
+export const DESIGN_PROTECTED_PATHS = [
+  ".github/**",
+  ".claude/**",
+  "**/vitest.config.*",
+  "**/vitest.setup.*",
+  "**/jest.config.*",
+  "**/jest.setup.*",
+  "**/conftest.py",
+  "**/eslint.config.*",
+  "**/.eslintrc*",
+  "**/.gitleaks*",
+  "**/.semgrep*",
+  ".semgrep/**",
+  ".english-gate/**",
+  ".living-canvas/**",
+  "**/package.json",
+  "**/package-lock.json",
+  "**/npm-shrinkwrap.json",
+  "**/pnpm-lock.yaml",
+  "**/yarn.lock",
+  "**/pyproject.toml",
+  "**/poetry.lock",
+  "**/requirements*.txt",
+  "**/Cargo.toml",
+  "**/Cargo.lock",
+  "**/go.mod",
+  "**/go.sum",
+  "**/CODEOWNERS",
+  "JOIN.md",
+  "desk.config.json",
+];
 
 export function proposal(): Record<string, unknown> {
   return JSON.parse(readFileSync("docs/contracts/examples/ProposalRequest.json", "utf8")) as Record<string, unknown>;
@@ -33,17 +67,28 @@ export class FakeGit implements GitPort {
     return this.parentsOf[sha] ?? null;
   }
 
-  async changes(): Promise<FileChange[]> {
+  tooLarge = false;
+
+  async changes(): Promise<FileChange[] | { error: "too_large" }> {
     this.calls += 1;
-    return this.diff;
+    return this.tooLarge ? { error: "too_large" } : this.diff;
   }
 }
 
 const RED_OUTPUT = "\u001b[31mFAIL\u001b[39m /tmp/run-1/tests/desk/lease-expiry.test.ts > expired (12ms)\nAssertionError: expected 'leased' to be 'open'";
 
+/** A run where only the red case ran, with that status. */
+export const run = (status: "passed" | "failed", output = RED_OUTPUT, extra: Partial<RunResult> = {}): RunResult => ({
+  exitCode: status === "failed" ? 1 : 0,
+  output,
+  loadError: false,
+  cases: [{ fullName: TEST_ID, status }],
+  ...extra,
+});
+
 export class FakeRunner implements RunnerPort {
   /** Answers in order; the last one repeats. */
-  results: RunResult[] = [{ exitCode: 1, output: RED_OUTPUT, root: "/tmp/run-1" }];
+  results: RunResult[] = [run("failed", RED_OUTPUT, { root: "/tmp/run-1" })];
   requests: RunRequest[] = [];
 
   async run(request: RunRequest): Promise<RunResult> {

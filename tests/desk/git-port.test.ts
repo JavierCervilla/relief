@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { binaryPaths, ExecGitPort, parseRaw } from "../../src/desk/git-port.js";
+import type { FileChange } from "../../src/desk/ports.js";
 
 /** A throwaway repo, isolated from the user's git config (signing, hooks, templates). */
 class TempRepo {
@@ -67,7 +68,8 @@ describe("GitPort over real git, against a temp repo", () => {
   });
 
   it("changes: added, modified, deleted, renamed, mode change, symlink and binary", async () => {
-    const byPath = Object.fromEntries((await port.changes(sha.base ?? "", sha.head ?? "")).map((c) => [c.path, c]));
+    const changes = (await port.changes(sha.base ?? "", sha.head ?? "")) as FileChange[];
+    const byPath = Object.fromEntries(changes.map((c) => [c.path, c]));
     expect(byPath["tests/new é.test.ts"]).toMatchObject({ status: "A", newMode: "100644", binary: false });
     expect(byPath["tests/fixture.bin"]).toMatchObject({ status: "A", binary: true });
     expect(byPath["src/a.ts"]).toMatchObject({ status: "M", oldMode: "100644", newMode: "100644" });
@@ -81,6 +83,21 @@ describe("GitPort over real git, against a temp repo", () => {
     expect(await port.changes(sha.head ?? "", sha.sub ?? "")).toEqual([
       expect.objectContaining({ status: "A", path: "vendor/sub", newMode: "160000" }),
     ]);
+  });
+
+  it("a diff larger than the buffer is a typed too_large, not a throw", async () => {
+    expect(await new ExecGitPort(repo.dir, 64).changes(sha.base ?? "", sha.head ?? "")).toEqual({ error: "too_large" });
+  });
+
+  it("the desk's own GIT_* environment does not reach git", async () => {
+    const saved = process.env.GIT_DIR;
+    process.env.GIT_DIR = join(repo.dir, "no-such-git-dir");
+    try {
+      expect(await port.parents(sha.head ?? "")).toEqual([sha.base]);
+    } finally {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+    }
   });
 
   it("refuses anything that is not a full sha before it reaches git", async () => {

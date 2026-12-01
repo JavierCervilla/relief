@@ -45,6 +45,14 @@ CREATE TABLE IF NOT EXISTS handles (
   streak INTEGER NOT NULL,
   cooldown_until INTEGER
 ) STRICT;
+-- I1/I2: every ledger decision that published a unit. One decision publishes once: an approval
+-- that already served (say, before an I12 release sent the unit back) never publishes again.
+CREATE TABLE IF NOT EXISTS publications (
+  decision_ref TEXT PRIMARY KEY,
+  unit_id TEXT NOT NULL REFERENCES units(id),
+  approved_hash TEXT NOT NULL,
+  at INTEGER NOT NULL
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
 CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses

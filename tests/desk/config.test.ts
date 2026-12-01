@@ -7,6 +7,7 @@ import {
   resolveCommand,
 } from "../../src/desk/config.js";
 import { RepoGlobSchema } from "../../src/desk/primitives.js";
+import { DESIGN_PROTECTED_PATHS } from "./intake-fakes.js";
 
 const base = () => ({ ...loadDeskConfig("desk.config.json") });
 
@@ -20,8 +21,9 @@ describe("desk.config.json", () => {
     expect(DeskConfigSchema.parse(rest).max_pending_proposals).toBe(5);
   });
 
-  it("every default protected path is a valid repo glob", () => {
-    for (const glob of DEFAULT_PROTECTED_PATHS) expect(RepoGlobSchema.safeParse(glob).success, glob).toBe(true);
+  it("the default protected paths are exactly the design's §4 list, each a valid repo glob", () => {
+    expect([...DEFAULT_PROTECTED_PATHS]).toEqual(DESIGN_PROTECTED_PATHS);
+    for (const glob of DESIGN_PROTECTED_PATHS) expect(RepoGlobSchema.safeParse(glob).success, glob).toBe(true);
   });
 
   it.each([

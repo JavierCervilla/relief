@@ -14,18 +14,26 @@ sin HTTP (RELE-9), sin ledger (RELE-17) y sin ejecutar tests de verdad (RELE-11/
   nunca como texto para una shell; qué ficheros cuentan como test; rutas protegidas extra (las de por
   defecto van en código y no se pueden quitar); checks requeridos; presupuesto de diff por nivel; y como
   mucho 5 propuestas esperando a una persona.
-- **Hash de aprobación (I2)**: sha256 del JSON canónico de lo que una persona aprueba (commit, test rojo,
-  spec, alcance, aceptación, nivel, tipo, dependencias, repo, base). Cambiar cualquiera lo cambia; el
-  estado, los intentos fallidos o la propia aprobación no.
+- **Hash de aprobación (I2)**: sha256 del JSON canónico de lo que una persona aprueba (id de la unidad,
+  commit, test rojo con el extracto del fallo que lee, spec, alcance, aceptación, nivel, tipo,
+  dependencias, repo, base). Cambiar cualquiera lo cambia; el estado, los intentos fallidos o la propia
+  aprobación no. Con el id dentro, dos propuestas del mismo commit nunca comparten hash.
 - **Validación de propuestas sin humano**, primero lo barato: esquema, comando de la lista, cola de
   propuestas, el commit cuelga solo de la base, su diff solo añade ficheros de test (sin binarios,
   enlaces, submódulos ni cambios de modo), checks en verde en la base; y al final el test se corre tres
-  veces y tiene que fallar las tres con la misma huella. La huella se calcula sobre la salida sin colores,
-  horas, duraciones ni rutas absolutas. Cada rechazo lleva su motivo.
-- **Publicar exige el hash actual**: una aprobación de otra versión de la unidad no la publica. Con
-  dependencias sin mergear queda aprobada y nadie la recibe; se abre sola cuando se mergean.
-- **`GitPort` real** sobre `git`, sin shell y con cada SHA validado antes de llegar a git, probado contra
-  repos temporales. Cada regla tiene su mutación vista en rojo (RI1–RI33).
+  veces y tiene que fallar las tres con la misma huella. El rojo se lee caso a caso, no del código de
+  salida: en cada pasada el fichero carga, corre exactamente un caso, se llama exactamente como el
+  `test_id` y es ese caso el que falla. La huella se calcula sobre el primer MiB de salida, sin colores,
+  horas, duraciones ni rutas absolutas, en tiempo lineal (una salida hostil no bloquea el desk). Cada
+  rechazo lleva su motivo.
+- **Publicar exige el hash actual, y cada aprobación sirve una sola vez**: una aprobación de otra versión
+  de la unidad no la publica, y una decisión del ledger que ya publicó no vuelve a publicar (tampoco
+  cuando un `test_wrong` devuelve la unidad a propuesta). Con dependencias sin mergear queda aprobada y
+  nadie la recibe; se abre sola cuando se mergean.
+- **`GitPort` real** sobre `git`, sin shell, con un entorno mínimo y con cada SHA validado antes de llegar
+  a git, probado contra repos temporales; un diff demasiado grande es un rechazo con motivo, no un error.
+- Cada regla de la verificación del plan, y cada motivo de rechazo y de `publish`, tiene un test y una
+  mutación vista en rojo (RI1–RI54).
 
 ### Corregido — RELE-24: arreglo hacia delante del store del desk
 
