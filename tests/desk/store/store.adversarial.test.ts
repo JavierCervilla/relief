@@ -277,3 +277,76 @@ describe("A10 status() consistency with next()", () => {
     expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
   });
 });
+
+describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {
+  it("a release and a revive in the same millisecond: the slot is free, the lapsed lease revives", () => {
+    seed(1, 2);
+    const old = lid(nx(a, "alice"));
+    ms += 16 * MIN;
+    const other = lid(nx(a, "alice"));
+    expect(a.beat("alice", old)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(a.release("alice", { lease_id: other, reason: "too_big" })).toEqual({ released: true });
+    expect(a.beat("alice", old)).toMatchObject({ revived: true });
+    expect(a.status("alice").leases.map((l) => l.id)).toEqual([old]);
+  });
+
+  it("two lapsed leases beaten in the same millisecond: only the first revives", () => {
+    seed(1, 2);
+    const first = lid(nx(a, "alice"));
+    const second = lid(nx(a, "alice", { another: true }));
+    ms += 16 * MIN;
+    expect(a.beat("alice", first)).toMatchObject({ revived: true });
+    expect(b.beat("alice", second)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(a.status("alice").leases).toHaveLength(1);
+  });
+
+  it("the I14 cooldown blocks a revive until 1 ms before cooldown_until and allows it exactly then", () => {
+    seed(1, 2, 3);
+    nx(a, "alice");
+    ms += 15 * MIN;
+    nx(a, "alice");
+    ms += 15 * MIN;
+    const third = lid(nx(a, "alice"));
+    // Third lapse at 10:45, cooldown until 11:45.
+    ms = T0 + 105 * MIN - 1;
+    expect(a.beat("alice", third)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    ms += 1;
+    expect(a.beat("alice", third)).toMatchObject({ revived: true });
+    expect(a.status("alice").cooldowns.filter((c) => c.scope === "handle")).toEqual([]);
+  });
+
+  it("the beat that sweeps its own third lapse is blocked by the cooldown it just fired", () => {
+    seed(1, 2, 3);
+    nx(a, "alice");
+    ms += 15 * MIN;
+    nx(a, "alice");
+    ms += 15 * MIN;
+    const third = lid(nx(a, "alice"));
+    ms += 15 * MIN;
+    expect(a.beat("alice", third)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(why(nx(a, "alice"))).toBe("cooldown");
+  });
+
+  it("holding one lease and reviving is refused, but next with another still gives the 2nd", () => {
+    seed(1, 2, 3);
+    const old = lid(nx(a, "alice"));
+    ms += 16 * MIN;
+    nx(a, "alice");
+    expect(a.beat("alice", old)).toEqual({ withdrawn: true, reason: "lease_lost" });
+    expect(why(nx(a, "alice", { another: true }))).toBe("leased U-relief-0003");
+    expect(a.status("alice").leases).toHaveLength(2);
+  });
+
+  it.fails("status still parses against StatusResponseSchema with more than 1000 unit cooldowns", () => {
+    const N = 1001;
+    for (let n = 1; n <= N; n += 1) a.seed(unitFixture(n));
+    for (let n = 1; n <= N; n += 1) {
+      const id = lid(nx(a, "alice"));
+      a.release("alice", { lease_id: id, reason: "other" });
+    }
+    expect(why(nx(a, "alice"))).toBe("no_units");
+    const s = a.status("alice");
+    expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
+    expect(StatusResponseSchema.safeParse(s).error?.issues ?? []).toEqual([]);
+  }, 60_000);
+});
