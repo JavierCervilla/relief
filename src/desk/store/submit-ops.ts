@@ -1,0 +1,136 @@
+/**
+ * Submissions (design doc RELE-4 §2, §3): `submit` stores one bound to its lease, the judge records
+ * J1-J3 on it, and its sender reads it back. The lease rules stay in `lease-ops.ts`: a submission
+ * only reads whether its lease is the sender's and live.
+ */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import { JudgeStepSchema } from "../protocol.js";
+import type { Unit } from "../unit.js";
+import {
+  MAX_SUBMISSIONS,
+  type Judgement,
+  type SubmissionCase,
+  type SubmissionResponse,
+  type SubmitInput,
+  type SubmitResult,
+} from "./desk-store.js";
+import { ownLease, readUnit, setUnitState, unitState } from "./lease-rows.js";
+
+interface SubmissionRow {
+  id: string;
+  lease_id: string;
+  handle: string;
+  pr_url: string;
+  head_sha: string;
+  judged: number;
+  verdict: SubmissionResponse["verdict"];
+  reason: SubmissionResponse["reason"];
+  steps: string;
+}
+
+/** A new submission: every step pending. */
+const PENDING_STEPS = JSON.stringify(JudgeStepSchema.options.map((step) => ({ step, status: "pending" })));
+const DAY_MS = 86_400_000;
+/** The window of `status.precision` (design §6). */
+export const PRECISION_WINDOW_DAYS = 30;
+
+function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined {
+  return db.prepare("SELECT * FROM submissions WHERE id = ?").get(id) as SubmissionRow | undefined;
+}
+
+/**
+ * Only bound submissions (J1 passed) tie a pull request to a lease: anyone can name any URL, and a
+ * submission J1 refused must not lock someone else's pull request or lease.
+ */
+function prConflict(db: DatabaseSync, row: SubmissionRow): boolean {
+  const hit = db
+    .prepare(
+      `SELECT 1 AS x FROM submissions WHERE bound = 1 AND id != $id AND (
+         (lease_id = $lease AND lower(pr_url) != lower($pr)) OR (lower(pr_url) = lower($pr) AND lease_id != $lease))`,
+    )
+    .get({ id: row.id, lease: row.lease_id, pr: row.pr_url });
+  return hit !== undefined;
+}
+
+/** The lease's unit when the lease is the sender's and live, moved to `submitted`; else null. */
+function holdUnit(db: DatabaseSync, row: SubmissionRow): Unit | null {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease?.status !== "live") return null;
+  setUnitState(db, lease.unit_id, "submitted");
+  return readUnit(db, lease.unit_id);
+}
+
+function caseOf(db: DatabaseSync, row: SubmissionRow, unit: Unit | null): SubmissionCase {
+  const { id, handle, lease_id, pr_url, head_sha } = row;
+  return { id, handle, lease_id, pr_url, head_sha, unit, prConflict: prConflict(db, row) };
+}
+
+/** The same key again: the same submission, judged again while J1-J3 are not recorded on it. */
+function repeat(db: DatabaseSync, row: SubmissionRow, input: SubmitInput): SubmitResult {
+  const { lease_id, pr_url, head_sha } = input.request;
+  if (row.lease_id !== lease_id || row.pr_url !== pr_url || row.head_sha !== head_sha) return { error: "key_reused" };
+  if (row.judged === 1) return { submission: caseOf(db, row, null), judged: true };
+  return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
+}
+
+export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: string): SubmitResult {
+  const { handle, idempotencyKey, request } = input;
+  const same = db.prepare("SELECT * FROM submissions WHERE handle = ? AND idem_key = ?").get(handle, idempotencyKey);
+  if (same !== undefined) return repeat(db, same as unknown as SubmissionRow, input);
+  const mine = db
+    .prepare("SELECT id, head_sha FROM submissions WHERE lease_id = ? AND handle = ?")
+    .all(request.lease_id, handle) as Array<{ id: string; head_sha: string }>;
+  if (mine.length >= MAX_SUBMISSIONS) return { error: "too_many" };
+  const taken = mine.find((s) => s.head_sha === request.head_sha);
+  if (taken !== undefined) return { error: "head_taken", submissionId: taken.id };
+  db.prepare(
+    `INSERT INTO submissions (id, lease_id, handle, idem_key, pr_url, head_sha, created_at, steps)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, request.lease_id, handle, idempotencyKey, request.pr_url, request.head_sha, now, PENDING_STEPS);
+  const row = rowById(db, id) as SubmissionRow;
+  return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
+}
+
+/** A REJECTED gives the unit back to its live lease, unless another of its submissions is judging. */
+function giveBack(db: DatabaseSync, row: SubmissionRow): void {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease?.status !== "live" || unitState(db, lease.unit_id) !== "submitted") return;
+  const judging = db
+    .prepare("SELECT 1 AS x FROM submissions WHERE lease_id = ? AND handle = ? AND id != ? AND verdict IS NULL")
+    .get(row.lease_id, row.handle, row.id);
+  if (judging === undefined) setUnitState(db, lease.unit_id, "leased");
+}
+
+export function recordJudgementOp(db: DatabaseSync, id: string, judgement: Judgement): void {
+  const row = rowById(db, id);
+  if (row === undefined || row.judged === 1) return;
+  const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
+  db.prepare("UPDATE submissions SET judged = 1, bound = ?, verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
+    bound,
+    judgement.verdict,
+    judgement.reason,
+    JSON.stringify(judgement.steps),
+    id,
+  );
+  if (judgement.verdict === "REJECTED") giveBack(db, row);
+}
+
+export function readSubmission(db: DatabaseSync, handle: string, id: string): SubmissionResponse | null {
+  const row = rowById(db, id);
+  if (row?.handle !== handle) return null;
+  const steps = JSON.parse(row.steps) as SubmissionResponse["steps"];
+  return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha };
+}
+
+/** `status.precision`: the sender's verdicts of the last 30 days. */
+export function precisionOf(db: DatabaseSync, handle: string, now: number): { accepted: number; rejected: number } {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(verdict = 'ACCEPTED'), 0) AS accepted, COALESCE(SUM(verdict = 'REJECTED'), 0) AS rejected
+       FROM submissions WHERE handle = ? AND created_at > ?`,
+    )
+    .get(handle, now - PRECISION_WINDOW_DAYS * DAY_MS) as { accepted: number; rejected: number };
+  return { accepted: row.accepted, rejected: row.rejected };
+}

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
+import { unitFixture } from "./helpers.js";
 
 let dir = "";
 beforeEach(() => {
@@ -43,6 +44,21 @@ describe("store schema version", () => {
     raw.close();
     expect(() => open(path)).toThrow(/older than schema version 1/);
     expect(versionOf(path)).toBe(0);
+  });
+
+  it("a version-1 file (before submissions) is brought up to the current version, with its data", () => {
+    const path = join(dir, "v1.db");
+    open(path).close();
+    const raw = new DatabaseSync(path);
+    raw.exec("DROP TABLE submissions; PRAGMA user_version = 1");
+    raw.close();
+    const store = open(path);
+    store.seed(unitFixture(1));
+    store.close();
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    const check = new DatabaseSync(path);
+    expect(check.prepare("SELECT COUNT(*) AS n FROM submissions").get()).toEqual({ n: 0 });
+    check.close();
   });
 
   it("a store from a newer desk is refused", () => {

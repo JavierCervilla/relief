@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { binaryPaths, ExecGitPort, parseRaw } from "../../src/desk/git-port.js";
+import { binaryPaths, ExecGitPort, linesByPath, parseRaw } from "../../src/desk/git-port.js";
 import { MAX_BLOB_BYTES, MAX_BLOBS_READ, type FileChange } from "../../src/desk/ports.js";
 
 /** A throwaway repo, isolated from the user's git config (signing, hooks, templates). */
@@ -62,6 +62,8 @@ beforeAll(() => {
   sha.content = repo.commit("content checks");
   for (let i = 0; i <= MAX_BLOBS_READ; i++) repo.write(`tests/many/${i}.test.ts`, `// ${i}\n`);
   sha.many = repo.commit("too many files");
+  repo.write("src/a.ts", Buffer.concat([Buffer.from(`//${"x".repeat(9000)}\n`), Buffer.from([0])]));
+  sha.lateModified = repo.commit("a modified file turns binary past byte 8000");
   port = new ExecGitPort(repo.dir);
 });
 afterAll(() => rmSync(repo.dir, { recursive: true, force: true }));
@@ -97,6 +99,27 @@ describe("GitPort over real git, against a temp repo", () => {
     expect(byPath["tests/late.test.ts"]).toMatchObject({ binary: true, tooLarge: false });
     expect(byPath["tests/huge.test.ts"]).toMatchObject({ tooLarge: true });
     expect(byPath["tests/fine.test.ts"]).toMatchObject({ binary: false, tooLarge: false });
+  });
+
+  it("reads a modified file's blob whole too: a NUL past byte 8000 is binary (RELE-11, J3)", async () => {
+    const changes = (await port.changes(sha.many ?? "", sha.lateModified ?? "")) as FileChange[];
+    expect(changes).toEqual([expect.objectContaining({ status: "M", path: "src/a.ts", binary: true })]);
+  });
+
+  it("counts lines added plus removed per file", async () => {
+    const changes = (await port.changes(sha.base ?? "", sha.head ?? "")) as FileChange[];
+    const lines = Object.fromEntries(changes.map((c) => [c.path, c.lines]));
+    expect(lines["src/a.ts"]).toBe(2);
+    expect(lines["tests/gone.test.ts"]).toBe(1);
+    expect(lines["tests/fixture.bin"]).toBe(0);
+  });
+
+  it("isAncestor: true for an ancestor or itself, false otherwise, null for an unknown commit", async () => {
+    expect(await port.isAncestor(sha.base ?? "", sha.head ?? "")).toBe(true);
+    expect(await port.isAncestor(sha.head ?? "", sha.head ?? "")).toBe(true);
+    expect(await port.isAncestor(sha.head ?? "", sha.base ?? "")).toBe(false);
+    expect(await port.isAncestor("0123456789012345678901234567890123456789", sha.head ?? "")).toBeNull();
+    await expect(port.isAncestor("--all", sha.head ?? "")).rejects.toThrow(/40-char/);
   });
 
   it("more added files than it reads is too_large, before reading any", async () => {
@@ -151,5 +174,10 @@ describe("-z parsers", () => {
 
   it("numstat: `-` is binary, for a plain path, a tabbed path and a rename target", () => {
     expect([...binaryPaths("-\t-\ta\tb\0" + "1\t0\tc\0" + "-\t-\t\0old\0new\0")]).toEqual(["a\tb", "new"]);
+  });
+
+  it("numstat: lines added plus deleted per new path, 0 for binary", () => {
+    const lines = linesByPath("3\t2\ta\tb\0" + "-\t-\tbin\0" + "4\t1\t\0old\0new\0");
+    expect([...lines]).toEqual([["a\tb", 5], ["bin", 0], ["new", 5]]);
   });
 });

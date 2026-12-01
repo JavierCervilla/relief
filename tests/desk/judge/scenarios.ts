@@ -1,0 +1,162 @@
+/**
+ * One throwaway git repo with a commit per judge scenario, all built on the same `unit_commit`
+ * (base + the red test), the way the example unit (docs/contracts/examples) describes it:
+ * `allowed_paths` = `src/desk/store/**`, red test `tests/desk/lease-expiry.test.ts`, budget 120.
+ */
+
+import { execFileSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { MAX_BLOB_BYTES, type ForgePort, type PullRequestFacts } from "../../../src/desk/ports.js";
+import type { Unit } from "../../../src/desk/unit.js";
+import { unitFixture } from "../store/helpers.js";
+
+export const RED = "tests/desk/lease-expiry.test.ts";
+export const SOURCE = "src/desk/store/lease.ts";
+/** Text past git's 8000-byte sniff, then a NUL: binary for the desk, text for `--numstat`. */
+export const LATE_NUL = Buffer.concat([Buffer.from(`// ${"x".repeat(9000)}\n`), Buffer.from([0])]);
+
+export class TempRepo {
+  readonly dir = mkdtempSync(join(tmpdir(), "desk-judge-"));
+  readonly #env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+
+  constructor() {
+    this.git("init", "-q", "-b", "main");
+  }
+
+  git(...args: string[]): string {
+    const flags = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+    return execFileSync("git", [...flags, ...args], { cwd: this.dir, env: this.#env, encoding: "utf8" }).trim();
+  }
+
+  write(path: string, content: string | Buffer): void {
+    mkdirSync(join(this.dir, path, ".."), { recursive: true });
+    writeFileSync(join(this.dir, path), content);
+  }
+
+  /**
+   * Commits the work tree on top of `from` (checked out first), and goes back to it. `addAll: false`
+   * commits the index as `change` left it (a gitlink has no work tree to add).
+   */
+  commitOn(from: string, change: () => void, addAll = true): string {
+    this.git("checkout", "-q", "--detach", from);
+    change();
+    if (addAll) this.git("add", "-A");
+    this.git("commit", "-q", "--allow-empty", "-m", "scenario");
+    const sha = this.git("rev-parse", "HEAD");
+    this.git("checkout", "-q", "--detach", from);
+    return sha;
+  }
+
+  /**
+   * A commit on `parent` whose tree adds `.git/hooks/post-checkout`. `git add` refuses such a path,
+   * a crafted tree does not: built with mktree and committed with commit-tree.
+   */
+  gitDirCommit(parent: string): string {
+    const blob = this.#plumbing(["hash-object", "-w", "--stdin"], "#!/bin/sh\n");
+    const hooks = this.#plumbing(["mktree"], `100644 blob ${blob}\tpost-checkout\n`);
+    const dotGit = this.#plumbing(["mktree"], `040000 tree ${hooks}\thooks\n`);
+    const root = this.#plumbing(["mktree"], `${this.git("ls-tree", parent)}\n040000 tree ${dotGit}\t.git\n`);
+    return this.git("commit-tree", root, "-p", parent, "-m", "git dir");
+  }
+
+  #plumbing(args: string[], input: string): string {
+    return execFileSync("git", args, { cwd: this.dir, env: this.#env, encoding: "utf8", input }).trim();
+  }
+
+  dispose(): void {
+    rmSync(this.dir, { recursive: true, force: true });
+  }
+}
+
+export type Scenario =
+  | "good"
+  | "github"
+  | "redTest"
+  | "lockfile"
+  | "outside"
+  | "outsideAndProtected"
+  | "renamedTest"
+  | "rebased"
+  | "lateNulAdded"
+  | "lateNulModified"
+  | "symlink"
+  | "submodule"
+  | "modeChange"
+  | "overBudget"
+  | "atBudget"
+  | "dotFile"
+  | "huge"
+  | "gitDir";
+
+export interface Built {
+  repo: TempRepo;
+  base: string;
+  unitCommit: string;
+  heads: Record<Scenario, string>;
+}
+
+function scenarios(repo: TempRepo, base: string, unit: string): Record<Scenario, string> {
+  const on = (change: () => void) => repo.commitOn(unit, change);
+  return {
+    good: on(() => repo.write(SOURCE, "export const lease = 2;\n")),
+    github: on(() => repo.write(".github/workflows/ci.yml", "on: push\n")),
+    redTest: on(() => repo.write(RED, "it('red', () => {});\n")),
+    lockfile: on(() => repo.write("package-lock.json", "{}\n")),
+    outside: on(() => repo.write("src/http/server.ts", "export {};\n")),
+    outsideAndProtected: on(() => {
+      repo.write("src/http/server.ts", "export {};\n");
+      repo.write(".github/workflows/ci.yml", "on: push\n");
+    }),
+    renamedTest: on(() => repo.git("mv", "tests/old.test.ts", "src/desk/store/old.ts")),
+    rebased: repo.commitOn(base, () => repo.write(SOURCE, "export const lease = 2;\n")),
+    lateNulAdded: on(() => repo.write("src/desk/store/data.ts", LATE_NUL)),
+    lateNulModified: on(() => repo.write(SOURCE, LATE_NUL)),
+    symlink: on(() => symlinkSync("lease.ts", join(repo.dir, "src/desk/store/link.ts"))),
+    submodule: repo.commitOn(unit, () => repo.git("update-index", "--add", "--cacheinfo", `160000,${base},src/desk/store/sub`), false),
+    modeChange: on(() => chmodSync(join(repo.dir, SOURCE), 0o755)),
+    overBudget: on(() => repo.write("src/desk/store/big.ts", "export const x = 1;\n".repeat(121))),
+    atBudget: on(() => repo.write("src/desk/store/big.ts", "export const x = 1;\n".repeat(120))),
+    dotFile: on(() => repo.write("src/desk/store/.env", "A=1\n")),
+    huge: on(() => repo.write("src/desk/store/huge.ts", `// ${"x".repeat(MAX_BLOB_BYTES)}`)),
+    gitDir: repo.gitDirCommit(unit),
+  };
+}
+
+export function buildRepo(): Built {
+  const repo = new TempRepo();
+  repo.write(SOURCE, "export const lease = 1;\n");
+  repo.write("src/http/server.ts", "export const server = 1;\n");
+  repo.write("tests/old.test.ts", "it('old', () => {});\n".repeat(3));
+  repo.write(".github/workflows/ci.yml", "on: pull_request\n");
+  repo.write("package.json", "{}\n");
+  repo.git("add", "-A");
+  repo.git("commit", "-q", "-m", "base");
+  const base = repo.git("rev-parse", "HEAD");
+  const unitCommit = repo.commitOn(base, () => repo.write(RED, "it('red', () => { throw new Error(); });\n"));
+  return { repo, base, unitCommit, heads: scenarios(repo, base, unitCommit) };
+}
+
+/** The example unit, with this repo's commits. */
+export function unitOf(built: Built, n = 1): Unit {
+  return { ...unitFixture(n), base_sha: built.base, unit_commit: built.unitCommit };
+}
+
+export const PR_URL = "https://github.com/javiercervilla/relief/pull/7";
+
+/** A forge that answers what the test put in it, or throws while `down`. */
+export class FakeForge implements ForgePort {
+  readonly prs = new Map<string, PullRequestFacts>();
+  down = false;
+
+  async pullRequest(url: string): Promise<PullRequestFacts | null> {
+    if (this.down) throw new Error("forge unreachable");
+    return this.prs.get(url) ?? null;
+  }
+
+  open(url: string, author: string, headSha: string, repo = "javiercervilla/relief"): void {
+    this.prs.set(url, { author, repo, headSha });
+  }
+}

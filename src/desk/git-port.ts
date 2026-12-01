@@ -39,10 +39,11 @@ function gitEnv(): NodeJS.ProcessEnv {
 const isOverflow = (error: unknown): boolean =>
   (error as { code?: unknown }).code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
 
-/** A line of `--raw`, with the blob it adds (all zeros when there is none). */
-export type RawChange = Omit<FileChange, "binary" | "tooLarge"> & { blob: string };
+/** A line of `--raw`, with the blob it leaves (all zeros when there is none). */
+export type RawChange = Omit<FileChange, "binary" | "tooLarge" | "lines"> & { blob: string };
 
-const isAddedRegular = (c: RawChange): boolean => c.status === "A" && (c.newMode === "100644" || c.newMode === "100755");
+/** A change that leaves a regular file (added, modified, renamed): its blob is read whole. */
+const leavesRegular = (c: RawChange): boolean => c.status !== "D" && (c.newMode === "100644" || c.newMode === "100755");
 
 /** Binary for the desk: a NUL byte or invalid UTF-8 anywhere, not only in git's first 8000 bytes. */
 export const isBinaryContent = (content: Buffer): boolean => content.includes(0) || !isUtf8(content);
@@ -96,18 +97,34 @@ export class ExecGitPort implements GitPort {
       throw error;
     }
     const binary = binaryPaths(numstat);
+    const lines = linesByPath(numstat);
     const raws = parseRaw(raw);
-    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return { error: "too_large" };
+    if (raws.filter(leavesRegular).length > MAX_BLOBS_READ) return { error: "too_large" };
     const changes: FileChange[] = [];
     // One after the other: at most MAX_BLOBS_READ small reads, and no burst of git processes.
     for (const entry of raws) {
       const { blob, ...change } = entry;
-      const content = isAddedRegular(entry) ? await this.#blob(blob) : null;
+      const content = leavesRegular(entry) ? await this.#blob(blob) : null;
       const tooLarge = content === "too_large";
       const badContent = content instanceof Buffer && isBinaryContent(content);
-      changes.push({ ...change, binary: binary.has(change.path) || badContent, tooLarge });
+      const counted = lines.get(change.path) ?? 0;
+      changes.push({ ...change, binary: binary.has(change.path) || badContent, tooLarge, lines: counted });
     }
     return changes;
+  }
+
+  async isAncestor(ancestor: string, descendant: string): Promise<boolean | null> {
+    const revs = [Sha1Hex.parse(ancestor), Sha1Hex.parse(descendant)];
+    try {
+      await this.#git(["merge-base", "--is-ancestor", ...revs]);
+      return true;
+    } catch (error) {
+      // Exit 1 is git's "no"; any other exit (128: not a commit) is null; no exit at all is an outage.
+      const code = (error as { code?: unknown }).code;
+      if (code === 1) return false;
+      if (typeof code === "number") return null;
+      throw error;
+    }
   }
 
   /** The whole blob, or `too_large` past MAX_BLOB_BYTES. */
@@ -146,23 +163,46 @@ export function parseRaw(raw: string): RawChange[] {
   return changes;
 }
 
-/** `<added>\t<deleted>\t<path>\0`, or `…\t\0<old>\0<new>\0` for a rename; `-` means binary. */
-export function binaryPaths(numstat: string): Set<string> {
+/** One line of `--numstat`: added and deleted as git prints them (`-` for binary), and the new path. */
+interface NumstatRow {
+  added: string;
+  deleted: string;
+  path: string;
+}
+
+/** `<added>\t<deleted>\t<path>\0`, or `…\t\0<old>\0<new>\0` for a rename. */
+function numstatRows(numstat: string): NumstatRow[] {
   const tokens = numstat.split("\0");
-  const binary = new Set<string>();
+  const rows: NumstatRow[] = [];
   for (let i = 0; i < tokens.length; i++) {
     // A path may hold a tab itself: only the first two tabs separate fields.
     const token = tokens[i] ?? "";
     const first = token.indexOf("\t");
     const second = token.indexOf("\t", first + 1);
     if (first < 0 || second < 0) continue;
-    const added = token.slice(0, first);
-    const deleted = token.slice(first + 1, second);
     const path = token.slice(second + 1);
     const renamed = path === "";
     const target = renamed ? (tokens[i + 2] ?? "") : path;
-    if (added === "-" && deleted === "-") binary.add(target);
+    rows.push({ added: token.slice(0, first), deleted: token.slice(first + 1, second), path: target });
     if (renamed) i += 2;
   }
+  return rows;
+}
+
+/** The paths `--numstat` marks binary (`-` and `-`). */
+export function binaryPaths(numstat: string): Set<string> {
+  const binary = new Set<string>();
+  for (const { added, deleted, path: target } of numstatRows(numstat)) {
+    if (added === "-" && deleted === "-") binary.add(target);
+  }
   return binary;
+}
+
+/** Lines added plus deleted, per new path; a binary file counts 0 (the judge refuses it apart). */
+export function linesByPath(numstat: string): Map<string, number> {
+  const lines = new Map<string, number>();
+  for (const { added, deleted, path } of numstatRows(numstat)) {
+    lines.set(path, (Number(added) || 0) + (Number(deleted) || 0));
+  }
+  return lines;
 }

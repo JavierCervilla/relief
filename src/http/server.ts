@@ -8,6 +8,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
+import type { JudgeDeps } from "../desk/judge/judge.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
 import { agentContext, caller, type TokenAuthority } from "./auth.js";
 import { readJsonBody } from "./body.js";
@@ -22,6 +23,8 @@ export interface DeskHttpDeps {
   join: Join;
   /** The rate limiter's clock; the store keeps its own. */
   clock: () => Date;
+  /** The judge's ports; without them `submit` answers 503 and stores nothing. */
+  judge?: JudgeDeps;
 }
 
 /** A slow client cannot hold a connection open: whole request, and headers, within these. */
@@ -52,7 +55,8 @@ function admit(req: IncomingMessage, route: Route, param: string, deps: DeskHttp
     if ("kind" in context) return { ok: false, reply: context };
     agent = context;
   }
-  const ctx = { store: deps.store, join: deps.join, who, agent, headers: req.headersDistinct, body: undefined, param };
+  const judge = deps.judge ?? null;
+  const ctx = { store: deps.store, join: deps.join, judge, who, agent, headers: req.headersDistinct, body: undefined, param };
   return { ok: true, ctx };
 }
 

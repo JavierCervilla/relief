@@ -5,6 +5,31 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-11: el envío y el juez J1–J3
+
+- **Envío**: `POST /desk/v1/submit` (`{lease_id, pr_url, head_sha}` + `Idempotency-Key`) responde
+  `202 {submission_id, state: "judging"}` y `GET /desk/v1/submissions/:id` enseña el veredicto y los
+  pasos solo a quien lo envió. El envío queda ligado a su lease y a quien lo manda: tres como mucho por
+  lease, uno por `head_sha`, y la misma clave devuelve el mismo envío. La unidad pasa a `submitted` (un
+  latido ya no la devuelve a `leased`) y vuelve al lease con un `REJECTED`. `status.precision` cuenta ya
+  los veredictos de los últimos 30 días. El store pasa a la versión de esquema 2 (tabla `submissions`);
+  un fichero de la versión 1 se actualiza solo.
+- **Juez J1–J3** (`src/desk/judge/`), el primer rojo decide y todo sobre un único `head_sha`: J1
+  `lease_invalid` (lease vivo y propio, PR del repo de la unidad, abierto por el handle, con ese head, un
+  PR por lease) a través de un `ForgePort` nuevo, solo interfaz; J2 `not_descendant` (`unit_commit`
+  ancestro del head, con `git merge-base --is-ancestor`); J3 `protected_path` o `scope_violation` sobre
+  los ficheros de `unit_commit..head` que calcula el propio git del desk: lo protegido gana, `.git` se
+  rechaza diga lo que diga un glob, los globs no alcanzan ficheros con punto, y fuera quedan binarios
+  (blob entero, también en ficheros modificados), symlinks, submódulos, cambios de modo y lo que pase de
+  `diff_budget_lines`. J4–J6 quedan `pending` y el envío sigue `judging`.
+- **Fallo nuestro, no del agente**: si el forge o git no responden, ninguna razón FAULT del contrato
+  encaja, así que la respuesta es `500 internal_error`, no se registra nada y repetir con la misma clave
+  lo juzga otra vez. El binario `relevo-desk` arranca sin juez (la credencial de GitHub es de RELE-22) y
+  `submit` responde 503.
+- **`desk_submit`**: séptima tool MCP, capa fina sobre las dos rutas; nombra la `Idempotency-Key` que
+  usó y valla el detalle de cada paso. `JOIN.md` describe el envío y las reglas del juez tal como se
+  aplican. Mutaciones RJ1–RJ28, DS29–DS48, RH85–RH88 y RM62–RM66.
+
 ### Corregido — RELE-27: fix forward de las tools MCP
 
 - **`deps` dentro de la valla**: los ids de unidad de `deps` vienen tal cual del cuerpo de la propuesta

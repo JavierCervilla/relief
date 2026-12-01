@@ -17,17 +17,20 @@ export interface FileChange {
   oldMode: string;
   newMode: string;
   /**
-   * Added regular files: a NUL byte or invalid UTF-8 anywhere in the blob (git's own `--numstat`
-   * heuristic, which only reads the first 8000 bytes, also counts).
+   * Every regular file the change leaves (added, modified, renamed): a NUL byte or invalid UTF-8
+   * anywhere in the blob (git's own `--numstat` heuristic, which only reads the first 8000 bytes,
+   * also counts).
    */
   binary: boolean;
-  /** An added regular file over MAX_BLOB_BYTES: its content was not read. */
+  /** A regular file over MAX_BLOB_BYTES: its content was not read. */
   tooLarge: boolean;
+  /** Lines added plus lines removed, as `--numstat` counts them (0 for a binary file). */
+  lines: number;
 }
 
 /** The most an added file may weigh: the port reads every added blob whole. */
 export const MAX_BLOB_BYTES = 256 * 1024;
-/** The most added files the port reads; a diff with more is `too_large`. */
+/** The most blobs the port reads; a diff that leaves more regular files is `too_large`. */
 export const MAX_BLOBS_READ = 50;
 
 export interface GitPort {
@@ -35,9 +38,31 @@ export interface GitPort {
   parents(sha: string): Promise<string[] | null>;
   /**
    * Every file that differs from `base` to `head`, renames detected; `too_large` when git's output
-   * does not fit the port's buffer, or adds more than MAX_BLOBS_READ files (a diff no unit needs).
+   * does not fit the port's buffer, or leaves more than MAX_BLOBS_READ regular files (a diff no unit
+   * needs).
    */
   changes(base: string, head: string): Promise<FileChange[] | { error: "too_large" }>;
+  /** Whether `ancestor` is `descendant` or one of its ancestors; null when either is not a commit. */
+  isAncestor(ancestor: string, descendant: string): Promise<boolean | null>;
+}
+
+/** What the forge says about a pull request (the judge's J1). */
+export interface PullRequestFacts {
+  /** The login that opened it. */
+  author: string;
+  /** `owner/name` of the repo it targets. */
+  repo: string;
+  /** The commit its head points at now. */
+  headSha: string;
+}
+
+/**
+ * Reads pull requests (GitHub). Only the interface exists until the desk gets a GitHub credential
+ * (RELE-22); tests use a fake. It throws when the forge cannot be reached.
+ */
+export interface ForgePort {
+  /** The facts of the pull request at `url`, or null when there is none. */
+  pullRequest(url: string): Promise<PullRequestFacts | null>;
 }
 
 export interface RunRequest {

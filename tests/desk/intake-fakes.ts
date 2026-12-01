@@ -55,6 +55,7 @@ export const added = (path: string, extra: Partial<FileChange> = {}): FileChange
   newMode: "100644",
   binary: false,
   tooLarge: false,
+  lines: 1,
   ...extra,
 });
 
@@ -73,6 +74,10 @@ export class FakeGit implements GitPort {
   async changes(): Promise<FileChange[] | { error: "too_large" }> {
     this.calls += 1;
     return this.tooLarge ? { error: "too_large" } : this.diff;
+  }
+
+  async isAncestor(): Promise<boolean | null> {
+    throw new Error("intake never asks for ancestry");
   }
 }
 

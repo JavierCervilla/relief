@@ -9,13 +9,21 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { HandleSchema, RepoSchema, UnitIdSchema } from "../primitives.js";
-import { AgentContextSchema, LeaseRefSchema, NextRequestSchema, ReleaseRequestSchema } from "../protocol.js";
+import { HandleSchema, RepoSchema, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
+import {
+  AgentContextSchema,
+  LeaseRefSchema,
+  NextRequestSchema,
+  ReleaseRequestSchema,
+  SubmissionResponseSchema,
+  SubmitRequestSchema,
+} from "../protocol.js";
 import { UnitSchema, type Unit } from "../unit.js";
 import type {
   AgentIdentity,
   BeatResult,
   DeskStore,
+  Judgement,
   NextInput,
   NextResponse,
   ProposeResult,
@@ -23,6 +31,9 @@ import type {
   ReleaseRequest,
   ReleaseResult,
   StatusResponse,
+  SubmissionResponse,
+  SubmitInput,
+  SubmitResult,
   UnitDraft,
 } from "./desk-store.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
@@ -31,6 +42,7 @@ import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
 import { openDeskDb } from "./sqlite-schema.js";
+import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
 
 export interface SqliteDeskStoreOptions {
   /** A file path (two stores on the same file share it) or `:memory:`. */
@@ -144,11 +156,33 @@ export class SqliteDeskStore implements DeskStore {
         handle: who,
         leases: liveLeases(this.#db, who).map(toLease),
         cooldowns: [...own, ...units],
-        // shortcut(until 2027-03-01 RELE-11): precision is 0/0 until the judge records
-        // verdicts; count accepted/rejected submissions of the last 30 days then.
-        precision: { accepted: 0, rejected: 0, window_days: 30 },
+        precision: { ...precisionOf(this.#db, who, now), window_days: 30 },
       };
     });
+  }
+
+  submit(input: SubmitInput): SubmitResult {
+    const checked: SubmitInput = {
+      handle: handleOf(input.handle),
+      idempotencyKey: IdempotencyKeySchema.parse(input.idempotencyKey),
+      request: SubmitRequestSchema.parse(input.request),
+    };
+    const id = `S-${randomUUID().replaceAll("-", "")}`;
+    return this.#tx((now) => submitOp(this.#db, checked, now, id));
+  }
+
+  submission(handle: string, id: string): SubmissionResponse | null {
+    const who = handleOf(handle);
+    const submissionId = SubmissionIdSchema.parse(id);
+    return this.#tx(() => readSubmission(this.#db, who, submissionId));
+  }
+
+  recordJudgement(id: string, judgement: Judgement): void {
+    const submissionId = SubmissionIdSchema.parse(id);
+    // The same check the wire does: a verdict the response could not carry is never stored.
+    const { verdict, reason, steps } = judgement;
+    SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40) });
+    this.#tx(() => recordJudgementOp(this.#db, submissionId, judgement));
   }
 
   withdraw(unitId: string): boolean {

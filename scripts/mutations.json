@@ -1088,7 +1088,7 @@
     "id": "RI72",
     "what": "H3 — no cap on the number of added blobs read",
     "file": "src/desk/git-port.ts",
-    "from": "    if (raws.filter(isAddedRegular).length > MAX_BLOBS_READ) return",
+    "from": "    if (raws.filter(leavesRegular).length > MAX_BLOBS_READ) return",
     "to": "    if (false as boolean) return"
   },
   {
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 1\"",
-    "to": "\"PRAGMA user_version = 2\""
+    "from": "\"PRAGMA user_version = 2\"",
+    "to": "\"PRAGMA user_version = 3\""
   },
   {
     "id": "RH84",
@@ -2210,5 +2210,404 @@
     "file": "src/mcp/desk-client.ts",
     "from": "  at.setUTCFullYear(year ?? 0, month, date);",
     "to": "  at.setTime(Date.UTC(year ?? 0, month, date));"
+  },
+  {
+    "id": "RJ1",
+    "what": "RELE-11 J1 — the PR author is not checked against the handle",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (!same(pr.author, c.handle)) return invalid(\"the pull request was not opened by your handle\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ2",
+    "what": "RELE-11 J1 — the PR head is not checked against head_sha",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (pr.headSha !== c.head_sha) return invalid(\"the pull request's head is not head_sha\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ3",
+    "what": "RELE-11 J1 — the repo in the PR URL is not checked against the unit's",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (!same(repoOfUrl(c.pr_url), unit.repo)) return invalid(\"the pull request is not in the unit's repo\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ4",
+    "what": "RELE-11 J1 — the repo the forge reports is not checked against the unit's",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (!same(pr.repo, unit.repo)) return invalid(\"the pull request is not in the unit's repo\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ5",
+    "what": "RELE-11 J1 — one PR per lease is not enforced",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (c.prConflict) return invalid(",
+    "to": "  if (false as boolean) return invalid("
+  },
+  {
+    "id": "RJ6",
+    "what": "RELE-11 J1 — a lease that is not the sender's live one is not lease_invalid",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (unit === null) return invalid(\"the lease is not a live lease of yours\");\n",
+    "to": "  if (unit === null) return { reason: \"not_descendant\", detail: \"x\" };\n"
+  },
+  {
+    "id": "RJ7",
+    "what": "RELE-11 J2 — a head that lost unit_commit is not refused",
+    "file": "src/desk/judge/judge.ts",
+    "from": "  return ancestor ? null :",
+    "to": "  return ancestor !== null ? null :"
+  },
+  {
+    "id": "RJ8",
+    "what": "RELE-11 J2 — a commit the clone lacks passes J2 instead of failing the judge",
+    "file": "src/desk/judge/judge.ts",
+    "from": "  if (ancestor === null) throw new Error(\"the desk's clone lacks unit_commit or head_sha\");",
+    "to": "  if (ancestor === null) return null;"
+  },
+  {
+    "id": "RJ9",
+    "what": "RELE-11 J2 — isAncestor reads git's no as a yes",
+    "file": "src/desk/git-port.ts",
+    "from": "      if (code === 1) return false;",
+    "to": "      if (code === 1) return true;"
+  },
+  {
+    "id": "RJ10",
+    "what": "RELE-11 J3 — protected paths are not checked",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (hit !== undefined) return { reason: \"protected_path\"",
+    "to": "  if (false as boolean) return { reason: \"protected_path\""
+  },
+  {
+    "id": "RJ11",
+    "what": "RELE-11 J3 — the red test is protected only if a glob already names it",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  return [...new Set([...lists.flat(), unit.red_test.path])];",
+    "to": "  return [...new Set(lists.flat())];"
+  },
+  {
+    "id": "RJ12",
+    "what": "RELE-11 J3 — the repo's default protected paths are left to the unit's own list",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  const lists = [DEFAULT_PROTECTED_PATHS, ",
+    "to": "  const lists = ["
+  },
+  {
+    "id": "RJ13",
+    "what": "RELE-11 J3 — a file outside allowed_paths passes",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (outside !== undefined) return scope(",
+    "to": "  if (false as boolean) return scope("
+  },
+  {
+    "id": "RJ14",
+    "what": "RELE-11 J3 — symlinks and submodules are not refused as such",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (SPECIAL_MODES.has(c.oldMode) || SPECIAL_MODES.has(c.newMode)) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RJ15",
+    "what": "RELE-11 J3 — a mode change of a modified file passes",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  return c.status !== \"D\" && c.oldMode !== c.newMode;",
+    "to": "  return false;"
+  },
+  {
+    "id": "RJ16",
+    "what": "RELE-11 J3 — a binary file passes",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (c.binary) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RJ17",
+    "what": "RELE-11 J3 — a modified file's blob is not read whole (a NUL after byte 8000 passes)",
+    "file": "src/desk/git-port.ts",
+    "from": "const leavesRegular = (c: RawChange): boolean => c.status !== \"D\" &&",
+    "to": "const leavesRegular = (c: RawChange): boolean => c.status === \"A\" &&"
+  },
+  {
+    "id": "RJ18",
+    "what": "RELE-11 J3 — the diff budget is not enforced",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  return lines > budget ?",
+    "to": "  return lines > budget + 1000 ?"
+  },
+  {
+    "id": "RJ19",
+    "what": "RELE-11 J3 — a diff of exactly diff_budget_lines is refused (off by one)",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  return lines > budget ?",
+    "to": "  return lines >= budget ?"
+  },
+  {
+    "id": "RJ20",
+    "what": "RELE-11 J3 — removed lines do not count toward the budget",
+    "file": "src/desk/git-port.ts",
+    "from": "(Number(added) || 0) + (Number(deleted) || 0)",
+    "to": "(Number(added) || 0)"
+  },
+  {
+    "id": "RJ21",
+    "what": "RELE-11 J3 — a file too large to read passes",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  if (c.tooLarge) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "RJ22",
+    "what": "RELE-11 J3 — .git is protected only if a glob names it",
+    "file": "src/desk/judge/paths.ts",
+    "from": "  touchesGitDir(path) || globs.some((glob) => matchesGlob(path, glob));",
+    "to": "  globs.some((glob) => matchesGlob(path, glob));"
+  },
+  {
+    "id": "RJ23",
+    "what": "RELE-11 J3 — a glob that names .git allows it",
+    "file": "src/desk/judge/paths.ts",
+    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path, glob));",
+    "to": "  globs.some((glob) => matchesGlob(path, glob));"
+  },
+  {
+    "id": "RJ24",
+    "what": "RELE-11 J3 — the matcher lets * and ** reach dot files (dot: true)",
+    "file": "src/desk/judge/paths.ts",
+    "from": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path, glob));",
+    "to": "  !touchesGitDir(path) && globs.some((glob) => matchesGlob(path.replace(/(^|\\/)\\./g, \"$1\"), glob));"
+  },
+  {
+    "id": "RJ25",
+    "what": "RELE-11 J3 — the old path of a rename is not checked",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "const touched = (c: FileChange): string[] => (c.oldPath === null ? [c.path] : [c.oldPath, c.path]);",
+    "to": "const touched = (c: FileChange): string[] => [c.path];"
+  },
+  {
+    "id": "RJ26",
+    "what": "RELE-11 J3 — protected no longer wins over scope_violation",
+    "file": "src/desk/judge/scope-step.ts",
+    "from": "  const globs = protectedGlobs(unit, config);",
+    "to": "  const early = scopeProblem(changes, unit);\n  if (early !== null) return early;\n  const globs = protectedGlobs(unit, config);"
+  },
+  {
+    "id": "RJ27",
+    "what": "RELE-11 — the rungs after the red one are pending instead of skipped",
+    "file": "src/desk/judge/judge.ts",
+    "from": "    ...after.map((step): Step => ({ step, status: \"skipped\" })),",
+    "to": "    ...after.map((step): Step => ({ step, status: \"pending\" })),"
+  },
+  {
+    "id": "RJ28",
+    "what": "RELE-11 — J4-J6 pass instead of staying pending when J1-J3 pass",
+    "file": "src/desk/judge/judge.ts",
+    "from": "LATER.map((step): Step => ({ step, status: \"pending\" }))",
+    "to": "LATER.map((step): Step => ({ step, status: \"pass\" }))"
+  },
+  {
+    "id": "DS29",
+    "what": "RELE-11 — a lapsed lease of the sender counts as live for a submission",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (lease?.status !== \"live\") return null;\n  setUnitState(db, lease.unit_id, \"submitted\");",
+    "to": "  if (lease === undefined) return null;\n  setUnitState(db, lease.unit_id, \"submitted\");"
+  },
+  {
+    "id": "DS30",
+    "what": "RELE-11 — a submission on someone else's lease gets its unit",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  const lease = ownLease(db, row.handle, row.lease_id);\n  if (lease?.status !== \"live\") return null;",
+    "to": "  const lease = db.prepare(\"SELECT * FROM leases WHERE id = ?\").get(row.lease_id) as ReturnType<typeof ownLease>;\n  if (lease?.status !== \"live\") return null;"
+  },
+  {
+    "id": "DS31",
+    "what": "RELE-11 — a submission J1 refused ties its PR to the lease",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "WHERE bound = 1 AND id != $id",
+    "to": "WHERE id != $id"
+  },
+  {
+    "id": "DS32",
+    "what": "RELE-11 — a lease may take a second PR",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "(lease_id = $lease AND lower(pr_url) != lower($pr)) OR ",
+    "to": ""
+  },
+  {
+    "id": "DS33",
+    "what": "RELE-11 — a PR may serve a second lease",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": " OR (lower(pr_url) = lower($pr) AND lease_id != $lease)",
+    "to": ""
+  },
+  {
+    "id": "DS34",
+    "what": "RELE-11 §2 — a 4th submission per lease is taken",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (mine.length >= MAX_SUBMISSIONS) return",
+    "to": "  if (mine.length > MAX_SUBMISSIONS) return"
+  },
+  {
+    "id": "DS35",
+    "what": "RELE-11 — the 3-per-lease cap counts other senders' submissions",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": ".prepare(\"SELECT id, head_sha FROM submissions WHERE lease_id = ? AND handle = ?\")",
+    "to": ".prepare(\"SELECT id, head_sha FROM submissions WHERE lease_id = ? AND ? IS NOT NULL\")"
+  },
+  {
+    "id": "DS36",
+    "what": "RELE-11 — one submission per head_sha is not answered as such",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (taken !== undefined) return { error: \"head_taken\", submissionId: taken.id };\n",
+    "to": ""
+  },
+  {
+    "id": "DS37",
+    "what": "RELE-11 — the same Idempotency-Key does not return the same submission",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (same !== undefined) return repeat(",
+    "to": "  if (false as boolean) return repeat("
+  },
+  {
+    "id": "DS38",
+    "what": "RELE-11 — an Idempotency-Key reused with another body is not refused",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (row.lease_id !== lease_id || row.pr_url !== pr_url || row.head_sha !== head_sha) return { error: \"key_reused\" };\n",
+    "to": ""
+  },
+  {
+    "id": "DS39",
+    "what": "RELE-11 — the unit does not go to submitted",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  setUnitState(db, lease.unit_id, \"submitted\");\n",
+    "to": ""
+  },
+  {
+    "id": "DS40",
+    "what": "RELE-11 — a REJECTED does not give the unit back to its lease",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (judgement.verdict === \"REJECTED\") giveBack(db, row);\n",
+    "to": ""
+  },
+  {
+    "id": "DS41",
+    "what": "RELE-11 — a REJECTED gives the unit back while another submission is judging",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (judging === undefined) setUnitState(db, lease.unit_id, \"leased\");",
+    "to": "  setUnitState(db, lease.unit_id, \"leased\");"
+  },
+  {
+    "id": "DS42",
+    "what": "RELE-11 — a judgement overwrites one already recorded",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (row === undefined || row.judged === 1) return;",
+    "to": "  if (row === undefined) return;"
+  },
+  {
+    "id": "DS43",
+    "what": "RELE-11 — every submission is bound, J1 or not",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  const bound = judgement.steps[0]?.status === \"pass\" ? 1 : 0;",
+    "to": "  const bound = 1;"
+  },
+  {
+    "id": "DS44",
+    "what": "RELE-11 — a submission is readable by anyone who knows its id",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (row?.handle !== handle) return null;",
+    "to": "  if (row === undefined) return null;"
+  },
+  {
+    "id": "DS45",
+    "what": "RELE-11 — precision counts verdicts older than 30 days",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "FROM submissions WHERE handle = ? AND created_at > ?",
+    "to": "FROM submissions WHERE handle = ? AND created_at > ? - 1e15"
+  },
+  {
+    "id": "DS46",
+    "what": "RELE-11 — repeating a judged submission takes the unit back to submitted",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (row.judged === 1) return { submission: caseOf(db, row, null), judged: true };",
+    "to": "  if (row.judged === 1) return { submission: caseOf(db, row, holdUnit(db, row)), judged: true };"
+  },
+  {
+    "id": "DS47",
+    "what": "RELE-11 — a beat moves a submitted unit back to leased",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  const state = unitState(db, lease.unit_id) === \"submitted\" ? \"submitted\" : \"leased\";",
+    "to": "  const state = \"leased\" as \"leased\" | \"submitted\";"
+  },
+  {
+    "id": "DS48",
+    "what": "RELE-11 — the store records a verdict the wire could not carry",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "    SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40) });\n",
+    "to": ""
+  },
+  {
+    "id": "RH85",
+    "what": "RELE-11 — a desk with no judge takes submissions",
+    "file": "src/http/submit-handlers.ts",
+    "from": "  if (ctx.judge === null) return failure(\"unavailable\"",
+    "to": "  if (false as boolean) return failure(\"unavailable\""
+  },
+  {
+    "id": "RH86",
+    "what": "RELE-11 — GET /submissions/:id admits every scope",
+    "file": "src/http/routes.ts",
+    "from": "const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);",
+    "to": "const SUBMISSION_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: submissionHandler };"
+  },
+  {
+    "id": "RH87",
+    "what": "RELE-11 — submit without an Idempotency-Key reaches the store",
+    "file": "src/http/submit-handlers.ts",
+    "from": "  if (!key.success) return failure(\"bad_request\", \"Idempotency-Key is required",
+    "to": "  if (false as boolean) return failure(\"bad_request\", \"Idempotency-Key is required"
+  },
+  {
+    "id": "RH88",
+    "what": "RELE-11 §3 — submit answers 200 instead of 202",
+    "file": "src/http/submit-handlers.ts",
+    "from": "  return json(202, { submission_id",
+    "to": "  return json(200, { submission_id"
+  },
+  {
+    "id": "RM62",
+    "what": "RELE-11 I9 — a submission's step detail reaches the model unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    fenced.push({ path: `steps[${i}].detail`, text: step.detail });\n    return { ...step, detail: FENCED_HERE };",
+    "to": "    return step;"
+  },
+  {
+    "id": "RM63",
+    "what": "RELE-11 — desk_submit mixes submission_id with a submit body",
+    "file": "src/mcp/tools.ts",
+    "from": "        if (Object.keys(body).length > 0 || idempotency_key !== undefined) return textResult(SUBMIT_USAGE, true);\n",
+    "to": ""
+  },
+  {
+    "id": "RM64",
+    "what": "RELE-11 — desk_submit does not name the Idempotency-Key it used",
+    "file": "src/mcp/tools.ts",
+    "from": "`POST /desk/v1/submit with Idempotency-Key ${key}`",
+    "to": "\"POST /desk/v1/submit\""
+  },
+  {
+    "id": "RM65",
+    "what": "RELE-11 — desk_submit checks the 202 against no schema",
+    "file": "src/mcp/tools.ts",
+    "from": "{ 202: SubmitResponseSchema }",
+    "to": "{ 200: SubmitResponseSchema }"
+  },
+  {
+    "id": "RM66",
+    "what": "RELE-11 — desk_submit sends a submit without its three fields",
+    "file": "src/mcp/tools.ts",
+    "from": "      if (!request.success) return textResult(SUBMIT_USAGE, true);\n",
+    "to": ""
   }
 ]

@@ -4,7 +4,7 @@
  * `dist/index.js` in a temp dir. `it.fails` = reproduced break; `it` = attack that held.
  *
  * RELE-10 fixed both breaks (the smoke calls unlisted names and `completion/complete`) and they stay
- * as gates. Every fake lists the six desk tools, so the smoke can only go red on the attack itself;
+ * as gates. Every fake lists the seven desk tools, so the smoke can only go red on the attack itself;
  * the control case is a fake with exactly the desk surface, which must pass.
  */
 
@@ -24,7 +24,7 @@ const PRELUDE = [
   'const s = new Server({ name: "relevo-desk", version: "0.1.0" }, { capabilities: { tools: {} } });',
 ];
 const CONNECT = "await s.connect(new StdioServerTransport());";
-const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"];
+const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_submit", "desk_unit", "desk_status"];
 /** `tools/list` answers the six desk tools, as the real binary does. */
 const LISTS_DESK = `s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: ${JSON.stringify(
   DESK_TOOLS.map((name) => ({ name, inputSchema: { type: "object" } })),

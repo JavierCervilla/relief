@@ -68,9 +68,11 @@ export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now
   if (s.kind === "revivable" && !mayRevive(db, handle, now)) return { withdrawn: true, reason: "lease_lost" };
   const expires = Math.min(now + TTL_MS, lease.max_until);
   db.prepare("UPDATE leases SET status = 'live', expires_at = ?, ended_at = NULL WHERE id = ?").run(expires, lease.id);
-  setUnitState(db, lease.unit_id, "leased");
+  // A unit being judged stays `submitted`: the agent keeps beating while the judge works (RELE-11).
+  const state = unitState(db, lease.unit_id) === "submitted" ? "submitted" : "leased";
+  setUnitState(db, lease.unit_id, state);
   const expires_at = new Date(expires).toISOString();
-  return s.kind === "revivable" ? { expires_at, state: "leased", revived: true } : { expires_at, state: "leased" };
+  return s.kind === "revivable" ? { expires_at, state, revived: true } : { expires_at, state };
 }
 
 /**

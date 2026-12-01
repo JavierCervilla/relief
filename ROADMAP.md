@@ -32,7 +32,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       entorno, sin reintentos; la valla en `GET /desk/v1/units/:id/attempts` y en la salida de las tools
 - [x] **RELE-27 · Fix forward de las tools MCP**: `deps` dentro de la valla, `Retry-After` como fecha
       HTTP y la respuesta de intentos solo se enseña con la forma vallada del desk
-- [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git
+- [x] **RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git**: `submit` y
+      `submissions/:id`, el envío ligado al lease (tres como mucho, uno por head), `desk_submit` y J4–J6
+      en `pending`
 - [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar

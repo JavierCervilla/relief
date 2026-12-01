@@ -3,6 +3,9 @@
  * Entry point of the desk's HTTP API (`relevo-desk`). Configuration comes from the environment (see
  * `config.ts`): `RELEVO_DB` (required), `RELEVO_PORT`, `RELEVO_HOST` and `RELEVO_JOIN_PATH` (default:
  * the JOIN.md at the root of this package). It prints the port it listens on to stdout.
+ *
+ * It starts with no judge: reading pull requests needs the desk's GitHub credential (RELE-22), so
+ * until then `POST /desk/v1/submit` answers 503 and stores nothing.
  */
 
 import { fileURLToPath } from "node:url";
