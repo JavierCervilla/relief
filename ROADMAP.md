@@ -36,7 +36,11 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `submissions/:id`, el envío ligado al lease (tres como mucho, uno por head), `desk_submit` y J4–J6
       en `pending`
 - [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT; además, lo que dejó RELE-11: tercer
-      `REJECTED` → `open` con 60 min de enfriamiento y el `REJECTED` en `failed_attempts`
+      `REJECTED` → `open` con 60 min de enfriamiento y el `REJECTED` en `failed_attempts`; y decidir qué
+      pasa con un envío `judging` cuando su unidad vuelve a `proposed` por un `release` (H9, hoy en
+      `it.fails`)
+- [ ] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
+      (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga)
 - [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal;
       acotar los envíos sobre leases desconocidos o ajenos más allá del rate limit (L2); plazo global
       del juez (L3)
