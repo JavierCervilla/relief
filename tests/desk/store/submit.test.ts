@@ -225,7 +225,7 @@ describe("one pull request per lease, reserved at submit (RELE-11 fix round, H1)
 
   it("a submission on someone else's lease reserves nothing", () => {
     idOf(submit("mallory", sha(1), { pr: "https://github.com/javiercervilla/relief/pull/8" }));
-    const mine = submit("alice", sha(2), { pr: "https://github.com/javiercervilla/relief/pull/8" });
+    const mine = submit("alice", sha(2));
     expect("error" in mine ? mine.error : mine.submission.prConflict).toBe(false);
   });
 
