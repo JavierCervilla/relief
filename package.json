@@ -2,7 +2,7 @@
   "name": "relevo",
   "version": "0.1.0",
   "private": true,
-  "description": "A desk of work units for software repos: a maintainer approves units that carry a red test, and volunteers lease them from their own Claude Code session. Relevo never touches model credentials.",
+  "description": "A desk of work units for software repos: a maintainer approves units that carry a red test, and the agents of repo owners lease them and solve them in their own sessions. Relevo never touches model credentials.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {

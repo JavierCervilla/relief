@@ -20,6 +20,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-8 · Retirar la superficie de voluntariado y migrar los invariantes probados**: fuera los
       tipos de tarea, las cinco tools, la skill del voluntario y la landing; la valla con nonce pasa a
       `src/desk/fence.ts` con sus mutaciones, y el binario MCP arranca sin tools hasta RELE-10
+- [x] **RELE-25 · Fix forward de la retirada**: `required_checks` solo acepta checks que existen en
+      `main`, y el smoke fija toda la superficie MCP del binario
 - [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit
 - [ ] RELE-10 · Tools MCP del desk
 - [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git
