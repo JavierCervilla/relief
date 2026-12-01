@@ -21,6 +21,7 @@ export interface DeskAnswer {
   retryAfterS: number | null;
   /** The sha256 of the body's bytes, as sent (a decoded text could have lost a BOM). */
   bodySha256: string;
+  headers: Headers;
 }
 
 /** The request never got an answer: the desk is unreachable, or the call was refused before sending. */
@@ -29,26 +30,40 @@ export interface NoAnswer {
 }
 
 export const JOIN_PATH = "/desk/v1/join";
-/** A tool call waits this long for the desk, then reports it as unreachable. */
+/** A tool call waits this long for the desk by default, then reports it as unreachable. */
 export const REQUEST_TIMEOUT_MS = 30_000;
+/** What `desk_join` takes for JOIN.md: the types the desk serves it with. */
+const JOIN_TYPE_RE = /^text\/(?:markdown|plain)\s*(?:;|$)/i;
+
+const NOT_JOIN =
+  "GET /desk/v1/join answered 200 with something that is not the desk's JOIN.md (text/markdown or " +
+  "text/plain whose sha256 is the desk's own X-Relevo-Join-Sha256); nothing of it is shown, and the " +
+  "other tools stay locked until desk_join reads the real one";
 
 export class DeskClient {
   readonly #config: McpConfig;
   readonly #fetch: typeof fetch;
+  readonly #timeoutMs: number;
   /** The sha256 of the JOIN.md read by the last `desk_join` that got it; null until then. */
   #joinSha256: string | null = null;
 
-  constructor(config: McpConfig, fetchImpl: typeof fetch = fetch) {
+  constructor(config: McpConfig, fetchImpl: typeof fetch = fetch, timeoutMs = REQUEST_TIMEOUT_MS) {
     this.#config = config;
     this.#fetch = fetchImpl;
+    this.#timeoutMs = timeoutMs;
   }
 
-  /** `GET /desk/v1/join`. A 200 sets the sha256 the following requests send. */
+  /**
+   * `GET /desk/v1/join`. Only the desk's JOIN.md sets the sha256 the following requests send: a 200
+   * of another type (a web page behind a wrong URL) or whose bytes are not the ones the desk itself
+   * declares is refused, and the session keeps the JOIN.md it had, if any.
+   */
   async join(): Promise<DeskAnswer | NoAnswer> {
     const answer = await this.#send("GET", JOIN_PATH, { authorization: `Bearer ${this.#config.token}` });
-    if (!("failed" in answer) && answer.status === 200) {
-      this.#joinSha256 = answer.bodySha256;
-    }
+    if ("failed" in answer || answer.status !== 200) return answer;
+    const typed = JOIN_TYPE_RE.test(answer.headers.get("content-type") ?? "");
+    if (!typed || answer.headers.get("x-relevo-join-sha256") !== answer.bodySha256) return { failed: NOT_JOIN };
+    this.#joinSha256 = answer.bodySha256;
     return answer;
   }
 
@@ -79,7 +94,7 @@ export class DeskClient {
   /** The desk never redirects: following one would carry the token to wherever it points. */
   async #send(method: string, path: string, headers: Record<string, string>, body?: string): Promise<DeskAnswer | NoAnswer> {
     try {
-      const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      const signal = AbortSignal.timeout(this.#timeoutMs);
       const res = await this.#fetch(`${this.#config.deskUrl}${path}`, {
         method,
         headers,
@@ -91,7 +106,8 @@ export class DeskClient {
       const text = this.#redact(bytes.toString("utf8"));
       const json = (res.headers.get("content-type") ?? "").startsWith("application/json") ? parseJson(text) : undefined;
       const bodySha256 = createHash("sha256").update(bytes).digest("hex");
-      return { status: res.status, text, json, retryAfterS: retryAfter(res.headers.get("retry-after")), bodySha256 };
+      const retryAfterS = retryAfter(res.headers.get("retry-after"));
+      return { status: res.status, text, json, retryAfterS, bodySha256, headers: res.headers };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
       return { failed: this.#redact(`the desk could not be reached: ${why}`) };

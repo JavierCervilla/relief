@@ -133,15 +133,20 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente> \
   arrancar: `RELEVO_DESK_URL` en https (http solo hacia esta máquina, porque el token iría en claro), sin
   credenciales, query ni fragmento; `RELEVO_TOKEN` con forma de token del desk; `RELEVO_MODEL` y
   `RELEVO_HARNESS` como las cabeceras de la API. Un error nombra la variable, nunca su valor.
-- Cada tool es **una** petición: `desk_join` lee el `JOIN.md` y guarda su sha256, que viaja en todas las
-  demás; antes de `desk_join` ninguna tool envía nada. `desk_next` genera una `Idempotency-Key` por
+- Cada tool es **una** petición, que espera 30 s como mucho: un desk que no contesta sale como «could
+  not be reached». `desk_join` lee el `JOIN.md` y guarda su sha256, que viaja en todas las demás; solo
+  acepta un 200 `text/markdown` o `text/plain` cuyo sha256 sea el que el propio desk manda en
+  `X-Relevo-Join-Sha256`, y antes de un `desk_join` aceptado ninguna tool envía nada. `desk_next` genera una `Idempotency-Key` por
   llamada salvo que se le pase una. `desk_unit` lee la unidad, o con `attempts: true` sus intentos
   anteriores.
 - No reintenta ni reinterpreta nada: un `410`, `409` o `429` vuelve tal cual lo dijo el desk, con su
-  `Retry-After`. Una respuesta que no cumple el contrato no se enseña.
+  `Retry-After`, también en `desk_unit` con `attempts: true`. Una respuesta que no cumple el contrato no
+  se enseña, salvo el `Retry-After` de su cabecera (un 429 o 503 de un proxy delante del desk).
 - La salida es texto para un modelo: los campos del desk (ids, estados, tiempos, el lease) van fuera, en
-  JSON, y cada campo escrito por un agente o por quien propuso la unidad (spec, `test_id`, extracto del
-  fallo, `source.ref`, modelo y harness, intentos) va dentro de la valla, con un nonce por salida. El
+  JSON, y cada campo escrito por un agente o por quien propuso la unidad (spec, `red_test.path`,
+  `test_id`, extracto del fallo, `allowed_paths`, `protected_paths`, `source.ref`, el handle, modelo y
+  harness del proponente, modelo, harness y texto de los intentos) va dentro de la valla, con un nonce
+  por salida. `acceptance` y `approval` quedan fuera: los fija el desk o una persona. El
   token nunca aparece en una salida ni en un error, y una redirección no se sigue.
 
 ## Licencia

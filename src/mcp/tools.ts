@@ -41,12 +41,14 @@ function textResult(text: string, isError: boolean): CallToolResult {
 /** The desk's answer as tool output. A body outside the contract is not shown at all. */
 function fromDesk(answer: DeskAnswer | NoAnswer, request: string, accept: Accept, split: Split = plain): CallToolResult {
   if ("failed" in answer) return textResult(answer.failed, true);
+  // A number from the HTTP header, never text: shown even when the body is not the desk's (a proxy's 429).
+  const wait = answer.retryAfterS === null ? "" : ` Retry-After: ${answer.retryAfterS} s.`;
   const schema = accept[answer.status] ?? (answer.status >= 400 && answer.status !== GONE ? ErrorResponseSchema : null);
   const parsed = schema?.safeParse(answer.json);
   if (parsed?.success !== true) {
-    return textResult(`The desk answered HTTP ${answer.status} to ${request}, outside the contract; nothing of it is shown.`, true);
+    const outside = `The desk answered HTTP ${answer.status} to ${request}, outside the contract; nothing of it is shown.`;
+    return textResult(`${outside}${wait}`, true);
   }
-  const wait = answer.retryAfterS === null ? "" : ` Retry-After: ${answer.retryAfterS} s.`;
   const head = `The desk answered HTTP ${answer.status} to ${request}.${wait}`;
   // Only a success carries a unit; an error body is the desk's own words.
   const parts = answer.status < 300 ? split(parsed.data) : plain(parsed.data);
@@ -148,8 +150,8 @@ const registerStatus: Register = (server, desk) =>
 export const DESK_TOOLS = ["desk_join", "desk_next", "desk_beat", "desk_release", "desk_unit", "desk_status"] as const;
 
 /** Registers the six tools, all talking to the desk through one client. */
-export function registerDeskTools(server: McpServer, config: McpConfig, fetchImpl: typeof fetch = fetch): void {
-  const desk = new DeskClient(config, fetchImpl);
+export function registerDeskTools(server: McpServer, config: McpConfig, fetchImpl: typeof fetch, timeoutMs: number): void {
+  const desk = new DeskClient(config, fetchImpl, timeoutMs);
   for (const register of [registerJoin, registerNext, registerBeat, registerRelease, registerUnit, registerStatus]) {
     register(server, desk);
   }

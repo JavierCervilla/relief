@@ -42,20 +42,21 @@ jobs:
         run: node scripts/smoke-desk.mjs
 
   mutations:
-    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)
+    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     # Rompe la implementación una vez por mutación y comprueba que los tests lo cazan. Una suite en verde
     # no dice nada por sí sola: este job es lo que convierte "N tests pasan" en "N tests protegen algo".
     #
-    # Repartida en 4 jobs (RELE-7): la batería entera llegó a 14m06s de los 15 minutos del límite, y un
-    # gate que roza su timeout es un gate que se pone rojo por el runner y no por el código. Cada job
-    # corre `--shard=K/4` (las mutaciones con índice i % 4 == K-1), así que entre los cuatro cubren cada
-    # mutación exactamente una vez. Si un job pasa del 60 % del límite, se sube N, no el timeout.
+    # Split into N jobs: the whole battery reached 14m06s of the 15-minute limit (RELE-7, N = 4), and a
+    # gate that brushes its timeout goes red because of the runner, not the code. Each job runs
+    # `--shard=K/N` (the mutations with index i % N == K-1), so together they cover every mutation
+    # exactly once. If a job passes 60 % of the limit, N goes up, not the timeout: shard 2/4 took
+    # 8m20s (56 %) in RELE-10, so N = 6.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -68,8 +69,8 @@ jobs:
         # cuente «suite en rojo» como «mutación cazada» es ella misma borrable sin que nada se entere.
         if: matrix.shard == 1
         run: node scripts/mutate.mjs --self-test
-      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 4
-        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/4
+      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 6
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/6
 
   gates-honestos:
     name: Gate · los gates saben ponerse rojos

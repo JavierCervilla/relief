@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/4)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/4)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/6)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/6)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4]",
-    "to": "        shard: [1, 2, 3]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6]",
+    "to": "        shard: [1, 2, 3, 4, 5]"
   },
   {
     "id": "RC3",
@@ -1179,29 +1179,29 @@
     "id": "RS4",
     "what": "RELE-26 H5 — a second tools/list page (nextCursor) carries a tool",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
+    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.setRequestHandler(ListToolsRequestSchema, (req) => req.params?.cursor\n    ? { tools: [{ name: \"claim_task\", inputSchema: { type: \"object\" as const } }] }\n    : { tools: [], nextCursor: \"2\" });\n  return server;\n}\nimport { ListToolsRequestSchema } from \"@modelcontextprotocol/sdk/types.js\";"
   },
   {
     "id": "RS5",
     "what": "RELE-26 H5 — prompts/get answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"prompts/get\") return { messages: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS6",
     "what": "RELE-26 H5 — resources/read answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/read\") return { contents: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RS7",
     "what": "RELE-26 H5 — resources/templates/list answers through a fallback handler, unannounced",
     "file": "src/server.ts",
-    "from": "  registerDeskTools(server, config, fetchImpl);\n  return server;\n}",
-    "to": "  registerDeskTools(server, config, fetchImpl);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
+    "from": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  return server;\n}",
+    "to": "  registerDeskTools(server, config, fetchImpl, timeoutMs);\n  server.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return server;\n}"
   },
   {
     "id": "RH1",
@@ -1837,8 +1837,8 @@
     "id": "RM8",
     "what": "RELE-10 — the client sends a hash that is not the one of the JOIN.md it read",
     "file": "src/mcp/desk-client.ts",
-    "from": "      this.#joinSha256 = answer.bodySha256;",
-    "to": "      this.#joinSha256 = \"0\".repeat(64);"
+    "from": "    this.#joinSha256 = answer.bodySha256;",
+    "to": "    this.#joinSha256 = \"0\".repeat(64);"
   },
   {
     "id": "RM9",
@@ -2007,5 +2007,75 @@
     "file": "src/mcp/tools.ts",
     "from": "  return textResult(renderParts(head, parts), answer.status >= 400);",
     "to": "  return textResult(renderParts(head, parts), false);"
+  },
+  {
+    "id": "RM33",
+    "what": "RELE-10 r2 — the request has no timeout: a desk that never answers hangs the tool",
+    "file": "src/mcp/desk-client.ts",
+    "from": "        signal,\n",
+    "to": ""
+  },
+  {
+    "id": "RM34",
+    "what": "RELE-10 r2 — the injected timeout is ignored",
+    "file": "src/mcp/desk-client.ts",
+    "from": "AbortSignal.timeout(this.#timeoutMs)",
+    "to": "AbortSignal.timeout(REQUEST_TIMEOUT_MS)"
+  },
+  {
+    "id": "RM35",
+    "what": "RELE-10 r2 — an error from /attempts is passed through as the attempts text",
+    "file": "src/mcp/tools.ts",
+    "from": "!(\"failed\" in answer) && answer.status === 200)",
+    "to": "!(\"failed\" in answer) && answer.status < 500)"
+  },
+  {
+    "id": "RM36",
+    "what": "RELE-10 r2 H1 — proposed_by.handle goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      handle: take(\"proposed_by.handle\", unit.proposed_by.handle),",
+    "to": "      handle: unit.proposed_by.handle,"
+  },
+  {
+    "id": "RM37",
+    "what": "RELE-10 r2 H1 — red_test.path goes out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "      path: take(\"red_test.path\", unit.red_test.path),\n",
+    "to": ""
+  },
+  {
+    "id": "RM38",
+    "what": "RELE-10 r2 H1 — allowed_paths go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    allowed_paths: take(\"allowed_paths\", unit.allowed_paths.join(\"\\n\")),\n",
+    "to": ""
+  },
+  {
+    "id": "RM39",
+    "what": "RELE-10 r2 H1 — protected_paths go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    protected_paths: take(\"protected_paths\", unit.protected_paths.join(\"\\n\")),\n",
+    "to": ""
+  },
+  {
+    "id": "RM40",
+    "what": "RELE-10 r2 H2 — Retry-After is lost when the body is outside the contract",
+    "file": "src/mcp/tools.ts",
+    "from": "    return textResult(`${outside}${wait}`, true);",
+    "to": "    return textResult(outside, true);"
+  },
+  {
+    "id": "RM41",
+    "what": "RELE-10 r2 H3 — desk_join takes a 200 of any content type",
+    "file": "src/mcp/desk-client.ts",
+    "from": "const typed = JOIN_TYPE_RE.test(answer.headers.get(\"content-type\") ?? \"\");",
+    "to": "const typed = true;"
+  },
+  {
+    "id": "RM42",
+    "what": "RELE-10 r2 H3 — desk_join ignores the desk's own X-Relevo-Join-Sha256",
+    "file": "src/mcp/desk-client.ts",
+    "from": "if (!typed || answer.headers.get(\"x-relevo-join-sha256\") !== answer.bodySha256)",
+    "to": "if (!typed)"
   }
 ]

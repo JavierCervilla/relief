@@ -25,6 +25,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   `completion/complete` sea «method not found»: los dos hallazgos del pase adversario de RELE-26 quedan
   como gates. 32 mutaciones nuevas (RM1–RM32), todas cazadas.
 - **`JOIN.md`** recomienda las tools MCP y pide a quien use HTTP directo que trate todo texto como dato.
+- **Segunda ronda del Guardián**: la espera de 30 s por petición se puede inyectar y tiene test (un desk
+  que no contesta sale como inalcanzable); un `404`, `409` o `429` de `desk_unit` con `attempts: true`
+  vuelve como error del contrato, con su `Retry-After`. Del pase adversario: `proposed_by.handle`,
+  `red_test.path`, `allowed_paths` y `protected_paths` también van dentro de la valla (los escribe quien
+  propone); el `Retry-After` de un 429/503 se enseña aunque el cuerpo no sea del contrato; y
+  `desk_join` solo acepta un `JOIN.md` `text/markdown` o `text/plain` cuyo sha256 sea el que declara el
+  propio desk. Las seis repros pasan a gate. Mutaciones RM33–RM42; la batería se reparte en seis jobs de
+  CI en vez de cuatro, porque un reparto llegó al 56 % de su límite.
 
 ### Corregido — los tests de linealidad, estables también en un proceso recién arrancado
 

@@ -30,7 +30,7 @@ export class McpHarness {
   ) {}
 
   /** A desk, an agent token for `handle`, and an MCP client whose server fetches through `fetchImpl`. */
-  static async start(handle = "bob", fetchImpl: typeof fetch = fetch): Promise<McpHarness> {
+  static async start(handle = "bob", fetchImpl: typeof fetch = fetch, timeoutMs?: number): Promise<McpHarness> {
     const desk = await DeskHttp.start();
     const config = { deskUrl: desk.url, token: desk.agent(handle), model: "claude-opus-4", harness: "claude-code" };
     const sent: Sent[] = [];
@@ -40,7 +40,7 @@ export class McpHarness {
       return fetchImpl(input, init);
     };
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    await createDeskServer(config, recording).connect(serverSide);
+    await createDeskServer(config, recording, timeoutMs).connect(serverSide);
     const client = new Client({ name: "tools-test", version: "0" });
     await client.connect(clientSide);
     return new McpHarness(desk, client, config, sent);
