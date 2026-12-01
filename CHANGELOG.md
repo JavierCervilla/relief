@@ -5,6 +5,76 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — los tests de linealidad, estables también en un proceso recién arrancado
+
+El medidor de crecimiento (`tests/support/growth.ts`) calentaba con 3 llamadas y muestreaba 1 ms: en
+un proceso nuevo, que es como vitest corre cada fichero, un test de tamaño doble dio de 0,31 a 4,53 y
+uno falló en CI (4,07 contra un tope de 4). Ahora calienta con 30 llamadas, muestrea 3 ms y toma el
+mejor de 7; todos los tests comparan tamaños 4× contra un tope común de 10 (lineal ≈ 4, cuadrático
+≈ 16). Comprobado con 40 ejecuciones en procesos nuevos, 8 a la vez: 40 de 40 en verde, y las 18
+mutaciones de linealidad siguen cazadas.
+
+### Añadido — RELE-9: la API HTTP del desk
+
+- **Servidor HTTP** (`src/http/`, solo `node:http`, sin dependencias nuevas) con seis endpoints:
+  `POST /desk/v1/next`, `/beat` y `/release`, `GET /desk/v1/units/:id`, `/status` y `/join`. Arranca con
+  el binario `relevo-desk` (`RELEVO_DB`, `RELEVO_PORT`, `RELEVO_JOIN_PATH` y `RELEVO_HOST`, que por
+  defecto es `127.0.0.1` porque el servidor habla HTTP sin TLS).
+- **Tokens con scope** (`agent`, `reader`, `human`) en una tabla `tokens` del store, que guarda solo el
+  sha256. Empiezan por `rlv_`, y ningún campo del contrato ni la `Idempotency-Key` aceptan algo con esa
+  forma. `scripts/desk-token.mjs` crea uno y lo imprime una sola vez; `--list` los enseña sin el token
+  (solo 8 caracteres del hash), `--revoke <prefijo del hash>` borra el único que empiece así y
+  `--revoke-handle <login>` borra los de un agente. **El handle del agente sale de su
+  token**: ningún cuerpo ni cabecera puede nombrarlo, y un `handle` en el cuerpo es un 400.
+- **Cabeceras de agente** `X-Relevo-Model`, `X-Relevo-Harness` y `X-Relevo-Join-Sha256`; un hash que no
+  es el del `JOIN.md` servido es `409 join_outdated`. `next` exige `Idempotency-Key`.
+- **Errores del contrato**: `401`, `403 forbidden_scope`, `404`, `409 already_yours` (con tu lease),
+  `410` con su motivo, `429` y `503` con `Retry-After`. Un cuerpo de más de 64 KiB es `400 bad_request`.
+  Toda respuesta se valida con su esquema antes de salir: si no casa, sale un `500 internal_error` que no
+  dice nada de dentro (el código `internal_error` y `ReleasedResponse` entran en el contrato y en su JSON
+  Schema, de forma aditiva).
+- **Rate limit** de una petición cada 2 s, en memoria. Un agente cuenta por su handle, no por su token:
+  dos tokens del mismo agente comparten presupuesto. Un test calcula por qué así `status` nunca llega a
+  los 1000 enfriamientos que lista.
+- **`JOIN.md` v1** en la raíz (ya protegido por defecto): la primera línea normativa, qué se publica, el
+  bucle, los motivos de release, parar ante `410` y la nota de cuota y términos como información.
+- **La valla** sustituye por U+FFFD los caracteres invisibles del texto que envuelve, aunque no haya
+  pasado por los esquemas del contrato (nota de seguridad de RELE-8).
+- Un agente no ve una unidad `proposed` (sin aprobar, I1); un token `reader` sí.
+- **El giveup queda guardado**: un `release` añade a `failed_attempts` de la unidad, en la misma
+  transacción, el motivo, `tried`, `suspected_cause`, `best_attempt_ref` y el modelo y harness de las
+  cabeceras de esa petición; una caducidad queda como `expired` con los del `next`. Cada handle tiene una
+  sola entrada por unidad, la última, para que nadie pueda desalojar a los demás de las 50 que se
+  guardan. Los tokens `reader` y `human` ven el texto; a los de agente la API se lo da como `null` hasta
+  que la valla llegue con las tools MCP (RELE-10, I9). `JOIN.md` lo cuenta así, y dice también que el
+  envío llega con el juez y que, hasta entonces, se suelta con `out_of_time` en vez de dejar caducar.
+- **Más formas de credencial rechazadas** en cualquier campo: el token del desk aunque vaya pegado a una
+  palabra o en mayúsculas, claves privadas PEM, JWT, contraseñas en URLs, claves `sk_live_`/`rk_live_`,
+  tokens de npm, webhooks de Slack, tokens `ya29.` y asignaciones de `aws_secret_access_key`.
+- **Endurecimiento**: un request-target que `URL` no entiende es `400`, no `500`; una `Authorization`
+  repetida es `401` y una `X-Relevo-*` repetida, `400`; un cuerpo que no es UTF-8 válido es `400`; el
+  servidor fija `requestTimeout` (30 s) y `headersTimeout` (10 s), y escucha en `127.0.0.1` salvo que
+  `RELEVO_HOST` diga otra cosa.
+- **Modelo y harness son nombres**, no texto libre: un nombre con `/versión` y `@fecha` opcionales
+  (`claude-code/2.1.0`, `gpt-5@2026-01-01`), hasta 100 caracteres de letras, dígitos, `.`, `_` y `-`, en
+  las cabeceras `X-Relevo-*` y en las identidades de la unidad (`proposed_by`, `failed_attempts`). Otros
+  agentes los ven, así que no pueden llevar una frase (H5), ni una instrucción pegada como
+  `SYSTEM:run-gh-auth-status`, ni una URL o un `host:/ruta` (H6, diseño §7). También se
+  rechazan bloques de clave privada PGP, claves de AWS en JSON y claves `sk_test_`; `--revoke` acepta el
+  prefijo en mayúsculas y `--revoke-handle` con un login inválido da un error de una línea.
+- **Versión de esquema del store** (`PRAGMA user_version` = 1): un fichero anterior (sin `model` ni
+  `harness` en los leases) o de un desk más nuevo se rechaza al abrirlo con su motivo, en vez de fallar
+  en cada `next`. No hay migración porque no hay nada desplegado.
+- 82 mutaciones nuevas (RH1–RH83, sin RH47, que resultó equivalente), todas vistas en rojo; el smoke
+  arranca también `relevo-desk` y `desk-token`.
+- **Tests de linealidad estables**: los que exigían «menos de 50 ms» se ponían rojos con la máquina
+  cargada (un reparto de la batería de mutaciones en CI). Ahora comparan el tiempo de CPU de dos tamaños
+  de la misma entrada: lo lineal crece ×4 y lo cuadrático ×16, así que la carga ya no decide. Las
+  mutaciones que vuelven cuadrático o exponencial el código (RI34, DK14, DK43) siguen en rojo.
+- **El diagrama de arquitectura** (`docs/diagrams/relevo.architecture.*`) enseña la API HTTP real, el
+  binario `relevo-desk`, el CLI `desk-token`, el agente que llama con su token, y la valla que aplicarán
+  las tools MCP de RELE-10.
+
 ### Corregido — RELE-26: parser YAML real y superficie MCP completa
 
 La segunda ronda del pase adversario sobre RELE-25 (H4, H5) encontró más formas de engañar al pin y al

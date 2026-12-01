@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import {
+  AgentLabelSchema,
   CommandIdSchema,
   GitRefSchema,
   HandleSchema,
@@ -40,7 +41,7 @@ export const PROTOCOL_ID = "relevo.desk/v1";
 
 /** Sent by every agent request, as headers: who is working and which JOIN.md it follows. */
 export const AgentContextSchema = z
-  .object({ model: untrustedLine(100), harness: untrustedLine(100), join_sha256: Sha256Hex })
+  .object({ model: AgentLabelSchema, harness: AgentLabelSchema, join_sha256: Sha256Hex })
   .strict();
 
 export const LeaseSchema = z
@@ -123,6 +124,9 @@ export const ReleaseRequestSchema = z
     best_attempt_ref: GitRefSchema.optional(),
   })
   .strict();
+
+/** `200` of `POST /desk/v1/release`. */
+export const ReleasedResponseSchema = z.object({ released: z.literal(true) }).strict();
 
 export const SubmitRequestSchema = z
   .object({ lease_id: LeaseIdSchema, pr_url: PullRequestUrlSchema, head_sha: Sha1Hex })
@@ -228,6 +232,7 @@ export const ErrorCodeSchema = z.enum([
   "join_outdated",
   "rate_limited",
   "unavailable",
+  "internal_error",
 ]);
 export const ErrorResponseSchema = z
   .object({
@@ -252,4 +257,6 @@ export const ERROR_STATUS = {
   join_outdated: 409,
   rate_limited: 429,
   unavailable: 503,
+  /** Something failed inside the desk; the message never says what. */
+  internal_error: 500,
 } as const satisfies Record<z.infer<typeof ErrorCodeSchema>, number>;

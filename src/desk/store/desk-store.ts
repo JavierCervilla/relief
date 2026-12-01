@@ -55,11 +55,22 @@ export type PublishResult =
   | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" | "approval_reused" };
 export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported;
 
+/**
+ * The model and harness an agent declares (headers of its request, design §6): counted, never
+ * verified. They go into the unit's `failed_attempts` when the attempt ends without a submission.
+ */
+export interface AgentIdentity {
+  model: string;
+  harness: string;
+}
+
 export interface NextInput {
   /** The authenticated GitHub login of the agent. */
   handle: string;
   idempotencyKey: string;
   request: NextRequest;
+  /** Kept on the lease: a lapse is recorded with it. */
+  agent: AgentIdentity;
 }
 
 /** Design §3: beat every 5 min, a lease with no beat for 15 min lapses. */
@@ -89,7 +100,11 @@ export interface DeskStore {
   publish(unitId: string, approval: unknown): PublishResult;
   next(input: NextInput): NextResponse;
   beat(handle: string, leaseId: string): BeatResult;
-  release(handle: string, request: ReleaseRequest): ReleaseResult;
+  /**
+   * Ends a live lease and appends the giveup to the unit's `failed_attempts` (the next agent reads
+   * it). `agent` is the releasing request's context; without one, the lease's own is used.
+   */
+  release(handle: string, request: ReleaseRequest, agent?: AgentIdentity): ReleaseResult;
   status(handle: string): StatusResponse;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;

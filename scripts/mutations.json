@@ -3,8 +3,8 @@
     "id": "M10",
     "what": "fence I9 — the nonce carried by the content is not neutralised",
     "file": "src/desk/fence.ts",
-    "from": "  const safe = content.replaceAll(nonce, \"[marker neutralised]\");",
-    "to": "  const safe = content;"
+    "from": "  const safe = scrubHidden(content).replaceAll(nonce, \"[marker neutralised]\");",
+    "to": "  const safe = scrubHidden(content);"
   },
   {
     "id": "M11",
@@ -192,8 +192,8 @@
     "id": "DK28",
     "what": "RELE-5 I10 — Identity stops being strict",
     "file": "src/desk/primitives.ts",
-    "from": "    harness: untrustedLine(100),\n  })\n  .strict();",
-    "to": "    harness: untrustedLine(100),\n  })\n  .loose();"
+    "from": "    harness: AgentLabelSchema,\n  })\n  .strict();",
+    "to": "    harness: AgentLabelSchema,\n  })\n  .loose();"
   },
   {
     "id": "DK29",
@@ -1202,5 +1202,586 @@
     "file": "src/server.ts",
     "from": "export function createDeskServer(): McpServer {\n  return new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n}",
     "to": "export function createDeskServer(): McpServer {\n  const s = new McpServer({ name: \"relevo-desk\", version: \"0.1.0\" }, { capabilities: { tools: {} } });\n  s.server.fallbackRequestHandler = async (req) => {\n    if (req.method === \"resources/templates/list\") return { resourceTemplates: [] };\n    throw Object.assign(new Error(\"Method not found\"), { code: -32601 });\n  };\n  return s;\n}"
+  },
+  {
+    "id": "RH1",
+    "what": "RELE-9 — a request with no token goes through instead of 401",
+    "file": "src/http/server.ts",
+    "from": "if (who === null) return { ok: false, reply: failure(\"unauthorized\"",
+    "to": "if (who === null && req.headers.authorization !== undefined) return { ok: false, reply: failure(\"unauthorized\""
+  },
+  {
+    "id": "RH2",
+    "what": "RELE-9 — the scope is not checked: a reader token reaches next",
+    "file": "src/http/server.ts",
+    "from": "if (!route.scopes.includes(who.scope)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RH3",
+    "what": "RELE-9 — an outdated JOIN.md hash is accepted instead of 409 join_outdated",
+    "file": "src/http/auth.ts",
+    "from": "if (parsed.data.join_sha256 !== joinSha256) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH4",
+    "what": "RELE-9 — the rate interval drops from 2 s to 200 ms",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const RATE_INTERVAL_MS = 2_000;",
+    "to": "export const RATE_INTERVAL_MS = 200;"
+  },
+  {
+    "id": "RH5",
+    "what": "RELE-9 — no rate limit at all",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (nowMs < allowedAt) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RH6",
+    "what": "RELE-9 — an agent is rate-limited per token, so a second token doubles its budget",
+    "file": "src/http/auth.ts",
+    "from": "record.scope === \"agent\" ? `agent:",
+    "to": "record.scope === \"nobody\" ? `agent:"
+  },
+  {
+    "id": "RH7",
+    "what": "RELE-9 — 429 and 503 lose their Retry-After header",
+    "file": "src/http/reply.ts",
+    "from": "reply.headers = { \"Retry-After\": String(extras.retryAfterS) };",
+    "to": "reply.headers = {};"
+  },
+  {
+    "id": "RH8",
+    "what": "RELE-9 — a second next while holding a lease is a 200 concurrency_cap, not 409 already_yours",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (mine !== null) return mine;",
+    "to": "if (false) return mine;"
+  },
+  {
+    "id": "RH9",
+    "what": "RELE-9 — a gone lease answers 200 instead of 410",
+    "file": "src/http/lease-handlers.ts",
+    "from": "const GONE_STATUS = 410;",
+    "to": "const GONE_STATUS = 200;"
+  },
+  {
+    "id": "RH10",
+    "what": "RELE-9 — the body cap grows from 64 KiB to 64 MiB",
+    "file": "src/http/body.ts",
+    "from": "export const MAX_BODY_BYTES = 64 * KIB;",
+    "to": "export const MAX_BODY_BYTES = 64 * 1024 * KIB;"
+  },
+  {
+    "id": "RH11",
+    "what": "RELE-9 — the request body is not checked against the contract",
+    "file": "src/http/server.ts",
+    "from": "const body = route.body.safeParse(raw.value);",
+    "to": "const body = { success: true as const, data: raw.value };"
+  },
+  {
+    "id": "RH12",
+    "what": "RELE-9 — a response that does not match its schema is sent anyway",
+    "file": "src/http/reply.ts",
+    "from": "if (!reply.schema.safeParse(reply.body).success) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH13",
+    "what": "RELE-9 — an internal error tells the caller what went wrong inside",
+    "file": "src/http/server.ts",
+    "from": "      return sendInternalError(res);",
+    "to": "      return send(res, failure(\"unavailable\", String(error)));"
+  },
+  {
+    "id": "RH14",
+    "what": "RELE-9 — a busy store is a 500 instead of 503 + Retry-After",
+    "file": "src/http/server.ts",
+    "from": "const BUSY_CODES = new Set([5, 6]);",
+    "to": "const BUSY_CODES = new Set<number>([]);"
+  },
+  {
+    "id": "RH15",
+    "what": "RELE-9 — next without an Idempotency-Key is not refused",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (!key.success) return failure(",
+    "to": "if (false) return failure("
+  },
+  {
+    "id": "RH16",
+    "what": "RELE-9 — an agent's context headers are not required",
+    "file": "src/http/server.ts",
+    "from": "if (who.scope === \"agent\" && route.agentHeaders) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH17",
+    "what": "RELE-9 I1 — an agent reads a proposed (unapproved) unit",
+    "file": "src/http/routes.ts",
+    "from": "(ctx.who.scope === \"agent\" && unit.state === \"proposed\")",
+    "to": "(false)"
+  },
+  {
+    "id": "RH18",
+    "what": "RELE-9 — the token is stored in clear instead of its sha256",
+    "file": "src/desk/store/token-store.ts",
+    "from": ".run(hashToken(token), checked,",
+    "to": ".run(token.padEnd(64, \"x\").slice(0, 64), checked,"
+  },
+  {
+    "id": "RH19",
+    "what": "RELE-9 — the fence no longer scrubs hidden codepoints",
+    "file": "src/desk/fence.ts",
+    "from": "const safe = scrubHidden(content).replaceAll(",
+    "to": "const safe = content.replaceAll("
+  },
+  {
+    "id": "RH20",
+    "what": "RELE-9 — an agent token keeps the handle's case, so Alice and alice are two budgets",
+    "file": "src/desk/store/token-store.ts",
+    "from": "HandleSchema.parse(handle).toLowerCase()",
+    "to": "HandleSchema.parse(handle)"
+  },
+  {
+    "id": "RH21",
+    "what": "RELE-9 — a leaked token hash works as a token (format check gone, raw hash accepted)",
+    "file": "src/desk/store/token-store.ts",
+    "from": "    if (!TokenFormatSchema.safeParse(token).success) return null;\n    const presented = hashToken(token);",
+    "to": "    const presented = token.length === 64 ? token : hashToken(token);"
+  },
+  {
+    "id": "RH22",
+    "what": "RELE-9 H2 — a release no longer leaves its giveup in failed_attempts",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  recordRelease(db, lease, request, agent ?? { model: lease.model, harness: lease.harness }, now);\n",
+    "to": ""
+  },
+  {
+    "id": "RH23",
+    "what": "RELE-9 H2 — a lapse is not recorded as an expired attempt",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "    recordLapse(db, lease);\n",
+    "to": ""
+  },
+  {
+    "id": "RH24",
+    "what": "RELE-9 H2 — the attempts cap keeps the oldest 50 instead of the most recent",
+    "file": "src/desk/store/attempts.ts",
+    "from": ".slice(-MAX_ATTEMPTS)",
+    "to": ".slice(0, MAX_ATTEMPTS)"
+  },
+  {
+    "id": "RH25",
+    "what": "RELE-9 H2 — the attempt takes the model and harness of the lease, not of the release request",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "agent ?? { model: lease.model, harness: lease.harness }",
+    "to": "{ model: lease.model, harness: lease.harness }"
+  },
+  {
+    "id": "RH26",
+    "what": "RELE-9 H3 — a desk token in free text no longer looks like a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`rlv_[a-z0-9_-]{40,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH27",
+    "what": "RELE-9 H3 — a token without the rlv_ prefix is accepted",
+    "file": "src/desk/store/token-store.ts",
+    "from": "/^rlv_[A-Za-z0-9_-]{43}$/",
+    "to": "/^(?:rlv_)?[A-Za-z0-9_-]{43}$/"
+  },
+  {
+    "id": "RH28",
+    "what": "RELE-9 H3 — an Idempotency-Key shaped like a desk token is accepted",
+    "file": "src/http/lease-handlers.ts",
+    "from": ".refine((key) => !looksLikeCredential(key));",
+    "to": ".refine((key) => key.length > 0);"
+  },
+  {
+    "id": "RH29",
+    "what": "RELE-9 H1 — a malformed request target is a 500 again",
+    "file": "src/http/server.ts",
+    "from": "if (pathname === null) return send(res, failure(\"bad_request\", \"malformed request target\"));",
+    "to": "if (pathname === null) throw new Error(\"malformed request target\");"
+  },
+  {
+    "id": "RH30",
+    "what": "RELE-9 — the server listens on every interface by default",
+    "file": "src/http/config.ts",
+    "from": "export const DEFAULT_HOST = \"127.0.0.1\";",
+    "to": "export const DEFAULT_HOST = \"0.0.0.0\";"
+  },
+  {
+    "id": "RH31",
+    "what": "RELE-9 — a body that is not valid UTF-8 is repaired with U+FFFD instead of refused",
+    "file": "src/http/body.ts",
+    "from": "{ fatal: true }",
+    "to": "{ fatal: false }"
+  },
+  {
+    "id": "RH32",
+    "what": "RELE-9 — an agent reads a unit without its context headers or a current JOIN.md",
+    "file": "src/http/routes.ts",
+    "from": "const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };",
+    "to": "const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: unitHandler };"
+  },
+  {
+    "id": "RH33",
+    "what": "RELE-9 — responses lose Cache-Control: no-store",
+    "file": "src/http/reply.ts",
+    "from": "    \"Cache-Control\": \"no-store\",\n",
+    "to": ""
+  },
+  {
+    "id": "RH34",
+    "what": "RELE-9 — responses lose X-Content-Type-Options: nosniff",
+    "file": "src/http/reply.ts",
+    "from": "    \"X-Content-Type-Options\": \"nosniff\",\n",
+    "to": ""
+  },
+  {
+    "id": "RH35",
+    "what": "RELE-9 — join is only served to agent tokens",
+    "file": "src/http/routes.ts",
+    "from": "{ scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }",
+    "to": "{ scopes: AGENT, body: null, agentHeaders: false, run: joinHandler }"
+  },
+  {
+    "id": "RH36",
+    "what": "RELE-9 — Retry-After rounds the wait down",
+    "file": "src/http/rate-limit.ts",
+    "from": "Math.ceil((allowedAt - nowMs) / 1000)",
+    "to": "Math.floor((allowedAt - nowMs) / 1000)"
+  },
+  {
+    "id": "RH37",
+    "what": "RELE-9 — a repeated header is trusted (first Authorization wins, X-Relevo-* merged)",
+    "file": "src/http/auth.ts",
+    "from": "return values?.length === 1 ? values[0] : undefined;",
+    "to": "return values?.[0];"
+  },
+  {
+    "id": "RH38",
+    "what": "RELE-9 — no explicit request and headers timeouts",
+    "file": "src/http/server.ts",
+    "from": "const options = { requestTimeout: REQUEST_TIMEOUT_MS, headersTimeout: HEADERS_TIMEOUT_MS };",
+    "to": "const options = {};"
+  },
+  {
+    "id": "RH39",
+    "what": "RELE-9 — the generic 500 travels as unavailable instead of internal_error",
+    "file": "src/http/reply.ts",
+    "from": "JSON.stringify({ error: \"internal_error\", message: \"internal error\" })",
+    "to": "JSON.stringify({ error: \"unavailable\", message: \"internal error\" })"
+  },
+  {
+    "id": "RH40",
+    "what": "RELE-9 — desk-token --list prints whole hashes",
+    "file": "src/desk/store/token-store.ts",
+    "from": "hash_prefix: r.hash.slice(0, HASH_PREFIX_LENGTH),",
+    "to": "hash_prefix: r.hash,"
+  },
+  {
+    "id": "RH41",
+    "what": "RELE-9 — desk-token --revoke deletes nothing",
+    "file": "src/desk/store/token-store.ts",
+    "from": "\"DELETE FROM tokens WHERE hash = ?\"",
+    "to": "\"UPDATE tokens SET scope = scope WHERE hash = ? AND 0\""
+  },
+  {
+    "id": "RH42",
+    "what": "RELE-9 — an unknown endpoint is a 500 instead of 404",
+    "file": "src/http/server.ts",
+    "from": "if (match === null) return send(res, failure(\"not_found\", \"no such endpoint\"));",
+    "to": "if (match === null) throw new Error(\"no such endpoint\");"
+  },
+  {
+    "id": "RH43",
+    "what": "RELE-9 — release with reason submitted is accepted",
+    "file": "src/http/lease-handlers.ts",
+    "from": "return failure(\"bad_request\", \"submission is not open yet: release with out_of_time when you stop\");",
+    "to": "return json(200, { released: true }, ReleasedResponseSchema);"
+  },
+  {
+    "id": "RH44",
+    "what": "RELE-9 — a malformed unit id is 404 instead of 400",
+    "file": "src/http/routes.ts",
+    "from": "if (!id.success) return failure(\"bad_request\", \"not a unit id\");",
+    "to": "if (!id.success) return failure(\"not_found\", \"not a unit id\");"
+  },
+  {
+    "id": "RH45",
+    "what": "RELE-9 — beat on someone else's or an unknown lease is 400 instead of 404",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (\"error\" in result) return failure(\"not_found\", NO_SUCH_LEASE);",
+    "to": "if (\"error\" in result) return failure(\"bad_request\", NO_SUCH_LEASE);"
+  },
+  {
+    "id": "RH46",
+    "what": "RELE-9 — release on someone else's lease is 400 instead of 404",
+    "file": "src/http/lease-handlers.ts",
+    "from": "if (result.error === \"not_found\") return failure(\"not_found\", NO_SUCH_LEASE);",
+    "to": "if (false) return failure(\"not_found\", NO_SUCH_LEASE);"
+  },
+  {
+    "id": "RH48",
+    "what": "RELE-9 — an unknown unit id crashes instead of 404",
+    "file": "src/http/routes.ts",
+    "from": "if (unit === null || (ctx.who.scope",
+    "to": "if ((ctx.who.scope"
+  },
+  {
+    "id": "RH49",
+    "what": "RELE-9 — all reader and human tokens share one rate-limit budget",
+    "file": "src/http/auth.ts",
+    "from": "`token:${hashToken(token)}`",
+    "to": "`token:`"
+  },
+  {
+    "id": "RH50",
+    "what": "RELE-9 — relevo-desk starts without a store file",
+    "file": "src/http/config.ts",
+    "from": "if (db === undefined || db === \"\") return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RH51",
+    "what": "RELE-9 — RELEVO_PORT is not checked",
+    "file": "src/http/config.ts",
+    "from": "if (!Number.isInteger(port) || port < 0 || port > 65_535) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH52",
+    "what": "RELE-9 — the served JOIN.md hash is not the sha256 hex of its bytes",
+    "file": "src/http/join.ts",
+    "from": ".digest(\"hex\")",
+    "to": ".digest(\"base64url\")"
+  },
+  {
+    "id": "RH53",
+    "what": "RELE-9 — desk-token runs with several actions at once",
+    "file": "src/http/token-cli.ts",
+    "from": "if (actions.length !== 1) return false;",
+    "to": "if (false) return false;"
+  },
+  {
+    "id": "RH54",
+    "what": "RELE-9 r3 — one handle can fill failed_attempts and evict the others",
+    "file": "src/desk/store/attempts.ts",
+    "from": "const others = unit.failed_attempts.filter((t) => t.handle !== checked.handle);",
+    "to": "const others = unit.failed_attempts;"
+  },
+  {
+    "id": "RH55",
+    "what": "RELE-9 r3 I9 — next hands an agent the giveup text of other agents",
+    "file": "src/http/lease-handlers.ts",
+    "from": "{ ...response, unit: unitForAgent(response.unit) }",
+    "to": "response"
+  },
+  {
+    "id": "RH56",
+    "what": "RELE-9 r3 I9 — units/:id hands an agent the giveup text of other agents",
+    "file": "src/http/routes.ts",
+    "from": "ctx.who.scope === \"agent\" ? unitForAgent(unit) : unit",
+    "to": "unit"
+  },
+  {
+    "id": "RH57",
+    "what": "RELE-9 r3 I9 — the agent view keeps `tried`",
+    "file": "src/http/agent-view.ts",
+    "from": "    tried: null,\n",
+    "to": ""
+  },
+  {
+    "id": "RH58",
+    "what": "RELE-9 r3 H4 — a desk token glued to a word hides again",
+    "file": "src/desk/primitives.ts",
+    "from": "String.raw`rlv_[a-z0-9_-]{40,}`",
+    "to": "String.raw`(?<![A-Za-z0-9])rlv_[a-z0-9_-]{40,}`"
+  },
+  {
+    "id": "RH59",
+    "what": "RELE-9 r3 — the unbounded credential shapes become case-sensitive",
+    "file": "src/desk/primitives.ts",
+    "from": "  ].join(\"|\"),\n  \"i\",\n);",
+    "to": "  ].join(\"|\"),\n  \"\",\n);"
+  },
+  {
+    "id": "RH60",
+    "what": "RELE-9 r3 — PEM private keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH61",
+    "what": "RELE-9 r3 — passwords in URLs are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`://[^\\s/@:]+:[^\\s/@]+@`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH62",
+    "what": "RELE-9 r3 — Slack webhooks are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`hooks\\.slack\\.com/services/`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH63",
+    "what": "RELE-9 r3 — AWS secret key assignments are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "    String.raw`aws_secret_access_key\"?\\s*[=:]`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH64",
+    "what": "RELE-9 r3 — JWTs are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH65",
+    "what": "RELE-9 r3 — Stripe live keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH66",
+    "what": "RELE-9 r3 — npm tokens are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`npm_[A-Za-z0-9]{36}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH67",
+    "what": "RELE-9 r3 — Google OAuth tokens are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "      String.raw`ya29\\.[A-Za-z0-9_-]{20,}`,\n",
+    "to": ""
+  },
+  {
+    "id": "RH68",
+    "what": "RELE-9 r3 — a hash prefix shared by several tokens revokes one of them",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (matches.length > 1) return \"ambiguous\";",
+    "to": "if (false) return \"ambiguous\";"
+  },
+  {
+    "id": "RH69",
+    "what": "RELE-9 r3 — --revoke-handle deletes nothing",
+    "file": "src/desk/store/token-store.ts",
+    "from": "DELETE FROM tokens WHERE scope = 'agent' AND handle = ?",
+    "to": "DELETE FROM tokens WHERE scope = 'agent' AND 0 AND handle = ?"
+  },
+  {
+    "id": "RH70",
+    "what": "RELE-9 r3 — --revoke takes something that is not a hash prefix (the token itself)",
+    "file": "src/http/token-cli.ts",
+    "from": "  if (values.revoke !== undefined) return HashPrefixSchema.safeParse(values.revoke.toLowerCase()).success;\n",
+    "to": ""
+  },
+  {
+    "id": "RH71",
+    "what": "RELE-9 r3 — --revoke-handle is case-sensitive",
+    "file": "src/desk/store/token-store.ts",
+    "from": "const who = HandleSchema.parse(handle).toLowerCase();\n    return Number(",
+    "to": "const who = handle;\n    return Number("
+  },
+  {
+    "id": "RH72",
+    "what": "RELE-9 r3 — a store file from before schema versions is opened and half-used",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "if (version === 0 && hasTables(db)) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "id": "RH73",
+    "what": "RELE-9 r3 — a store file from a newer desk is opened",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "if (version > DESK_SCHEMA_VERSION) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "id": "RH74",
+    "what": "RELE-9 r4 H5 — model and harness may carry prose again (spaces allowed)",
+    "file": "src/desk/primitives.ts",
+    "from": ".regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/, \"a model or harness name\")",
+    "to": ".regex(/^[^\\t\\n]{1,100}$/, \"a model or harness name\")"
+  },
+  {
+    "id": "RH75",
+    "what": "RELE-9 r4 H5 — the agent context headers are free text again",
+    "file": "src/desk/protocol.ts",
+    "from": "model: AgentLabelSchema, harness: AgentLabelSchema, join_sha256",
+    "to": "model: untrustedLine(100), harness: untrustedLine(100), join_sha256"
+  },
+  {
+    "id": "RH76",
+    "what": "RELE-9 r4 H5 — the unit's identities (proposed_by, failed_attempts) are free text again",
+    "file": "src/desk/primitives.ts",
+    "from": "    model: AgentLabelSchema,\n    harness: AgentLabelSchema,\n",
+    "to": "    model: untrustedLine(100),\n    harness: untrustedLine(100),\n"
+  },
+  {
+    "id": "RH77",
+    "what": "RELE-9 r4 — a PGP private key block is not a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "PRIVATE KEY(?: BLOCK)?-----",
+    "to": "PRIVATE KEY-----"
+  },
+  {
+    "id": "RH78",
+    "what": "RELE-9 r4 — an AWS secret key in JSON is not a credential",
+    "file": "src/desk/primitives.ts",
+    "from": "aws_secret_access_key\"?\\s*[=:]",
+    "to": "aws_secret_access_key\\s*[=:]"
+  },
+  {
+    "id": "RH79",
+    "what": "RELE-9 r4 — Stripe test keys are not credentials",
+    "file": "src/desk/primitives.ts",
+    "from": "[sr]k_(?:live|test)_",
+    "to": "[sr]k_live_"
+  },
+  {
+    "id": "RH80",
+    "what": "RELE-9 r4 — --revoke refuses an upper-case hash prefix",
+    "file": "src/http/token-cli.ts",
+    "from": "HashPrefixSchema.safeParse(values.revoke.toLowerCase())",
+    "to": "HashPrefixSchema.safeParse(values.revoke)"
+  },
+  {
+    "id": "RH81",
+    "what": "RELE-9 r4 — --revoke passes an upper-case prefix to the store as is",
+    "file": "src/http/token-cli.ts",
+    "from": "revoke(store, values.revoke.toLowerCase(), io)",
+    "to": "revoke(store, values.revoke, io)"
+  },
+  {
+    "id": "RH82",
+    "what": "RELE-9 r4 — --revoke-handle with an invalid login dumps the validation error",
+    "file": "src/http/token-cli.ts",
+    "from": "if (!HandleSchema.safeParse(handle).success) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RH83",
+    "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "\"PRAGMA user_version = 1\"",
+    "to": "\"PRAGMA user_version = 2\""
+  },
+  {
+    "id": "RH84",
+    "what": "RELE-9 — an agent label may carry a URL or host:path other agents will read",
+    "file": "src/desk/primitives.ts",
+    "from": "(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/",
+    "to": "(?:[\\/:@+][A-Za-z0-9._\\/:@+-]+)*$/"
   }
 ]

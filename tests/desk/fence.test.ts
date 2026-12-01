@@ -99,4 +99,12 @@ describe("wrapUntrusted", () => {
   it("the begin and end markers differ from each other", () => {
     expect(beginMarker("aaa")).not.toBe(endMarker("aaa"));
   });
+
+  it("hidden codepoints in text that skipped the contract become U+FFFD; tab and newline stay", () => {
+    // RELE-8 security note: the fence may wrap text that never passed through `safeText`.
+    const hidden = "a\u202Eb\u200Bc\u{E0041}d\uFE00e\u0007f";
+    const wrapped = wrapUntrusted(`${hidden}\tg\nh`, "abc123abc123");
+    expect(wrapped).toContain("a\uFFFDb\uFFFDc\uFFFDd\uFFFDe\uFFFDf\tg\nh");
+    for (const ch of ["\u202E", "\u200B", "\u{E0041}", "\uFE00", "\u0007"]) expect(wrapped).not.toContain(ch);
+  });
 });

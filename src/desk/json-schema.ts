@@ -25,6 +25,7 @@ export const DEFINITIONS = {
   BeatResponse: protocol.BeatResponseSchema,
   GoneResponse: protocol.GoneResponseSchema,
   ReleaseRequest: protocol.ReleaseRequestSchema,
+  ReleasedResponse: protocol.ReleasedResponseSchema,
   SubmitRequest: protocol.SubmitRequestSchema,
   SubmitResponse: protocol.SubmitResponseSchema,
   SubmissionResponse: protocol.SubmissionResponseSchema,

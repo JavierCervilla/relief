@@ -24,6 +24,7 @@ import {
 } from "../../src/desk/primitives.js";
 import { LeasedUnitSchema } from "../../src/desk/protocol.js";
 import { UnitSchema } from "../../src/desk/unit.js";
+import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
 type Json = Record<string, any>;
 
@@ -243,9 +244,11 @@ describe("Round 4 — re-attack on the fixes of 08bc69d", () => {
     // the number of stars against `.git.....`. Measured: 30 chars 116 ms, 34 chars 1.8 s,
     // 38 chars 24 s, 42 chars over 90 s; a proposal carries up to 200 globs. `..` is never
     // written, so the earlier refines do not stop it, and Zod runs every refine anyway.
-    const glob = `src/.${"*.".repeat(13)}q`;
-    const started = performance.now();
-    RepoGlobSchema.safeParse(glob);
-    expect(performance.now() - started).toBeLessThan(100);
+    // Four times the stars with the shared 4x bound, like the other growth tests: linear is ~4 here. The
+    // first version compared 13 with 26 stars against a bound of 4, the quadratic boundary itself,
+    // and CI measured 4.07 on the linear code. The old regex is gone from the code base, so the size
+    // no longer has to stay small enough for it to finish.
+    const check = (stars: number) => () => void RepoGlobSchema.safeParse(`src/.${"*.".repeat(stars)}q`);
+    expect(growth(check(13), check(52))).toBeLessThan(LINEAR_AT_4X);
   });
 });

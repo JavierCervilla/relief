@@ -17,8 +17,8 @@ servidor necesitara una clave de modelo para funcionar, el diseño se habría ro
 
 ## Qué funciona hoy
 
-Todo vive en `src/desk/` y se prueba en `tests/desk/`. Es una biblioteca con su batería de tests, **no un
-servicio**: todavía no hay nada que se pueda llamar desde fuera.
+La lógica vive en `src/desk/` y se prueba en `tests/desk/`; la API HTTP que la sirve está en `src/http/`
+y se prueba en `tests/http/`. Todavía no hay nada desplegado.
 
 - **El contrato `relevo.desk/v1`** (`unit.ts`, `protocol.ts`, `primitives.ts`): la unidad, el lease y la
   entrada y salida de los nueve endpoints, con tipos estrictos. El JSON Schema versionado está en
@@ -40,13 +40,19 @@ servicio**: todavía no hay nada que se pueda llamar desde fuera.
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
   qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
+- **La API HTTP del desk** (`src/http/`): `next`, `beat`, `release`, `units/:id`, `status` y `join`, con
+  tokens por scope, una petición cada 2 s por agente, cuerpos de 64 KiB como mucho y respuestas validadas
+  con el contrato antes de salir. Ver [Servidor HTTP del desk](#servidor-http-del-desk).
 
 Cada regla tiene un test y una mutación en `scripts/mutations.json` que la rompe a propósito: la batería
-comprueba que los tests lo cazan.
+comprueba que los tests lo cazan. Dos reglas de `src/http` y del store de tokens no tienen mutación porque
+ningún test de comportamiento puede verlas: la comparación en tiempo constante del hash del token, y el
+400 a un cuerpo que no es JSON (quitar esa rama no cambia la respuesta: el esquema lo rechaza igual).
 
 ## Qué no hay todavía
 
-- **API HTTP**: ni endpoints, ni tokens, ni rate limit (RELE-9).
+- **API HTTP incompleta**: faltan `submit`, `submissions/:id` (llegan con el juez) y `POST /units`
+  (necesita un runner real).
 - **Tools MCP**: el binario `relevo-mcp` arranca por stdio y **no anuncia ninguna tool** (RELE-10).
 - **Juez**: nada decide aún si un PR entra (RELE-11 a RELE-13).
 - **Runner y checks de CI**: los puertos para ejecutar el test rojo y leer los checks existen sin
@@ -73,6 +79,41 @@ npm run build
 `node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba toda su
 superficie: solo la capacidad `tools`, sin instrucciones, exactamente las tools esperadas en todas las
 páginas (hoy, ninguna) y ni prompts ni recursos, ni anunciados ni servidos.
+`node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
+guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
+
+## Servidor HTTP del desk
+
+```bash
+npm run build
+# Un token por agente, atado a su login de GitHub. Se imprime UNA vez: el store solo guarda su sha256.
+RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <login>
+# Un token de lectura (el Dashboard) o de humano:
+RELEVO_DB=desk.db node scripts/desk-token.mjs --scope reader
+# El servidor (o el binario `relevo-desk`):
+RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
+```
+
+- `RELEVO_DB` es el fichero SQLite del store (obligatorio); `RELEVO_PORT`, el puerto (8787 por defecto;
+  0 elige uno libre); `RELEVO_JOIN_PATH`, el `JOIN.md` que se sirve (por defecto, el de la raíz);
+  `RELEVO_HOST`, la interfaz (por defecto `127.0.0.1`: el servidor habla HTTP sin TLS, así que solo debe
+  salir de la máquina detrás de un proxy con TLS).
+- Cada petición lleva `Authorization: Bearer <token>`. Las de un agente llevan además `X-Relevo-Model`,
+  `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET
+  /desk/v1/join` devuelve en esa misma cabecera); `next` lleva `Idempotency-Key`.
+- Los tokens empiezan por `rlv_`. El handle del agente sale de su token, nunca de la petición, y ningún
+  campo de la API acepta algo con forma de token. Si un token se pierde no se puede volver a ver: se crea
+  otro y se revoca el perdido.
+- `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash.
+  `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
+  hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens de agente de ese
+  login. El token nunca se escribe en la línea de comandos.
+- Lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`, `best_attempt_ref`), con su
+  modelo y harness, queda en `failed_attempts` de la unidad; una caducidad queda como `expired`. Cada
+  handle tiene una entrada por unidad (la última) y la unidad guarda 50 como mucho. Los tokens `reader` y
+  `human` ven ese texto; los de agente lo reciben como `null` hasta que las tools MCP (RELE-10) lo
+  entreguen dentro de la valla.
+- El rate limit vive en memoria: se reinicia con el proceso y no se comparte entre varias instancias.
 
 ## Licencia
 

@@ -15,7 +15,7 @@ import { BeatResponseSchema, NextResponseSchema, StatusResponseSchema } from "..
 import type { NextResponse } from "../../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { UnitSchema } from "../../../src/desk/unit.js";
-import { unitFixture } from "./helpers.js";
+import { AGENT, unitFixture } from "./helpers.js";
 
 const T0 = Date.parse("2026-12-01T10:00:00.000Z");
 const MIN = 60_000;
@@ -48,7 +48,7 @@ function seed(...ns: number[]): void {
 
 function nx(store: SqliteDeskStore, handle: string, request: Record<string, unknown> = {}): NextResponse {
   keyN += 1;
-  const r = store.next({ handle, idempotencyKey: `adv-${keyN}`, request });
+  const r = store.next({ handle, idempotencyKey: `adv-${keyN}`, request, agent: AGENT });
   expect(NextResponseSchema.safeParse(r).error?.issues ?? []).toEqual([]);
   return r;
 }
@@ -209,10 +209,10 @@ describe("A3 I12 and idempotency", () => {
 
   it("the same key from Alice and alice replays one lease; from bob it is a different lease", () => {
     seed(1, 2);
-    const r1 = a.next({ handle: "Alice", idempotencyKey: "same", request: {} });
-    const r2 = b.next({ handle: "alice", idempotencyKey: "same", request: { another: true } });
+    const r1 = a.next({ handle: "Alice", idempotencyKey: "same", request: {}, agent: AGENT });
+    const r2 = b.next({ handle: "alice", idempotencyKey: "same", request: { another: true }, agent: AGENT });
     expect(r2).toEqual(r1);
-    const r3 = b.next({ handle: "bob", idempotencyKey: "same", request: {} });
+    const r3 = b.next({ handle: "bob", idempotencyKey: "same", request: {}, agent: AGENT });
     expect(r3.lease?.unit_id).toBe("U-relief-0002");
   });
 
@@ -230,7 +230,7 @@ describe("A1 handles — case and Unicode", () => {
     seed(1);
     expect(() => a.status("Kelvin")).toThrow();
     expect(() => a.status("İvan")).toThrow();
-    expect(() => a.next({ handle: "alice\u0000", idempotencyKey: "k", request: {} })).toThrow();
+    expect(() => a.next({ handle: "alice\u0000", idempotencyKey: "k", request: {}, agent: AGENT })).toThrow();
   });
 });
 
@@ -276,7 +276,9 @@ describe("A10 status() consistency with next()", () => {
     const s = a.status("alice");
     expect(StatusResponseSchema.safeParse(s).success).toBe(true);
     expect(s.cooldowns.filter((c) => c.scope === "unit")).toHaveLength(N);
-  });
+    // 240 store transactions: about a second alone, past vitest's 5 s default on a loaded runner.
+    // The bound here is a hang guard, not what the test checks.
+  }, 30_000);
 });
 
 describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {
@@ -347,8 +349,8 @@ describe("Round 2 (RELE-24) — mayRevive and the uncapped status", () => {
     const unit = raw.prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, 'open', ?)");
     const insert = raw.prepare(
       `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight,
-         status, end_reason, ended_at)
-       VALUES (?, ?, 'alice', ?, ?, ?, ?, 1, 'released', 'other', ?)`,
+         model, harness, status, end_reason, ended_at)
+       VALUES (?, ?, 'alice', ?, ?, ?, ?, 1, 'm', 'h', 'released', 'other', ?)`,
     );
     raw.exec("BEGIN IMMEDIATE");
     for (let n = 1; n <= N; n += 1) {

@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { checkedNext, Harness, leaseId, next, unitFixture, whyNone } from "./helpers.js";
+import { AGENT, checkedNext, Harness, leaseId, next, unitFixture, whyNone } from "./helpers.js";
 
 const HOLD_LOCK = `
 const { DatabaseSync } = require("node:sqlite");
@@ -66,7 +66,7 @@ describe("I3 — one unit, one live lease, across connections", () => {
     const b = h.open();
     a.seed(unitFixture(1));
     a.seed(unitFixture(2));
-    const request = { handle: "alice", idempotencyKey: "same-key", request: { another: true } };
+    const request = { handle: "alice", idempotencyKey: "same-key", request: { another: true }, agent: AGENT };
     const first = checkedNext(a.next(request));
     const replay = checkedNext(b.next(request));
     expect(replay.lease).toEqual(first.lease);
@@ -77,7 +77,7 @@ describe("I3 — one unit, one live lease, across connections", () => {
   it("a key replays only a live lease: once released, the same key gets a fresh lease", () => {
     const a = h.open();
     a.seed(unitFixture(1));
-    const request = { handle: "alice", idempotencyKey: "same-key", request: {} };
+    const request = { handle: "alice", idempotencyKey: "same-key", request: {}, agent: AGENT };
     const first = leaseId(checkedNext(a.next(request)));
     a.release("alice", { lease_id: first, reason: "too_big" });
     const again = leaseId(checkedNext(a.next(request)));
@@ -91,8 +91,9 @@ describe("I3 — one unit, one live lease, across connections", () => {
     const first = next(a, "alice").lease;
     const raw = new DatabaseSync(h.path);
     const insert = raw.prepare(
-      `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight, status)
-       VALUES ('L-raw0000001', ?, 'bob', 'k', 0, 1, 2, 3, 'live')`,
+      `INSERT INTO leases (id, unit_id, handle, idem_key, issued_at, expires_at, max_until, credit_weight,
+         model, harness, status)
+       VALUES ('L-raw0000001', ?, 'bob', 'k', 0, 1, 2, 3, 'm', 'h', 'live')`,
     );
     try {
       expect(() => insert.run(first?.unit_id ?? "")).toThrow(/UNIQUE/);

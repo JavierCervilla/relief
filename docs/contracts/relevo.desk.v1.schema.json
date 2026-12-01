@@ -200,13 +200,13 @@
               },
               "model": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
               },
               "harness": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 100
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
               },
               "reason": {
                 "type": "string",
@@ -308,13 +308,13 @@
             },
             "model": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             },
             "harness": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             }
           },
           "required": [
@@ -463,13 +463,13 @@
       "properties": {
         "model": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
         },
         "harness": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
         },
         "join_sha256": {
           "type": "string",
@@ -764,13 +764,13 @@
                       },
                       "model": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                       },
                       "harness": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 100,
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                       },
                       "reason": {
                         "type": "string",
@@ -872,13 +872,13 @@
                     },
                     "model": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "maxLength": 100,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                     },
                     "harness": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 100
+                      "maxLength": 100,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
                     }
                   },
                   "required": [
@@ -1114,6 +1114,19 @@
       "required": [
         "lease_id",
         "reason"
+      ],
+      "additionalProperties": false
+    },
+    "ReleasedResponse": {
+      "type": "object",
+      "properties": {
+        "released": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "released"
       ],
       "additionalProperties": false
     },
@@ -1524,13 +1537,13 @@
             },
             "model": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             },
             "harness": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
             }
           },
           "required": [
@@ -1598,7 +1611,8 @@
             "already_yours",
             "join_outdated",
             "rate_limited",
-            "unavailable"
+            "unavailable",
+            "internal_error"
           ]
         },
         "message": {

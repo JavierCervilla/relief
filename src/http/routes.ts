@@ -1,0 +1,66 @@
+/**
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9) and who may call each. `submit`,
+ * `submissions/:id` (the judge, RELE-11…13) and `POST /units` (needs a real runner) come later.
+ */
+
+import { UnitIdSchema } from "../desk/primitives.js";
+import { BeatRequestSchema, NextRequestSchema, ReleaseRequestSchema, StatusResponseSchema } from "../desk/protocol.js";
+import { UnitSchema } from "../desk/unit.js";
+import { unitForAgent } from "./agent-view.js";
+import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
+import { failure, json, type Reply } from "./reply.js";
+import type { HandlerContext, Route } from "./route-types.js";
+
+export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
+const UNITS_PREFIX = "/desk/v1/units/";
+const AGENT = ["agent"] as const;
+const ANY_SCOPE = ["agent", "reader", "human"] as const;
+
+/**
+ * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
+ * it does not exist yet. A reader (the Dashboard's approval queue) does. An agent gets the earlier
+ * giveups without their free text (`agent-view.ts`).
+ */
+function unitHandler(ctx: HandlerContext): Reply {
+  const id = UnitIdSchema.safeParse(ctx.param);
+  if (!id.success) return failure("bad_request", "not a unit id");
+  const unit = ctx.store.unit(id.data);
+  if (unit === null || (ctx.who.scope === "agent" && unit.state === "proposed")) {
+    return failure("not_found", "no such unit");
+  }
+  return json(200, ctx.who.scope === "agent" ? unitForAgent(unit) : unit, UnitSchema);
+}
+
+function statusHandler(ctx: HandlerContext): Reply {
+  return json(200, ctx.store.status(agentHandle(ctx)), StatusResponseSchema);
+}
+
+function joinHandler(ctx: HandlerContext): Reply {
+  return {
+    kind: "text",
+    status: 200,
+    text: ctx.join.text,
+    contentType: "text/markdown; charset=utf-8",
+    headers: { [JOIN_SHA256_HEADER]: ctx.join.sha256 },
+  };
+}
+
+const lease = (body: Route["body"], run: Route["run"]): Route => ({ scopes: AGENT, body, agentHeaders: true, run });
+
+const ROUTES = new Map<string, Route>([
+  ["POST /desk/v1/next", lease(NextRequestSchema, nextHandler)],
+  ["POST /desk/v1/beat", lease(BeatRequestSchema, beatHandler)],
+  ["POST /desk/v1/release", lease(ReleaseRequestSchema, releaseHandler)],
+  ["GET /desk/v1/status", lease(null, statusHandler)],
+  ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
+]);
+const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
+
+export function matchRoute(method: string, pathname: string): { route: Route; param: string } | null {
+  const exact = ROUTES.get(`${method} ${pathname}`);
+  if (exact !== undefined) return { route: exact, param: "" };
+  if (method === "GET" && pathname.startsWith(UNITS_PREFIX)) {
+    return { route: UNIT_ROUTE, param: pathname.slice(UNITS_PREFIX.length) };
+  }
+  return null;
+}

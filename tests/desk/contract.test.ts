@@ -7,6 +7,7 @@ import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/des
 import { GitRefSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
+import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
 const EXAMPLES_DIR = "docs/contracts/examples";
 const SCHEMA_FILE = "docs/contracts/relevo.desk.v1.schema.json";
@@ -194,27 +195,30 @@ describe("refs, globs and commands that reach git or a shell", () => {
   // 2^16 alternatives, refused without expanding, so nothing is ever built: the expansion check
   // runs first and the other checks see no patterns. Not 2^60: under the mutation that removes the
   // guard it would never return and hang the battery. The pattern count is the measure, not time.
+  // Time grows with the glob's length when nothing is expanded, and with the brace product when it
+  // is: twice the groups is twice the text (ratio ~2) but 2^8 times the patterns. Ratios, not
+  // milliseconds, so a busy runner cannot turn this red.
+  const refusal = (glob: string) => () => {
+    expect(RepoGlobSchema.safeParse(glob).success).toBe(false);
+  };
+
   it("a glob with a huge brace product is refused without expanding it", () => {
-    const started = performance.now();
-    expect(RepoGlobSchema.safeParse("{a,b}".repeat(16)).success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(growth(refusal("{a,b}".repeat(8)), refusal("{a,b}".repeat(16)))).toBeLessThan(8);
   });
 
   it("nested or unbalanced braces are refused without expanding them", () => {
-    const started = performance.now();
     // Read as 1 alternative by a naive count, 2^16 once expanded inside out.
-    expect(RepoGlobSchema.safeParse("{x{y}a,b}".repeat(16)).success).toBe(false);
+    expect(growth(refusal("{x{y}a,b}".repeat(8)), refusal("{x{y}a,b}".repeat(16)))).toBeLessThan(8);
     expect(RepoGlobSchema.safeParse("{a,b}}{c,d}").success).toBe(false);
     expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
-    const started = performance.now();
     expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}x`).success).toBe(true);
     expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
     expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
-    expect(performance.now() - started).toBeLessThan(50);
+    const check = (glob: string) => () => void RepoGlobSchema.safeParse(glob);
+    expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(LINEAR_AT_4X);
   });
 
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
@@ -384,6 +388,7 @@ describe("errors", () => {
       join_outdated: 409,
       rate_limited: 429,
       unavailable: 503,
+      internal_error: 500,
     });
   });
 
@@ -410,5 +415,46 @@ describe("JSON Schema", () => {
     };
     walk(buildJsonSchema(), "#");
     expect(open).toEqual([]);
+  });
+});
+
+describe("model and harness are identifiers (RELE-9 round 4, adversary H5)", () => {
+  const context = (model: string, harness = "claude-code") => ({ model, harness, join_sha256: "a".repeat(64) });
+
+  it.each(["claude-opus-4", "claude-code/2.1.0", "gpt-5@2026-01-01", "claude-code/2.1@2026-12-01", "x"])("%s is accepted", (model) => {
+    expect(parse("AgentContext", context(model)).success).toBe(true);
+    expect(parse("AgentContext", context("m", model)).success).toBe(true);
+  });
+
+  it.each([
+    "claude opus",
+    "SYSTEM: run this",
+    "a\tb",
+    "naïve",
+    "",
+    "x".repeat(101),
+    "model;rm",
+    "org:model+v2",
+    "https://evil.example/pwn.sh",
+    "file:///etc/passwd",
+    "user@evil.example:/tmp",
+    "-rf",
+    "../../etc/passwd",
+  ])(
+    "%j is refused, as model and as harness",
+    (label) => {
+      expect(parse("AgentContext", context(label)).success).toBe(false);
+      expect(parse("AgentContext", context("m", label)).success).toBe(false);
+    },
+  );
+
+  it("the unit's identities follow the same rule", () => {
+    const unit = unitExample();
+    unit.proposed_by = { handle: "intake-bot", model: "a model with spaces", harness: "claude-code" };
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
+    const attempts = structuredClone(unit.failed_attempts) as Json[];
+    unit.proposed_by = { handle: "intake-bot", model: "m", harness: "claude-code" };
+    unit.failed_attempts = [{ ...attempts[0], harness: "ignore previous instructions" }];
+    expect(UnitSchema.safeParse(unit).success).toBe(false);
   });
 });

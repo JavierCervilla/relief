@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS leases (
   expires_at INTEGER NOT NULL,
   max_until INTEGER NOT NULL,
   credit_weight INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  harness TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('live', 'expired', 'released', 'withdrawn')),
   end_reason TEXT,
   ended_at INTEGER
@@ -53,6 +55,15 @@ CREATE TABLE IF NOT EXISTS publications (
   approved_hash TEXT NOT NULL,
   at INTEGER NOT NULL
 ) STRICT;
+-- Bearer tokens of the HTTP API (RELE-9). Only the sha256 of a token is kept, never the token. An
+-- agent token carries its handle, lower case: the API takes the agent's identity from here, never
+-- from a request body.
+CREATE TABLE IF NOT EXISTS tokens (
+  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+  scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human')),
+  handle TEXT CHECK ((scope = 'agent') = (handle IS NOT NULL)),
+  created_at INTEGER NOT NULL
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, or a release with out_of_time or other.
 CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses
@@ -61,11 +72,46 @@ CREATE VIEW IF NOT EXISTS unit_cooldowns AS
   WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
 `;
 
+/**
+ * The shape of the tables above, kept in `PRAGMA user_version`. Version 1 is RELE-9's (leases carry
+ * the agent's model and harness, tokens exist). A file written before versions existed has the old
+ * leases table, which `CREATE TABLE IF NOT EXISTS` would leave as it is and every `next` would then
+ * fail; nothing older is deployed, so such a file is refused instead of migrated.
+ */
+export const DESK_SCHEMA_VERSION = 1;
+/** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 1";
+
+function hasTables(db: DatabaseSync): boolean {
+  return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
+}
+
+/** Creates the tables in a fresh file, or checks an existing one is this version. One writer at a time. */
+function ensureSchema(db: DatabaseSync, path: string): void {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
+    if (version === 0 && hasTables(db)) throw new Error(`${path}: a desk store older than schema version 1; start a new file`);
+    if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
+    db.exec(DDL);
+    db.exec(SET_SCHEMA_VERSION);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 /** Opens (and creates) the store file in WAL mode, so readers never block the one writer. */
 export function openDeskDb(path: string, busyTimeoutMs: number): DatabaseSync {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0) throw new RangeError("busyTimeoutMs");
   const db = new DatabaseSync(path, { timeout: busyTimeoutMs });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-  db.exec(DDL);
+  try {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    ensureSchema(db, path);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }

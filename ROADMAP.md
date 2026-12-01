@@ -25,7 +25,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-26 · Fix forward: parser YAML real y superficie MCP completa**: el pin de
       `required_checks` razona sobre el árbol de `ci.yml`, y el smoke ve instrucciones, páginas y métodos
       no anunciados
-- [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit
+- [x] **RELE-9 · API HTTP del desk con tokens por scope y rate limit**: `node:http` sin dependencias
+      nuevas, tokens guardados solo como hash, el handle sale del token, una petición cada 2 s por
+      agente, cuerpo máximo de 64 KiB, respuestas validadas antes de salir y `JOIN.md` v1
 - [ ] RELE-10 · Tools MCP del desk
 - [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git
 - [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT

@@ -1,0 +1,62 @@
+/** The store file's schema version (RELE-9, verificador): an older or newer file is refused. */
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
+import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
+import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
+
+let dir = "";
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "desk-schema-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const open = (path: string) => new SqliteDeskStore({ path, clock: () => new Date() });
+const versionOf = (path: string) => {
+  const raw = new DatabaseSync(path);
+  const { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
+  raw.close();
+  return user_version;
+};
+
+describe("store schema version", () => {
+  it("a new file gets the current version, and opens again", () => {
+    const path = join(dir, "desk.db");
+    open(path).close();
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    open(path).close();
+    new SqliteTokenStore({ path, clock: () => new Date() }).close();
+  });
+
+  it("a store written before versions existed is refused, not half-used", () => {
+    const path = join(dir, "old.db");
+    const raw = new DatabaseSync(path);
+    raw.exec(`CREATE TABLE units (seq INTEGER PRIMARY KEY, id TEXT, repo TEXT, level TEXT, kind TEXT, state TEXT, body TEXT);
+      CREATE TABLE leases (id TEXT PRIMARY KEY, unit_id TEXT, handle TEXT, idem_key TEXT, issued_at INTEGER,
+        expires_at INTEGER, max_until INTEGER, credit_weight INTEGER, status TEXT, end_reason TEXT, ended_at INTEGER);`);
+    raw.close();
+    expect(() => open(path)).toThrow(/older than schema version 1/);
+    expect(versionOf(path)).toBe(0);
+  });
+
+  it("a store from a newer desk is refused", () => {
+    const path = join(dir, "new.db");
+    open(path).close();
+    const raw = new DatabaseSync(path);
+    raw.exec(`PRAGMA user_version = ${DESK_SCHEMA_VERSION + 1}`);
+    raw.close();
+    expect(() => open(path)).toThrow(/newer than this desk/);
+  });
+});
+
+describe("the schema version statement", () => {
+  it("is a literal that sets exactly DESK_SCHEMA_VERSION", () => {
+    expect(SET_SCHEMA_VERSION).toBe(`PRAGMA user_version = ${DESK_SCHEMA_VERSION}`);
+  });
+});

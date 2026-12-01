@@ -1,0 +1,131 @@
+/**
+ * Bearer tokens of the desk API (RELE-9, design doc RELE-4 §3): three scopes, and an agent token
+ * names its handle. The store keeps only the sha256 of each token; the token itself is shown once,
+ * when it is minted, and never again.
+ */
+
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+
+import { z } from "zod";
+
+import { HandleSchema } from "../primitives.js";
+import { openDeskDb } from "./sqlite-schema.js";
+
+export const TokenScopeSchema = z.enum(["agent", "reader", "human"]);
+export type TokenScope = z.infer<typeof TokenScopeSchema>;
+
+/** Who a token speaks for. `handle` is set exactly for the `agent` scope, in lower case. */
+export type TokenRecord = { scope: "agent"; handle: string } | { scope: "reader" | "human"; handle: null };
+
+/** 32 random bytes in base64url: 43 characters. */
+export const TOKEN_BYTES = 32;
+/**
+ * `rlv_` + the random part. The prefix makes a desk token recognisable wherever it is pasted: the
+ * contract refuses any field that carries one (`looksLikeCredential`), and so do secret scanners.
+ */
+export const TOKEN_PREFIX = "rlv_";
+/** What a presented token may look like before it is even hashed. */
+export const TokenFormatSchema = z.string().regex(/^rlv_[A-Za-z0-9_-]{43}$/);
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+/** A token as `--list` shows it: never the token, and of its hash only a prefix to tell rows apart. */
+export interface TokenListing {
+  hash_prefix: string;
+  scope: TokenScope;
+  handle: string | null;
+  created_at: string;
+}
+
+/** Enough of the hash to tell tokens apart, far too little to search for one. */
+export const HASH_PREFIX_LENGTH = 8;
+/** How a token is named to revoke it: never the token itself, which would land in shell history. */
+export const HashPrefixSchema = z.string().regex(/^[0-9a-f]{8,64}$/);
+
+export interface TokenStoreOptions {
+  path: string;
+  clock: () => Date;
+}
+
+export class SqliteTokenStore {
+  readonly #db: DatabaseSync;
+  readonly #clock: () => Date;
+
+  constructor(options: TokenStoreOptions) {
+    this.#db = openDeskDb(options.path, 5000);
+    this.#clock = options.clock;
+  }
+
+  /** A new token for `scope` (an agent token needs its handle). Returns the token: keep it now. */
+  mint(scope: TokenScope, handle?: string): string {
+    const checked = TokenScopeSchema.parse(scope);
+    if ((checked === "agent") !== (handle !== undefined)) throw new Error("a handle goes with the agent scope only");
+    const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
+    const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
+    this.#db
+      .prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)")
+      .run(hashToken(token), checked, who, this.#clock().getTime());
+    return token;
+  }
+
+  /**
+   * The record of a presented token, or null. The lookup goes by the hash's index: what a timing
+   * leak there could reveal is a prefix of a sha256 of 256 random bits, which does not help to
+   * forge one. The match itself is confirmed in constant time.
+   */
+  authenticate(token: string): TokenRecord | null {
+    if (!TokenFormatSchema.safeParse(token).success) return null;
+    const presented = hashToken(token);
+    const row = this.#db.prepare("SELECT hash, scope, handle FROM tokens WHERE hash = ?").get(presented) as
+      | { hash: string; scope: TokenScope; handle: string | null }
+      | undefined;
+    if (row === undefined) return null;
+    if (!timingSafeEqual(Buffer.from(row.hash, "hex"), Buffer.from(presented, "hex"))) return null;
+    if (row.scope === "agent" && row.handle !== null) return { scope: "agent", handle: row.handle };
+    return row.scope === "agent" ? null : { scope: row.scope, handle: null };
+  }
+
+  /**
+   * Removes the one token whose hash starts with `prefix` (at least 8 hex, as `list` shows it).
+   * Nothing is removed unless exactly one token matches.
+   */
+  revokeByHashPrefix(prefix: string): "revoked" | "none" | "ambiguous" {
+    const checked = HashPrefixSchema.parse(prefix);
+    const matches = this.#db
+      .prepare("SELECT hash FROM tokens WHERE substr(hash, 1, ?) = ?")
+      .all(checked.length, checked) as Array<{ hash: string }>;
+    const [only] = matches;
+    if (only === undefined) return "none";
+    if (matches.length > 1) return "ambiguous";
+    this.#db.prepare("DELETE FROM tokens WHERE hash = ?").run(only.hash);
+    return "revoked";
+  }
+
+  /** Removes every agent token of `handle`. Returns how many. */
+  revokeHandle(handle: string): number {
+    const who = HandleSchema.parse(handle).toLowerCase();
+    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope = 'agent' AND handle = ?").run(who).changes);
+  }
+
+  list(): TokenListing[] {
+    const rows = this.#db.prepare("SELECT hash, scope, handle, created_at FROM tokens ORDER BY created_at, hash").all() as Array<{
+      hash: string;
+      scope: TokenScope;
+      handle: string | null;
+      created_at: number;
+    }>;
+    return rows.map((r) => ({
+      hash_prefix: r.hash.slice(0, HASH_PREFIX_LENGTH),
+      scope: r.scope,
+      handle: r.handle,
+      created_at: new Date(r.created_at).toISOString(),
+    }));
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+}

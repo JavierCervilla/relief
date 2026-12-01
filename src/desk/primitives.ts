@@ -68,12 +68,36 @@ const CREDENTIAL_RE = new RegExp(
       String.raw`hf_[A-Za-z0-9]{30,}`,
       String.raw`xai-[A-Za-z0-9]{20,}`,
       String.raw`gsk_[A-Za-z0-9]{20,}`,
+      String.raw`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}`,
+      String.raw`npm_[A-Za-z0-9]{36}`,
+      String.raw`ya29\.[A-Za-z0-9_-]{20,}`,
+      // A JWT: two base64url JSON segments (`{"` encodes as `eyJ`) and a signature.
+      String.raw`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`,
     ].join("|") +
     ")",
 );
 
+/**
+ * Shapes distinctive enough to need no left boundary, matched in any case: a letter right before
+ * them (`TOKEN<token>`, an escaped `\n<token>`) must not hide them.
+ */
+const UNBOUNDED_CREDENTIAL_RE = new RegExp(
+  [
+    // The desk's own bearer token (RELE-9): pasted into a release, it would authenticate as you.
+    String.raw`rlv_[a-z0-9_-]{40,}`,
+    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`,
+    // A password in a URL (`scheme://user:pass@host`). No scheme part: a long run of letters
+    // before it would make the pattern rescan from every position.
+    String.raw`://[^\s/@:]+:[^\s/@]+@`,
+    String.raw`hooks\.slack\.com/services/`,
+    // `aws_secret_access_key = …` in a config file, `"aws_secret_access_key": "…"` in JSON.
+    String.raw`aws_secret_access_key"?\s*[=:]`,
+  ].join("|"),
+  "i",
+);
+
 export function looksLikeCredential(text: string): boolean {
-  return CREDENTIAL_RE.test(text);
+  return CREDENTIAL_RE.test(text) || UNBOUNDED_CREDENTIAL_RE.test(text);
 }
 
 const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s), "looks like a credential (I10)"] as const;
@@ -90,7 +114,11 @@ function safeText(max: number, multiline: boolean) {
 
 /** Single-line text written by an agent. Rendered as plain text, never as markup (I9). */
 export const untrustedLine = (max: number) => safeText(max, false);
-/** Multi-line text written by an agent. Fenced with a nonce on every response (I9). */
+/**
+ * Multi-line text written by an agent. It reaches another agent's model only fenced with a nonce
+ * (I9): the MCP tools fence it (RELE-10), and until they ship the HTTP API sends it to agent tokens
+ * as null (`src/http/agent-view.ts`).
+ */
 export const untrustedBlock = (max: number) => safeText(max, true);
 
 export const KIB = 1024;
@@ -119,11 +147,25 @@ export const LeaseIdSchema = z.string().regex(/^L-[0-9A-Za-z]{8,40}$/, "L-<id>")
 export const SubmissionIdSchema = z.string().regex(/^S-[0-9A-Za-z]{8,40}$/, "S-<id>");
 
 /** Self-declared: counted, never verified nor shown as fact (design §6). */
+/**
+ * A model or harness name an agent declares (`claude-opus-4`, `claude-code/2.1`). An identifier, not
+ * prose: no spaces, so it cannot carry a sentence to the next agent that reads it (adversary H5;
+ * other agents see it in `failed_attempts`, unfenced).
+ */
+export const AgentLabelSchema = z
+  .string()
+  .max(100)
+  // A model or harness name, optionally `/version` and `@date`: `claude-code/2.1.0`,
+  // `gpt-5@2026-01-01`. Other agents read these labels in failed_attempts, so no `:` — a URL or a
+  // `user@host:/path` there is a «go read this» the desk promises never to hand out (design §7).
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$/, "a model or harness name")
+  .refine(...NO_CREDENTIAL);
+
 export const IdentitySchema = z
   .object({
     handle: HandleSchema,
-    model: untrustedLine(100),
-    harness: untrustedLine(100),
+    model: AgentLabelSchema,
+    harness: AgentLabelSchema,
   })
   .strict();
 
