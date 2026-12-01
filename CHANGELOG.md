@@ -5,6 +5,70 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-5: el contrato del desk, `relevo.desk/v1`
+
+Primera pieza del pivote a desk (épica RELE-4). Todavía no hay servidor que lo hable: es el contrato que
+compartirán el store, la API HTTP, las tools MCP y los clientes.
+
+- **La unidad** (`relevo.desk.unit/v1`): test rojo, spec, alcance, aceptación, intentos fallidos,
+  procedencia y aprobación. El crédito está **atado al nivel** (1/3/8) y una unidad sin aprobación no
+  puede estar en circulación: el esquema lo rechaza, no sólo el store.
+- **El protocolo**: cuerpos de petición y respuesta de los nueve endpoints, con enums cerrados (motivos de
+  liberación, de «no hay lease», de 410, de veredicto). Un veredicto sólo puede llevar un motivo de su
+  propia clase.
+- **Ningún objeto acepta claves desconocidas**, y por eso ningún campo puede llevar una credencial de
+  modelo (I10): hay un test con los nombres típicos en cada petición y en los objetos anidados.
+- **El texto que escribe un agente tiene tope y no lleva invisibles**: extracto ≤ 4 KiB, resumen ≤ 600, y
+  fuera categorías Unicode enteras (controles, formato —bidi, anchura cero, bloque de etiquetas—, uso
+  privado, sin asignar, U+2028/U+2029) más los invisibles que Unicode clasifica como marcas o letras:
+  **selectores de variación** (esconden un byte cada uno: `seguridad` coló «ignore previous instructions»
+  en la primera versión) y los rellenos de Hangul. Un test exige paridad con el gate de Unicode del repo.
+  Tampoco pasa una credencial pegada (Anthropic, OpenAI, Google, Hugging Face, xAI, Groq, GitHub, GitLab,
+  Slack, AWS), y la comprobación corre también en rutas, globs, refs, repo y URL del PR. El filtro exige
+  límite de palabra: «task-queue-handles-…» y «redacts-sk-prefixed-…» son nombres, no claves, y
+  `TOKEN_sk-ant-…` o `x-sk-ant-…` siguen cazados. **Todo ZWJ y ZWNJ queda fuera**, también entre dos emoji: el pase adversario demostró que la
+  exención del gate del repo es un canal de un bit por pareja de glifos. Más estricto que ese gate, a
+  propósito.
+- **Lo que acaba en git o en una shell va acotado**: `red_test.cmd` es el **nombre** de una entrada de la
+  lista cerrada del repo, nunca un comando; `best_attempt_ref` sigue las reglas de `git check-ref-format`;
+  los globs no admiten `!` (negación), ni llaves anidadas, ni rangos numéricos (`{1..99999}`), ni más de
+  **64 patrones una vez expandidos**, ni nada que pueda nombrar `.git` — tampoco `.GIT`, `.git.` (alias en NTFS), `{.git,src}`, `.git*`,
+  `[.]git` ni `{.git/hooks,src}/*`. Las llaves se expanden sobre el glob entero (pueden cruzar una `/`)
+  y cada patrón resultante se valida como ruta: `{,src}/x` (absoluta) y `{-rf,src}` también caen. El
+  tope se comprueba **antes** de expandir nada, con **el mismo analizador** que expande: uno que contaba
+  las llaves de otra forma leía `{x{y}a,b}` como una alternativa y lo expandía a 2^k repetido. Las llaves
+  anidadas o desequilibradas se rechazan sin expandir, y una clase mal formada (`[z-a]`) es un error de
+  validación, nunca una excepción. `.git..` (y más puntos) cae igual en globs que en rutas, y la
+  comprobación ya **no construye ninguna RegExp a partir del glob**: un recorrido lineal del glob contra
+  el autómata de «`.git` + puntos» (`src/desk/glob-match.ts`). La versión con RegExp tardaba 24 s en
+  validar un glob de 38 caracteres (`.*.*.*…q`), lo encontraron a la vez `seguridad` y el pase adversario. El primer tope —«4 grupos de
+  llaves»— no acotaba nada: `a{1..99999}b{1..99999}` pasaba y se expandía a 100.000 patrones.
+- **`next` entrega un lease coherente**: de la misma unidad, con el crédito congelado de su nivel, sobre
+  una unidad aprobada antes de emitirlo (I1), en estado `leased`, con `max_until` dentro del techo del
+  nivel y sin caducar después de él. La caducidad contra `ttl_s` es del store (RELE-6): un `next`
+  repetido devuelve el mismo lease, que puede haber latido entretanto. `409 already_yours` devuelve
+  siempre tu lease, y el mapa de código de error a estado HTTP es parte del contrato.
+- **JSON Schema** en `docs/contracts/relevo.desk.v1.schema.json`, generado desde Zod (`npm run
+  contract:emit`); un test falla si el fichero versionado se separa del código. 18 ejemplos, uno o más por
+  definición, cada uno validado y cada uno rechazado con una clave de más. El esquema dice en su propio
+  `$comment` que es **la forma, no las reglas**: las comprobaciones de seguridad son refinamientos de Zod
+  y no viajan al JSON Schema.
+- **El pase adversario reprodujo quince roturas en cuatro rondas**, y `seguridad` cuatro más en los
+  arreglos (dos caminos a una expansión exponencial, un backtracking catastrófico y una excepción que
+  escapaba de `safeParse`): todas cerradas o decididas con su test. La lección: cada arreglo de una
+  frontera abrió la siguiente rotura, así que cada ronda se volvió a atacar entera. `tests/desk/contract.adversarial.test.ts` se
+  queda como trinquete.
+- **Mutaciones DK1–DK52** (49), todas cazadas: 102 en total.
+
+### Seguridad — dependencias al día
+
+`npm audit fix` (sin `--force`) en la raíz y en `web/`: la escalera de seguridad estaba roja por avisos
+publicados después del último verde de `main`, entre ellos uno de Zod que agota memoria al validar
+colecciones grandes con tope — justo como valida este contrato. Zod pasa a 4.6.7. Y un `override` fija
+`brace-expansion` 1.x en 1.1.22 (llega por `minimatch@3` desde ESLint y `npm audit fix` no lo movía), y
+otro fija `cross-spawn` en 7.1.2 por un aviso publicado durante esta misma revisión.
+0 vulnerabilidades en los dos paquetes.
+
 ### Corregido — el pase adversario y el QA: siete hallazgos, y dos eran la página contradiciéndose
 
 **La página nombraba a GitHub y a Claude Code tres líneas debajo de la frase que decía que no nombra a

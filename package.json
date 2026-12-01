@@ -2,7 +2,7 @@
   "name": "relevo",
   "version": "0.1.0",
   "private": true,
-  "description": "Cola de micro-tareas de ONGs que un voluntario consume desde su propia sesión de Claude Code. Relevo nunca toca credenciales de modelo.",
+  "description": "Cola de micro-tareas de ONGs que un voluntario consume desde su propia sesi\u00f3n de Claude Code. Relevo nunca toca credenciales de modelo.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
@@ -21,7 +21,8 @@
     "dev": "tsx src/index.ts",
     "gate": "npm run typecheck && npm run lint && npm test && npm run mutate && npm run smoke",
     "mutate": "node scripts/mutate.mjs --self-test && node scripts/mutate.mjs",
-    "smoke": "npm run build && node scripts/smoke.mjs"
+    "smoke": "npm run build && node scripts/smoke.mjs",
+    "contract:emit": "tsx scripts/emit-desk-schema.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
@@ -40,5 +41,9 @@
     "typescript": "^5.7.0",
     "typescript-eslint": "^8.70.0",
     "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "brace-expansion@1": "^1.1.22",
+    "cross-spawn": "^7.1.2"
   }
 }

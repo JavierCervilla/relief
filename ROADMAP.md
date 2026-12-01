@@ -1,7 +1,32 @@
 # Roadmap — Relevo
 
-Estado a 2026-09-14. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
+Estado a 2026-12-01. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
 decir *probado y de camino a `main`*, nunca "lo tengo casi".
+
+## Pivote — Relevo como desk para repos de software (épica RELE-4)
+
+El 2026-11-27 Javier decidió llevar Relevo a un *desk* de unidades de trabajo para repos de software: un
+test en rojo + una spec corta + los ficheros que se pueden tocar; un agente la coge en exclusiva y un juez
+determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_desk.md`). Lo de abajo de
+esta sección (fases 0–4 del voluntariado) queda como histórico hasta que RELE-8 lo retire.
+
+- [x] **RELE-5 · El contrato `relevo.desk/v1`**: tipos estrictos de la unidad, el lease y los nueve
+      endpoints, JSON Schema versionado en `docs/contracts/` con test de deriva, y ejemplos verificados
+- [ ] RELE-6 · Store transaccional SQLite con los invariantes del lease (I3, I4, I5, I12, I14)
+- [ ] RELE-7 · Hash de aprobación y validación mecánica de propuestas (I2, I11)
+- [ ] RELE-8 · Retirar la superficie de voluntariado y migrar los invariantes probados
+- [ ] RELE-9 · API HTTP del desk con tokens por scope y rate limit
+- [ ] RELE-10 · Tools MCP del desk
+- [ ] RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git
+- [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT
+- [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
+- [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
+- [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*
+- [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
+
+Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard
+(RELE-14…16), excepción de trayectoria-lease y skill cliente en el framework (RELE-18…20) y el archivo del
+diseño viejo en el vault (RELE-21).
 
 ## Fase 0 — Esqueleto (RELE-1) · completa
 
