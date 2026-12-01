@@ -2,291 +2,47 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Relevo — voluntariado asistido por IA",
-    "subtitle": "Dos vias con consentimiento registrado; la inferencia ocurre en la sesion del voluntario",
+    "title": "Relevo desk: unidades con test rojo",
     "quality_profile": "showcase",
-    "viewBox": [
-      1000,
-      640
-    ],
+    "viewBox": [1100, 580],
     "views": [
-      {
-        "id": "camino-tarea",
-        "label": "Camino de una tarea",
-        "focus": [
-          "ong",
-          "oss",
-          "relevo",
-          "cola",
-          "claude-code",
-          "voluntario"
-        ],
-        "note": "Quien publica da su consentimiento, el voluntario elige y reclama, trabaja en su sesion y envia."
-      },
-      {
-        "id": "frontera-inferencia",
-        "label": "Donde ocurre la inferencia",
-        "focus": [
-          "voluntario",
-          "claude-code",
-          "modelo",
-          "relevo"
-        ],
-        "note": "No hay arista de Relevo al modelo. Esa ausencia es el diseno, no un olvido."
-      },
-      {
-        "id": "consentimiento",
-        "label": "Los dos niveles de consentimiento",
-        "focus": [
-          "oss",
-          "relevo",
-          "cola"
-        ],
-        "note": "Opt-in del proyecto para todo; pre-aprobacion por issue para codigo. Exigidos por el esquema."
-      }
+      { "id": "entrada", "label": "Como entra una unidad", "focus": ["proponente", "intake", "gitport", "repo", "runner", "checks", "store"], "note": "La logica de entrada exige tres rojos del puerto de runner y checks verdes; esos dos puertos aun no tienen implementacion." },
+      { "id": "aprobacion", "label": "Quien la publica", "focus": ["mantenedor", "store"], "note": "Solo se publica con el hash que la persona aprobo, y cada aprobacion sirve una vez." },
+      { "id": "pendiente", "label": "Lo que falta", "focus": ["mcp", "api", "contrato", "valla", "runner", "checks"], "note": "El binario MCP arranca sin tools; la API HTTP, las tools y el juez llegan en RELE-9 a RELE-13." }
     ]
   },
   "components": [
-    {
-      "id": "ong",
-      "type": "external",
-      "label": "ONG",
-      "sublabel": "Acuerdo nombrado",
-      "pos": [
-        410,
-        110
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "oss",
-      "type": "external",
-      "label": "Proyecto OSS",
-      "sublabel": "Opt-in con URL",
-      "pos": [
-        640,
-        110
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "goldset",
-      "type": "database",
-      "label": "Gold set",
-      "sublabel": "Etiquetas de referencia",
-      "pos": [
-        730,
-        490
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "voluntario",
-      "type": "external",
-      "label": "Voluntario",
-      "sublabel": "Elige y revisa",
-      "pos": [
-        40,
-        300
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "claude-code",
-      "type": "frontend",
-      "label": "Claude Code",
-      "sublabel": "Sesion del voluntario",
-      "brand": "claude",
-      "pos": [
-        270,
-        300
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "relevo",
-      "type": "backend",
-      "label": "Relevo MCP",
-      "sublabel": "Las cinco tools",
-      "pos": [
-        500,
-        300
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "cola",
-      "type": "database",
-      "label": "Cola de tareas",
-      "sublabel": "Claims y envios",
-      "pos": [
-        730,
-        300
-      ],
-      "size": [
-        150,
-        60
-      ]
-    },
-    {
-      "id": "modelo",
-      "type": "external",
-      "label": "Modelo",
-      "sublabel": "Cuota del voluntario",
-      "pos": [
-        270,
-        490
-      ],
-      "size": [
-        150,
-        60
-      ]
-    }
+    { "id": "repo", "type": "external", "label": "Repo git", "sublabel": "base y commit de unidad", "pos": [40, 110], "size": [140, 60] },
+    { "id": "proponente", "type": "external", "label": "Proponente", "sublabel": "commit con el test rojo", "pos": [260, 110], "size": [140, 60] },
+    { "id": "mantenedor", "type": "external", "label": "Mantenedor", "sublabel": "aprueba el hash", "pos": [480, 110], "size": [140, 60] },
+    { "id": "mcp", "type": "backend", "label": "Servidor MCP", "sublabel": "src/index.ts, sin tools", "pos": [700, 110], "size": [140, 60] },
+    { "id": "api", "type": "backend", "label": "API HTTP", "sublabel": "pendiente, RELE-9", "tag": "planificado", "pos": [920, 110], "size": [140, 60] },
+    { "id": "gitport", "type": "backend", "label": "GitPort", "sublabel": "ExecGitPort sobre git", "pos": [40, 300], "size": [140, 60] },
+    { "id": "intake", "type": "backend", "label": "Intake", "sublabel": "chequeos mecanicos", "pos": [260, 300], "size": [140, 60] },
+    { "id": "store", "type": "database", "label": "Desk store", "sublabel": "SQLite, leases", "pos": [480, 300], "size": [140, 60] },
+    { "id": "contrato", "type": "backend", "label": "Contrato", "sublabel": "relevo.desk/v1", "pos": [700, 300], "size": [140, 60] },
+    { "id": "valla", "type": "security", "label": "Valla con nonce", "sublabel": "texto no confiable", "pos": [920, 300], "size": [140, 60] },
+    { "id": "runner", "type": "backend", "label": "RunnerPort", "sublabel": "solo interfaz", "tag": "RELE-11/12", "pos": [260, 490], "size": [140, 60] },
+    { "id": "checks", "type": "backend", "label": "ChecksPort", "sublabel": "solo interfaz", "tag": "RELE-11/12", "pos": [480, 490], "size": [140, 60] }
   ],
   "boundaries": [
-    {
-      "kind": "security-group",
-      "label": "Maquina del voluntario",
-      "wraps": [
-        "voluntario",
-        "claude-code"
-      ]
-    },
-    {
-      "kind": "region",
-      "label": "Relevo",
-      "wraps": [
-        "relevo",
-        "cola"
-      ]
-    }
+    { "kind": "region", "label": "src/desk", "wraps": ["gitport", "intake", "store", "contrato", "valla", "runner", "checks"] }
   ],
   "connections": [
-    {
-      "id": "voluntario-claude",
-      "from": "voluntario",
-      "to": "claude-code",
-      "label": "elige",
-      "variant": "emphasis"
-    },
-    {
-      "id": "claude-relevo",
-      "from": "claude-code",
-      "to": "relevo",
-      "label": "MCP"
-    },
-    {
-      "id": "relevo-cola",
-      "from": "relevo",
-      "to": "cola",
-      "label": "claims"
-    },
-    {
-      "id": "ong-relevo",
-      "from": "ong",
-      "to": "relevo",
-      "label": "acuerdo",
-      "labelDy": 24,
-      "fromSide": "bottom",
-      "toSide": "top",
-      "via": [
-        [
-          485,
-          215
-        ],
-        [
-          575,
-          215
-        ]
-      ],
-      "labelAt": [
-        430,
-        205
-      ]
-    },
-    {
-      "id": "oss-relevo",
-      "from": "oss",
-      "to": "relevo",
-      "label": "opt-in",
-      "fromSide": "bottom",
-      "toSide": "right",
-      "via": [
-        [
-          715,
-          330
-        ]
-      ],
-      "labelAt": [
-        700,
-        250
-      ]
-    },
-    {
-      "id": "goldset-cola",
-      "from": "goldset",
-      "to": "cola",
-      "label": "compara",
-      "variant": "dashed",
-      "labelAt": [
-        812,
-        420
-      ]
-    },
-    {
-      "id": "claude-modelo",
-      "from": "claude-code",
-      "to": "modelo",
-      "label": "inferencia",
-      "variant": "emphasis",
-      "labelDy": 24
-    }
+    { "id": "proponente-intake", "from": "proponente", "to": "intake", "label": "propuesta", "variant": "emphasis", "labelDy": 24 },
+    { "id": "intake-gitport", "from": "intake", "to": "gitport", "label": "diff" },
+    { "id": "gitport-repo", "from": "gitport", "to": "repo", "label": "git" },
+    { "id": "intake-runner", "from": "intake", "to": "runner", "label": "3 rojos", "variant": "dashed", "labelDy": 24 },
+    { "id": "intake-checks", "from": "intake", "to": "checks", "label": "checks", "variant": "dashed" },
+    { "id": "intake-store", "from": "intake", "to": "store", "label": "propone" },
+    { "id": "mantenedor-store", "from": "mantenedor", "to": "store", "label": "publica", "labelDy": 24 },
+    { "id": "contrato-store", "from": "contrato", "to": "store", "label": "tipos" },
+    { "id": "mcp-contrato", "from": "mcp", "to": "contrato", "label": "RELE-10", "variant": "dashed", "labelDy": 24 },
+    { "id": "api-valla", "from": "api", "to": "valla", "label": "RELE-9", "variant": "dashed", "labelDy": 24 }
   ],
   "cards": [
-    {
-      "dot": "cyan",
-      "title": "La flecha que no existe",
-      "items": [
-        "Ninguna arista sale de Relevo hacia el modelo",
-        "El servidor no recibe ni enruta credenciales",
-        "Ceder cuota viola los terminos; esto no la cede"
-      ]
-    },
-    {
-      "dot": "amber",
-      "title": "El consentimiento es del esquema",
-      "items": [
-        "Nivel 1: opt-in del proyecto o acuerdo de la ONG",
-        "Nivel 2: la issue admite ayuda de IA (solo codigo)",
-        "Sin procedencia, la tarea no se puede construir"
-      ]
-    },
-    {
-      "dot": "violet",
-      "title": "La aritmetica del mantenedor",
-      "items": [
-        "Un parche por sesion; tres tareas en total",
-        "testedHow: que ejecutaste y que viste",
-        "El PR lo abre la persona, nunca Relevo"
-      ]
-    }
+    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Contrato estricto, store SQLite con leases", "Logica de entrada, hash y GitPort real"] },
+    { "dot": "amber", "title": "Lo que aun no", "items": ["Runner y checks: solo interfaces (RELE-11/12)", "Sin API HTTP, tools, juez ni despliegue"] },
+    { "dot": "cyan", "title": "La flecha que no existe", "items": ["El desk no llama a ningun modelo", "No recibe ni enruta credenciales"] }
   ]
 }

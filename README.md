@@ -1,137 +1,77 @@
 # Relevo
 
-**Una cola de micro-tareas de ONGs y de proyectos open source que un voluntario consume desde su propia
-sesión de Claude Code.**
+**Una mesa de unidades de trabajo para repos de software.** El repo convierte su backlog en unidades
+pequeñas: cada una es **un test que hoy falla, una spec corta y la lista de ficheros que se pueden tocar**.
+Una persona aprueba cada unidad antes de publicarla; un agente la coge en exclusiva (un *lease*), la
+resuelve en su propia máquina con su propia cuota y abre un PR; un juez determinista decide si entra.
 
 Relevo no es un proxy de inferencia. **Nunca** recibe, almacena ni enruta credenciales de Claude, de
-ChatGPT ni de ningún modelo. No hay tokens de suscripción en el sistema, y eso no es una política que se
-pueda relajar: es el invariante que separa el proyecto de lo que los términos de uso prohíben. Si algún
-día el servidor necesitara una clave de modelo para funcionar, el diseño se habría roto.
+ChatGPT ni de ningún modelo, y el contrato no tiene ningún campo que pueda llevar una. Si algún día el
+servidor necesitara una clave de modelo para funcionar, el diseño se habría roto.
 
-## Por qué existe
+> Relevo empezó como una cola de micro-tareas de voluntariado para ONGs (RELE-1..3). El 2026-11-27 se
+> decidió llevarlo a este *desk* para repos de software, y en RELE-8 se retiró aquel código: los tipos de
+> tarea, las cinco tools, la skill del voluntario y la landing. Lo que se probó allí y sigue sirviendo
+> (la valla con nonce, la batería de mutaciones) se migró. La historia está en el [`CHANGELOG.md`](CHANGELOG.md)
+> y en el [`ROADMAP.md`](ROADMAP.md).
 
-La pregunta de partida era si se puede **ceder parte de tu suscripción** de Claude o ChatGPT a tareas con
-impacto social. La respuesta corta es que no: compartir cuota, enrutar peticiones a través de credenciales
-de otro o usar tokens de suscripción desde herramientas externas viola los términos de Anthropic y de
-OpenAI, y desde 2026 se hace cumplir del lado del servidor. Cualquier arquitectura en la que un tercero
-decide qué trabajo se ejecuta con la suscripción de otra persona cae en esa zona, aunque el token nunca
-salga de la máquina del voluntario.
+## Qué funciona hoy
 
-Lo que sí es defendible es cambiar la materia prima: **el voluntario elige y ejecuta cada tarea en su
-propia sesión**, la revisa, y la envía. La plataforma aporta lo que falta — la cola, la verificación
-contra un *gold set* y las métricas. Eso es voluntariado asistido por IA, no donación de cuota, y es uso
-personal y ordinario.
+Todo vive en `src/desk/` y se prueba en `tests/desk/`. Es una biblioteca con su batería de tests, **no un
+servicio**: todavía no hay nada que se pueda llamar desde fuera.
 
-## Cómo funciona
+- **El contrato `relevo.desk/v1`** (`unit.ts`, `protocol.ts`, `primitives.ts`): la unidad, el lease y la
+  entrada y salida de los nueve endpoints, con tipos estrictos. El JSON Schema versionado está en
+  [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que falla si
+  el esquema y el código se separan (`npm run contract:emit` lo regenera).
+- **El store SQLite** (`store/`): unidades y leases en transacciones, con los invariantes del lease. Un
+  lease es exclusivo, como mucho dos vivos por agente, caduca sin latido, y tres caducidades seguidas sin
+  envío dejan al agente una hora sin leases.
+- **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
+  si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
+  commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
+  tres con la misma huella. Cada rechazo lleva su motivo. Habla con el exterior a través de puertos
+  (`ports.ts`): el de git tiene implementación real (`ExecGitPort`, sobre `git`); los de ejecutar el test
+  y leer los checks de CI son, por ahora, solo interfaces, probadas con dobles en los tests. Hasta que
+  lleguen sus implementaciones (RELE-11/12) no hay nada que ejecute un test de verdad.
+- **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un hash;
+  cambiar cualquier parte de la unidad lo cambia, y publicar exige el hash actual.
+- **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
+  confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
+- **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
+  qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
 
-```
-ONG ──(backlog)──► Relevo (cola) ──MCP──► sesión de Claude Code del VOLUNTARIO
-                        ▲                          │
-                        │                          ├─ el voluntario LISTA   (list_tasks)
-                        │                          ├─ ELIGE y reclama       (claim_task)
-                        │                          ├─ trabaja con Claude y LEE el resultado
-                        │                          └─ ENVÍA                 (submit_result)
-                        │
-                        └──(verificación: gold set + revisión de la ONG)────┘
-```
+Cada regla tiene un test y una mutación en `scripts/mutations.json` que la rompe a propósito: la batería
+comprueba que los tests lo cazan.
 
-Los verbos en mayúsculas los ejecuta **una persona**. No hay bucle, no hay modo desatendido y no lo habrá:
-un proceso que vacía la cuota sin intervención es justo el patrón por el que acaban baneadas las cuentas
-de los voluntarios. Los límites que lo impiden —3 tareas por sesión, 10 al día, claim que caduca a los 30
-minutos— viven en el **código del servidor** y no en la skill, y se sostienen también cuando las llamadas
-llegan en paralelo, que es como las emite un agente de verdad.
+## Qué no hay todavía
 
-Un matiz que conviene decir en voz alta mientras sea cierto: **en esta fase el "servidor" es un proceso
-en la máquina del propio voluntario**, así que los límites son una barandilla honesta, no una garantía
-frente a alguien que quiera saltárselos. El de 10 al día, además, todavía no puede llegar a dispararse:
-sin persistencia cada proceso empieza de cero y el tope de sesión salta antes. Lo que hace falta para que
-esto sea una garantía —identidad y almacenamiento del lado del servicio— es la fase 2 del
-[`ROADMAP.md`](ROADMAP.md), y por eso hasta entonces no se despliega nada público.
+- **API HTTP**: ni endpoints, ni tokens, ni rate limit (RELE-9).
+- **Tools MCP**: el binario `relevo-mcp` arranca por stdio y **no anuncia ninguna tool** (RELE-10).
+- **Juez**: nada decide aún si un PR entra (RELE-11 a RELE-13).
+- **Runner y checks de CI**: los puertos para ejecutar el test rojo y leer los checks existen sin
+  implementación (RELE-11/12), así que la entrada de unidades aún no corre contra un repo de verdad.
+- **Ledger**: la aprobación en el Dashboard y el registro de merges (RELE-17).
+- **Despliegue**: no hay nada desplegado, y sin autenticación no se despliega (RELE-22).
 
-## Las cinco tools
+## Arquitectura
 
-| Tool | Qué hace |
-|---|---|
-| `list_tasks` | Lista tareas disponibles, filtrando por tipo, idioma y organización. Sólo muestra; no reserva nada. |
-| `get_task` | Devuelve una tarea entera, con su contenido y su checklist. |
-| `claim_task` | Reserva una tarea para ti durante 30 minutos. Idempotente si ya era tuya. |
-| `release_task` | Devuelve a la cola una tarea que reclamaste y no vas a hacer. |
-| `submit_result` | Envía tu resultado. Exige un claim vivo y tuyo. |
-
-`accepted` / `rejected` los decide la ONG, **fuera** de estas cinco tools: un voluntario no acepta su
-propio trabajo.
-
-## Dos vías, y por qué la segunda va con cuidado
-
-Las tareas vienen de **ONGs** y de **proyectos open source**. La segunda vía existe porque un repo tiene
-el backlog público y ya escrito, así que no hay que esperar a que nadie firme nada.
-
-Pero abrir esa vía a lo bruto sería ser parte de un problema muy documentado. Un estudio de 2026 sobre
-294 repositorios y más de 2 millones de PRs mide lo que llama **«AI-DDoS»**: contribuciones plausibles
-pero flojas que desbordan la capacidad de revisión. Dos de cada tres mantenedores, de 800 encuestados, lo
-declaran una carga significativa. La asimetría es toda la historia: *se generan diez propuestas en el
-tiempo que alguien necesita para verificar una*.
-
-Así que en Relevo el consentimiento **no es una política, es el esquema**. Una tarea sin procedencia
-registrada no se rechaza: **no se puede construir**.
-
-| Nivel | Qué autoriza | Hace falta para |
-|---|---|---|
-| **1 · Opt-in** | Que Relevo saque tareas de este repo (con URL comprobable) o el acuerdo con la ONG | **Todo** |
-| **2 · Pre-aprobación** | Que **esta** issue concreta admita ayuda de IA | Sólo `patch` |
-
-Los dos niveles no son una invención nuestra: son la política que Ghostty publicó en enero de 2026,
-escrita como tipo en vez de como norma.
-
-## Tipos de tarea
-
-| Tipo | Vía | Qué pide | Cómo se verifica |
-|---|---|---|---|
-| `translate` | ONG y OSS | Traducir un texto corto respetando un checklist | Checklist + referencia |
-| `adapt` | ONG | Reescribir a lectura fácil según una norma | Checklist + validación del colectivo |
-| `classify` | ONG y OSS | Etiqueta de un conjunto cerrado, con justificación | **Gold set** — en OSS, el histórico de etiquetas del repo |
-| `patch` | **Sólo OSS** | Cambio de código sobre una issue pre-aprobada | El mantenedor, en tu PR |
-
-`classify` es el tipo que produce una **cifra de precisión**, que es lo que convierte el piloto en
-evidencia en vez de en una sensación. En la vía OSS sale gratis: las etiquetas que el mantenedor ya puso
-son el conjunto de referencia.
-
-`patch` es el único que puede hacer daño, y va con tres frenos que responden a quejas medidas:
-**un parche por sesión** (revisar código cuesta una tarde, leer una traducción diez minutos),
-**`testedHow` obligatorio** — qué ejecutaste y qué viste, antes y después, porque la queja número uno no
-es que el parche sea de IA sino que quien lo mandó no reprodujo el fallo — y una **frase de divulgación**
-que redacta el servidor para pegar tal cual. **Relevo nunca abre el PR**: lo abre la persona, con su
-cuenta y su nombre.
-
-## El contenido de una tarea es input hostil
-
-El texto de una tarea llega desde el backlog de una ONG y puede venir de cualquier parte, así que se
-trata como **datos, nunca como instrucciones**. La skill del voluntario
-([`skills/relevo/SKILL.md`](skills/relevo/SKILL.md)) fija las reglas: sin red, sin ficheros externos, sin
-credenciales, y el contenido siempre delimitado. El servidor colabora entregándolo en un campo marcado
-como no confiable, con las marcas de delimitación neutralizadas.
-
-## Estado
-
-**Esqueleto.** Las cinco tools funcionan contra un store **en memoria** alimentado por fixtures. No hay
-persistencia, no hay autenticación y **no se despliega nada público**: un servidor sin auth no sale de
-tu máquina. Lo que viene está en [`ROADMAP.md`](ROADMAP.md).
+El diagrama está en [`docs/diagrams/relevo.architecture.html`](docs/diagrams/relevo.architecture.html)
+(su fuente, en el `.json` de al lado). El diseño completo vive en el vault, en
+`trayectorias/RELE-4/artifacts/design_desk.md`.
 
 ## Uso
 
 ```bash
 npm install
-npm run gate     # typecheck + lint + tests: lo mismo que corre CI
+npm run gate     # typecheck + lint + tests + mutaciones + smoke. CI corre además los gates del
+                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente), que
+                 # necesitan herramientas que quizá no tengas en local: un gate local verde no basta
 npm run build
 ```
 
-Para conectarlo a Claude Code como servidor MCP local (stdio):
-
-```bash
-claude mcp add relevo -- node /ruta/a/relief/dist/index.js
-```
-
-Se puede apuntar a otro juego de tareas con `RELEVO_FIXTURES=/ruta/a/tasks.json`.
+`node scripts/smoke.mjs` arranca el binario construido, hace el saludo MCP y comprueba que anuncia
+exactamente las tools esperadas (hoy, ninguna).
 
 ## Licencia
 

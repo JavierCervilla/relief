@@ -5,6 +5,38 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Seguridad — la escalera de seguridad, exigida a toda unidad
+
+`desk.config.json` no la tenía en `required_checks` (venía así de RELE-7), y el diseño (§7) la pide en la
+aceptación: sin ella, el juez habría aceptado un envío que filtra un secreto o mete un patrón SAST con el
+CI de seguridad en rojo. Añadida, con un test que lo fija y su mutación. La contrapartida es fallar cerrado:
+un aviso nuevo de dependencias en `main` deja las propuestas en `base_checks_red` hasta arreglarlo.
+
+### Retirado — RELE-8: la superficie de voluntariado
+
+Cuarta pieza del pivote a desk (épica RELE-4, decisión P6): el Relevo de voluntariado sale del repo y lo
+que se probó allí y sigue sirviendo pasa al desk.
+
+- **Fuera**: el contrato de tareas (`translate`, `adapt`, `classify`, `patch`), las cinco tools MCP y su
+  servicio, el store en memoria, las fixtures de las ONGs, la skill del voluntario (`skills/relevo/`), la
+  landing (`web/`) con su job de CI, y los tests de todo ello. El diseño queda archivado en el vault.
+- **La valla con nonce pasa al desk** (`src/desk/fence.ts`, I9), en inglés y con el mismo comportamiento:
+  sus nueve tests y sus cuatro mutaciones (M10, M11, M19, M52) vienen con ella y se siguen viendo en rojo.
+  RELE-9 la usará en cada respuesta que lleve texto de un agente.
+- **La batería de mutaciones** pierde las 49 que apuntaban al código retirado y conserva las 156 del desk
+  y de la valla; ninguna apunta a un fichero que ya no existe. El self-test de la batería usa ahora una
+  mutación de la valla.
+- **El binario `relevo-mcp` arranca sin tools** hasta que llegue el binding del desk (RELE-10). El smoke
+  comprueba que la lista anunciada es exactamente la esperada, hoy vacía, y no solo que la contiene.
+- **`required_checks` nombraba un check que ya no existe**: desde RELE-7 la batería corre en cuatro jobs,
+  «Gate · la batería sabe ponerse roja (1/4)» a «(4/4)», y la entrada compara nombres exactos, así que
+  con un ChecksPort real toda propuesta habría salido `base_checks_red`. `desk.config.json` lista los
+  cuatro, y un test nuevo comprueba que cada check requerido es un job que `ci.yml` produce (con la
+  matriz expandida), con dos mutaciones (RC1, RC2) que renombran el job o quitan un reparto.
+- README, descripción del paquete y diagrama de arquitectura reescritos para el desk tal como está hoy:
+  los puertos de runner y de checks son solo interfaces hasta RELE-11/12, y el servidor MCP
+  (`src/index.ts`) queda fuera del desk.
+
 ### Cambiado — la batería de mutaciones, repartida en cuatro jobs
 
 En este mismo PR la batería pasó de 6m52s a **14m06s** de los 15 minutos del job de CI, y el verificador
