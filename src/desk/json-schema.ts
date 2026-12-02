@@ -33,6 +33,9 @@ export const DEFINITIONS = {
   ProposalRequest: protocol.ProposalRequestSchema,
   ProposalResponse: protocol.ProposalResponseSchema,
   ErrorResponse: protocol.ErrorResponseSchema,
+  ReproDelivery: protocol.ReproDeliverySchema,
+  ReproDeliveryResponse: protocol.ReproDeliveryResponseSchema,
+  AdversarialPending: protocol.AdversarialPendingSchema,
 } as const;
 
 export const SHAPE_ONLY =

@@ -30,6 +30,11 @@ function fakeStore(status: () => unknown): DeskStore {
     recordJudgement: refuse,
     pendingVerdicts: refuse,
     recordVerdict: refuse,
+    adversarialPending: refuse,
+    adversarialTarget: refuse,
+    deliverRepros: refuse,
+    pendingAdversarial: refuse,
+    recordAdversarial: refuse,
     withdraw: refuse,
     close: () => undefined,
   };

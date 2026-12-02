@@ -1,6 +1,6 @@
 /**
- * Bearer tokens of the desk API (RELE-9, design doc RELE-4 §3): three scopes, and an agent token
- * names its handle. The store keeps only the sha256 of each token; the token itself is shown once,
+ * Bearer tokens of the desk API (RELE-9, design doc RELE-4 §3): four scopes, and an agent or
+ * adversary (RELE-13) token names its handle. The store keeps only the sha256 of each token; the token itself is shown once,
  * when it is minted, and never again.
  */
 
@@ -12,11 +12,19 @@ import { z } from "zod";
 import { HandleSchema, TokenFormatSchema } from "../primitives.js";
 import { openDeskDb } from "./sqlite-schema.js";
 
-export const TokenScopeSchema = z.enum(["agent", "reader", "human"]);
+export const TokenScopeSchema = z.enum(["agent", "reader", "human", "adversary"]);
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
-/** Who a token speaks for. `handle` is set exactly for the `agent` scope, in lower case. */
-export type TokenRecord = { scope: "agent"; handle: string } | { scope: "reader" | "human"; handle: null };
+/**
+ * Who a token speaks for. `handle` is set exactly for the `agent` and `adversary` scopes, in lower
+ * case. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6).
+ */
+export type TokenRecord =
+  | { scope: "agent" | "adversary"; handle: string }
+  | { scope: "reader" | "human"; handle: null };
+
+/** The scopes whose token names a GitHub login. */
+const WITH_HANDLE: ReadonlySet<TokenScope> = new Set(["agent", "adversary"]);
 
 /** 32 random bytes in base64url: 43 characters. */
 export const TOKEN_BYTES = 32;
@@ -53,14 +61,16 @@ export class SqliteTokenStore {
   readonly #clock: () => Date;
 
   constructor(options: TokenStoreOptions) {
-    this.#db = openDeskDb(options.path, 5000);
+    this.#db = openDeskDb(options.path, 5000, options.clock().getTime());
     this.#clock = options.clock;
   }
 
-  /** A new token for `scope` (an agent token needs its handle). Returns the token: keep it now. */
+  /** A new token for `scope` (an agent or adversary token needs its handle). Returns the token: keep it now. */
   mint(scope: TokenScope, handle?: string): string {
     const checked = TokenScopeSchema.parse(scope);
-    if ((checked === "agent") !== (handle !== undefined)) throw new Error("a handle goes with the agent scope only");
+    if (WITH_HANDLE.has(checked) !== (handle !== undefined)) {
+      throw new Error("a handle goes with the agent and adversary scopes only");
+    }
     const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
     const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
     this.#db
@@ -82,8 +92,10 @@ export class SqliteTokenStore {
       | undefined;
     if (row === undefined) return null;
     if (!timingSafeEqual(Buffer.from(row.hash, "hex"), Buffer.from(presented, "hex"))) return null;
-    if (row.scope === "agent" && row.handle !== null) return { scope: "agent", handle: row.handle };
-    return row.scope === "agent" ? null : { scope: row.scope, handle: null };
+    if (row.scope === "agent" || row.scope === "adversary") {
+      return row.handle === null ? null : { scope: row.scope, handle: row.handle };
+    }
+    return { scope: row.scope, handle: null };
   }
 
   /**
@@ -102,10 +114,10 @@ export class SqliteTokenStore {
     return "revoked";
   }
 
-  /** Removes every agent token of `handle`. Returns how many. */
+  /** Removes every agent and adversary token of `handle`. Returns how many. */
   revokeHandle(handle: string): number {
     const who = HandleSchema.parse(handle).toLowerCase();
-    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope = 'agent' AND handle = ?").run(who).changes);
+    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope IN ('agent', 'adversary') AND handle = ?").run(who).changes);
   }
 
   list(): TokenListing[] {

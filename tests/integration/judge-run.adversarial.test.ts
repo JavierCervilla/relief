@@ -76,6 +76,7 @@ async function j4(sha: string, text: string | null, path = RED, testId = TEST_ID
   const checks: ChecksPort = {
     conclusions: async () => ({ [JUDGE_CHECK]: "success" }),
     judgeReport: async () => text,
+    reproReport: async () => null,
   };
   const outcome = await redStep(unit, sha, checks);
   return typeof outcome === "string" ? outcome : "fault" in outcome ? `FAULT ${outcome.fault}` : `REJECTED ${outcome.reason}`;

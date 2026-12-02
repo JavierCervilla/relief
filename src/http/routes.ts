@@ -1,5 +1,5 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11) and who may call each.
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13) and who may call each.
  * `POST /units` (needs a real runner) comes later.
  */
 
@@ -8,10 +8,12 @@ import {
   BeatRequestSchema,
   NextRequestSchema,
   ReleaseRequestSchema,
+  ReproDeliverySchema,
   StatusResponseSchema,
   SubmitRequestSchema,
 } from "../desk/protocol.js";
 import { UnitSchema } from "../desk/unit.js";
+import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
@@ -25,6 +27,7 @@ const SUBMISSIONS_PREFIX = "/desk/v1/submissions/";
 const ATTEMPTS_SUFFIX = "/attempts";
 const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
+const ADVERSARY = ["adversary"] as const;
 
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
@@ -64,6 +67,8 @@ const ROUTES = new Map<string, Route>([
   ["POST /desk/v1/submit", lease(SubmitRequestSchema, submitHandler)],
   ["GET /desk/v1/status", lease(null, statusHandler)],
   ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
+  ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
+  ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
 ]);
 const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */

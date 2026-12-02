@@ -2,7 +2,8 @@
  * The judge (design doc RELE-4 §4): a pipeline in order, all on the one `head_sha` of the
  * submission (I8), where the first red rung decides (`REJECTED` or `FAULT` with its reason) and the
  * rungs after it are `skipped`. J1-J3 run at submit (`judge`); when they pass, J4-J6 stay `pending`
- * and the poller (`tick.ts`) runs J4-J5 on each pass (`judgeLater`). J6 (RELE-13) stays `pending`.
+ * and the poller (`tick.ts`) runs J4-J5 on each pass (`judgeLater`), then J6 (`adversarial-step.ts`,
+ * RELE-13), the only rung that can end in ACCEPTED (`accepted`).
  *
  * FAULT vs REJECTED: none of the contract's FAULT reasons (base_red, runner_lost, job_cancelled,
  * no_test_report, red_not_reproducible) fits a failure of J1-J3's own machinery, so a forge that
@@ -38,7 +39,7 @@ const LATER: readonly StepName[] = ["J4", "J5", "J6"];
 const ORDER: readonly StepName[] = ["J1", "J2", "J3", ...LATER];
 const EARLY: readonly StepName[] = ["J1", "J2", "J3"];
 
-function rejected(passed: readonly StepName[], failed: StepName, red: Red | Fault): Judgement {
+export function rejected(passed: readonly StepName[], failed: StepName, red: Red | Fault): Judgement {
   const after = ORDER.slice(ORDER.indexOf(failed) + 1);
   const steps: Step[] = [
     ...passed.map((step): Step => ({ step, status: "pass" })),
@@ -78,6 +79,23 @@ function judging(from: StepName): Judgement {
 /** I8: the pull request still points at the submitted head, or the judge stops at J1. */
 export const HEAD_MOVED = "the pull request's head changed during judging: submit the new one";
 
+/** I8, asked of the forge again on every later pass: lease_invalid at J1 when the head moved. */
+export async function movedHead(p: { pr_url: string; head_sha: string }, forge: ForgePort): Promise<Judgement | null> {
+  const pr = await forge.pullRequest(p.pr_url);
+  if (pr?.headSha === p.head_sha) return null;
+  return rejected([], "J1", { reason: "lease_invalid", detail: pr === null ? "no such pull request" : HEAD_MOVED });
+}
+
+/**
+ * The only ACCEPTED: J1-J6 all `pass`, in order. Anything else throws, so no caller can build an
+ * ACCEPTED around a rung that did not pass.
+ */
+export function accepted(steps: readonly Step[]): Judgement {
+  const ok = steps.length === ORDER.length && steps.every((s, i) => s.step === ORDER[i] && s.status === "pass");
+  if (!ok) throw new Error("ACCEPTED needs J1-J6 passed");
+  return { verdict: "ACCEPTED", reason: null, steps: [...steps] };
+}
+
 /**
  * One pass of J4-J5 on a submission whose J1-J3 are recorded, in order, all on its `head_sha` (I8):
  * the first red or FAULT decides, a `pending` stops the pass. First the forge is asked again: a pull
@@ -86,10 +104,8 @@ export const HEAD_MOVED = "the pull request's head changed during judging: submi
  * cannot be reached; the caller keeps the submission as it is.
  */
 export async function judgeLater(p: PendingVerdict, deps: JudgeDeps): Promise<Judgement> {
-  const pr = await deps.forge.pullRequest(p.pr_url);
-  if (pr?.headSha !== p.head_sha) {
-    return rejected([], "J1", { reason: "lease_invalid", detail: pr === null ? "no such pull request" : HEAD_MOVED });
-  }
+  const moved = await movedHead(p, deps.forge);
+  if (moved !== null) return moved;
   const steps: Array<[StepName, () => Promise<LaterOutcome>]> = [
     ["J4", () => redStep(p.unit, p.head_sha, deps.checks)],
     ["J5", () => checksStep(p.unit, p.head_sha, deps.checks)],

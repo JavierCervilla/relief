@@ -1,0 +1,14 @@
+{
+  "schema": "relevo.desk.repros/v1",
+  "submission_id": "S-7c1e9a3b5d2f4e6a8c0b",
+  "head_sha": "5e7a9c1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c",
+  "repro_commit": "8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2b4d6f",
+  "repros": [
+    {
+      "path": "tests/desk/lease-expiry.adversarial.test.ts",
+      "test_id": "a beat after max_until > revives the lease",
+      "class": "regression",
+      "claim": "A beat sent after max_until gives the lease back for another 15 minutes."
+    }
+  ]
+}

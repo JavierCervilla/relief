@@ -8,7 +8,7 @@ import { isUtf8 } from "node:buffer";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { Sha1Hex } from "./primitives.js";
+import { RepoPathSchema, Sha1Hex } from "./primitives.js";
 import { MAX_BLOB_BYTES, MAX_BLOBS_READ, type FileChange, type FileStatus, type GitPort } from "./ports.js";
 
 const run = promisify(execFile);
@@ -123,6 +123,17 @@ export class ExecGitPort implements GitPort {
       const code = (error as { code?: unknown }).code;
       if (code === 1) return false;
       if (typeof code === "number") return null;
+      throw error;
+    }
+  }
+
+  async blobId(commit: string, path: string): Promise<string | null> {
+    const name = `${Sha1Hex.parse(commit)}:${RepoPathSchema.parse(path)}`;
+    try {
+      return (await this.#git(["rev-parse", "--verify", "--quiet", name])).trim();
+    } catch (error) {
+      // git ran and said no (no such path, not a commit); no exit at all is an outage.
+      if (typeof (error as { code?: unknown }).code === "number") return null;
       throw error;
     }
   }

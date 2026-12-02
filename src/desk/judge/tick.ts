@@ -4,16 +4,22 @@
  * transaction) and records what decided. A port that throws on one submission leaves that one as it
  * is until the next pass, and the others go on. Past `JUDGE_DEADLINE_MS` from J1-J3, a submission
  * whose J4 or J5 still waits (or whose ports do not answer) is FAULT runner_lost, so no unit waits
- * for CI for ever. J6's deadline is RELE-13's.
+ * for CI for ever. A second round runs J6 (`adversarial-step.ts`, RELE-13) on every submission
+ * whose J5 passed, the same way: past `ADVERSARY_DELIVERY_MS` from J4-J5 green with no delivery, or
+ * past `ADVERSARY_DEADLINE_MS` with CI still waiting, it is FAULT runner_lost; a dispute has no
+ * deadline (a person decides).
  *
  * No webhook: a pass every `JUDGE_EVERY_MS`, started by the server only when it has a judge.
  */
 
-import type { DeskStore, Judgement, PendingVerdict } from "../store/desk-store.js";
+import { ADVERSARY_DELIVERY_MS, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
+import { adversarialStep, adversaryLost, type AdversarialDecision } from "./adversarial-step.js";
 import { judgeLater, runnerLost, waiting, type JudgeDeps } from "./judge.js";
 
 /** How long J4-J5 may wait for CI, counted from when J1-J3 were recorded. */
 export const JUDGE_DEADLINE_MS = 60 * 60_000;
+/** How long J6 may wait for CI on a delivery, counted from J4-J5 green. */
+export const ADVERSARY_DEADLINE_MS = 90 * 60_000;
 export const JUDGE_EVERY_MS = 60_000;
 /** The most one submission's J4-J5 may wait for the forge and CI in one pass; past it, a throw. */
 export const JUDGE_CALL_LIMIT_MS = 30_000;
@@ -51,19 +57,42 @@ async function judgeOne({ store, deps, now, limitMs }: Pass, p: PendingVerdict):
   else if (judgement !== null && !undecided) store.recordVerdict(p.id, judgement);
 }
 
-/**
- * One pass over every pending submission, oldest first. A submission whose record throws (a bad row,
- * a busy store) is left for the next pass; the others go on.
- */
-export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, limitMs = JUDGE_CALL_LIMIT_MS): Promise<void> {
-  const pass: Pass = { store, deps, now, limitMs };
-  for (const p of store.pendingVerdicts()) {
+async function adversarialOrNull(p: PendingAdversarial, deps: JudgeDeps, limitMs: number): Promise<AdversarialDecision | null> {
+  try {
+    return await withLimit(adversarialStep(p, deps), limitMs);
+  } catch {
+    // The forge, CI or git could not be reached: not decided, tried again on the next pass.
+    return null;
+  }
+}
+
+async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdversarial): Promise<void> {
+  const decision = await adversarialOrNull(p, deps, limitMs);
+  if (decision !== null) return store.recordAdversarial(p.id, decision.judgement, decision.repros);
+  const limit = p.delivery === null ? ADVERSARY_DELIVERY_MS : ADVERSARY_DEADLINE_MS;
+  // A dispute has no deadline: the store writes nothing over it (recordAdversarial).
+  if (now.getTime() - p.j6Since >= limit) store.recordAdversarial(p.id, adversaryLost(p), []);
+}
+
+/** Runs `one` on every item, oldest first; an item whose record throws is left for the next pass. */
+async function each<T>(items: readonly T[], one: (item: T) => Promise<void>): Promise<void> {
+  for (const item of items) {
     try {
-      await judgeOne(pass, p);
+      await one(item);
     } catch {
       process.stderr.write("relevo-desk: a verdict could not be recorded; the next pass retries\n");
     }
   }
+}
+
+/**
+ * One pass over every pending submission, oldest first: J4-J5, then J6. A submission whose record
+ * throws (a bad row, a busy store) is left for the next pass; the others go on.
+ */
+export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, limitMs = JUDGE_CALL_LIMIT_MS): Promise<void> {
+  const pass: Pass = { store, deps, now, limitMs };
+  await each(store.pendingVerdicts(), (p) => judgeOne(pass, p));
+  await each(store.pendingAdversarial(), (p) => adversarialOne(pass, p));
 }
 
 /**

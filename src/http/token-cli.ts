@@ -4,10 +4,10 @@
  * and revoke the lost one). `--list` never prints a token, only a short prefix of its hash, and that
  * prefix is how a token is revoked: the token itself never goes on a command line.
  *
- * Usage: desk-token --scope agent --handle <github-login> [--db <file>]
+ * Usage: desk-token --scope agent|adversary --handle <github-login> [--db <file>]
  *        desk-token --scope reader|human [--db <file>]
  *        desk-token --revoke <hash-prefix> [--db <file>]    (8+ hex from --list, exactly one match)
- *        desk-token --revoke-handle <login> [--db <file>]   (every agent token of that login)
+ *        desk-token --revoke-handle <login> [--db <file>]   (every agent and adversary token of that login)
  *        desk-token --list [--db <file>]
  * `--db` defaults to `RELEVO_DB`.
  */
@@ -24,7 +24,7 @@ export interface CliIo {
 }
 
 const USAGE =
-  "usage: desk-token --scope agent --handle <login> | --scope reader|human | --revoke <hash-prefix>" +
+  "usage: desk-token --scope agent|adversary --handle <login> | --scope reader|human | --revoke <hash-prefix>" +
   " | --revoke-handle <login> | --list [--db <file>]\n";
 
 type Values = ReturnType<typeof parse>;

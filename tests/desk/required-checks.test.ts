@@ -22,6 +22,14 @@ describe("desk.config.json required_checks", () => {
     expect(check?.refused ?? null, `«${name}» cannot be required`).toBeNull();
   });
 
+  // Every shard of the mutation battery is required: J5 reads the unit's checks, frozen from this
+  // list, so a shard left out would let a submission pass while its mutants survive there.
+  it("requires every shard of the mutation battery", () => {
+    const shards = checks.map((c) => c.name).filter((name) => name.startsWith("Gate · la batería sabe ponerse roja ("));
+    expect(shards.length).toBeGreaterThan(1);
+    expect(loadDeskConfig("desk.config.json").required_checks).toEqual(expect.arrayContaining(shards));
+  });
+
   // Design §4/§7: the security ladder (secrets, SAST, dependency CVEs) is part of every unit's
   // acceptance. Without it J5 would accept a submission that leaks a secret while CI is red.
   it("requires the security ladder", () => {

@@ -109,6 +109,17 @@ describe("desk-token --list and --revoke", () => {
     store.close();
   });
 
+  it("--revoke-handle removes the adversary tokens of that login too", () => {
+    const db = join(dir, "desk.db");
+    const adversary = cli(["--scope", "adversary", "--handle", "Eve", "--db", db]).out.trim();
+    const reader = cli(["--scope", "reader", "--db", db]).out.trim();
+    expect(cli(["--revoke-handle", "eve", "--db", db])).toMatchObject({ code: 0, out: "revoked 1\n" });
+    const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
+    expect(store.authenticate(adversary)).toBeNull();
+    expect(store.authenticate(reader)).toEqual({ scope: "reader", handle: null });
+    store.close();
+  });
+
   it("--revoke-handle removes every agent token of that login, whatever its case", () => {
     const db = join(dir, "desk.db");
     const first = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();

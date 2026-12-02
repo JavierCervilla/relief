@@ -1683,6 +1683,189 @@
         "message"
       ],
       "additionalProperties": false
+    },
+    "ReproDelivery": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "relevo.desk.repros/v1"
+        },
+        "submission_id": {
+          "type": "string",
+          "pattern": "^S-[0-9A-Za-z]{8,40}$"
+        },
+        "head_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "repro_commit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repros": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+              },
+              "test_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "class": {
+                "type": "string",
+                "enum": [
+                  "crash",
+                  "hang",
+                  "regression",
+                  "security",
+                  "special_case",
+                  "spec"
+                ]
+              },
+              "claim": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            },
+            "required": [
+              "path",
+              "test_id",
+              "class",
+              "claim"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "submission_id",
+        "head_sha",
+        "repro_commit",
+        "repros"
+      ],
+      "additionalProperties": false
+    },
+    "ReproDeliveryResponse": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "judging"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "AdversarialPending": {
+      "type": "object",
+      "properties": {
+        "pending": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "submission_id": {
+                "type": "string",
+                "pattern": "^S-[0-9A-Za-z]{8,40}$"
+              },
+              "unit_id": {
+                "type": "string",
+                "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+              },
+              "pr_url": {
+                "type": "string",
+                "pattern": "^https:\\/\\/github\\.com\\/(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}\\/pull\\/[1-9]\\d{0,9}$"
+              },
+              "head_sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "unit_commit": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "deliver_by": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "branch": {
+                "type": "string",
+                "pattern": "^(?!-)[A-Za-z0-9._/-]{1,200}$"
+              },
+              "kept": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "maxLength": 300,
+                      "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                    },
+                    "test_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "blob_id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}$"
+                    },
+                    "branch": {
+                      "type": "string",
+                      "pattern": "^(?!-)[A-Za-z0-9._/-]{1,200}$"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "test_id",
+                    "blob_id",
+                    "branch"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "submission_id",
+              "unit_id",
+              "pr_url",
+              "head_sha",
+              "unit_commit",
+              "deliver_by",
+              "branch",
+              "kept"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "pending"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -44,6 +44,11 @@ export interface GitPort {
   changes(base: string, head: string): Promise<FileChange[] | { error: "too_large" }>;
   /** Whether `ancestor` is `descendant` or one of its ancestors; null when either is not a commit. */
   isAncestor(ancestor: string, descendant: string): Promise<boolean | null>;
+  /**
+   * The object id of `path` in `commit` (`git rev-parse <commit>:<path>`), or null when the commit
+   * has no such path or is not a commit. J6's ratchet compares repros by this id.
+   */
+  blobId(commit: string, path: string): Promise<string | null>;
 }
 
 /** What the forge says about a pull request (the judge's J1). */
@@ -127,4 +132,9 @@ export interface ChecksPort {
    * untrusted (`judge/report.ts`).
    */
   judgeReport(repo: string, sha: string): Promise<string | null>;
+  /**
+   * The raw text of the report of the latest `relevo-repro` run on `sha` (the `report.json` of its
+   * `relevo-repro-report` artifact), or null. Parsed as untrusted by `judge/repro-report.ts` (J6).
+   */
+  reproReport(repo: string, sha: string): Promise<string | null>;
 }

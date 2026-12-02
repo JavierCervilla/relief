@@ -12,8 +12,10 @@ import { reopenOrphans } from "./lease-rules.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
 import { settleFault, settleRejected } from "./verdict-rules.js";
 
+const j5Passed = (j: Judgement): boolean => j.steps.some((s) => s.step === "J5" && s.status === "pass");
+
 /** J4-J5 green: J5 passed and the submission waits for J6 (RELE-13), not for this poller. */
-const J5_PASSED = `EXISTS (SELECT 1 FROM json_each(s.steps)
+export const J5_PASSED = `EXISTS (SELECT 1 FROM json_each(s.steps)
   WHERE json_extract(value, '$.step') = 'J5' AND json_extract(value, '$.status') = 'pass')`;
 
 interface PendingRow {
@@ -49,7 +51,8 @@ function stillPending(db: DatabaseSync, row: SubmissionRow): boolean {
 /**
  * Writes the pass's judgement on a submission that still waits for J4-J5, then lets the verdict
  * release the unit: back to its live lease or, with no live lease, to `open` (`reopenOrphans`), in
- * this same transaction. J4-J5 green writes the steps and keeps the unit `submitted`.
+ * this same transaction. J4-J5 green writes the steps, keeps the unit `submitted` and starts J6's
+ * clock (`j6_since`).
  */
 export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgement, now: number): void {
   const row = rowById(db, id);
@@ -60,6 +63,7 @@ export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgeme
     JSON.stringify(judgement.steps),
     id,
   );
+  if (judgement.verdict === null && j5Passed(judgement)) db.prepare("UPDATE submissions SET j6_since = ? WHERE id = ?").run(now, id);
   if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
   else if (judgement.verdict === "FAULT") settleFault(db, row, now);
   reopenOrphans(db);

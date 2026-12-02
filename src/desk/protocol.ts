@@ -193,6 +193,67 @@ export const SubmissionResponseSchema = z
     return s.reason === null;
   }, "the reason must belong to the verdict, and ACCEPTED or pending carry none");
 
+/** The contract of the adversarial pass's delivery (RELE-13, J6). */
+export const REPRO_DELIVERY_SCHEMA = "relevo.desk.repros/v1";
+/** The most new repros one delivery carries. */
+export const MAX_REPROS = 10;
+/** The most submissions `GET /desk/v1/adversarial/pending` lists. */
+export const MAX_ADVERSARIAL_PENDING = 50;
+/** The most ratchet repros a unit can carry in one delivery: the git port reads at most 50 files. */
+export const MAX_KEPT_REPROS = 50;
+
+/** What the adversary says a repro shows. Stored and shown, never what decides (J6 decides by a test). */
+export const ReproClassSchema = z.enum(["crash", "hang", "regression", "security", "special_case", "spec"]);
+
+export const ReproSchema = z
+  .object({ path: RepoPathSchema, test_id: untrustedLine(300), class: ReproClassSchema, claim: untrustedLine(600) })
+  .strict();
+
+/**
+ * `POST /desk/v1/adversarial/repros`. `repro_commit` is null exactly when there is nothing to run
+ * (no new repro and no ratchet repro of the unit): the desk checks that half, the schema the shape.
+ * `test_id` is the case path joined by " > ", as `red_test.test_id`.
+ */
+export const ReproDeliverySchema = z
+  .object({
+    schema: z.literal(REPRO_DELIVERY_SCHEMA),
+    submission_id: SubmissionIdSchema,
+    head_sha: Sha1Hex,
+    repro_commit: Sha1Hex.nullable(),
+    repros: z.array(ReproSchema).max(MAX_REPROS),
+  })
+  .strict()
+  .refine((d) => new Set(d.repros.map((r) => r.path)).size === d.repros.length, "one repro per path");
+
+/** `202` of `POST /desk/v1/adversarial/repros`: J6 re-runs the repros. */
+export const ReproDeliveryResponseSchema = z.object({ state: z.literal("judging") }).strict();
+
+const KeptReproSchema = z
+  .object({ path: RepoPathSchema, test_id: untrustedLine(300), blob_id: Sha1Hex, branch: GitRefSchema })
+  .strict();
+
+/** `GET /desk/v1/adversarial/pending`: the submissions waiting for a delivery, oldest first. */
+export const AdversarialPendingSchema = z
+  .object({
+    pending: z
+      .array(
+        z
+          .object({
+            submission_id: SubmissionIdSchema,
+            unit_id: UnitIdSchema,
+            pr_url: PullRequestUrlSchema,
+            head_sha: Sha1Hex,
+            unit_commit: Sha1Hex,
+            deliver_by: Timestamp,
+            branch: GitRefSchema,
+            kept: z.array(KeptReproSchema).max(MAX_KEPT_REPROS),
+          })
+          .strict(),
+      )
+      .max(MAX_ADVERSARIAL_PENDING),
+  })
+  .strict();
+
 export const CooldownSchema = z
   .object({ scope: z.enum(["handle", "unit"]), unit_id: UnitIdSchema.optional(), until: Timestamp })
   .strict()

@@ -12,31 +12,46 @@ import { z } from "zod";
 import { HandleSchema, RepoSchema, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
+  JudgeStepSchema,
   LeaseRefSchema,
   NextRequestSchema,
   ReleaseRequestSchema,
+  ReproDeliverySchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
 } from "../protocol.js";
 import { UnitSchema, type Unit } from "../unit.js";
 import type {
+  AdversarialPending,
+  AdversarialTarget,
   AgentIdentity,
   BeatResult,
+  DeliverInput,
+  DeliverResult,
   DeskStore,
   Judgement,
   NextInput,
   NextResponse,
+  PendingAdversarial,
   PendingVerdict,
   ProposeResult,
   PublishResult,
   ReleaseRequest,
   ReleaseResult,
+  ReproDecision,
   StatusResponse,
   SubmissionResponse,
   SubmitInput,
   SubmitResult,
   UnitDraft,
 } from "./desk-store.js";
+import {
+  adversarialPendingOp,
+  adversarialTargetOp,
+  deliverOp,
+  pendingAdversarialOp,
+  recordAdversarialOp,
+} from "./adversarial-ops.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
@@ -60,10 +75,18 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 /** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
 const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
 
-/** The same check the wire does: a verdict the response could not carry is never stored. */
-function checkedJudgement(id: string, judgement: Judgement): string {
+/** J1-J6, in that order, every one `pass` (H5). */
+const allPass = (steps: Judgement["steps"]): boolean =>
+  steps.length === JudgeStepSchema.options.length &&
+  steps.every((s, i) => s.step === JudgeStepSchema.options[i] && s.status === "pass");
+
+/**
+ * The same check the wire does: a verdict the response could not carry is never stored. ACCEPTED
+ * only from J6 (`fromJ6`), and only with J1-J6 all `pass`.
+ */
+function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {
   const { verdict, reason, steps } = judgement;
-  if ((verdict as string | null) === "ACCEPTED") throw new Error("no path before J6 records ACCEPTED");
+  if (verdict === "ACCEPTED" && !(fromJ6 && allPass(steps))) throw new Error("ACCEPTED only from J6, with J1-J6 passed");
   SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40) });
   return SubmissionIdSchema.parse(id);
 }
@@ -73,7 +96,7 @@ export class SqliteDeskStore implements DeskStore {
   readonly #clock: () => Date;
 
   constructor(options: SqliteDeskStoreOptions) {
-    this.#db = openDeskDb(options.path, options.busyTimeoutMs ?? 5000);
+    this.#db = openDeskDb(options.path, options.busyTimeoutMs ?? 5000, options.clock().getTime());
     this.#clock = options.clock;
   }
 
@@ -199,6 +222,36 @@ export class SqliteDeskStore implements DeskStore {
   recordVerdict(id: string, judgement: Judgement): void {
     const submissionId = checkedJudgement(id, judgement);
     this.#tx((now) => recordVerdictOp(this.#db, submissionId, judgement, now));
+  }
+
+  adversarialPending(adversary: string): AdversarialPending {
+    const who = handleOf(adversary);
+    return this.#tx((now) => adversarialPendingOp(this.#db, who, now));
+  }
+
+  adversarialTarget(submissionId: string): AdversarialTarget | null {
+    const id = SubmissionIdSchema.parse(submissionId);
+    return this.#tx(() => adversarialTargetOp(this.#db, id));
+  }
+
+  deliverRepros(input: DeliverInput): DeliverResult {
+    const checked: DeliverInput = {
+      adversary: handleOf(input.adversary),
+      delivery: ReproDeliverySchema.parse(input.delivery),
+      blobs: input.blobs,
+      kept: input.kept ?? [],
+    };
+    const newId = () => `R-${randomUUID().replaceAll("-", "")}`;
+    return this.#tx((now) => deliverOp(this.#db, checked, now, newId));
+  }
+
+  pendingAdversarial(): PendingAdversarial[] {
+    return this.#tx(() => pendingAdversarialOp(this.#db));
+  }
+
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[]): void {
+    const submissionId = checkedJudgement(id, judgement, true);
+    this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, now));
   }
 
   withdraw(unitId: string): boolean {

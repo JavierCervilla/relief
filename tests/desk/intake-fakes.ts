@@ -79,6 +79,10 @@ export class FakeGit implements GitPort {
   async isAncestor(): Promise<boolean | null> {
     throw new Error("intake never asks for ancestry");
   }
+
+  async blobId(): Promise<string | null> {
+    throw new Error("intake never asks for a blob id");
+  }
 }
 
 const RED_OUTPUT = "\u001b[31mFAIL\u001b[39m /tmp/run-1/tests/desk/lease-expiry.test.ts > expired (12ms)\nAssertionError: expected 'leased' to be 'open'";
@@ -113,6 +117,10 @@ export class FakeChecks implements ChecksPort {
   }
 
   async judgeReport(): Promise<string | null> {
+    return null;
+  }
+
+  async reproReport(): Promise<string | null> {
     return null;
   }
 }

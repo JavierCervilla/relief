@@ -88,7 +88,7 @@ function intake(name: string, path: string, testId: string): string[] {
 
 async function j4(name: string, path: string, testId: string): Promise<string> {
   const unit = { ...unitFixture(1), red_test: { ...unitFixture(1).red_test, path, test_id: testId } };
-  const checks: ChecksPort = { conclusions: async () => ({ [JUDGE_CHECK]: "success" }), judgeReport: async () => raw[name] ?? null };
+  const checks: ChecksPort = { conclusions: async () => ({ [JUDGE_CHECK]: "success" }), judgeReport: async () => raw[name] ?? null, reproReport: async () => null };
   const outcome = await redStep(unit, heads[name] ?? "", checks);
   return typeof outcome === "string" ? outcome : "fault" in outcome ? `FAULT ${outcome.fault}` : `REJECTED ${outcome.reason}`;
 }
