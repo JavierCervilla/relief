@@ -7,6 +7,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
+import { MAX_ADVERSARIAL_PENDING } from "../protocol.js";
 import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
@@ -26,8 +27,6 @@ import { rowById, type SubmissionRow } from "./submit-ops.js";
 import { J5_PASSED } from "./verdict-ops.js";
 import { settleAccepted, settleFault, settleRejected } from "./verdict-rules.js";
 
-/** The most submissions one `adversarialPending` lists. */
-const MAX_PENDING = 50;
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 interface WaitingRow {
@@ -61,7 +60,7 @@ export function adversarialPendingOp(db: DatabaseSync, adversary: string, now: n
          AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
        ORDER BY s.j6_since, s.rowid LIMIT $limit`,
     )
-    .all({ adversary, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_PENDING }) as unknown as WaitingRow[];
+    .all({ adversary, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
   const pending = rows.flatMap((r) => {
     const unit = readUnit(db, r.unit_id);
     if (unit === null) return [];
