@@ -3148,5 +3148,180 @@
     "file": "src/desk/store/lease-rules.ts",
     "from": "chargeLapse(db, lease, Math.max(lease.expires_at, now));",
     "to": "chargeLapse(db, lease, lease.expires_at);"
+  },
+  {
+    "id": "JW1",
+    "what": "RELE-28 — added files counted from the base tip, not the merge base",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const mergeBase = git(cwd, [\"merge-base\", base, head]).trim();",
+    "to": "const mergeBase = base;"
+  },
+  {
+    "id": "JW2",
+    "what": "RELE-28 — modified test files run too, not only added ones",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "\"--diff-filter=A\", ",
+    "to": ""
+  },
+  {
+    "id": "JW3",
+    "what": "RELE-28 — rename detection on: a moved test file is not added",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "\"--no-renames\", ",
+    "to": ""
+  },
+  {
+    "id": "JW4",
+    "what": "RELE-28 — a path starting with '-' reaches vitest's argv",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": " && !path.startsWith(\"-\")",
+    "to": ""
+  },
+  {
+    "id": "JW5",
+    "what": "RELE-28 — vitest's skipped, pending and todo count as passed",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const statusOf = (status) => (status === \"passed\" || status === \"failed\" ? status : \"skipped\");",
+    "to": "const statusOf = (status) => (status === \"failed\" ? \"failed\" : \"passed\");"
+  },
+  {
+    "id": "JW6",
+    "what": "RELE-28 — a failed case makes its file a load error",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "r.status === \"failed\" && (r.message ?? \"\") !== \"\"",
+    "to": "r.status === \"failed\""
+  },
+  {
+    "id": "JW7",
+    "what": "RELE-28 — a run without a vitest report is not a load error",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "if (!Array.isArray(results)) return { load_error: true, cases: [] };",
+    "to": "if (!Array.isArray(results)) return { load_error: false, cases: [] };"
+  },
+  {
+    "id": "JW8",
+    "what": "RELE-28 — cases of files the PR did not add stay in the report",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "    .filter((r) => wanted.has(r.file));",
+    "to": "    .filter(() => true);"
+  },
+  {
+    "id": "JW9",
+    "what": "RELE-28 — file names stay absolute",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "file: relativeTo(root, String(r?.name ?? \"\"))",
+    "to": "file: String(r?.name ?? \"\")"
+  },
+  {
+    "id": "JW10",
+    "what": "RELE-28 — the report names the base, not the PR head",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "annotation(buildReport(head, runs))",
+    "to": "annotation(buildReport(base, runs))"
+  },
+  {
+    "id": "JW11",
+    "what": "RELE-28 — % is not escaped",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "text.replaceAll(\"%\", \"%25\").",
+    "to": "text."
+  },
+  {
+    "id": "JW12",
+    "what": "RELE-28 — % escaped last, double-escaping the newlines",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "text.replaceAll(\"%\", \"%25\").replaceAll(\"\\r\", \"%0D\").replaceAll(\"\\n\", \"%0A\")",
+    "to": "text.replaceAll(\"\\r\", \"%0D\").replaceAll(\"\\n\", \"%0A\").replaceAll(\"%\", \"%25\")"
+  },
+  {
+    "id": "JW13",
+    "what": "RELE-28 — a report at exactly the runner's limit is dropped",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "if (json.length > MAX_ANNOTATION_CHARS) return null;",
+    "to": "if (json.length >= MAX_ANNOTATION_CHARS) return null;"
+  },
+  {
+    "id": "JW14",
+    "what": "RELE-28 — a report past the runner's limit is emitted and cut",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "if (json.length > MAX_ANNOTATION_CHARS) return null;",
+    "to": ""
+  },
+  {
+    "id": "JW15",
+    "what": "RELE-28 — the agent's output is not framed by stop-commands",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "    : withStopCommands(write, token, () => runAll(cwd, files, runOnce));",
+    "to": "    : runAll(cwd, files, runOnce);"
+  },
+  {
+    "id": "JW16",
+    "what": "RELE-28 — a fixed, guessable stop-commands token",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "token = randomBytes(16).toString(\"hex\")",
+    "to": "token = \"0123456789abcdef0123456789abcdef\""
+  },
+  {
+    "id": "JW17",
+    "what": "RELE-28 — with no added test file a bare vitest run (the whole suite) runs",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const runs = files.length === 0",
+    "to": "const runs = files.length < 0"
+  },
+  {
+    "id": "JW18",
+    "what": "RELE-28 — two runs instead of three",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "export const RUNS = 3;",
+    "to": "export const RUNS = 2;"
+  },
+  {
+    "id": "JW19",
+    "what": "RELE-28 workflow — pull_request_target, with the base repo's write token",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "on:\n  pull_request:\n",
+    "to": "on:\n  pull_request_target:\n"
+  },
+  {
+    "id": "JW20",
+    "what": "RELE-28 workflow — a write token",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "permissions:\n  contents: read\n",
+    "to": "permissions:\n  contents: write\n"
+  },
+  {
+    "id": "JW21",
+    "what": "RELE-28 workflow — the token persists in .git/config",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "persist-credentials: false",
+    "to": "persist-credentials: true"
+  },
+  {
+    "id": "JW22",
+    "what": "RELE-28 workflow — an action pinned by a movable tag",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+    "to": "actions/setup-node@v5"
+  },
+  {
+    "id": "JW23",
+    "what": "RELE-28 workflow — the merge commit is checked out instead of the head",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "          ref: ${{ github.event.pull_request.head.sha }}\n",
+    "to": ""
+  },
+  {
+    "id": "JW24",
+    "what": "RELE-28 workflow — a PR value spliced into the run line",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "run: node .github/relevo/judge-run.mjs",
+    "to": "run: HEAD_SHA=${{ github.event.pull_request.head.sha }} node .github/relevo/judge-run.mjs"
+  },
+  {
+    "id": "JW25",
+    "what": "RELE-28 workflow — the job is renamed and J4 never finds its check run",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "    name: relevo-judge\n",
+    "to": "    name: judge\n"
   }
 ]

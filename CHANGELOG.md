@@ -25,6 +25,10 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   `::stop-commands::<token aleatorio>` y `::<token>::`, y vitest corre con un entorno mínimo (`PATH`,
   `HOME`, `CI`). Riesgo aceptado A2: ese código sigue pudiendo falsificar el informe hasta el sandbox de
   la fase 2.
+- **Verificación**: tests del script contra un repo git temporal con el informe leído por el parser de
+  RELE-12 y por J4 (3/3, 2/3, 0/3, `skipped`, `load_error`, mismo título en otro fichero, sin tests
+  añadidos, escapado, `::stop-commands::` y tamaño), uno de integración con el vitest real, las reglas
+  de seguridad del workflow leídas del YAML, y 25 mutaciones nuevas (`JW1`–`JW25`) vistas en rojo.
 
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 

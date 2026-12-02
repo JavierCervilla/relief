@@ -112,6 +112,7 @@ describe("the report the desk reads", () => {
     const two = noticeOf(run([redRun("failed"), redRun("passed"), redRun("passed")]).text);
     expect(await verdict(two)).toMatchObject({ reason: "unstable_green" });
     const none = noticeOf(run([redRun("failed"), redRun("failed"), redRun("failed")]).text);
+    expect(parseJudgeReport(none, head)?.runs.map((r) => r.load_error)).toEqual([false, false, false]);
     expect(await verdict(none)).toMatchObject({ reason: "red_still_red" });
   });
 
