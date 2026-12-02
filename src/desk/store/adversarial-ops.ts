@@ -174,12 +174,14 @@ const hasDispute = (db: DatabaseSync, id: string): boolean =>
 /**
  * Whether this judgement may be written on a submission that waits for J6. Nothing is written over
  * an open dispute: it waits for a person, and a pass that read the submission before the dispute
- * (its deadline, say) must not close it (H3).
+ * (its deadline, say) must not close it (H3). Except a new head (I8, REJECTED lease_invalid): the
+ * dispute is about a head the pull request no longer has, so the submission ends as JOIN says and its
+ * disputed repros stay disputed for a person.
  */
 function admissible(db: DatabaseSync, id: string, judgement: Judgement): boolean {
   const fromDelivery = judgement.verdict === "ACCEPTED" || judgement.verdict === null || judgement.reason === "adversarial_break";
   if (fromDelivery && deliveryOf(db, id) === undefined) return false;
-  return !hasDispute(db, id);
+  return judgement.reason === "lease_invalid" || !hasDispute(db, id);
 }
 
 function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {

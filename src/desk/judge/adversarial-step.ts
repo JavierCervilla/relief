@@ -8,7 +8,7 @@
  *   and all `failed`; it is red but not cleanly when every head run either failed it or could not
  *   load its file. It is green on the base when it passed in all 3 base runs, its file loaded.
  * - A ratchet repro (it broke an earlier submission of the unit) that reproduces cleanly is a break.
- *   One whose file does not load on the head, or that no head run carries, cannot be read: FAULT
+ *   One whose file does not load in a head run, or that a head run does not carry, cannot be read: FAULT
  *   no_test_report, as J4 does with the red test (the ratchet is the unit's acceptance, and it has no
  *   row of this submission to hold a dispute).
  * - A new repro that reproduces cleanly and is green on the base is a break. One that reproduces
@@ -68,7 +68,8 @@ function side(runs: readonly ReproRun[], r: Repro) {
   return {
     clean: (status: RunSays) => all.every((s) => s === status),
     redOrUnloaded: all.every((s) => s === "failed" || s === "load") && all.includes("load"),
-    unloaded: all.includes("load"),
+    /** A run did not load its file or does not carry its cases: the repro was not read in full. */
+    unread: all.some((s) => s === "load" || s === "absent"),
   };
 }
 
@@ -86,7 +87,7 @@ function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery):
     const detail = `adversarial break: fetch ${reproBranch(p.id)}: ${broken.join(", ")}`.slice(0, MAX_DETAIL);
     return record(rejected(BEFORE_J6, "J6", { reason: "adversarial_break", detail }), repros);
   }
-  const unread = p.kept.find((k) => side(report.head_runs, k).unloaded || side(report.head_runs, k).clean("absent"));
+  const unread = p.kept.find((k) => side(report.head_runs, k).unread);
   if (unread !== undefined) {
     return { ...faultAt(fault("no_test_report", `a ratchet repro did not load or did not run on the head: ${unread.path}`)), repros };
   }

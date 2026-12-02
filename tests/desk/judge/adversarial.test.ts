@@ -195,11 +195,13 @@ describe("J6: the ratchet", () => {
     expect(j6Step(decision)?.detail).toBe(`not your code: a ratchet repro did not load or did not run on the head: ${path}`);
   });
 
-  it("a ratchet repro no head run carries: FAULT no_test_report; carried in one run, it is read", async () => {
+  it("a ratchet repro a head run does not carry, in any run: FAULT no_test_report; flaky but carried, it is read", async () => {
     const path = "tests/desk/ratchet.test.ts";
     checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: [null, null, null], base: GREEN3 }]));
     expect(verdictOf(await j6(waitingFor([], [kept(path)])))).toBe("FAULT no_test_report");
-    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: [null, "passed", null], base: GREEN3 }]));
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: ["passed", "passed", null], base: GREEN3 }]));
+    expect(verdictOf(await j6(waitingFor([], [kept(path)])))).toBe("FAULT no_test_report");
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: ["failed", "passed", "failed"], base: GREEN3 }]));
     expect(verdictOf(await j6(waitingFor([], [kept(path)])))).toBe("ACCEPTED");
   });
 

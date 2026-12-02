@@ -3867,7 +3867,7 @@
     "id": "DS99",
     "what": "RELE-13 H3 — a verdict (ACCEPTED, a deadline FAULT, a push) closes an open dispute",
     "file": "src/desk/store/adversarial-ops.ts",
-    "from": "  return !hasDispute(db, id);",
+    "from": "  return judgement.reason === \"lease_invalid\" || !hasDispute(db, id);",
     "to": "  return true;"
   },
   {
@@ -4063,15 +4063,15 @@
     "id": "RJ103",
     "what": "RELE-13 H1 — a ratchet repro that does not load on the head passes it",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "p.kept.find((k) => side(report.head_runs, k).unloaded || ",
-    "to": "p.kept.find((k) => "
+    "from": "    unread: all.some((s) => s === \"load\" || s === \"absent\"),",
+    "to": "    unread: all.some((s) => s === \"absent\"),"
   },
   {
     "id": "RJ104",
     "what": "RELE-13 H2 — a ratchet repro no head run carries passes the head",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": " || side(report.head_runs, k).clean(\"absent\"));",
-    "to": ");"
+    "from": "    unread: all.some((s) => s === \"load\" || s === \"absent\"),",
+    "to": "    unread: all.some((s) => s === \"load\"),"
   },
   {
     "id": "RJ105",
@@ -4135,5 +4135,19 @@
     "file": "src/http/adversary-handlers.ts",
     "from": "kept: target.kept }",
     "to": "kept: [] }"
+  },
+  {
+    "id": "RJ107",
+    "what": "RELE-13 R2-1 — a ratchet repro missing from one head run, but not from all, passes the head",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "    unread: all.some((s) => s === \"load\" || s === \"absent\"),",
+    "to": "    unread: all.includes(\"load\") || all.every((s) => s === \"absent\"),"
+  },
+  {
+    "id": "DS122",
+    "what": "RELE-13 R2-2 — a new head during a dispute records nothing: the submission judges a stale head for good",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  return judgement.reason === \"lease_invalid\" || !hasDispute(db, id);",
+    "to": "  return !hasDispute(db, id);"
   }
 ]

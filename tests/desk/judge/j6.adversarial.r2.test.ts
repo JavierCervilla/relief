@@ -51,7 +51,7 @@ describe("A3/A6 · a ratchet repro that one head run lost", () => {
   // no break, no FAULT, and the head is ACCEPTED although every reading of its acceptance test
   // says it is still broken. With a load error in place of the lost run it is FAULT no_test_report.
   // Red as `it`: expected 'ACCEPTED' not to be 'ACCEPTED'.
-  it.fails("a ratchet repro red in every head run that carried it never turns the head ACCEPTED", async () => {
+  it("a ratchet repro red in every head run that carried it never turns the head ACCEPTED", async () => {
     const report = reproReportOf([{ path: RATCHET, head: ["failed", "failed", null], base: GREEN3 }]);
     const decision = await adversarialStep(waitingFor([], [kept(RATCHET)]), depsWith(report));
     expect(verdictOf(decision)).not.toBe("ACCEPTED");
@@ -114,7 +114,7 @@ describe("A5/A8 · a push during an open dispute", () => {
   // unit stays `submitted` (no giveBack), and the poller asks the forge again on every pass, forever,
   // until a person decides. Bounded only by that person (hija H, not shipped).
   // Red as `it`: expected 'judging' to be 'REJECTED lease_invalid'.
-  it.fails("a new head during a dispute makes the submission REJECTED lease_invalid, as JOIN says", async () => {
+  it("a new head during a dispute makes the submission REJECTED lease_invalid, as JOIN says", async () => {
     store.seed(unitFixture(1));
     const lease = leaseId(next(store, "alice"));
     const sent = store.submit({ handle: "alice", idempotencyKey: "push-1", request: { lease_id: lease, pr_url: PR_URL, head_sha: HEAD } });

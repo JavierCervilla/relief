@@ -334,12 +334,28 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     expect(store.submission("alice", id)?.steps).toEqual(GREEN.steps);
   });
 
-  it("nothing is recorded over an open dispute: not a push, not a deadline, not a break (H3)", () => {
+  it("nothing is recorded over an open dispute: not a deadline, not a break, not ACCEPTED (H3)", () => {
     const id = waiting(1);
     store.recordAdversarial(id, DISPUTE, [{ id: delivered(id), status: "disputed" }]);
-    for (const judgement of [MOVED, LOST, BREAK]) store.recordAdversarial(id, judgement, []);
+    for (const judgement of [LOST, BREAK, ACCEPTED]) store.recordAdversarial(id, judgement, []);
     expect(store.submission("alice", id)).toMatchObject({ verdict: null, steps: DISPUTE.steps });
     expect(state()).toBe("submitted");
+  });
+
+  it("a new head during a dispute is REJECTED lease_invalid, the unit back to the lease, the repro still disputed (R2-2)", () => {
+    const id = waiting(1);
+    const repro = delivered(id);
+    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
+    store.recordAdversarial(id, MOVED, [{ id: repro, status: "kept" }]);
+    expect(store.submission("alice", id)).toMatchObject({ verdict: "REJECTED", reason: "lease_invalid" });
+    expect(state()).toBe("leased");
+    const raw = new DatabaseSync(h.path);
+    expect(raw.prepare("SELECT status FROM repros WHERE id = ?").get(repro)).toEqual({ status: "disputed" });
+    raw.close();
+    // Two more REJECTED on the lease: the third ends it, as any REJECTED does.
+    for (const n of [2, 3]) store.recordAdversarial(waiting(n), MOVED, []);
+    expect(state()).toBe("open");
+    expect(checkedStatus(store, "alice").leases).toEqual([]);
   });
 
   it("a FAULT with no delivery gives the unit back to the lease and costs nothing", () => {

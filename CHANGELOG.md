@@ -67,6 +67,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   - **Seguridad**: la base del informe tiene que ser el lado de `main` del head (desciende del
     `base_sha` de la unidad, es ancestro del head y no contiene `unit_commit`); `--revoke-handle` revoca
     también los tokens `adversary` de ese login.
+- **Segunda ronda de arreglo (adversario, ronda 2)**:
+  - Una repro del trinquete tiene que aparecer en cada ejecución del head: si falta en alguna (esté o no
+    en `load_errors`), `FAULT no_test_report`. Una repro inestable pero presente (`failed`, `passed`,
+    `failed`) sigue sin contar.
+  - Un head nuevo durante una disputa es `REJECTED lease_invalid`, como dice JOIN: es el único veredicto
+    que el store escribe sobre una disputa abierta (la disputa era de un head que el PR ya no tiene). La
+    unidad vuelve al lease por el camino normal y las repros en disputa siguen en `disputed` para RELE-30.
 
 ### Añadido — RELE-28: el workflow `relevo-judge`, que produce el informe de J4
 
