@@ -5,6 +5,31 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-29: el workflow `relevo-repro`, que produce el informe de J6
+
+- **`.github/workflows/relevo-repro.yml`**: un job `relevo-repro` en cada `push` a `relevo/repros/**`
+  (las ramas donde el adversario entrega sus repros), con `permissions: contents: read`, sin secretos,
+  las mismas acciones fijadas por sha que `relevo-judge`, `persist-credentials: false` y
+  `timeout-minutes: 40`. Hace checkout del commit empujado con la historia entera (incluida
+  `origin/main`). `repro_commit` y `origin/main` llegan al script por `env:`. `ci.yml` no corre en esas
+  ramas (solo en `push` a `main` y en `pull_request`).
+- **`.github/relevo/repro-run.mjs`** (Node 22, sin dependencias nuevas), sobre lo que exporta
+  `judge-run.mjs` (el mismo aislamiento de RELE-28: cada caso solo, con la plantilla `vitest-one`, en su
+  worktree desechable con `node_modules` enlazado y `HOME`/`TMPDIR` vacíos, tras `::stop-commands::`):
+  los ficheros de test que `repro_commit` añade sobre su padre (repros nuevas y trinquete), cada caso 3
+  veces en el head y 3 en la base, que es `merge-base(repro_commit, origin/main)` con esos ficheros
+  sacados de `repro_commit`. Cada lado recoge sus propios casos. Escribe `relevo.repro-report/v1` tal
+  como lo lee `parseReproReport`: `load_errors` por ejecución con los ficheros que no cargaron (en la
+  recogida de un lado, en sus 3 ejecuciones; un proceso de caso sin informe o sin el caso, solo en esa).
+  Se sube como artefacto `relevo-repro-report`.
+- **Sin informe** (el desk verá `FAULT no_test_report`): más de 50 ficheros de repro, más de 150 casos
+  en un lado, pasado el plazo de 20 min, más grande que lo que lee el desk, o un error de git (sin padre,
+  sin base del merge). Lo que el código del agente dejara en la ruta del informe se borra antes.
+- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 15 mutaciones (JW58–JW72) y con
+  22 el reparto más lento (8m21s) llegaría a unas 28 por reparto, unos 8m50s, demasiado cerca del 60 %.
+- **Pendiente, declarado**: ver el artefacto en un push real a una rama `relevo/repros/` de prueba (esta
+  sesión solo puede empujar a su rama; queda para RELE-22).
+
 ### Añadido — RELE-13: el juez J6, el pase adversario re-ejecutado por el desk, y el primer `ACCEPTED`
 
 - **Scope `adversary`**: un token con handle (`desk-token --scope adversary --handle <login>`) que solo

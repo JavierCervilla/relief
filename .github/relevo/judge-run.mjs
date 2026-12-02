@@ -74,7 +74,7 @@ const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 // The same metacharacters as `testIdPattern` in src/desk/vitest-report.ts.
 const REGEX_META = /[.*+?^${}()|[\]\\]/g;
 
-function git(cwd, args) {
+export function git(cwd, args) {
   const run = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
   return run.stdout;
@@ -92,7 +92,7 @@ export function addedTestFiles(cwd, base, head) {
 export const testIdPattern = (testId) => `^${testId.replace(REGEX_META, "\\$&")}$`;
 
 /** The template with `<path>` and a raw `-t` pattern; function replacers, so `$&` stays literal. */
-const fill = (template, path, pattern) =>
+export const fill = (template, path, pattern) =>
   template.map((arg) => arg.replaceAll("<path>", () => path).replaceAll("<test_id>", () => pattern));
 
 /** `resolveCommand` of src/desk/config.ts. */
@@ -274,7 +274,7 @@ export async function pool(items, limit, fn) {
   return results;
 }
 
-const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
+export const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
 
 /**
  * A clean copy of the head for one vitest process: a detached worktree outside the checkout, the
@@ -305,7 +305,7 @@ export function removeBox(checkout, box) {
 }
 
 /** One vitest process in its own box, reduced to the cases of `files`; a box that fails is a load error. */
-async function sandboxed(ctx, argv, files) {
+export async function sandboxed(ctx, argv, files) {
   // Past the deadline no new process starts: the report is dropped anyway.
   if (ctx.expired()) return { load_error: true, cases: [] };
   let box;
@@ -330,7 +330,7 @@ async function collect(ctx, files) {
  * One case, alone, as intake runs it. Every result with its case path counts (two cases with the
  * same path both run under `-t`, as at intake); none at all is a load error, never a pass.
  */
-async function isolated(ctx, c) {
+export async function isolated(ctx, c) {
   const run = await sandboxed(ctx, resolveCommand(ctx.template, c.file, casePath(c)), [c.file]);
   const matches = run.cases.filter((r) => casePath(r) === casePath(c));
   return { load_error: run.load_error || matches.length === 0, cases: matches };
@@ -352,7 +352,7 @@ async function allRuns(ctx, files) {
   return ctx.expired() ? null : runs;
 }
 
-function context(cwd, head, options) {
+export function context(cwd, head, options) {
   const start = Date.now();
   const deadline = options.deadlineMs ?? DEADLINE_MS;
   const left = () => deadline - (Date.now() - start);

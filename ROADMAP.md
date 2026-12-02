@@ -69,8 +69,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       el head), J6 sobre el informe `relevo.repro-report/v1` (rotura solo con base 3/3 en verde y head
       3/3 en rojo; lo demás que reproduce, `disputed`), trinquete de la unidad fuera de
       `approved_hash`, plazos de 45 y 90 min y el primer `ACCEPTED`
-- [ ] RELE-29 · Workflow `relevo-repro` en `relief`: el job que produce el informe que lee J6 (las repros
-      añadidas por `repro_commit`, 3 veces en el head y 3 en la base, cada ejecución en su copia limpia)
+- [x] **RELE-29 · Workflow `relevo-repro` en `relief`**: el job que produce el informe que lee J6 (las
+      repros añadidas por `repro_commit`, 3 veces en el head y 3 en la base del merge con `main`, cada
+      ejecución en su copia limpia; solo `push` a `relevo/repros/**`, `contents: read`, sin secretos).
+      Falta verlo en un push real a una rama `relevo/repros/` de prueba (RELE-22)
 - [ ] RELE-30 · Decisiones humanas sobre las repros y trinquete visible: `GET /desk/v1/repros` y
       `POST /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`), y las repros guardadas
       visibles para el agente (REST vallado y `desk_unit`). Hasta entonces una disputa retiene la unidad
