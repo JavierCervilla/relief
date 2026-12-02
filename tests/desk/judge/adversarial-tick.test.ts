@@ -12,7 +12,7 @@ import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { Judgement } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
-import { ancestryGit, GREEN3, HEAD, RED3, REPRO, REPRO_COMMIT, REPRO_ID, reproReportOf } from "./repro-fakes.js";
+import { ancestryGit, BASE, GREEN3, HEAD, RED3, REPRO, REPRO_COMMIT, REPRO_ID, MAIN_SIDE, reproReportOf } from "./repro-fakes.js";
 import { FakeForge, FakeJudgeChecks, PR_URL } from "./scenarios.js";
 
 const PR_9 = "https://github.com/javiercervilla/relief/pull/9";
@@ -31,7 +31,7 @@ beforeEach(() => {
   store = h.open();
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit([...MAIN_SIDE, [BASE, HEAD_2]]), forge, checks };
 });
 afterEach(() => h.dispose());
 

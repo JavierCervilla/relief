@@ -74,7 +74,13 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] RELE-30 · Decisiones humanas sobre las repros y trinquete visible: `GET /desk/v1/repros` y
       `POST /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`), y las repros guardadas
       visibles para el agente (REST vallado y `desk_unit`). Hasta entonces una disputa retiene la unidad
-      en `submitted` y solo `withdraw` la saca
+      en `submitted` y solo `withdraw` la saca. Al hacerlo: `decide()` de J6 debe saltarse las repros
+      `dismissed` (hoy las volvería a clasificar en la pasada siguiente) y la persona tiene que poder
+      cerrar una disputa, porque desde el arreglo de RELE-13 el store no escribe nada encima de ella
+- [ ] Seguimiento de RELE-13: un trinquete de más de 50 repros no cabe en el esquema de la cola
+      (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`), así que la cola daría
+      `500` y ninguna entrega podría llevarlo; y la misma entrega repetida después del veredicto
+      responde `400` en vez de `202`
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar, el comentario
       del veredicto en el PR y los `accepted` en `max_in_review` (I11)
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
@@ -84,7 +90,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `actions: read` de solo lectura), descomprime el zip y devuelve el texto de `report.json`; su
       `reproReport` hace lo mismo con el artefacto `relevo-repro-report` del run `relevo-repro`; el clon
       del desk hace `fetch` de `refs/heads/relevo/repros/*` además de las cabezas de PR; y el token
-      `adversary` de nuestro `qa-adversario` se acuña en el despliegue
+      `adversary` de nuestro `qa-adversario` se acuña en el despliegue; los informes `relevo-judge` y
+      `relevo-repro` se aceptan solo de la app y del workflow esperados (hoy el desk lee cualquier run
+      con ese nombre)
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard

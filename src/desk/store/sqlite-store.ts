@@ -12,6 +12,7 @@ import { z } from "zod";
 import { HandleSchema, RepoSchema, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
+  JudgeStepSchema,
   LeaseRefSchema,
   NextRequestSchema,
   ReleaseRequestSchema,
@@ -74,8 +75,10 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 /** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
 const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
 
+/** J1-J6, in that order, every one `pass` (H5). */
 const allPass = (steps: Judgement["steps"]): boolean =>
-  steps.length === 6 && steps.every((s) => s.status === "pass");
+  steps.length === JudgeStepSchema.options.length &&
+  steps.every((s, i) => s.step === JudgeStepSchema.options[i] && s.status === "pass");
 
 /**
  * The same check the wire does: a verdict the response could not carry is never stored. ACCEPTED
@@ -236,6 +239,7 @@ export class SqliteDeskStore implements DeskStore {
       adversary: handleOf(input.adversary),
       delivery: ReproDeliverySchema.parse(input.delivery),
       blobs: input.blobs,
+      kept: input.kept ?? [],
     };
     const newId = () => `R-${randomUUID().replaceAll("-", "")}`;
     return this.#tx((now) => deliverOp(this.#db, checked, now, newId));

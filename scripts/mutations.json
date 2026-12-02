@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/18)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/18)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/22)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/22)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]"
   },
   {
     "id": "RC3",
@@ -1676,8 +1676,8 @@
     "id": "RH69",
     "what": "RELE-9 r3 — --revoke-handle deletes nothing",
     "file": "src/desk/store/token-store.ts",
-    "from": "DELETE FROM tokens WHERE scope = 'agent' AND handle = ?",
-    "to": "DELETE FROM tokens WHERE scope = 'agent' AND 0 AND handle = ?"
+    "from": "DELETE FROM tokens WHERE scope IN ('agent', 'adversary') AND handle = ?",
+    "to": "DELETE FROM tokens WHERE scope IN ('agent', 'adversary') AND 0 AND handle = ?"
   },
   {
     "id": "RH70",
@@ -3601,56 +3601,56 @@
     "id": "RJ69",
     "what": "RELE-13 — a repro report with 2 head runs is read",
     "file": "src/desk/judge/repro-report.ts",
-    "from": "    head_runs: z.array(ReportRunSchema).length(JUDGE_RUNS),",
-    "to": "    head_runs: z.array(ReportRunSchema).min(1),"
+    "from": "    head_runs: z.array(ReproRunSchema).length(JUDGE_RUNS),",
+    "to": "    head_runs: z.array(ReproRunSchema).min(1),"
   },
   {
     "id": "RJ70",
-    "what": "RELE-13 — a run that failed to load counts",
+    "what": "RELE-13 — a repro whose file did not load reads as if it ran",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "    return !run.load_error && cases.length > 0 && cases.every((c) => c.status === status);",
-    "to": "    return cases.length > 0 && cases.every((c) => c.status === status);"
+    "from": "  if (run.load_errors.includes(r.path)) return \"load\";\n",
+    "to": ""
   },
   {
     "id": "RJ71",
     "what": "RELE-13 — a run without the case counts as failed",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "    return !run.load_error && cases.length > 0 && cases.every((c) => c.status === status);",
-    "to": "    return !run.load_error && cases.every((c) => c.status === status);"
+    "from": "  if (cases.length === 0) return \"absent\";\n",
+    "to": ""
   },
   {
     "id": "RJ72",
     "what": "RELE-13 — the same case path in another file matches",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "run.cases.filter((c) => c.file === path && casePath(c) === testId)",
-    "to": "run.cases.filter((c) => casePath(c) === testId)"
+    "from": "run.cases.filter((c) => c.file === r.path && casePath(c) === r.test_id)",
+    "to": "run.cases.filter((c) => casePath(c) === r.test_id)"
   },
   {
     "id": "RJ73",
     "what": "RELE-13 — one run of 3 is enough to reproduce",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "  return runs.every((run) => {",
-    "to": "  return runs.some((run) => {"
+    "from": "    clean: (status: RunSays) => all.every((s) => s === status),",
+    "to": "    clean: (status: RunSays) => all.some((s) => s === status),"
   },
   {
     "id": "RJ74",
     "what": "RELE-13 — a repro red on the base too breaks the head (no dispute)",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "status: baseGreen(r) ? \"kept\" : \"disputed\" }",
-    "to": "status: \"kept\" }"
+    "from": "return side(report.base_runs, r).clean(\"passed\") ? \"kept\" : \"disputed\";",
+    "to": "return \"kept\";"
   },
   {
     "id": "RJ75",
     "what": "RELE-13 — a ratchet repro needs the base green to break",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "...p.kept.filter(reproduces).map",
-    "to": "...p.kept.filter((k) => reproduces(k) && baseGreen(k)).map"
+    "from": "...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\")).map",
+    "to": "...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\") && side(report.base_runs, k).clean(\"passed\")).map"
   },
   {
     "id": "RJ76",
     "what": "RELE-13 — the ratchet is not re-run",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "const broken = [...p.kept.filter(reproduces).map((k) => k.path), ...keptNew];",
+    "from": "const broken = [...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\")).map((k) => k.path), ...keptNew];",
     "to": "const broken = [...keptNew];"
   },
   {
@@ -3699,8 +3699,8 @@
     "id": "RJ83",
     "what": "RELE-13 — the report's base is not checked against the head's history",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": " || (await deps.git.isAncestor(report.base_sha, p.head_sha)) !== true",
-    "to": ""
+    "from": "  if (report === null || !(await mainSideBase(report.base_sha, p, deps))) {",
+    "to": "  if (report === null) {"
   },
   {
     "id": "RJ84",
@@ -3872,9 +3872,9 @@
   },
   {
     "id": "DS99",
-    "what": "RELE-13 — ACCEPTED over an open dispute",
+    "what": "RELE-13 H3 — a verdict (ACCEPTED, a deadline FAULT, a push) closes an open dispute",
     "file": "src/desk/store/adversarial-ops.ts",
-    "from": "  return !(closesDispute && hasDispute(db, id));",
+    "from": "  return !hasDispute(db, id);",
     "to": "  return true;"
   },
   {
@@ -4047,9 +4047,100 @@
   },
   {
     "id": "RC10",
-    "what": "RELE-13 — required_checks drops shard 18 of the battery",
+    "what": "RELE-13 — required_checks drops shard 22 of the battery",
     "file": "desk.config.json",
-    "from": "    \"Gate · la batería sabe ponerse roja (17/18)\",\n    \"Gate · la batería sabe ponerse roja (18/18)\"",
-    "to": "    \"Gate · la batería sabe ponerse roja (17/18)\""
+    "from": "    \"Gate · la batería sabe ponerse roja (21/22)\",\n    \"Gate · la batería sabe ponerse roja (22/22)\"",
+    "to": "    \"Gate · la batería sabe ponerse roja (21/22)\""
+  },
+  {
+    "id": "RJ101",
+    "what": "RELE-13 H1 — a file that does not load voids every repro of the run",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (run.load_errors.includes(r.path)) return \"load\";",
+    "to": "  if (run.load_errors.length > 0) return \"load\";"
+  },
+  {
+    "id": "RJ102",
+    "what": "RELE-13 H1 — a new repro red on the head where it loads, unloaded elsewhere, is dropped",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  return head.redOrUnloaded ? \"disputed\" : \"dropped\";",
+    "to": "  return \"dropped\";"
+  },
+  {
+    "id": "RJ103",
+    "what": "RELE-13 H1 — a ratchet repro that does not load on the head passes it",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "p.kept.find((k) => side(report.head_runs, k).unloaded || ",
+    "to": "p.kept.find((k) => "
+  },
+  {
+    "id": "RJ104",
+    "what": "RELE-13 H2 — a ratchet repro no head run carries passes the head",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": " || side(report.head_runs, k).clean(\"absent\"));",
+    "to": ");"
+  },
+  {
+    "id": "RJ105",
+    "what": "RELE-13 seguridad — a report base off the unit's base_sha is taken",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "toHead === true && fromUnitBase === true && ",
+    "to": "toHead === true && "
+  },
+  {
+    "id": "RJ106",
+    "what": "RELE-13 seguridad — a report base that holds the unit's commits is taken",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": " && hasUnit === false;",
+    "to": ";"
+  },
+  {
+    "id": "DS118",
+    "what": "RELE-13 H4 — the store records a delivery checked against another ratchet",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  if (ratchetKey(keptOf(db, row.unit_id)) !== ratchetKey(input.kept ?? [])) return { error: \"ratchet_changed\" };\n",
+    "to": ""
+  },
+  {
+    "id": "DS119",
+    "what": "RELE-13 H4 — a ratchet repro with another blob reads as the same ratchet",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "repros.map((r) => [r.path, r.blob_id])",
+    "to": "repros.map((r) => [r.path])"
+  },
+  {
+    "id": "DS120",
+    "what": "RELE-13 H4 — the target has no ratchet before the submission waits for J6",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  const unitId = unitOf(db, id);",
+    "to": "  const unitId = waitingRow(db, id)?.unit_id;"
+  },
+  {
+    "id": "DS121",
+    "what": "RELE-13 H5 — the store takes ACCEPTED with six passes in any order",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "s.step === JudgeStepSchema.options[i] && ",
+    "to": ""
+  },
+  {
+    "id": "RH97",
+    "what": "RELE-13 seguridad — --revoke-handle leaves the adversary tokens",
+    "file": "src/desk/store/token-store.ts",
+    "from": "scope IN ('agent', 'adversary') AND handle = ?",
+    "to": "scope = 'agent' AND handle = ?"
+  },
+  {
+    "id": "RH98",
+    "what": "RELE-13 H4 — a changed ratchet is answered as a submission that does not wait",
+    "file": "src/http/adversary-handlers.ts",
+    "from": "  if (result.error === \"ratchet_changed\") {\n    return failure(",
+    "to": "  if (result.error === \"never\") {\n    return failure("
+  },
+  {
+    "id": "RH99",
+    "what": "RELE-13 H4 — the handler does not tell the store which ratchet it checked",
+    "file": "src/http/adversary-handlers.ts",
+    "from": "kept: target.kept }",
+    "to": "kept: [] }"
   }
 ]

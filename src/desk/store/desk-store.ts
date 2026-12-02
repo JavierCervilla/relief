@@ -212,15 +212,18 @@ export interface DeliverInput {
   delivery: ReproDelivery;
   /** The blob id of each new repro's path in `repro_commit`. */
   blobs: Readonly<Record<string, string>>;
+  /** The ratchet the handler checked `repro_commit` against; none when absent. */
+  kept?: ReadonlyArray<{ path: string; blob_id: string }>;
 }
 
 /**
  * `recorded` the first time, `repeated` for the same delivery again (same adversary, commit and
  * repros). Nothing is stored otherwise: `different` (another delivery already won), `late` (past
- * `deliver_by`), `not_waiting` (the submission does not wait for J6). Whether the adversary sent the
+ * `deliver_by`), `not_waiting` (the submission does not wait for J6), `ratchet_changed` (the unit's
+ * ratchet is not the one the delivery was checked against). Whether the adversary sent the
  * submission itself is the handler's check, before git is asked.
  */
-export type DeliverResult = "recorded" | "repeated" | { error: "different" | "late" | "not_waiting" };
+export type DeliverResult = "recorded" | "repeated" | { error: "different" | "late" | "not_waiting" | "ratchet_changed" };
 
 /** What J6 decided about one new repro of a delivery. */
 export interface ReproDecision {

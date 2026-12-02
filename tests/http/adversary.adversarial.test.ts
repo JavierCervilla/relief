@@ -102,7 +102,7 @@ describe("A5/A3 · a delivery checked against the ratchet of a submission that d
   // J4-J5, and `deliverOp` (which re-checks the state, not the ratchet) records a repro_commit that
   // does not carry the ratchet. J6 then never runs the unit's acceptance test.
   // Red as `it`: expected 202 to be 400 (the delivery is recorded without the ratchet).
-  it.fails("a delivery whose repro_commit lacks the unit's ratchet is never recorded", async () => {
+  it("a delivery whose repro_commit lacks the unit's ratchet is never recorded", async () => {
     desk.store.seed(unitFixture(1));
     const lease = desk.store.next({ handle: "alice", idempotencyKey: "n-1", request: { another: true }, agent: { model: "m", harness: "h" } });
     if (lease.lease === null) throw new Error(lease.why);

@@ -47,8 +47,26 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - `JOIN.md` explica J6, las disputas, dónde ver la repro que te rompió, las FAULT de J6 y que `ACCEPTED`
   no es merge (cambia su sha: quien siga el viejo recibe `409 join_outdated`). JSON Schema del contrato
   con los tipos nuevos.
-- La batería de mutaciones pasa de 16 a 18 repartos (el más lento tardó 8m48s, el 59 %, y RELE-13 añade
-  unas 45 mutaciones): `ci.yml`, `required_checks`, `RC1`/`RC2` y el fixture de A11 se mueven juntos.
+- La batería de mutaciones pasa de 16 a 22 repartos: con 18, el reparto 2 tardó 9m53s (el 66 %) en el
+  head del PR. `ci.yml`, `required_checks` (con un test nuevo que exige cada reparto), `RC1`/`RC2`/`RC10`
+  y el fixture de A11 se mueven juntos.
+- **Primera ronda de arreglo (Guardián)**:
+  - **H1 (bloqueante): el fallo de carga es por fichero.** `relevo.repro-report/v1` lleva en cada
+    ejecución `load_errors` (los ficheros que no cargaron) en vez de un `load_error` por ejecución: un
+    fichero que no carga ya no tapa la rotura de otro. Una repro nueva roja en el head donde carga y sin
+    cargar donde no, es `disputed` (decide una persona, como todo lo que no es base verde y head rojo
+    limpio); una repro del trinquete que no carga en el head es `FAULT no_test_report`, como J4 con el
+    test rojo, porque el trinquete es la aceptación de la unidad y no tiene fila de este envío donde
+    guardar una disputa.
+  - **H2**: una repro del trinquete que ninguna ejecución del head lleva es `FAULT no_test_report`.
+  - **H3**: el store no escribe ningún veredicto sobre un envío con una disputa abierta, comprobado en la
+    misma transacción; el plazo de una pasada que leyó antes no la cierra.
+  - **H4**: la entrega se valida contra el trinquete de la unidad aunque el envío aún no espere J6, y el
+    store vuelve a comprobar el trinquete (rutas y blobs) al registrarla.
+  - **H5**: el guardián del store exige J1–J6 en orden, todos `pass`.
+  - **Seguridad**: la base del informe tiene que ser el lado de `main` del head (desciende del
+    `base_sha` de la unidad, es ancestro del head y no contiene `unit_commit`); `--revoke-handle` revoca
+    también los tokens `adversary` de ese login.
 
 ### Añadido — RELE-28: el workflow `relevo-judge`, que produce el informe de J4
 

@@ -23,11 +23,14 @@ const RATCHET = "tests/desk/ratchet.test.ts";
 type Status = "passed" | "failed" | "skipped";
 type Case = { path: string; status: Status };
 
-/** One run as `judge-run.mjs` reduces it: `load_error` is one flag for the whole run (`oneRun`, line 342). */
-function run(loadError: boolean, cases: Case[]) {
+/**
+ * One run of the report. The contract had one `load_error` flag per run (as `judge-run.mjs` `oneRun`
+ * reduces it); since fix round 1 a run names the files that failed to load (`load_errors`).
+ */
+function run(unloaded: string[], cases: Case[]) {
   const titles = REPRO_ID.split(" > ");
   return {
-    load_error: loadError,
+    load_errors: unloaded,
     cases: cases.map((c) => ({ file: c.path, ancestorTitles: titles.slice(0, -1), title: titles.at(-1) ?? "", status: c.status })),
   };
 }
@@ -52,9 +55,9 @@ describe("A4/A6 · one repro that does not load drops every other repro of the d
   // when any file of the run fails to load, and `allRuns` in adversarial-step.ts drops a repro on
   // any run with `load_error`. Result: REPRO's break is dropped and the head is ACCEPTED.
   // Red as `it`: expected 'ACCEPTED' to be 'REJECTED'.
-  it.fails("a real break is still a break when another repro of the delivery does not load", async () => {
-    const head = run(true, [{ path: REPRO, status: "failed" }]);
-    const base = run(false, [{ path: REPRO, status: "passed" }, { path: SECOND, status: "passed" }]);
+  it("a real break is still a break when another repro of the delivery does not load", async () => {
+    const head = run([SECOND], [{ path: REPRO, status: "failed" }]);
+    const base = run([], [{ path: REPRO, status: "passed" }, { path: SECOND, status: "passed" }]);
     const p = waitingFor([stored(1), stored(2, { path: SECOND })]);
     const decision = await adversarialStep(p, depsWith(report(head, base)));
     expect(decision?.judgement.verdict).toBe("REJECTED");
@@ -65,9 +68,9 @@ describe("A4/A6 · one repro that does not load drops every other repro of the d
   // the base (that is the "disputed" case of the plan), and it turns every other repro's clean
   // break (green 3/3 on the base) into a dispute that waits for a person with no deadline.
   // Red as `it`: expected null to be 'adversarial_break' (J6 pending, disputed).
-  it.fails("a real break is not demoted to a dispute because another repro does not load on the base", async () => {
-    const head = run(false, [{ path: REPRO, status: "failed" }, { path: SECOND, status: "failed" }]);
-    const base = run(true, [{ path: REPRO, status: "passed" }]);
+  it("a real break is not demoted to a dispute because another repro does not load on the base", async () => {
+    const head = run([], [{ path: REPRO, status: "failed" }, { path: SECOND, status: "failed" }]);
+    const base = run([SECOND], [{ path: REPRO, status: "passed" }]);
     const p = waitingFor([stored(1), stored(2, { path: SECOND })]);
     const decision = await adversarialStep(p, depsWith(report(head, base)));
     expect(decision?.judgement.reason).toBe("adversarial_break");
@@ -76,9 +79,9 @@ describe("A4/A6 · one repro that does not load drops every other repro of the d
   // The ratchet repro's file imports a module the head moved: it does not load, and it takes the
   // new repro (a real break) down with it. The ratchet never ran and the new break is dropped.
   // Red as `it`: expected 'ACCEPTED' not to be 'ACCEPTED'.
-  it.fails("a ratchet repro that does not load on the head does not turn the head ACCEPTED", async () => {
-    const head = run(true, [{ path: REPRO, status: "failed" }]);
-    const base = run(false, [{ path: REPRO, status: "passed" }, { path: RATCHET, status: "passed" }]);
+  it("a ratchet repro that does not load on the head does not turn the head ACCEPTED", async () => {
+    const head = run([RATCHET], [{ path: REPRO, status: "failed" }]);
+    const base = run([], [{ path: REPRO, status: "passed" }, { path: RATCHET, status: "passed" }]);
     const p = waitingFor([stored(1)], [kept(RATCHET)]);
     const decision = await adversarialStep(p, depsWith(report(head, base)));
     expect(decision?.judgement.verdict).not.toBe("ACCEPTED");
@@ -92,18 +95,18 @@ describe("A3 · a ratchet repro the report does not carry", () => {
   // red-step.ts:39); for the unit's ratchet J6 calls it a pass, and the head is ACCEPTED without its
   // acceptance test ever running.
   // Red as `it`: expected 'ACCEPTED' not to be 'ACCEPTED'.
-  it.fails("a ratchet repro missing from every head run is not a pass", async () => {
-    const head = run(false, [{ path: REPRO, status: "passed" }]);
-    const base = run(false, [{ path: REPRO, status: "passed" }, { path: RATCHET, status: "passed" }]);
+  it("a ratchet repro missing from every head run is not a pass", async () => {
+    const head = run([], [{ path: REPRO, status: "passed" }]);
+    const base = run([], [{ path: REPRO, status: "passed" }, { path: RATCHET, status: "passed" }]);
     const p = waitingFor([stored(1)], [kept(RATCHET)]);
     const decision = await adversarialStep(p, depsWith(report(head, base)));
     expect(decision?.judgement.verdict).not.toBe("ACCEPTED");
   });
 
   it("probe: the ratchet repro that fails 3/3 on the head breaks it (held)", async () => {
-    const head = run(false, [{ path: RATCHET, status: "failed" }]);
+    const head = run([], [{ path: RATCHET, status: "failed" }]);
     const p = waitingFor([], [kept(RATCHET)]);
-    const decision = await adversarialStep(p, depsWith(report(head, run(false, []))));
+    const decision = await adversarialStep(p, depsWith(report(head, run([], []))));
     expect(decision?.judgement.reason).toBe("adversarial_break");
   });
 });
@@ -126,7 +129,7 @@ describe("A5 · two passes at once: the deadline lands on an open dispute", () =
   // recordAdversarialOp admits a FAULT on a submission whose repro is disputed: the dispute "with no
   // deadline" ends in FAULT runner_lost, and the person never gets to decide.
   // Red as `it`: expected 'FAULT runner_lost' to be 'judging'.
-  it.fails("an open dispute is never closed by the deadline of a pass that read it before", async () => {
+  it("an open dispute is never closed by the deadline of a pass that read it before", async () => {
     store.seed(unitFixture(1));
     const lease = leaseId(next(store, "alice"));
     const sent = store.submit({ handle: "alice", idempotencyKey: "race-1", request: { lease_id: lease, pr_url: PR_URL, head_sha: HEAD } });
@@ -198,7 +201,7 @@ describe("A1 · the store's own guard on ACCEPTED", () => {
   // sqlite-store.ts:77), never which steps. Six J1 passes are stored as ACCEPTED and the agent reads
   // a verdict with no J6 in it. Only `accepted()` checks the order; the store guard does not.
   // Red as `it`: expected [Function] to throw an error (stored as ACCEPTED).
-  it.fails("ACCEPTED whose steps are not J1-J6 in order is refused by the store", () => {
+  it("ACCEPTED whose steps are not J1-J6 in order is refused by the store", () => {
     const id = delivered();
     const forged: Judgement = { verdict: "ACCEPTED", reason: null, steps: Array.from({ length: 6 }, () => ({ step: "J1" as const, status: "pass" as const })) };
     expect(() => store.recordAdversarial(id, forged, [])).toThrow();

@@ -28,6 +28,9 @@ function delivered(result: DeliverResult): JsonReply {
   if (result === "recorded" || result === "repeated") return json(202, { state: "judging" }, ReproDeliveryResponseSchema);
   if (result.error === "different") return failure("bad_request", "this submission already has another delivery");
   if (result.error === "late") return failure("bad_request", "past deliver_by: the delivery is closed");
+  if (result.error === "ratchet_changed") {
+    return failure("bad_request", "the unit's ratchet changed while the delivery was checked: read the queue again");
+  }
   return failure("bad_request", "the submission does not wait for the adversarial pass");
 }
 
@@ -40,5 +43,5 @@ export async function reproDeliveryHandler(ctx: HandlerContext): Promise<JsonRep
   if (target.handle === adversary.toLowerCase()) return failure("forbidden_scope", OWN);
   const check = await checkDelivery(delivery, target, ctx.judge);
   if ("problem" in check) return failure("bad_request", check.problem);
-  return delivered(ctx.store.deliverRepros({ adversary, delivery, blobs: check.blobs }));
+  return delivered(ctx.store.deliverRepros({ adversary, delivery, blobs: check.blobs, kept: target.kept }));
 }

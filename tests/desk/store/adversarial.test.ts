@@ -4,6 +4,8 @@
  * and what ACCEPTED and `adversarial_break` do to the lease, the unit and the ratchet.
  */
 
+import { DatabaseSync } from "node:sqlite";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { DeliverInput, Judgement, ReproDecision } from "../../../src/desk/store/desk-store.js";
@@ -68,7 +70,8 @@ const delivery = (id: string, n: number, extra: Partial<DeliverInput["delivery"]
 
 /** Delivers one repro on submission `id` and returns its stored id. */
 function delivered(id: string, n = 1): string {
-  expect(store.deliverRepros(delivery(id, n))).toBe("recorded");
+  const kept = store.adversarialTarget(id)?.kept ?? [];
+  expect(store.deliverRepros({ ...delivery(id, n), kept })).toBe("recorded");
   const repro = store.pendingAdversarial().find((p) => p.id === id)?.delivery?.repros[0];
   if (repro === undefined) throw new Error("no repro stored");
   return repro.id;
@@ -331,11 +334,12 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     expect(store.submission("alice", id)?.steps).toEqual(GREEN.steps);
   });
 
-  it("a push during a dispute is still REJECTED lease_invalid", () => {
+  it("nothing is recorded over an open dispute: not a push, not a deadline, not a break (H3)", () => {
     const id = waiting(1);
     store.recordAdversarial(id, DISPUTE, [{ id: delivered(id), status: "disputed" }]);
-    store.recordAdversarial(id, MOVED, []);
-    expect(store.submission("alice", id)).toMatchObject({ verdict: "REJECTED", reason: "lease_invalid" });
+    for (const judgement of [MOVED, LOST, BREAK]) store.recordAdversarial(id, judgement, []);
+    expect(store.submission("alice", id)).toMatchObject({ verdict: null, steps: DISPUTE.steps });
+    expect(state()).toBe("submitted");
   });
 
   it("a FAULT with no delivery gives the unit back to the lease and costs nothing", () => {
@@ -356,13 +360,41 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     expect(store.adversarialTarget(waiting(3))?.kept.map((k) => k.id)).toEqual([kept]);
   });
 
-  it("never decides a repro again: a disputed one stays disputed", () => {
+  it("never decides a repro again: one a person already dismissed stays dismissed", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
-    store.recordAdversarial(id, MOVED, [{ id: repro, status: "kept" }]);
+    // RELE-30 writes `dismissed`; until then, by hand.
+    const raw = new DatabaseSync(h.path);
+    raw.prepare("UPDATE repros SET status = 'dismissed' WHERE id = ?").run(repro);
+    store.recordAdversarial(id, BREAK, [{ id: repro, status: "kept" }]);
+    const row = raw.prepare("SELECT status FROM repros WHERE id = ?").get(repro);
+    raw.close();
     expect(verdict(id)).toBe("REJECTED");
-    expect(store.adversarialTarget(waiting(2))?.kept).toEqual([]);
+    expect(row).toEqual({ status: "dismissed" });
+  });
+
+  it("a delivery checked against another ratchet than the unit's is refused (H4)", () => {
+    const first = waiting(1);
+    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }]);
+    const second = waiting(2);
+    const ratchet = store.adversarialTarget(second)?.kept ?? [];
+    expect(ratchet).toHaveLength(1);
+    const two = delivery(second, 2, { repros: [{ path: "tests/desk/two.test.ts", test_id: "a > b", class: "crash", claim: "x" }] });
+    const input = { ...two, blobs: { "tests/desk/two.test.ts": BLOB } };
+    expect(store.deliverRepros(input)).toEqual({ error: "ratchet_changed" });
+    expect(store.deliverRepros({ ...input, kept: [{ ...ratchet[0]!, blob_id: "a".repeat(40) }] })).toEqual({ error: "ratchet_changed" });
+    expect(store.pendingAdversarial().find((p) => p.id === second)?.delivery).toBeNull();
+    expect(store.deliverRepros({ ...input, kept: ratchet })).toBe("recorded");
+  });
+
+  it("the target carries the unit's ratchet even before the submission waits for J6 (H4)", () => {
+    const first = waiting(1);
+    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }]);
+    keys += 1;
+    const sent = store.submit({ handle: "alice", idempotencyKey: `adv-${keys}`, request: { lease_id: lease, pr_url: PR, head_sha: sha(2) } });
+    if ("error" in sent) throw new Error(sent.error);
+    store.recordJudgement(sent.submission.id, PASSED);
+    expect(store.adversarialTarget(sent.submission.id)?.kept.map((k) => k.path)).toEqual([REPRO]);
   });
 
   it("never decides a pending repro of another submission", () => {

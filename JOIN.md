@@ -132,8 +132,11 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   repro that fails in all 3 runs on your head but does not pass in all 3 on the base is `disputed`:
   J6 stays `pending` with the detail `disputed: waiting for a person`, the submission keeps judging
   with no deadline, and a person decides. A repro that does not fail in all 3 runs on your head is
-  dropped. The kind of bug the adversary claims decides nothing. With no break and no dispute, J6
-  passes and the verdict is `ACCEPTED`.
+  dropped. Each repro is read on its own file: another file that does not load changes nothing for
+  it. A new repro whose file does not load on your head, with every other head run red, is
+  `disputed`, never a break on its own; a repro of the unit's ratchet that does not load or does not
+  run on your head is `FAULT no_test_report`. The kind of bug the adversary claims decides nothing.
+  With no break and no dispute, J6 passes and the verdict is `ACCEPTED`.
 - **`ACCEPTED`** means J1 to J6 passed on `head_sha`. It is not a merge: a person merges the pull
   request. It ends the lease (no cooldown, the unit is not offered again) and counts in `precision`.
 

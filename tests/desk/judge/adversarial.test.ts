@@ -17,6 +17,7 @@ import type { PendingAdversarial } from "../../../src/desk/store/desk-store.js";
 import {
   ancestryGit,
   BASE,
+  MAIN_SIDE,
   GREEN3,
   HEAD,
   kept,
@@ -113,12 +114,32 @@ describe("J6: what reproduces counts", () => {
     ["red 2 of 3 on the head", { head: ["failed", "passed", "failed"], base: GREEN3 }, []],
     ["skipped in a head run", { head: ["failed", "skipped", "failed"], base: GREEN3 }, []],
     ["missing from a head run", { head: ["failed", null, "failed"], base: GREEN3 }, []],
-    ["a head run that failed to load", { head: RED3, base: GREEN3 }, [1]],
+    ["its file not loading in one head run, passed in the others", { head: GREEN3, base: GREEN3 }, [1]],
   ] as const)("%s: dropped, and J6 passes", async (_name, runs, loadError) => {
     checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: [...runs.head], base: [...runs.base] }], { headLoadError: [...loadError] }));
     const decision = await j6(waitingFor([stored(1)]));
     expect(statuses(decision)).toEqual(["dropped"]);
     expect(verdictOf(decision)).toBe("ACCEPTED");
+  });
+
+  it("red on the head where its file loads and not loading where it does not: disputed, never a break", async () => {
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { headLoadError: [1] }));
+    expect(statuses(await j6(waitingFor([stored(1)])))).toEqual(["disputed"]);
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { headLoadError: [0, 1, 2] }));
+    expect(statuses(await j6(waitingFor([stored(1)])))).toEqual(["disputed"]);
+  });
+
+  it("not loading on the base is not green on the base: disputed", async () => {
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { baseLoadError: [2] }));
+    expect(statuses(await j6(waitingFor([stored(1)])))).toEqual(["disputed"]);
+  });
+
+  it("another file that does not load leaves this repro's reading alone (H1)", async () => {
+    const r2 = stored(2);
+    const report = JSON.parse(reproReportOf([{ path: r2.path, head: RED3, base: GREEN3 }])) as { head_runs: Array<{ load_errors: string[] }> };
+    for (const run of report.head_runs) run.load_errors = ["tests/desk/unrelated.test.ts"];
+    checks.reproReports.set(REPRO_COMMIT, JSON.stringify(report));
+    expect(verdictOf(await j6(waitingFor([r2])))).toBe("REJECTED adversarial_break");
   });
 
   it("the same case path in another file does not match: dropped", async () => {
@@ -164,6 +185,30 @@ describe("J6: the ratchet", () => {
     const decision = await j6(waitingFor([], [kept(path)]));
     expect(verdictOf(decision)).toBe("REJECTED adversarial_break");
     expect(j6Step(decision)?.detail).toBe(`adversarial break: fetch relevo/repros/S-0123456789: ${path}`);
+  });
+
+  it("a ratchet repro whose file does not load on the head, even once: FAULT no_test_report", async () => {
+    const path = "tests/desk/ratchet.test.ts";
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: GREEN3, base: GREEN3 }], { headLoadError: [2] }));
+    const decision = await j6(waitingFor([], [kept(path)]));
+    expect(verdictOf(decision)).toBe("FAULT no_test_report");
+    expect(j6Step(decision)?.detail).toBe(`not your code: a ratchet repro did not load or did not run on the head: ${path}`);
+  });
+
+  it("a ratchet repro no head run carries: FAULT no_test_report; carried in one run, it is read", async () => {
+    const path = "tests/desk/ratchet.test.ts";
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: [null, null, null], base: GREEN3 }]));
+    expect(verdictOf(await j6(waitingFor([], [kept(path)])))).toBe("FAULT no_test_report");
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ path, head: [null, "passed", null], base: GREEN3 }]));
+    expect(verdictOf(await j6(waitingFor([], [kept(path)])))).toBe("ACCEPTED");
+  });
+
+  it("a FAULT on the ratchet still records the new repros' decisions", async () => {
+    const path = "tests/desk/ratchet.test.ts";
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: RED3 }, { path, head: [null, null, null], base: GREEN3 }]));
+    const decision = await j6(waitingFor([stored(1)], [kept(path)]));
+    expect(verdictOf(decision)).toBe("FAULT no_test_report");
+    expect(statuses(decision)).toEqual(["disputed"]);
   });
 
   it("a ratchet repro that passes on the head: ACCEPTED", async () => {
@@ -217,6 +262,20 @@ describe("J6: the delivery, CI and the report", () => {
     expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
     checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { commit: "1".repeat(40) }));
     expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
+  });
+
+  it("a base_sha off the main side of the head: FAULT no_test_report", async () => {
+    const unit = waitingFor([stored(1)]).unit;
+    const report = reproReportOf([{ head: RED3, base: GREEN3 }]);
+    checks.reproReports.set(REPRO_COMMIT, report);
+    // Not descending from the unit's base_sha.
+    deps.git = ancestryGit([[BASE, HEAD]]);
+    expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
+    // Holding unit_commit (the head's own history, the agent's commits).
+    deps.git = ancestryGit([...MAIN_SIDE, [unit.unit_commit, BASE]]);
+    expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
+    deps.git = ancestryGit();
+    expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("REJECTED adversarial_break");
   });
 
   it("a base_sha that is not an ancestor of head_sha: FAULT no_test_report", async () => {

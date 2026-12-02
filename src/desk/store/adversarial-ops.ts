@@ -77,13 +77,24 @@ export function adversarialPendingOp(db: DatabaseSync, adversary: string, now: n
   return { pending };
 }
 
+/** The unit of the submission's own lease, whatever the submission's state. */
+function unitOf(db: DatabaseSync, id: string): string | undefined {
+  const row = db
+    .prepare("SELECT l.unit_id FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle WHERE s.id = ?")
+    .get(id) as { unit_id: string } | undefined;
+  return row?.unit_id;
+}
+
 export function adversarialTargetOp(db: DatabaseSync, id: string): AdversarialTarget | null {
   const row = rowById(db, id);
   if (row === undefined) return null;
-  const waiting = waitingRow(db, id);
-  const kept = waiting === undefined ? [] : keptOf(db, waiting.unit_id);
+  const unitId = unitOf(db, id);
+  const kept = unitId === undefined ? [] : keptOf(db, unitId);
   return { id, handle: row.handle, head_sha: row.head_sha, kept };
 }
+
+const ratchetKey = (repros: ReadonlyArray<{ path: string; blob_id: string }>): string =>
+  JSON.stringify(repros.map((r) => [r.path, r.blob_id]).sort());
 
 interface DeliveryRow {
   adversary: string;
@@ -119,6 +130,8 @@ export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, ne
   const stored = deliveryOf(db, row.id);
   if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };
+  // The handler checked repro_commit against the ratchet it read; it may have grown since (H4).
+  if (ratchetKey(keptOf(db, row.unit_id)) !== ratchetKey(input.kept ?? [])) return { error: "ratchet_changed" };
   db.prepare("INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at) VALUES (?, ?, ?, ?)").run(
     row.id,
     input.adversary,
@@ -158,12 +171,15 @@ export function pendingAdversarialOp(db: DatabaseSync): PendingAdversarial[] {
 const hasDispute = (db: DatabaseSync, id: string): boolean =>
   db.prepare("SELECT 1 AS x FROM repros WHERE submission_id = ? AND status = 'disputed'").get(id) !== undefined;
 
-/** Whether this judgement may be written on a submission that waits for J6. */
+/**
+ * Whether this judgement may be written on a submission that waits for J6. Nothing is written over
+ * an open dispute: it waits for a person, and a pass that read the submission before the dispute
+ * (its deadline, say) must not close it (H3).
+ */
 function admissible(db: DatabaseSync, id: string, judgement: Judgement): boolean {
   const fromDelivery = judgement.verdict === "ACCEPTED" || judgement.verdict === null || judgement.reason === "adversarial_break";
   if (fromDelivery && deliveryOf(db, id) === undefined) return false;
-  const closesDispute = judgement.verdict === "ACCEPTED" || judgement.verdict === null;
-  return !(closesDispute && hasDispute(db, id));
+  return !hasDispute(db, id);
 }
 
 function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {

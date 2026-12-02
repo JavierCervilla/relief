@@ -5,26 +5,40 @@
  * that runs the agent's code and the adversary's, so it is read as untrusted, with the limits of the
  * judge report (`report.ts`): anything that does not parse, does not carry 3 + 3 runs or names
  * another `repro_commit` is "no report".
+ *
+ * A run names the files that failed to load (`load_errors`), not one flag for the whole run: one
+ * repro file that does not load must not hide what another repro of the same run showed (H1).
  */
 
 import { z } from "zod";
 
-import { Sha1Hex } from "../primitives.js";
-import { JUDGE_RUNS, MAX_REPORT_CHARS, parseJson, ReportRunSchema } from "./report.js";
+import { RepoPathSchema, Sha1Hex } from "../primitives.js";
+import { JUDGE_RUNS, MAX_REPORT_CASES, MAX_REPORT_CHARS, parseJson, ReportCaseSchema } from "./report.js";
 
 export const REPRO_REPORT_SCHEMA = "relevo.repro-report/v1";
+/** A delivery adds at most 50 files (the git port's read limit): no more can fail to load. */
+export const MAX_LOAD_ERRORS = 50;
+
+/** One run on one side: the files that failed to load, and every case of the files that loaded. */
+const ReproRunSchema = z
+  .object({
+    load_errors: z.array(RepoPathSchema).max(MAX_LOAD_ERRORS),
+    cases: z.array(ReportCaseSchema).max(MAX_REPORT_CASES),
+  })
+  .strict();
 
 export const ReproReportSchema = z
   .object({
     schema: z.literal(REPRO_REPORT_SCHEMA),
     repro_commit: Sha1Hex,
     base_sha: Sha1Hex,
-    head_runs: z.array(ReportRunSchema).length(JUDGE_RUNS),
-    base_runs: z.array(ReportRunSchema).length(JUDGE_RUNS),
+    head_runs: z.array(ReproRunSchema).length(JUDGE_RUNS),
+    base_runs: z.array(ReproRunSchema).length(JUDGE_RUNS),
   })
   .strict();
 
 export type ReproReport = z.infer<typeof ReproReportSchema>;
+export type ReproRun = ReproReport["head_runs"][number];
 
 /** The report when `raw` is a valid report of `reproCommit`; null otherwise. */
 export function parseReproReport(raw: string | null, reproCommit: string): ReproReport | null {

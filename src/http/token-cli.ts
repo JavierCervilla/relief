@@ -7,7 +7,7 @@
  * Usage: desk-token --scope agent|adversary --handle <github-login> [--db <file>]
  *        desk-token --scope reader|human [--db <file>]
  *        desk-token --revoke <hash-prefix> [--db <file>]    (8+ hex from --list, exactly one match)
- *        desk-token --revoke-handle <login> [--db <file>]   (every agent token of that login)
+ *        desk-token --revoke-handle <login> [--db <file>]   (every agent and adversary token of that login)
  *        desk-token --list [--db <file>]
  * `--db` defaults to `RELEVO_DB`.
  */

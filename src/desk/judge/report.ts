@@ -23,7 +23,7 @@ export const MAX_REPORT_CHARS = 2_000_000;
 
 const Title = z.string().max(MAX_TITLE_CHARS);
 
-const ReportCaseSchema = z
+export const ReportCaseSchema = z
   .object({
     file: RepoPathSchema,
     ancestorTitles: z.array(Title).max(20),

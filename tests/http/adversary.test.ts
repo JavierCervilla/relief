@@ -76,10 +76,11 @@ beforeAll(() => {
 afterAll(() => repo.dispose());
 
 let desk: DeskHttp;
+let judge: { config: ReturnType<typeof loadDeskConfig>; git: ExecGitPort; forge: FakeForge; checks: FakeJudgeChecks };
 let eve = "";
 let submission = "";
 beforeEach(async () => {
-  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(repo.dir), forge: new FakeForge(), checks: new FakeJudgeChecks() };
+  judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(repo.dir), forge: new FakeForge(), checks: new FakeJudgeChecks() };
   desk = await DeskHttp.start(undefined, judge);
   eve = desk.tokens.mint("adversary", "eve");
   head = first;
@@ -268,6 +269,31 @@ describe("POST /desk/v1/adversarial/repros", () => {
   it("with nothing to run and no ratchet, repro_commit null is 202", async () => {
     expect((await deliver(body({ repro_commit: null, repros: [] }))).status).toBe(202);
     expect(delivered()).toEqual({ adversary: "eve", repro_commit: null, repros: [] });
+  });
+});
+
+describe("a ratchet that grows while git checks a delivery (H4)", () => {
+  it("is 400, nothing stored: the store re-reads the ratchet when it records", async () => {
+    keys += 1;
+    const lease = desk.store.status("alice").leases[0]?.id ?? "";
+    const sent = desk.store.submit({ handle: "alice", idempotencyKey: `adv-sub-${keys}`, request: { lease_id: lease, pr_url: PR_URL, head_sha: other } });
+    if ("error" in sent) throw new Error(sent.error);
+    desk.store.recordJudgement(sent.submission.id, PASSED);
+    desk.store.recordVerdict(sent.submission.id, GREEN);
+    const sibling = sent.submission.id;
+    const real = judge.git.parents.bind(judge.git);
+    judge.git.parents = async (commit: string) => {
+      const blob = repo.git("rev-parse", `${c.ratchetOnly}:${RATCHET}`);
+      const ratchetDelivery = { ...body({ submission_id: sibling, head_sha: other, repro_commit: c.ratchetOnly, repros: [repro(RATCHET)] }) };
+      expect(desk.store.deliverRepros({ adversary: "eve", delivery: ratchetDelivery as never, blobs: { [RATCHET]: blob } })).toBe("recorded");
+      const id = desk.store.pendingAdversarial().find((p) => p.id === sibling)?.delivery?.repros[0]?.id ?? "";
+      desk.store.recordAdversarial(sibling, BREAK, [{ id, status: "kept" }]);
+      return real(commit);
+    };
+    const answer = await deliver(body());
+    expect(answer.status).toBe(400);
+    expect(ErrorResponseSchema.parse(answer.body).message).toMatch(/ratchet changed/);
+    expect(delivered()).toBeNull();
   });
 });
 

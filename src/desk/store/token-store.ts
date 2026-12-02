@@ -114,10 +114,10 @@ export class SqliteTokenStore {
     return "revoked";
   }
 
-  /** Removes every agent token of `handle`. Returns how many. */
+  /** Removes every agent and adversary token of `handle`. Returns how many. */
   revokeHandle(handle: string): number {
     const who = HandleSchema.parse(handle).toLowerCase();
-    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope = 'agent' AND handle = ?").run(who).changes);
+    return Number(this.#db.prepare("DELETE FROM tokens WHERE scope IN ('agent', 'adversary') AND handle = ?").run(who).changes);
   }
 
   list(): TokenListing[] {
