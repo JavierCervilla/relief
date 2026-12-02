@@ -356,6 +356,15 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     expect(store.adversarialTarget(waiting(3))?.kept.map((k) => k.id)).toEqual([kept]);
   });
 
+  it("never decides a repro again: a disputed one stays disputed", () => {
+    const id = waiting(1);
+    const repro = delivered(id);
+    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
+    store.recordAdversarial(id, MOVED, [{ id: repro, status: "kept" }]);
+    expect(verdict(id)).toBe("REJECTED");
+    expect(store.adversarialTarget(waiting(2))?.kept).toEqual([]);
+  });
+
   it("never decides a pending repro of another submission", () => {
     const mine = waiting(1);
     delivered(mine);

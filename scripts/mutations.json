@@ -3840,7 +3840,7 @@
     "what": "RELE-13 — the queue lists the adversary's own submissions",
     "file": "src/desk/store/adversarial-ops.ts",
     "from": "AND s.handle != $adversary AND",
-    "to": "AND s.handle != $adversary || '' AND"
+    "to": "AND s.handle != $adversary || '-' AND"
   },
   {
     "id": "DS95",
