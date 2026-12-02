@@ -72,6 +72,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
     pasan a gate; la sonda que daba por bueno «un `REJECTED` tras una caducidad no cobra nada» se
     reescribe con la regla nueva. H4 queda declarada en el ROADMAP. Mutaciones DS81–DS87; DS79 y RH23 siguen al
     código cambiado.
+- **Tercera ronda de arreglo** (Guardián, ronda 3):
+  - **Un envío sobre un lease propio que ya no está vivo se rechaza antes de guardarse** (H6): `410` con
+    `lease_lost` (o `unit_withdrawn`), como respondería un latido. Antes se guardaba, J1 lo daba por
+    `lease_invalid` y contaba como tercer `REJECTED` de un lease que ya había soltado la unidad. Un lease
+    ajeno o desconocido se sigue guardando (quien envía no aprende nada). J1 sigue comprobando al
+    registrar que el lease sigue vivo, para el que muere mientras se juzga.
+  - **Un veredicto solo mueve la unidad si este lease aún la tiene** (H6, defensa en profundidad):
+    `submitted` o `leased` y sin otro lease vivo sobre ella. Antes, un tercer `REJECTED` tardío abría la
+    unidad que ya tenía Bob y el siguiente `next` rompía el índice de un lease vivo por unidad (un 500 para
+    todos). El tercer `REJECTED` ya no reescribe cómo terminó un lease liberado o retirado.
+  - **El enfriamiento de una caducidad aplazada empieza con el veredicto** (H7), no a la hora de caducar:
+    si no, podía haber acabado antes de cobrarse. El intento `expired` conserva su hora.
+  - `JOIN.md` cuenta las dos reglas aceptadas: con varios envíos en juicio sobre un lease caducado, el
+    primer veredicto zanja la caducidad; y la racha de I14 cuenta una caducidad aplazada cuando llega su
+    veredicto. Las tres repros adversarias pasan a gate (las dos de H6 cambian su preparación: el envío
+    sobre un lease ya muerto responde `410`). Mutaciones DS88–DS91; DS64, DS81, DS82, DS85 y DS86 siguen
+    al código cambiado.
 - **Pendiente, declarado**: el workflow `relevo-judge` que produce el informe es RELE-28; `gate_red` y
   `red_not_reproducible` no se emiten; las FAULT se cuentan por lease, no por unidad; tras J4–J5 en
   verde el juez ya no vuelve a mirar el head hasta J6 (RELE-13).

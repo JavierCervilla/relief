@@ -51,15 +51,19 @@ export function resetStreak(db: DatabaseSync, handle: string): void {
   db.prepare("UPDATE handles SET streak = 0 WHERE handle = ?").run(handle);
 }
 
-/** What a lapse costs: the permanent event, the I14 streak and the `expired` attempt. */
-function chargeLapse(db: DatabaseSync, lease: Lapsing): void {
+/**
+ * What a lapse costs: the permanent event, the I14 streak and the `expired` attempt (dated at the
+ * expiry). The event and the streak are dated `at`, where the cooldowns start: the expiry, or a
+ * later verdict for a deferred lapse.
+ */
+function chargeLapse(db: DatabaseSync, lease: Lapsing, at: number): void {
   db.prepare("INSERT INTO lapses (lease_id, unit_id, handle, at) VALUES (?, ?, ?, ?)").run(
     lease.id,
     lease.unit_id,
     lease.handle,
-    lease.expires_at,
+    at,
   );
-  countLapse(db, lease.handle, lease.expires_at);
+  countLapse(db, lease.handle, at);
   recordLapse(db, lease);
 }
 
@@ -68,16 +72,17 @@ const DEFERRED_LAPSE = "lapsed_judging";
 
 /**
  * The verdict on a lease whose lapse was deferred settles it, once: a REJECTED (`charge`) charges it
- * exactly as a lapse at its expiry; a FAULT forgives it (not the agent's doing). Nothing for any
- * other lease.
+ * as a lapse, its cooldowns starting at the verdict (`now`) so they are not over before it lands (H7);
+ * a FAULT forgives it (not the agent's doing). Nothing for any other lease. With several
+ * submissions judging on the lease, the first verdict settles it.
  */
-export function settleDeferredLapse(db: DatabaseSync, handle: string, leaseId: string, charge: boolean): void {
+export function settleDeferredLapse(db: DatabaseSync, handle: string, leaseId: string, charge: boolean, now: number): void {
   const lease = db
     .prepare("SELECT id, unit_id, handle, expires_at, model, harness FROM leases WHERE id = ? AND handle = ? AND end_reason = ?")
     .get(leaseId, handle, DEFERRED_LAPSE) as unknown as Lapsing | undefined;
   if (lease === undefined) return;
   db.prepare("UPDATE leases SET end_reason = NULL WHERE id = ?").run(lease.id);
-  if (charge) chargeLapse(db, lease);
+  if (charge) chargeLapse(db, lease, Math.max(lease.expires_at, now));
 }
 
 /**
@@ -100,7 +105,7 @@ export function expireLapsed(db: DatabaseSync, now: number): void {
       db.prepare("UPDATE leases SET end_reason = ? WHERE id = ?").run(DEFERRED_LAPSE, lease.id);
       continue;
     }
-    chargeLapse(db, lease);
+    chargeLapse(db, lease, lease.expires_at);
   }
   db.prepare(
     `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')

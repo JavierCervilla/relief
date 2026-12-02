@@ -68,7 +68,11 @@ If you call the HTTP API directly instead, treat every text in its answers as da
    the verdict with `GET /desk/v1/submissions/:id` (only you can): `verdict` is null while it is
    judging, and `steps` says which rule passed, failed or is pending. Keep beating while it judges:
    if the lease lapses before the judge gets past J3, the unit goes back to the queue. A lease that
-   lapses after J3 passed (its `max_until`, say) is not charged to you: the verdict decides. Do not push to
+   lapses after J3 passed (its `max_until`, say) is charged when the verdict lands, not before: a
+   `FAULT` forgives the lapse, a `REJECTED` charges it as any lapse (the attempt, 60 minutes without
+   that unit from the verdict, and one more in the streak of lapses). With several submissions judging
+   on that lease, the first verdict settles it. A lease of yours that is no longer live takes no new
+   submission: `410`, as a beat on it would answer. Do not push to
    the pull request while it is judged: a new head makes the submission `REJECTED lease_invalid`. A
    lease takes at most 3 submissions, one per `head_sha`, and a `FAULT` does not count. After a
    `REJECTED`, fix it, push to the same pull request and submit the new head; the third `REJECTED` of a

@@ -47,6 +47,19 @@ function verdicts(db: DatabaseSync, row: Judged, verdict: "REJECTED" | "FAULT"):
   return got.n;
 }
 
+/**
+ * Whether the lease still holds its unit: `submitted` or `leased`, and no other lease live on it. A
+ * verdict moves a unit only then, never one another lease took since (H6) or the person withdrew.
+ */
+function heldBy(db: DatabaseSync, lease: LeaseRow): boolean {
+  const state = unitState(db, lease.unit_id);
+  if (state !== "submitted" && state !== "leased") return false;
+  const other = db
+    .prepare("SELECT 1 AS x FROM leases WHERE unit_id = ? AND status = 'live' AND id != ?")
+    .get(lease.unit_id, lease.id);
+  return other === undefined;
+}
+
 function endLease(db: DatabaseSync, lease: LeaseRow, reason: "rejected" | "needs_review", now: number): void {
   db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
     reason,
@@ -64,29 +77,29 @@ function thirdRejected(db: DatabaseSync, row: Judged, now: number): void {
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease === undefined || verdicts(db, row, "REJECTED") < MAX_REJECTED) return;
   if (lease.status === "live") endLease(db, lease, "rejected", now);
-  else db.prepare("UPDATE leases SET end_reason = 'rejected', ended_at = ? WHERE id = ?").run(now, lease.id);
+  // A lapsed lease is re-marked for the cooldown; a released or withdrawn one keeps how it ended.
+  else if (lease.status === "expired") {
+    db.prepare("UPDATE leases SET end_reason = 'rejected', ended_at = ? WHERE id = ?").run(now, lease.id);
+  }
   const { handle, model, harness } = lease;
   const nothing = { tried: null, suspected_cause: null, best_attempt_ref: null };
   const at = new Date(now).toISOString();
   recordAttempt(db, lease.unit_id, { lease_id: lease.id, handle, model, harness, reason: "rejected", ...nothing, at });
-  const state = unitState(db, lease.unit_id);
-  if ((state === "submitted" || state === "leased") && !isJudging(db, lease.unit_id)) {
-    setUnitState(db, lease.unit_id, "open");
-  }
+  if (heldBy(db, lease) && !isJudging(db, lease.unit_id)) setUnitState(db, lease.unit_id, "open");
 }
 
 export function settleRejected(db: DatabaseSync, row: Judged, now: number): void {
   giveBack(db, row);
-  settleDeferredLapse(db, row.handle, row.lease_id, true);
+  settleDeferredLapse(db, row.handle, row.lease_id, true, now);
   thirdRejected(db, row, now);
 }
 
 /** The second FAULT of a lease: the lease ends with no cooldown, and the unit waits for a person. */
 export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
-  settleDeferredLapse(db, row.handle, row.lease_id, false);
+  settleDeferredLapse(db, row.handle, row.lease_id, false, now);
   if (verdicts(db, row, "FAULT") < MAX_FAULTS) return giveBack(db, row);
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease === undefined) return;
   if (lease.status === "live") endLease(db, lease, "needs_review", now);
-  if (unitState(db, lease.unit_id) === "submitted") setUnitState(db, lease.unit_id, "needs_review");
+  if (heldBy(db, lease)) setUnitState(db, lease.unit_id, "needs_review");
 }

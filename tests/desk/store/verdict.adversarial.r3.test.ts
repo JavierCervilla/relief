@@ -9,7 +9,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
+import type { JudgeDeps } from "../../../src/desk/judge/judge.js";
 import type { Judgement, SubmitResult } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DeskHttp } from "../../http/helpers.js";
@@ -59,22 +59,25 @@ describe("H6 · A1/A9 · a third REJECTED on a dead lease opens a unit another l
   // 500 asks for): J1 says lease_invalid at once, and that third REJECTED now counts on a lease that
   // is not live. `thirdRejected` sets the unit `open` while bob's lease is live: the next `next` of
   // anyone picks it and breaks the one-live-lease-per-unit index (a 500), until bob beats again.
-  it.fails("bob's leased unit stays leased, and carol's next answers", async () => {
+  // Fix round 3: a submission on a lease already dead is refused before it is stored (guard a, the
+  // HTTP case below), so the only way left is a third submission still in J1-J3 when alice releases:
+  // it is recorded lease_invalid on a released lease, and the verdict must not touch bob's unit (b).
+  it("bob's leased unit stays leased, and carol's next answers", async () => {
     store.seed(unitFixture(1));
     const alice = leaseId(next(store, "alice"));
     for (const n of [1, 2]) store.recordVerdict(judging(alice, n), REJECTED);
-    expect(store.release("alice", { lease_id: alice, reason: "out_of_time" })).toEqual({ released: true });
-    const bob = leaseId(next(store, "bob"));
     const stale = submit("alice", alice, 3);
     if ("error" in stale) throw new Error(stale.error);
-    store.recordJudgement(stale.submission.id, await judge(stale.submission, NO_PORTS));
+    expect(store.release("alice", { lease_id: alice, reason: "out_of_time" })).toEqual({ released: true });
+    const bob = leaseId(next(store, "bob"));
+    store.recordJudgement(stale.submission.id, PASSED);
     expect(store.submission("alice", stale.submission.id)?.reason).toBe("lease_invalid");
     expect(checkedStatus(store, "bob").leases.map((l) => l.id)).toEqual([bob]);
     expect(store.unit(U1)?.state).toBe("leased");
     expect(() => next(store, "carol")).not.toThrow();
   });
 
-  it.fails("through the HTTP API: alice's stale submit is 202, and carol's next is not a 500", async () => {
+  it("through the HTTP API: alice's stale submit is 410 (fix round 3), and carol's next is not a 500", async () => {
     const desk = await DeskHttp.start(undefined, NO_PORTS);
     try {
       desk.store.seed(unitFixture(1));
@@ -89,7 +92,7 @@ describe("H6 · A1/A9 · a third REJECTED on a dead lease opens a unit another l
       expect((await desk.next(desk.agent("bob"))).status).toBe(200);
       const body = { lease_id: alice, pr_url: PR, head_sha: sha(3) };
       const stale = await desk.call("POST", "/desk/v1/submit", { token: desk.agent("alice"), body, headers: { "idempotency-key": "h6-stale-1" } });
-      expect(stale.status).toBe(202);
+      expect(stale.status).toBe(410);
       expect((await desk.next(desk.agent("carol"))).status).not.toBe(500);
     } finally {
       await desk.close();
@@ -102,7 +105,7 @@ describe("H7 · A5/A8 · a deferred lapse charged when its 60 minutes are alread
   // while judged (deferred). CI answers at the deadline pass, 60.2 min after J1-J3: REJECTED. The
   // lapse is charged at its expiry (minute 15), so its 60-min cooldown ended at 75, before the
   // verdict at 75.1: the unit is open and alice takes it straight back, with the streak still +1.
-  it.fails("the charged lapse still keeps the unit from alice once the REJECTED opens it", () => {
+  it("the charged lapse still keeps the unit from alice once the REJECTED opens it", () => {
     store.seed(unitFixture(1));
     const lease = leaseId(next(store, "alice"));
     h.clock.advance(14.9);

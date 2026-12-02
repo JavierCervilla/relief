@@ -16,7 +16,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "./desk-store.js";
-import { ownLease, readUnit, setUnitState } from "./lease-rows.js";
+import { ownLease, readUnit, setUnitState, unitState } from "./lease-rows.js";
 import { resetStreak } from "./lease-rules.js";
 import { settleRejected } from "./verdict-rules.js";
 
@@ -86,6 +86,17 @@ function repeat(db: DatabaseSync, row: SubmissionRow, input: SubmitInput): Submi
   return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
 }
 
+/**
+ * A lease of the sender's that is no longer live takes no new submission (H6): it would only be
+ * lease_invalid and count against a lease that may have given its unit to someone else. Answered as
+ * a beat on it would be. Someone else's or an unknown lease is still stored: its sender learns nothing.
+ */
+function goneLease(db: DatabaseSync, handle: string, leaseId: string): SubmitResult | null {
+  const own = ownLease(db, handle, leaseId);
+  if (own === undefined || own.status === "live") return null;
+  return { error: "lease_gone", reason: unitState(db, own.unit_id) === "withdrawn" ? "unit_withdrawn" : "lease_lost" };
+}
+
 export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: string): SubmitResult {
   const { handle, idempotencyKey, request } = input;
   const same = db.prepare("SELECT * FROM submissions WHERE handle = ? AND idem_key = ?").get(handle, idempotencyKey);
@@ -97,6 +108,8 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   if (mine.filter((s) => s.verdict !== "FAULT").length >= MAX_SUBMISSIONS) return { error: "too_many" };
   const taken = mine.find((s) => s.head_sha === request.head_sha);
   if (taken !== undefined) return { error: "head_taken", submissionId: taken.id };
+  const ended = goneLease(db, handle, request.lease_id);
+  if (ended !== null) return ended;
   db.prepare(
     `INSERT INTO submissions (id, lease_id, handle, idem_key, pr_url, head_sha, created_at, steps)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,

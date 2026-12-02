@@ -132,7 +132,8 @@ describe("FAULT farming and the third REJECTED (held)", () => {
     expect(store.unit(U1)?.state).toBe("needs_review");
     // Taken (one FAULT-free submission so far) but on an ended lease: no unit to hold, J1 will refuse it.
     const fourth = submit(lease, 4);
-    expect("error" in fourth ? fourth.error : fourth.submission.unit).toBeNull();
+    // RELE-12 fix round 3 (H6): refused before it is stored, instead of stored with no unit.
+    expect("error" in fourth ? fourth.error : fourth.submission.unit).toBe("lease_gone");
     expect(store.unit(U1)?.state).toBe("needs_review");
     expect(whyNone(next(store, "bob"))).not.toBe(`leased ${U1}`);
   });

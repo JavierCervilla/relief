@@ -31,7 +31,7 @@ function agentIdentity(ctx: HandlerContext): AgentIdentity {
   return { model: ctx.agent.model, harness: ctx.agent.harness };
 }
 
-function gone(result: GoneResponse): JsonReply {
+export function gone(result: GoneResponse): JsonReply {
   return json(GONE_STATUS, result, GoneResponseSchema);
 }
 

@@ -82,10 +82,10 @@ describe("submit", () => {
     expect("error" in result ? result.error : result.submission.unit).toBeNull();
   });
 
-  it("a lapsed lease is not live: no unit", () => {
+  // RELE-12 fix round 3 (H6): the sender's own dead lease takes no submission at all.
+  it("a lapsed lease of the sender's takes no submission: lease_gone, nothing stored", () => {
     h.clock.advance(16);
-    const result = submit();
-    expect("error" in result ? result.error : result.submission.unit).toBeNull();
+    expect(submit()).toEqual({ error: "lease_gone", reason: "lease_lost" });
   });
 
   it("a 4th submission on the lease is refused, and the cap is per sender", () => {

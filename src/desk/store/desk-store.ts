@@ -115,10 +115,12 @@ export interface SubmissionCase {
  * A new submission, or the one this Idempotency-Key already made (`judged` says whether J1-J3 are
  * recorded on it). `too_many`: the sender's 3 submissions on this lease are spent. `head_taken`: the
  * sender already submitted this head on this lease (`submissionId` is that one). `key_reused`: the
- * key made a submission with another body.
+ * key made a submission with another body. `lease_gone`: the lease is the sender's and no longer
+ * live (nothing stored; the wire answers it as a beat would, `410`).
  */
 export type SubmitResult =
   | { submission: SubmissionCase; judged: boolean }
+  | { error: "lease_gone"; reason: GoneResponse["reason"] }
   | { error: "too_many" }
   | { error: "key_reused" }
   | { error: "head_taken"; submissionId: string };

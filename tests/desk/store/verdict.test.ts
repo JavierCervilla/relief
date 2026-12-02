@@ -201,6 +201,19 @@ describe("the third REJECTED of a lease", () => {
     expect(next(store, "alice").lease?.unit_id).toBe(U1);
   });
 
+  it("on a lease released before it lands (out_of_time): the release keeps its own end and cooldown", () => {
+    store.recordVerdict(judging(1), REJECTED);
+    store.recordVerdict(judging(2), REJECTED);
+    const third = submit(3);
+    if ("error" in third) throw new Error(third.error);
+    store.release("alice", { lease_id: lease, reason: "out_of_time" });
+    const until = checkedStatus(store, "alice").cooldowns.find((c) => c.unit_id === U1)?.until;
+    h.clock.advance(30);
+    store.recordJudgement(third.submission.id, { verdict: null, reason: null, steps: EARLY });
+    expect(store.submission("alice", third.submission.id)?.reason).toBe("lease_invalid");
+    expect(checkedStatus(store, "alice").cooldowns.find((c) => c.unit_id === U1)?.until).toBe(until);
+  });
+
   it("two REJECTED keep the lease", () => {
     store.recordVerdict(judging(1), REJECTED);
     store.recordVerdict(judging(2), REJECTED);
