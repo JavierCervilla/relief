@@ -26,7 +26,6 @@ export function adversarialPendingHandler(ctx: HandlerContext): JsonReply {
 
 function delivered(result: DeliverResult): JsonReply {
   if (result === "recorded" || result === "repeated") return json(202, { state: "judging" }, ReproDeliveryResponseSchema);
-  if (result.error === "own") return failure("forbidden_scope", OWN);
   if (result.error === "different") return failure("bad_request", "this submission already has another delivery");
   if (result.error === "late") return failure("bad_request", "past deliver_by: the delivery is closed");
   return failure("bad_request", "the submission does not wait for the adversarial pass");

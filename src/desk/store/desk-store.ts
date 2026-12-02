@@ -202,10 +202,7 @@ export interface AdversarialTarget {
   /** The sender, lower case. */
   handle: string;
   head_sha: string;
-  /** No verdict, J5 passed and its lease's unit known: the submission waits for the adversarial pass. */
-  waiting: boolean;
-  deliverBy: number;
-  unit: Unit | null;
+  /** The unit's ratchet while the submission waits for J6 (J5 passed, no verdict); empty otherwise. */
   kept: KeptRepro[];
 }
 
@@ -219,11 +216,11 @@ export interface DeliverInput {
 
 /**
  * `recorded` the first time, `repeated` for the same delivery again (same adversary, commit and
- * repros). Nothing is stored otherwise: `different` (another delivery already won), `own` (the
- * adversary sent the submission), `late` (past `deliver_by`), `not_waiting` (the submission does not
- * wait for J6 any more).
+ * repros). Nothing is stored otherwise: `different` (another delivery already won), `late` (past
+ * `deliver_by`), `not_waiting` (the submission does not wait for J6). Whether the adversary sent the
+ * submission itself is the handler's check, before git is asked.
  */
-export type DeliverResult = "recorded" | "repeated" | { error: "different" | "own" | "late" | "not_waiting" };
+export type DeliverResult = "recorded" | "repeated" | { error: "different" | "late" | "not_waiting" };
 
 /** What J6 decided about one new repro of a delivery. */
 export interface ReproDecision {

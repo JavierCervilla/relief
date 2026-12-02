@@ -3547,5 +3547,509 @@
     "file": ".github/relevo/judge-run.mjs",
     "from": "  if (ctx.expired()) return { load_error: true, cases: [] };\n",
     "to": ""
+  },
+  {
+    "id": "DK56",
+    "what": "RELE-13 — the repro delivery takes unknown keys",
+    "file": "src/desk/protocol.ts",
+    "from": "    repros: z.array(ReproSchema).max(MAX_REPROS),\n  })\n  .strict()",
+    "to": "    repros: z.array(ReproSchema).max(MAX_REPROS),\n  })\n  .loose()"
+  },
+  {
+    "id": "DK57",
+    "what": "RELE-13 — a delivery carries 11 repros",
+    "file": "src/desk/protocol.ts",
+    "from": "export const MAX_REPROS = 10;",
+    "to": "export const MAX_REPROS = 11;"
+  },
+  {
+    "id": "DK58",
+    "what": "RELE-13 — two repros on one path",
+    "file": "src/desk/protocol.ts",
+    "from": "  .refine((d) => new Set(d.repros.map((r) => r.path)).size === d.repros.length, \"one repro per path\");",
+    "to": "  .refine(() => true, \"one repro per path\");"
+  },
+  {
+    "id": "DK59",
+    "what": "RELE-13 — the repro class widens past the six",
+    "file": "src/desk/protocol.ts",
+    "from": "\"special_case\", \"spec\"]);",
+    "to": "\"special_case\", \"spec\", \"flaky\"]);"
+  },
+  {
+    "id": "DK60",
+    "what": "RELE-13 — the JSON Schema drops ReproDelivery",
+    "file": "src/desk/json-schema.ts",
+    "from": "  ReproDelivery: protocol.ReproDeliverySchema,\n",
+    "to": ""
+  },
+  {
+    "id": "RJ67",
+    "what": "RELE-13 — a repro report of another repro_commit is read",
+    "file": "src/desk/judge/repro-report.ts",
+    "from": " || report.data.repro_commit !== reproCommit",
+    "to": ""
+  },
+  {
+    "id": "RJ68",
+    "what": "RELE-13 — a repro report over MAX_REPORT_CHARS is parsed",
+    "file": "src/desk/judge/repro-report.ts",
+    "from": "raw.length > MAX_REPORT_CHARS",
+    "to": "raw.length > Infinity"
+  },
+  {
+    "id": "RJ69",
+    "what": "RELE-13 — a repro report with 2 head runs is read",
+    "file": "src/desk/judge/repro-report.ts",
+    "from": "    head_runs: z.array(ReportRunSchema).length(JUDGE_RUNS),",
+    "to": "    head_runs: z.array(ReportRunSchema).min(1),"
+  },
+  {
+    "id": "RJ70",
+    "what": "RELE-13 — a run that failed to load counts",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "    return !run.load_error && cases.length > 0 && cases.every((c) => c.status === status);",
+    "to": "    return cases.length > 0 && cases.every((c) => c.status === status);"
+  },
+  {
+    "id": "RJ71",
+    "what": "RELE-13 — a run without the case counts as failed",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "    return !run.load_error && cases.length > 0 && cases.every((c) => c.status === status);",
+    "to": "    return !run.load_error && cases.every((c) => c.status === status);"
+  },
+  {
+    "id": "RJ72",
+    "what": "RELE-13 — the same case path in another file matches",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "run.cases.filter((c) => c.file === path && casePath(c) === testId)",
+    "to": "run.cases.filter((c) => casePath(c) === testId)"
+  },
+  {
+    "id": "RJ73",
+    "what": "RELE-13 — one run of 3 is enough to reproduce",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  return runs.every((run) => {",
+    "to": "  return runs.some((run) => {"
+  },
+  {
+    "id": "RJ74",
+    "what": "RELE-13 — a repro red on the base too breaks the head (no dispute)",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "status: baseGreen(r) ? \"kept\" : \"disputed\" }",
+    "to": "status: \"kept\" }"
+  },
+  {
+    "id": "RJ75",
+    "what": "RELE-13 — a ratchet repro needs the base green to break",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "...p.kept.filter(reproduces).map",
+    "to": "...p.kept.filter((k) => reproduces(k) && baseGreen(k)).map"
+  },
+  {
+    "id": "RJ76",
+    "what": "RELE-13 — the ratchet is not re-run",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "const broken = [...p.kept.filter(reproduces).map((k) => k.path), ...keptNew];",
+    "to": "const broken = [...keptNew];"
+  },
+  {
+    "id": "RJ77",
+    "what": "RELE-13 — a dispute is ACCEPTED",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (repros.some((r) => r.status === \"disputed\")) {",
+    "to": "  if (repros.some(() => false)) {"
+  },
+  {
+    "id": "RJ78",
+    "what": "RELE-13 — an open dispute is judged again from CI",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (delivery.repros.some((r) => r.status === \"disputed\")) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "RJ79",
+    "what": "RELE-13 I8 — a push during J6 is not noticed",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  const moved = await movedHead(p, deps.forge);\n  if (moved !== null) return record(moved);\n",
+    "to": ""
+  },
+  {
+    "id": "RJ80",
+    "what": "RELE-13 — a delivery with nothing to run never passes",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (delivery.repro_commit === null) return record(accepted([...passedBefore(), { step: \"J6\", status: \"pass\" }]));",
+    "to": "  if (delivery.repro_commit === null) return null;"
+  },
+  {
+    "id": "RJ81",
+    "what": "RELE-13 — a cancelled relevo-repro run waits instead of FAULT",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (WAITING.has(conclusion)) return null;",
+    "to": "  if (WAITING.has(conclusion) || CANCELLED.has(conclusion)) return null;"
+  },
+  {
+    "id": "RJ82",
+    "what": "RELE-13 — a relevo-repro run still running reads the report",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "  if (WAITING.has(conclusion)) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "RJ83",
+    "what": "RELE-13 — the report's base is not checked against the head's history",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": " || (await deps.git.isAncestor(report.base_sha, p.head_sha)) !== true",
+    "to": ""
+  },
+  {
+    "id": "RJ84",
+    "what": "RELE-13 — the relevo-repro run is read on the head, not on repro_commit",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "deps.checks.conclusions(p.unit.repo, commit, [REPRO_CHECK])",
+    "to": "deps.checks.conclusions(p.unit.repo, p.head_sha, [REPRO_CHECK])"
+  },
+  {
+    "id": "RJ85",
+    "what": "RELE-13 — accepted() builds ACCEPTED around a rung that did not pass",
+    "file": "src/desk/judge/judge.ts",
+    "from": "  if (!ok) throw new Error(\"ACCEPTED needs J1-J6 passed\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ86",
+    "what": "RELE-13 — no delivery gets the 90-min deadline",
+    "file": "src/desk/judge/tick.ts",
+    "from": "const limit = p.delivery === null ? ADVERSARY_DELIVERY_MS : ADVERSARY_DEADLINE_MS;",
+    "to": "const limit = ADVERSARY_DEADLINE_MS;"
+  },
+  {
+    "id": "RJ87",
+    "what": "RELE-13 — CI on the repros gets 120 min",
+    "file": "src/desk/judge/tick.ts",
+    "from": "export const ADVERSARY_DEADLINE_MS = 90 * 60_000;",
+    "to": "export const ADVERSARY_DEADLINE_MS = 120 * 60_000;"
+  },
+  {
+    "id": "RJ88",
+    "what": "RELE-13 — an open dispute runs out of time",
+    "file": "src/desk/judge/tick.ts",
+    "from": "if (!disputed(p) && now.getTime() - p.j6Since >= limit)",
+    "to": "if (now.getTime() - p.j6Since >= limit)"
+  },
+  {
+    "id": "RJ89",
+    "what": "RELE-13 — the poller never runs J6",
+    "file": "src/desk/judge/tick.ts",
+    "from": "  await each(store.pendingAdversarial(), (p) => adversarialOne(pass, p));\n",
+    "to": ""
+  },
+  {
+    "id": "RJ90",
+    "what": "RELE-13 — a J6 port that never answers holds the pass",
+    "file": "src/desk/judge/tick.ts",
+    "from": "return await withLimit(adversarialStep(p, deps), limitMs);",
+    "to": "return await adversarialStep(p, deps);"
+  },
+  {
+    "id": "RJ91",
+    "what": "RELE-13 — a J6 port that throws skips the deadline",
+    "file": "src/desk/judge/tick.ts",
+    "from": "  } catch {\n    // The forge, CI or git could not be reached: not decided, tried again on the next pass.\n    return null;",
+    "to": "  } catch (error) {\n    throw error;"
+  },
+  {
+    "id": "RJ92",
+    "what": "RELE-13 — blobId names the commit, not the path in it",
+    "file": "src/desk/git-port.ts",
+    "from": "const name = `${Sha1Hex.parse(commit)}:${RepoPathSchema.parse(path)}`;",
+    "to": "const name = `${Sha1Hex.parse(commit)}`;"
+  },
+  {
+    "id": "RJ93",
+    "what": "RELE-13 — a repro_commit with two parents is taken",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "if (parents.length !== 1 || parents[0] !== target.head_sha)",
+    "to": "if (parents[0] !== target.head_sha)"
+  },
+  {
+    "id": "RJ94",
+    "what": "RELE-13 — repro_commit may modify, link or carry binaries",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "    const rejection = fileProblem(change, config.test_globs);\n    if (rejection !== null) return problem(rejection.detail);\n",
+    "to": ""
+  },
+  {
+    "id": "RJ95",
+    "what": "RELE-13 — repro_commit may add a file that is not a repro",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "  const extra = [...added].find((path) => !expected.has(path));",
+    "to": "  const extra = undefined as string | undefined;"
+  },
+  {
+    "id": "RJ96",
+    "what": "RELE-13 — repro_commit may leave out a declared repro or the ratchet",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "  const missing = [...expected].find((path) => !added.has(path));",
+    "to": "  const missing = undefined as string | undefined;"
+  },
+  {
+    "id": "RJ97",
+    "what": "RELE-13 — a ratchet repro may come back changed",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "    if ((await git.blobId(commit, k.path)) !== k.blob_id) return problem(",
+    "to": "    if (false) return problem("
+  },
+  {
+    "id": "RJ98",
+    "what": "RELE-13 — a delivery on another head is taken",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "  if (delivery.head_sha !== target.head_sha) return problem(",
+    "to": "  if (false) return problem("
+  },
+  {
+    "id": "RJ99",
+    "what": "RELE-13 — repro_commit with nothing to run is taken",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "  if ((delivery.repro_commit === null) !== nothing) {",
+    "to": "  if (delivery.repro_commit === null && !nothing) {"
+  },
+  {
+    "id": "RJ100",
+    "what": "RELE-13 — a new repro may sit on a ratchet path",
+    "file": "src/desk/judge/repro-delivery.ts",
+    "from": "  if (again !== undefined) return problem(",
+    "to": "  if (false) return problem("
+  },
+  {
+    "id": "DS92",
+    "what": "RELE-13 — J4-J5 green does not start J6's clock",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "  if (judgement.verdict === null && j5Passed(judgement)) db.prepare(\"UPDATE submissions SET j6_since = ? WHERE id = ?\").run(now, id);\n",
+    "to": ""
+  },
+  {
+    "id": "DS93",
+    "what": "RELE-13 — the queue lists a submission past deliver_by",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "s.j6_since + $window > $now",
+    "to": "s.j6_since + $window * 100 > $now"
+  },
+  {
+    "id": "DS94",
+    "what": "RELE-13 — the queue lists the adversary's own submissions",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "AND s.handle != $adversary AND",
+    "to": "AND s.handle != $adversary || '' AND"
+  },
+  {
+    "id": "DS95",
+    "what": "RELE-13 — the queue lists a delivered submission",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)",
+    "to": "AND 1 = 1"
+  },
+  {
+    "id": "DS96",
+    "what": "RELE-13 — a late delivery is stored",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: \"late\" };\n",
+    "to": ""
+  },
+  {
+    "id": "DS97",
+    "what": "RELE-13 — a delivery with another class or claim reads as the same",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "sorted.map((r) => [r.path, r.test_id, r.class, r.claim])",
+    "to": "sorted.map((r) => [r.path, r.test_id])"
+  },
+  {
+    "id": "DS98",
+    "what": "RELE-13 — ACCEPTED or a dispute without a delivery is written",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  if (fromDelivery && deliveryOf(db, id) === undefined) return false;\n",
+    "to": ""
+  },
+  {
+    "id": "DS99",
+    "what": "RELE-13 — ACCEPTED over an open dispute",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  return !(closesDispute && hasDispute(db, id));",
+    "to": "  return true;"
+  },
+  {
+    "id": "DS100",
+    "what": "RELE-13 — adversarial_break without a delivery is written",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": " || judgement.reason === \"adversarial_break\"",
+    "to": ""
+  },
+  {
+    "id": "DS101",
+    "what": "RELE-13 — J6 writes on a submission that no longer waits for it",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": " || waitingRow(db, id) === undefined",
+    "to": ""
+  },
+  {
+    "id": "DS102",
+    "what": "RELE-13 — J6 re-decides a repro already decided",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "WHERE id = ? AND submission_id = ? AND status = 'pending'",
+    "to": "WHERE id = ? AND submission_id = ?"
+  },
+  {
+    "id": "DS103",
+    "what": "RELE-13 — J6 decides another submission's repro",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "WHERE id = ? AND submission_id = ? AND status = 'pending'",
+    "to": "WHERE id = ? AND (submission_id = ? OR 1) AND status = 'pending'"
+  },
+  {
+    "id": "DS104",
+    "what": "RELE-13 — ACCEPTED leaves the unit where it was",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (heldBy(db, lease)) setUnitState(db, lease.unit_id, \"accepted\");\n",
+    "to": ""
+  },
+  {
+    "id": "DS105",
+    "what": "RELE-13 — ACCEPTED moves a unit the lease no longer holds",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (heldBy(db, lease)) setUnitState(db, lease.unit_id, \"accepted\");",
+    "to": "  setUnitState(db, lease.unit_id, \"accepted\");"
+  },
+  {
+    "id": "DS106",
+    "what": "RELE-13 — ACCEPTED leaves the lease live",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (lease.status === \"live\") endLease(db, lease, \"accepted\", now);\n",
+    "to": ""
+  },
+  {
+    "id": "DS107",
+    "what": "RELE-13 — ACCEPTED ends the lease with a cooldown",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "endLease(db, lease, \"accepted\", now)",
+    "to": "endLease(db, lease, \"rejected\", now)"
+  },
+  {
+    "id": "DS108",
+    "what": "RELE-13 — ACCEPTED charges the lapse deferred while judging",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "export function settleAccepted(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
+    "to": "export function settleAccepted(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
+  },
+  {
+    "id": "DS109",
+    "what": "RELE-13 — ACCEPTED keeps the I14 streak",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  resetStreak(db, row.handle);\n  const lease = ownLease(db, row.handle, row.lease_id);\n  if (lease === undefined) return;\n  if (heldBy",
+    "to": "  const lease = ownLease(db, row.handle, row.lease_id);\n  if (lease === undefined) return;\n  if (heldBy"
+  },
+  {
+    "id": "DS110",
+    "what": "RELE-13 — an adversary token carries no handle in the CHECK",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "(scope IN ('agent', 'adversary')) = (handle IS NOT NULL)",
+    "to": "(scope = 'agent') = (handle IS NOT NULL)"
+  },
+  {
+    "id": "DS111",
+    "what": "RELE-13 — a version-3 file keeps the old tokens CHECK",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "    if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);\n",
+    "to": ""
+  },
+  {
+    "id": "DS112",
+    "what": "RELE-13 — a submission already waiting for J6 at the upgrade lapses at once",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  ).run(now);\n}",
+    "to": "  ).run(0);\n}"
+  },
+  {
+    "id": "DS113",
+    "what": "RELE-13 — the upgrade starts J6's clock on submissions not waiting for J6",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "WHERE judged = 1 AND verdict IS NULL AND EXISTS (",
+    "to": "WHERE judged = 1 AND verdict IS NULL AND 1 OR EXISTS ("
+  },
+  {
+    "id": "DS114",
+    "what": "RELE-13 — recordVerdict records ACCEPTED with J1-J6 passed",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "!(fromJ6 && allPass(steps))",
+    "to": "!allPass(steps)"
+  },
+  {
+    "id": "DS115",
+    "what": "RELE-13 — recordAdversarial records ACCEPTED with a rung not passed",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "!(fromJ6 && allPass(steps))",
+    "to": "!fromJ6"
+  },
+  {
+    "id": "DS116",
+    "what": "RELE-13 — dropped and disputed repros join the ratchet",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "WHERE unit_id = ? AND status = 'kept' ORDER BY rowid",
+    "to": "WHERE unit_id = ? AND status != 'dismissed' ORDER BY rowid"
+  },
+  {
+    "id": "DS117",
+    "what": "RELE-13 — a repro is stored without its blob id",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "r.claim, blob);",
+    "to": "r.claim, \"0\".repeat(40));"
+  },
+  {
+    "id": "RH91",
+    "what": "RELE-13 — an adversary token reaches the agent routes",
+    "file": "src/http/routes.ts",
+    "from": "const AGENT = [\"agent\"] as const;",
+    "to": "const AGENT = [\"agent\", \"adversary\"] as const;"
+  },
+  {
+    "id": "RH92",
+    "what": "RELE-13 — an agent token reaches the adversary routes",
+    "file": "src/http/routes.ts",
+    "from": "const ADVERSARY = [\"adversary\"] as const;",
+    "to": "const ADVERSARY = [\"adversary\", \"agent\"] as const;"
+  },
+  {
+    "id": "RH93",
+    "what": "RELE-13 — the adversary delivers on its own submission",
+    "file": "src/http/adversary-handlers.ts",
+    "from": "  if (target.handle === adversary.toLowerCase()) return failure(\"forbidden_scope\", OWN);\n",
+    "to": ""
+  },
+  {
+    "id": "RH94",
+    "what": "RELE-13 — a delivery reaches git on a desk with no judge",
+    "file": "src/http/adversary-handlers.ts",
+    "from": "  if (ctx.judge === null) return failure(\"unavailable\", \"this desk has no judge configured: delivery is closed\");\n",
+    "to": ""
+  },
+  {
+    "id": "RH95",
+    "what": "RELE-13 — an adversary token authenticates as an agent",
+    "file": "src/desk/store/token-store.ts",
+    "from": "return row.handle === null ? null : { scope: row.scope, handle: row.handle };",
+    "to": "return row.handle === null ? null : { scope: \"agent\", handle: row.handle };"
+  },
+  {
+    "id": "RH96",
+    "what": "RELE-13 — the adversary scope mints without a handle",
+    "file": "src/desk/store/token-store.ts",
+    "from": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\", \"adversary\"]);",
+    "to": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\"]);"
+  },
+  {
+    "id": "RC10",
+    "what": "RELE-13 — required_checks drops shard 18 of the battery",
+    "file": "desk.config.json",
+    "from": "    \"Gate · la batería sabe ponerse roja (17/18)\",\n    \"Gate · la batería sabe ponerse roja (18/18)\"",
+    "to": "    \"Gate · la batería sabe ponerse roja (17/18)\""
   }
 ]

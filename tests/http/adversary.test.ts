@@ -189,6 +189,7 @@ describe("POST /desk/v1/adversarial/repros", () => {
     expect((await deliver(body())).status).toBe(202);
     const again = await deliver(body({ repros: [{ ...repro(), claim: "something else" }] }));
     expect(again.status).toBe(400);
+    expect(ErrorResponseSchema.parse(again.body).message).toBe("this submission already has another delivery");
     expect(desk.store.pendingAdversarial()[0]?.delivery?.repros).toHaveLength(1);
   });
 
@@ -209,11 +210,13 @@ describe("POST /desk/v1/adversarial/repros", () => {
     ]);
   });
 
-  it("the sender's own submission is 403, nothing stored", async () => {
+  it("the sender's own submission is 403 before git is asked, nothing stored", async () => {
     const own = desk.tokens.mint("adversary", "alice");
-    const answer = await deliver(body(), own);
-    expect(answer.status).toBe(403);
-    expect(ErrorResponseSchema.parse(answer.body).error).toBe("forbidden_scope");
+    for (const payload of [body(), body({ repro_commit: c.notOnHead })]) {
+      const answer = await deliver(payload, own);
+      expect(answer.status).toBe(403);
+      expect(ErrorResponseSchema.parse(answer.body).error).toBe("forbidden_scope");
+    }
     expect(delivered()).toBeNull();
   });
 

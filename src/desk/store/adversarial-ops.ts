@@ -7,7 +7,6 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import type { Unit } from "../unit.js";
 import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
@@ -83,10 +82,8 @@ export function adversarialTargetOp(db: DatabaseSync, id: string): AdversarialTa
   const row = rowById(db, id);
   if (row === undefined) return null;
   const waiting = waitingRow(db, id);
-  const unit: Unit | null = waiting === undefined ? null : readUnit(db, waiting.unit_id);
-  const deliverBy = (waiting?.j6_since ?? 0) + ADVERSARY_DELIVERY_MS;
-  const kept = unit === null ? [] : keptOf(db, unit.id);
-  return { id, handle: row.handle, head_sha: row.head_sha, waiting: unit !== null, deliverBy, unit, kept };
+  const kept = waiting === undefined ? [] : keptOf(db, waiting.unit_id);
+  return { id, handle: row.handle, head_sha: row.head_sha, kept };
 }
 
 interface DeliveryRow {
@@ -120,7 +117,6 @@ export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, ne
   const { delivery } = input;
   const row = waitingRow(db, delivery.submission_id);
   if (row === undefined) return { error: "not_waiting" };
-  if (row.handle === input.adversary) return { error: "own" };
   const stored = deliveryOf(db, row.id);
   if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };

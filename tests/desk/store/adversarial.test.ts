@@ -149,10 +149,11 @@ describe("deliverRepros: one delivery per submission", () => {
     });
   });
 
-  it("refuses the sender's own submission, a late one, and one that does not wait for J6", () => {
+  it("refuses a late delivery, and one on a submission that does not wait for J6", () => {
     const id = waiting(1);
-    expect(store.deliverRepros({ ...delivery(id, 1), adversary: "alice" })).toEqual({ error: "own" });
-    h.clock.advance(45);
+    h.clock.advance(44);
+    expect(store.adversarialPending("eve").pending).toHaveLength(1);
+    h.clock.advance(1);
     expect(store.deliverRepros(delivery(id, 1))).toEqual({ error: "late" });
     store.seed(unitFixture(2));
     keys += 1;
@@ -163,12 +164,10 @@ describe("deliverRepros: one delivery per submission", () => {
     expect(store.pendingAdversarial().every((p) => p.delivery === null)).toBe(true);
   });
 
-  it("the target the handler checks: the sender, the head, whether it waits and the unit's ratchet", () => {
+  it("the target the handler checks: the sender, the head and the unit's ratchet", () => {
     const id = waiting(1);
-    expect(store.adversarialTarget(id)).toMatchObject({ id, handle: "alice", head_sha: sha(1), waiting: true, kept: [] });
+    expect(store.adversarialTarget(id)).toEqual({ id, handle: "alice", head_sha: sha(1), kept: [] });
     expect(store.adversarialTarget("S-unknown000")).toBeNull();
-    store.recordAdversarial(id, LOST, []);
-    expect(store.adversarialTarget(id)?.waiting).toBe(false);
   });
 });
 
@@ -184,6 +183,7 @@ describe("recordAdversarial: ACCEPTED", () => {
     const id = waiting(1);
     delivered(id);
     expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: GREEN.steps }, [])).toThrow();
+    expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: FIVE }, [])).toThrow();
     expect(verdict(id)).toBeNull();
   });
 
@@ -354,6 +354,16 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     store.recordAdversarial(second, LOST, [{ id: kept, status: "dropped" }]);
     store.recordAdversarial(first, ACCEPTED, [{ id: kept, status: "dropped" }]);
     expect(store.adversarialTarget(waiting(3))?.kept.map((k) => k.id)).toEqual([kept]);
+  });
+
+  it("never decides a pending repro of another submission", () => {
+    const mine = waiting(1);
+    delivered(mine);
+    store.seed(unitFixture(2));
+    const theirs = waiting(2, "bob", leaseId(next(store, "bob")), "https://github.com/javiercervilla/relief/pull/8");
+    const their = delivered(theirs, 2);
+    store.recordAdversarial(mine, LOST, [{ id: their, status: "kept" }]);
+    expect(store.pendingAdversarial().find((p) => p.id === theirs)?.delivery?.repros[0]?.status).toBe("pending");
   });
 
   it("nothing on a submission that does not wait for J6", () => {

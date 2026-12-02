@@ -16,9 +16,11 @@ export type DeliveryCheck = { blobs: Record<string, string> } | { problem: strin
 
 const problem = (why: string): DeliveryCheck => ({ problem: why });
 
-/** What the delivery says before git is asked: the submission, its head, and whether there is anything to run. */
+/**
+ * What the delivery says before git is asked: its head, and whether there is anything to run.
+ * Whether the submission still waits for J6 is the store's to say, when it records (`deliverOp`).
+ */
 function shapeProblem(delivery: ReproDelivery, target: AdversarialTarget): DeliveryCheck | null {
-  if (!target.waiting) return problem("the submission does not wait for the adversarial pass");
   if (delivery.head_sha !== target.head_sha) return problem("head_sha is not the submission's head");
   const kept = new Set(target.kept.map((k) => k.path));
   const again = delivery.repros.find((r) => kept.has(r.path));
