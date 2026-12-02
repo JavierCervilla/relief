@@ -134,7 +134,7 @@ describe("F1 · A12/A6 · the base box is not a clean checkout of the base: the 
   // expected = clean base checkout `passed`, head `failed`, base_runs passed x3, J6 REJECTED with the
   // repro kept; actual = clean base `passed`, head `failed`, base_runs failed x3, J6 verdict null with
   // the repro disputed (`git status` in the base box prints `A  tests/adv/generated.test.ts`).
-  it.fails("a repro green on a clean base and red on the head is green in every base run", () => {
+  it("a repro green on a clean base and red on the head is green in every base run", () => {
     // The ground truth, as intake would run it on a clean checkout of each side with the repro in.
     const cleanBase = repo.commitOn(mergedMain, () => repo.write(CLEAN_FILE, CLEAN_TEXT));
     expect(cleanRun(cleanBase, CLEAN_FILE, CLEAN_ID)).toEqual(["passed"]);
@@ -144,7 +144,7 @@ describe("F1 · A12/A6 · the base box is not a clean checkout of the base: the 
     expect(statuses(report?.base_runs, CLEAN_FILE)).toEqual([["passed"], ["passed"], ["passed"]]);
   });
 
-  it.fails("J6 rejects that break instead of leaving it to a person", async () => {
+  it("J6 rejects that break instead of leaving it to a person", async () => {
     expect(await j6([[CLEAN_FILE, CLEAN_ID]])).toEqual(["REJECTED", "adversarial_break", "kept"]);
   });
 });

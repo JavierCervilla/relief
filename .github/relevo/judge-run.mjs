@@ -230,23 +230,38 @@ export async function withStopCommands(write, token, fn) {
   }
 }
 
+/** Kills the process group `pid` leads; one already gone is fine. */
+export function killGroup(pid) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // ESRCH: the group has no process left.
+  }
+}
+
 /**
  * One vitest process in `cwd` with `env`, `argv` plus the JSON reporter; its parsed report, or null
- * when it left none.
+ * when it left none. The process leads its own process group, and the whole group is killed when the
+ * timeout passes and again when the leader exits: killing `npx` alone left vitest and its workers
+ * running the agent's code into the next runs and past the job's end (RELE-29, F2). A process that
+ * starts a session of its own (`setsid`) leaves the group and is not reached: accepted risk A2.
  */
 export function vitestJson(cwd, argv, timeoutMs, env) {
   const dir = mkdtempSync(join(tmpdir(), "relevo-judge-"));
   const out = join(dir, "report.json");
   const [command = "npx", ...args] = argv;
-  const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs };
+  const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], detached: true };
   return new Promise((done) => {
-    const finish = () => {
-      done(readJson(out));
-      rmSync(dir, { recursive: true, force: true });
-    };
     // A red run exits 1: the result is read from the report, never from the exit code. A command
     // that cannot start leaves no report: a load error.
     const child = spawn(command, [...args, "--reporter=json", `--outputFile=${out}`], options);
+    const timer = setTimeout(() => killGroup(child.pid), timeoutMs);
+    const finish = () => {
+      clearTimeout(timer);
+      if (child.pid !== undefined) killGroup(child.pid);
+      done(readJson(out));
+      rmSync(dir, { recursive: true, force: true });
+    };
     child.once("error", finish);
     child.once("exit", finish);
   });
@@ -300,7 +315,12 @@ export function makeBox(checkout, head) {
 /** Removes the worktree and its directory; prunes the worktree's record when `remove` could not. */
 export function removeBox(checkout, box) {
   const removed = spawnSync("git", ["worktree", "remove", "--force", box.cwd], { cwd: checkout }).status === 0;
-  rmSync(box.dir, { recursive: true, force: true });
+  try {
+    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // A directory something still writes into is left in the runner's tmp, which the runner
+    // discards: never worth losing a report over (RELE-29, F2).
+  }
   if (!removed) spawnSync("git", ["worktree", "prune"], { cwd: checkout });
 }
 

@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { MATCH_NOTHING, MAX_CASES, removeBox, testIdPattern, type Box } from "../../.github/relevo/judge-run.mjs";
 import { makeBaseBox, MAX_FILES, reproRun } from "../../.github/relevo/repro-run.mjs";
-import { parseReproReport } from "../../src/desk/judge/repro-report.js";
+import { MAX_LOAD_ERRORS, parseReproReport } from "../../src/desk/judge/repro-report.js";
 import { TempRepo } from "../desk/judge/scenarios.js";
 
 const R1 = "tests/r1.test.ts";
@@ -220,6 +220,10 @@ describe("load errors, by file (H1)", () => {
 });
 
 describe("no report", () => {
+  it("the file cap is the parser's MAX_LOAD_ERRORS", () => {
+    expect(MAX_FILES).toBe(MAX_LOAD_ERRORS);
+  });
+
   it(`more than ${MAX_FILES} added test files: nothing runs, no report`, async () => {
     const many = repo.commitOn(head, () => {
       for (let i = 0; i <= MAX_FILES; i++) repo.write(`tests/many-${i}.test.ts`, "x\n");
@@ -260,6 +264,10 @@ describe("the base box", () => {
       expect(readFileSync(join(box.cwd, R1), "utf8")).toBe("r1 at repro\n");
       expect(readFileSync(join(box.cwd, "src/a.ts"), "utf8")).toBe("base\n");
       expect(existsSync(join(box.cwd, R2))).toBe(false);
+      // As on the head: the repro is committed on top of the side, and the tree is clean (F1).
+      expect(repo.git("-C", box.cwd, "status", "--porcelain", "--untracked-files=no")).toBe("");
+      expect(repo.git("-C", box.cwd, "rev-parse", "HEAD^")).toBe(forkPoint);
+      expect(repo.git("-C", box.cwd, "ls-files", R1)).toBe(R1);
     } finally {
       removeBox(repo.dir, box);
     }

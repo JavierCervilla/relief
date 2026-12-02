@@ -103,11 +103,11 @@ describe("F2 · A9/A6 · a case killed at the case timeout leaves its vitest run
   // Failure bundle: input = one repro whose case loops for 45 s on the head (its base returns);
   // expected = no process of the head side alive when the base side starts, none when reproRun
   // returns; actual = 9 and 9 (pids with cwd under the removed boxes).
-  it.fails("no process of the head side is still running when the base side starts", () => {
+  it("no process of the head side is still running when the base side starts", () => {
     expect(atBaseStart).toEqual([]);
   });
 
-  it.fails("no process the script started is still running when reproRun returns", () => {
+  it("no process the script started is still running when reproRun returns", () => {
     expect(afterReturn).toEqual([]);
   });
 });

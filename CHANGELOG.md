@@ -22,13 +22,24 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   como lo lee `parseReproReport`: `load_errors` por ejecución con los ficheros que no cargaron (en la
   recogida de un lado, en sus 3 ejecuciones; un proceso de caso sin informe o sin el caso, solo en esa).
   Se sube como artefacto `relevo-repro-report`.
+- **La base es un commit, como el head** (arreglo del pase adversario, F1): los ficheros de repro se
+  ponen sobre la base del merge en un commit hecho con plomería (índice temporal, sin hooks ni firma,
+  identidad fija), y cada caja de la base es una copia limpia de ese commit. Antes quedaban en el índice
+  (`A` en `git status`) en la base y confirmados en el head, y una repro que mira el árbol convertía una
+  rotura en disputa.
+- **Ningún proceso sobrevive a su caso** (F2, también en `relevo-judge`): cada proceso de vitest lidera
+  su propio grupo, y el grupo entero se mata al pasar el plazo del caso y otra vez cuando el líder
+  termina. Antes solo moría `npx`, y vitest y sus workers seguían ejecutando el código del agente
+  durante el lado de la base y después del job. Quitar una caja que no se deja borrar ya no tumba el
+  informe: el directorio se queda en el tmp del runner.
 - **Sin informe** (el desk verá `FAULT no_test_report`): más de 50 ficheros de repro, más de 150 casos
   en un lado, pasado el plazo de 20 min, más grande que lo que lee el desk, o un error de git (sin padre,
   sin base del merge). Lo que el código del agente dejara en la ruta del informe se borra antes.
-- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 15 mutaciones (JW58–JW72) y con
+- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 23 mutaciones (JW58–JW80) y con
   22 el reparto más lento (8m21s) llegaría a unas 28 por reparto, unos 8m50s, demasiado cerca del 60 %.
-- **Pendiente, declarado**: ver el artefacto en un push real a una rama `relevo/repros/` de prueba (esta
-  sesión solo puede empujar a su rama; queda para RELE-22).
+- **Visto en GitHub**: un push a `relevo/repros/rele29-probe` (tres casos de prueba) corrió el workflow
+  en 27 s y dejó el artefacto `relevo-repro-report`, con `base_sha` la base del merge, sin
+  `load_errors`, aceptado por `parseReproReport`.
 
 ### Añadido — RELE-13: el juez J6, el pase adversario re-ejecutado por el desk, y el primer `ACCEPTED`
 

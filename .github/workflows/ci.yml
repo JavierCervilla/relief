@@ -58,7 +58,7 @@ jobs:
     # three shards took 9m13s-9m25s (62 %) in RELE-28, so N = 16; with N = 16 the slowest shard took
     # 8m48s (59 %) at the end of RELE-28 and RELE-13 adds about 45 mutations (about 9m35s, past
     # 60 %), so N = 18; with N = 18 shard 2 took 9m53s (66 %) on the head of RELE-13, so N = 22;
-    # with N = 22 the slowest shard took 8m21s (56 %) and RELE-29 adds 15 mutations (28 a shard,
+    # with N = 22 the slowest shard took 8m21s (56 %) and RELE-29 adds 23 mutations (28 a shard,
     # about 8m50s, too close to 60 % for an estimate), so N = 24.
     timeout-minutes: 15
     strategy:

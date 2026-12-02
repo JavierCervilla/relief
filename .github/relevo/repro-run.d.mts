@@ -19,6 +19,7 @@ export const SCHEMA: string;
 export const MAX_FILES: number;
 export const DEADLINE_MS: number;
 export const MAIN_REF: string;
+export function reproOnBase(checkout: string, base: string, repro: string, files: readonly string[]): string;
 export function makeBaseBox(repro: string, files: readonly string[]): MakeBox;
 export function buildReport(repro: string, base: string, runs: { head: ReproRun[]; base: ReproRun[] }): ReproReport;
 export function reproRun(options: {

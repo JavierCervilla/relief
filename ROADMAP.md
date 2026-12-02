@@ -72,13 +72,16 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-29 · Workflow `relevo-repro` en `relief`**: el job que produce el informe que lee J6 (las
       repros añadidas por `repro_commit`, 3 veces en el head y 3 en la base del merge con `main`, cada
       ejecución en su copia limpia; solo `push` a `relevo/repros/**`, `contents: read`, sin secretos).
-      Falta verlo en un push real a una rama `relevo/repros/` de prueba (RELE-22)
+      Visto en un push real a `relevo/repros/rele29-probe` (run 46926735157, 27 s, informe aceptado
+      por `parseReproReport`)
 - [ ] RELE-30 · Decisiones humanas sobre las repros y trinquete visible: `GET /desk/v1/repros` y
       `POST /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`), y las repros guardadas
       visibles para el agente (REST vallado y `desk_unit`). Hasta entonces una disputa retiene la unidad
       en `submitted` y solo `withdraw` la saca. Al hacerlo: `decide()` de J6 debe saltarse las repros
       `dismissed` (hoy las volvería a clasificar en la pasada siguiente) y la persona tiene que poder
-      cerrar una disputa, porque desde el arreglo de RELE-13 el store no escribe nada encima de ella
+      cerrar una disputa, porque desde el arreglo de RELE-13 el store no escribe nada encima de ella.
+      Visto en el pase adversario de RELE-29: un caso del trinquete que vuelve `skipped` en el head se
+      lee como que aguanta (`says` da `mixed`, ni rotura ni FAULT); debería leerse como no leído
 - [ ] Seguimiento de RELE-13: un trinquete de más de 50 repros no cabe en el esquema de la cola
       (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`), así que la cola daría
       `500` y ninguna entrega podría llevarlo; y la misma entrega repetida después del veredicto

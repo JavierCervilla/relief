@@ -4196,7 +4196,7 @@
     "id": "JW64",
     "what": "RELE-29 — the base box does not take the repro files from repro_commit",
     "file": ".github/relevo/repro-run.mjs",
-    "from": "      git(box.cwd, [\"checkout\", repro, \"--\", ...files]);\n",
+    "from": "    gitIn(checkout, [\"update-index\", \"-z\", \"--index-info\"], env, entries);\n",
     "to": ""
   },
   {
@@ -4254,5 +4254,61 @@
     "file": ".github/relevo/repro-run.mjs",
     "from": "await withStopCommands(write, token, () => bothSides(ctx, repro, base, files));",
     "to": "await bothSides(ctx, repro, base, files);"
+  },
+  {
+    "id": "JW73",
+    "what": "RELE-29 F1 — the repro files are staged on the base box, not committed",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  return (checkout, base) => makeBox(checkout, (commit ??= reproOnBase(checkout, base, repro, files)));",
+    "to": "  return (checkout, base) => {\n    const box = makeBox(checkout, base);\n    spawnSync(\"git\", [\"checkout\", repro, \"--\", ...files], { cwd: box.cwd });\n    return box;\n  };"
+  },
+  {
+    "id": "JW74",
+    "what": "RELE-29 F1 — the base's repro commit sits on the repro commit, not on the base",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "tree, \"-p\", base, \"-m\"",
+    "to": "tree, \"-p\", repro, \"-m\""
+  },
+  {
+    "id": "JW75",
+    "what": "RELE-29 F1 — the base box takes the repro files from the base, not from repro_commit",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "[\"ls-tree\", \"-z\", repro, \"--\", ...files]",
+    "to": "[\"ls-tree\", \"-z\", base, \"--\", ...files]"
+  },
+  {
+    "id": "JW76",
+    "what": "RELE-29 the file cap is not the parser's MAX_LOAD_ERRORS",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "export const MAX_FILES = 50;",
+    "to": "export const MAX_FILES = 60;"
+  },
+  {
+    "id": "JW77",
+    "what": "RELE-29 F2 — a case process does not lead its own process group",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "stdio: [\"ignore\", \"inherit\", \"inherit\"], detached: true };",
+    "to": "stdio: [\"ignore\", \"inherit\", \"inherit\"], detached: false };"
+  },
+  {
+    "id": "JW78",
+    "what": "RELE-29 F2 — the case timeout kills nothing",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const timer = setTimeout(() => killGroup(child.pid), timeoutMs);",
+    "to": "const timer = setTimeout(() => undefined, timeoutMs);"
+  },
+  {
+    "id": "JW79",
+    "what": "RELE-29 F2 — what the case left behind when it exited keeps running",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "      if (child.pid !== undefined) killGroup(child.pid);\n",
+    "to": ""
+  },
+  {
+    "id": "JW80",
+    "what": "RELE-29 F2 — a box that cannot be removed throws and the run loses its report",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch {",
+    "to": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch (error) {\n    throw error;"
   }
 ]

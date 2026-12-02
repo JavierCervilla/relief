@@ -8,7 +8,7 @@
  * The repros are the test files `repro_commit` adds over its parent (the submission's head): the new
  * repros and the unit's ratchet. Every case runs alone, three times on the head (`repro_commit`) and
  * three times on the base, the merge base of `repro_commit` and `main` with the same files taken
- * from `repro_commit`. The isolation is judge-run.mjs's (RELE-28), reused, not rewritten: one
+ * from `repro_commit` and committed on top of it (`reproOnBase`). The isolation is judge-run.mjs's (RELE-28), reused, not rewritten: one
  * collection pass per file and one process per case, each in its own throwaway worktree with the
  * checkout's `node_modules` linked in and an empty `HOME` and `TMPDIR`, under `::stop-commands::`.
  * Its residual risk is the same, and so is the accepted risk A2: the code can forge the report.
@@ -21,9 +21,11 @@
  * Usage (CI): REPRO_COMMIT=<sha> REPORT_PATH=<file> [MAIN_REF=origin/main] node .github/relevo/repro-run.mjs
  */
 
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -36,7 +38,6 @@ import {
   MATCH_NOTHING,
   MAX_CASES,
   pool,
-  removeBox,
   reportable,
   reportablePath,
   reportText,
@@ -56,21 +57,52 @@ export const MAX_FILES = 50;
 export const DEADLINE_MS = 20 * 60_000;
 export const MAIN_REF = "origin/main";
 
+/** Who makes the base's repro commit: fixed, so no identity of the runner's git config is needed. */
+const IDENTITY = {
+  GIT_AUTHOR_NAME: "relevo-repro",
+  GIT_AUTHOR_EMAIL: "relevo-repro@invalid",
+  GIT_COMMITTER_NAME: "relevo-repro",
+  GIT_COMMITTER_EMAIL: "relevo-repro@invalid",
+};
+
+function gitIn(cwd, args, env, input) {
+  const run = spawnSync("git", args, { cwd, env, input, encoding: "utf8" });
+  if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
+  return run.stdout.trim();
+}
+
 /**
- * A clean copy of the base for one vitest process: `makeBox` at `base`, then the repro files as
- * `repro` has them. The paths passed `reportablePath`: no character git reads as pathspec magic.
+ * The commit every base box checks out: the base's tree with the repro files as `repro` has them
+ * (same blobs, same modes), committed on top of the base, as `repro` is committed on top of the
+ * head. Both sides then see a clean tree with the repros tracked, so a repro that reads `git status`
+ * or the index sees the same state on each (RELE-29, F1: staged on the base and committed on the
+ * head, a break read as a dispute). Built with plumbing in a throwaway index: no hook runs, nothing
+ * is signed, the checkout's own index is not touched. What still differs between the boxes: HEAD's
+ * sha, its parent, and the commit's author and dates.
+ */
+export function reproOnBase(checkout, base, repro, files) {
+  const dir = mkdtempSync(join(tmpdir(), "relevo-repro-index-"));
+  const env = { ...process.env, ...IDENTITY, GIT_INDEX_FILE: join(dir, "index") };
+  try {
+    gitIn(checkout, ["read-tree", base], env);
+    // ls-tree prints exactly the records --index-info reads: mode, type, blob and path.
+    const entries = gitIn(checkout, ["ls-tree", "-z", repro, "--", ...files], env);
+    gitIn(checkout, ["update-index", "-z", "--index-info"], env, entries);
+    const tree = gitIn(checkout, ["write-tree"], env);
+    const message = "relevo-repro: the repros on the base";
+    return gitIn(checkout, ["commit-tree", "--no-gpg-sign", tree, "-p", base, "-m", message], env);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A clean copy of the base for one vitest process: `makeBox` at `reproOnBase`, built once for all
+ * the boxes of the run. The paths passed `reportablePath`: no character git reads as pathspec magic.
  */
 export function makeBaseBox(repro, files) {
-  return (checkout, base) => {
-    const box = makeBox(checkout, base);
-    try {
-      git(box.cwd, ["checkout", repro, "--", ...files]);
-    } catch (error) {
-      removeBox(checkout, box);
-      throw error;
-    }
-    return box;
-  };
+  let commit = null;
+  return (checkout, base) => makeBox(checkout, (commit ??= reproOnBase(checkout, base, repro, files)));
 }
 
 /** One run of one side: every case alone; the files of a process that failed are its load errors. */
