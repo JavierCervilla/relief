@@ -16,8 +16,20 @@ export interface JudgeReport {
   runs: JudgeRun[];
 }
 export type Write = (text: string) => void;
-/** One vitest process: `argv` plus the JSON reporter; its parsed JSON report, or null. */
-export type Exec = (cwd: string, argv: string[], timeoutMs: number) => Promise<unknown>;
+/** The environment one vitest process gets. */
+export interface BoxEnv {
+  PATH: string;
+  HOME: string;
+  TMPDIR: string;
+  CI: string;
+}
+/** One vitest process in `cwd`: `argv` plus the JSON reporter; its parsed JSON report, or null. */
+export type Exec = (cwd: string, argv: string[], timeoutMs: number, env: BoxEnv) => Promise<unknown>;
+export interface Box {
+  dir: string;
+  cwd: string;
+  env: BoxEnv;
+}
 
 export const SCHEMA: string;
 export const RUNS: number;
@@ -36,12 +48,15 @@ export function resolveCommand(template: readonly string[], path: string, testId
 export function commandTemplate(cwd: string): string[];
 export function casePath(c: Pick<JudgeCase, "ancestorTitles" | "title">): string;
 export function reduceRun(vitestJson: unknown, root: string, files: readonly string[]): JudgeRun;
+export function looksLikeCredential(text: string): boolean;
 export function reportablePath(path: string): boolean;
 export function reportable(c: Omit<JudgeCase, "status">): boolean;
 export function buildReport(headSha: string, runs: JudgeRun[]): JudgeReport;
 export function reportText(report: JudgeReport): string | null;
 export function withStopCommands<T>(write: Write, token: string, fn: () => Promise<T>): Promise<T>;
-export function vitestJson(cwd: string, argv: string[], timeoutMs: number): Promise<unknown>;
+export function vitestJson(cwd: string, argv: string[], timeoutMs: number, env: BoxEnv): Promise<unknown>;
+export function makeBox(checkout: string, head: string): Box;
+export function removeBox(checkout: string, box: Box): void;
 export function pool<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]>;
 export function judge(options: {
   cwd: string;
@@ -53,4 +68,7 @@ export function judge(options: {
   exec?: Exec;
   limit?: number;
   deadlineMs?: number;
+  /** Where each process runs; the default is a clean worktree of the head (tests swap it for speed). */
+  makeBox?: (checkout: string, head: string) => Box;
+  removeBox?: (checkout: string, box: Box) => void;
 }): Promise<void>;

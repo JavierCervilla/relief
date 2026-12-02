@@ -23,7 +23,7 @@ describe("outer", () => {
   it("green", () => { expect(1).toBe(1); });
   it("red", () => { expect(1).toBe(2); });
   it.skip("skipped", () => {});
-  // Red on the first run only: the marker file survives between runs.
+  // Red unless an earlier run left its marker file in the checkout: with a clean copy per run, never.
   it("flaky", () => {
     const first = !existsSync("flaky.mark");
     writeFileSync("flaky.mark", "x");
@@ -75,7 +75,8 @@ describe("relevo-judge against real vitest", () => {
     expect(statuses("green")).toEqual(["passed", "passed", "passed"]);
     expect(statuses("red")).toEqual(["failed", "failed", "failed"]);
     expect(statuses("skipped")).toEqual(["skipped", "skipped", "skipped"]);
-    expect(statuses("flaky")).toEqual(["failed", "passed", "passed"]);
+    // The marker one run leaves is never seen by the next: each runs in a clean worktree (H3).
+    expect(statuses("flaky")).toEqual(["failed", "failed", "failed"]);
     expect(report?.runs[0]?.cases.find((c) => c.title === "green")).toEqual({
       file: ADDED,
       ancestorTitles: ["outer"],

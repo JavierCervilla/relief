@@ -3251,8 +3251,8 @@
     "id": "JW15",
     "what": "RELE-28 — the agent's output is not framed by stop-commands",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "    : await withStopCommands(write, token, () => allRuns(context(cwd, options), files));",
-    "to": "    : await allRuns(context(cwd, options), files);"
+    "from": "    : await withStopCommands(write, token, () => allRuns(context(cwd, head, options), files));",
+    "to": "    : await allRuns(context(cwd, head, options), files);"
   },
   {
     "id": "JW16",
@@ -3470,5 +3470,82 @@
     "file": ".github/relevo/judge-run.mjs",
     "from": "rmSync(out, { recursive: true, force: true });",
     "to": "rmSync(out, { force: true });"
+  },
+  {
+    "id": "JW47",
+    "what": "RELE-28 fix 3 H3 — the process runs in the shared checkout, not its worktree",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const json = await ctx.exec(box.cwd, argv, ctx.timeout(), box.env);",
+    "to": "const json = await ctx.exec(ctx.cwd, argv, ctx.timeout(), box.env);"
+  },
+  {
+    "id": "JW48",
+    "what": "RELE-28 fix 3 H3 — the runner's own HOME",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "HOME: join(dir, \"home\")",
+    "to": "HOME: process.env.HOME ?? join(dir, \"home\")"
+  },
+  {
+    "id": "JW49",
+    "what": "RELE-28 fix 3 H3 — the shared TMPDIR",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "TMPDIR: join(dir, \"tmp\")",
+    "to": "TMPDIR: tmpdir()"
+  },
+  {
+    "id": "JW50",
+    "what": "RELE-28 fix 3 H3 — the box's HOME and TMPDIR never reach the process",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "ctx.timeout(), box.env);",
+    "to": "ctx.timeout(), { PATH: process.env.PATH ?? \"\", CI: \"true\" });"
+  },
+  {
+    "id": "JW51",
+    "what": "RELE-28 fix 3 H3 — the worktree gets no node_modules",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "    if (existsSync(modules)) symlinkSync(modules, join(box.cwd, \"node_modules\"));\n",
+    "to": ""
+  },
+  {
+    "id": "JW52",
+    "what": "RELE-28 fix 3 H3 — worktrees are never removed",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "removeBox: options.removeBox ?? removeBox,",
+    "to": "removeBox: options.removeBox ?? (() => undefined),"
+  },
+  {
+    "id": "JW53",
+    "what": "RELE-28 fix 3 H3 — files named relative to the checkout, not the worktree",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "reduceRun(json, realpathSync(box.cwd), files)",
+    "to": "reduceRun(json, ctx.cwd, files)"
+  },
+  {
+    "id": "JW54",
+    "what": "RELE-28 fix 3 H3 — a process that throws aborts the job",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  } catch {\n    return { load_error: true, cases: [] };\n  } finally {",
+    "to": "  } catch (error) {\n    throw error;\n  } finally {"
+  },
+  {
+    "id": "JW55",
+    "what": "RELE-28 fix 3 H3 — the worktree is of the checkout's HEAD, not the PR head",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "box.cwd, head]);",
+    "to": "box.cwd, \"HEAD\"]);"
+  },
+  {
+    "id": "JW56",
+    "what": "RELE-28 fix 3 — a credential-looking path voids the report instead of being left out",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": " || looksLikeCredential(path)) return false;",
+    "to": ") return false;"
+  },
+  {
+    "id": "JW57",
+    "what": "RELE-28 fix 3 — processes still start after the deadline",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  if (ctx.expired()) return { load_error: true, cases: [] };\n",
+    "to": ""
   }
 ]

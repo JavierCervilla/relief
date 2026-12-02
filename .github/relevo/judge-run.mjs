@@ -12,6 +12,15 @@
  * pass per file whose `-t` matches nothing: vitest lists every case, `it.each` expanded, as skipped,
  * without running a case body.
  *
+ * Every collection pass and every case run also gets its own clean copy of the head, as intake runs
+ * the red test on a clean checkout: a throwaway `git worktree` outside the checkout, with the
+ * checkout's installed `node_modules` linked in, and an empty `HOME` and `TMPDIR` of its own. It is
+ * removed when the process ends, also on a timeout or an error. A file a sibling case (or a file
+ * loaded by the collection pass) wrote in the shared checkout made the red case pass with no fix
+ * (adversarial round 2, H3). Residual risk, declared: writes to absolute paths outside the worktree,
+ * `HOME` and `TMPDIR` (`/var/tmp`, the runner's home), and writes into the shared `node_modules`,
+ * still cross from one case run to the next.
+ *
  * The runs execute the agent's code. They are wrapped in `::stop-commands::<random token>`, which
  * stops what the vitest processes themselves print on stdout from issuing workflow commands. It is
  * not a guarantee: a detached child, `sudo`, or a write to the runner's file-command paths can still
@@ -23,7 +32,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,9 +50,11 @@ export const MAX_TITLE_CHARS = 300;
 export const MAX_ANCESTOR_TITLES = 20;
 const PATH_CHARS = /^[A-Za-z0-9._\-/@+]+$/;
 /**
- * More cases than this and no report. Measured in RELE-28 fix 2 on a 4-CPU container with `npx`:
- * 150 trivial cases (451 vitest processes, 4 at a time) took 65 s, 20 cases 9.9 s. A GitHub runner
- * three times slower still fits 150 in about 3.5 minutes, well inside the deadline.
+ * More cases than this and no report. Measured on a 4-CPU container with `npx`, 4 processes at a
+ * time: 150 trivial cases (451 vitest processes) took 65 s in one shared checkout (fix 2) and 113 s
+ * with a clean worktree per process (fix 3; 20 cases, 24.7 s; a worktree alone is about 9 ms to add
+ * and remove). A GitHub runner three times slower still fits 150 in about 6 minutes, inside the
+ * deadline.
  */
 export const MAX_CASES = 150;
 /**
@@ -136,9 +147,44 @@ export function reduceRun(vitestJson, root, files) {
   };
 }
 
-/** `RepoPathSchema` without its credential check: length, characters and work-tree segments. */
+// `looksLikeCredential` of src/desk/primitives.ts, the same patterns (bound to it by a test).
+const CREDENTIAL_RE = new RegExp(
+  String.raw`(?<![A-Za-z0-9])(?:` +
+    [
+      String.raw`sk-ant-[A-Za-z0-9_-]{8,}`,
+      String.raw`(?<!-)sk-[A-Za-z0-9_-]{20,}`,
+      String.raw`gh[pousr]_[A-Za-z0-9]{20,}`,
+      String.raw`github_pat_`,
+      String.raw`glpat-`,
+      String.raw`xox[abpr]-`,
+      String.raw`AKIA[0-9A-Z]{16}`,
+      String.raw`AIza[0-9A-Za-z_-]{35}`,
+      String.raw`hf_[A-Za-z0-9]{30,}`,
+      String.raw`xai-[A-Za-z0-9]{20,}`,
+      String.raw`gsk_[A-Za-z0-9]{20,}`,
+      String.raw`[sr]k_(?:live|test)_[A-Za-z0-9]{10,}`,
+      String.raw`npm_[A-Za-z0-9]{36}`,
+      String.raw`ya29\.[A-Za-z0-9_-]{20,}`,
+      String.raw`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`,
+    ].join("|") +
+    ")",
+);
+const UNBOUNDED_CREDENTIAL_RE = new RegExp(
+  [
+    String.raw`rlv_[a-z0-9_-]{40,}`,
+    String.raw`-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`,
+    String.raw`://[^\s/@:]+:[^\s/@]+@`,
+    String.raw`hooks\.slack\.com/services/`,
+    String.raw`aws_secret_access_key"?\s*[=:]`,
+  ].join("|"),
+  "i",
+);
+
+export const looksLikeCredential = (text) => CREDENTIAL_RE.test(text) || UNBOUNDED_CREDENTIAL_RE.test(text);
+
+/** `RepoPathSchema`: length, characters, work-tree segments, and nothing that looks like a credential. */
 export function reportablePath(path) {
-  if (path.length > MAX_PATH_CHARS || !PATH_CHARS.test(path)) return false;
+  if (path.length > MAX_PATH_CHARS || !PATH_CHARS.test(path) || looksLikeCredential(path)) return false;
   return path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-") && seg.toLowerCase().replace(/\.+$/, "") !== ".git");
 }
 
@@ -184,11 +230,13 @@ export async function withStopCommands(write, token, fn) {
   }
 }
 
-/** One vitest process, `argv` plus the JSON reporter; its parsed report, or null when it left none. */
-export function vitestJson(cwd, argv, timeoutMs) {
+/**
+ * One vitest process in `cwd` with `env`, `argv` plus the JSON reporter; its parsed report, or null
+ * when it left none.
+ */
+export function vitestJson(cwd, argv, timeoutMs, env) {
   const dir = mkdtempSync(join(tmpdir(), "relevo-judge-"));
   const out = join(dir, "report.json");
-  const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? dir, CI: "true" };
   const [command = "npx", ...args] = argv;
   const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs };
   return new Promise((done) => {
@@ -228,11 +276,53 @@ export async function pool(items, limit, fn) {
 
 const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
 
+/**
+ * A clean copy of the head for one vitest process: a detached worktree outside the checkout, the
+ * checkout's `node_modules` linked in (install output, not the agent's state), and an empty `HOME`
+ * and `TMPDIR`.
+ */
+export function makeBox(checkout, head) {
+  const dir = mkdtempSync(join(tmpdir(), "relevo-judge-box-"));
+  const box = { dir, cwd: join(dir, "wt"), env: { PATH: process.env.PATH ?? "", HOME: join(dir, "home"), TMPDIR: join(dir, "tmp"), CI: "true" } };
+  mkdirSync(box.env.HOME);
+  mkdirSync(box.env.TMPDIR);
+  try {
+    git(checkout, ["worktree", "add", "--detach", "--quiet", box.cwd, head]);
+    const modules = join(checkout, "node_modules");
+    if (existsSync(modules)) symlinkSync(modules, join(box.cwd, "node_modules"));
+  } catch (error) {
+    removeBox(checkout, box);
+    throw error;
+  }
+  return box;
+}
+
+/** Removes the worktree and its directory; prunes the worktree's record when `remove` could not. */
+export function removeBox(checkout, box) {
+  const removed = spawnSync("git", ["worktree", "remove", "--force", box.cwd], { cwd: checkout }).status === 0;
+  rmSync(box.dir, { recursive: true, force: true });
+  if (!removed) spawnSync("git", ["worktree", "prune"], { cwd: checkout });
+}
+
+/** One vitest process in its own box, reduced to the cases of `files`; a box that fails is a load error. */
+async function sandboxed(ctx, argv, files) {
+  // Past the deadline no new process starts: the report is dropped anyway.
+  if (ctx.expired()) return { load_error: true, cases: [] };
+  let box;
+  try {
+    box = ctx.makeBox(ctx.cwd, ctx.head);
+    const json = await ctx.exec(box.cwd, argv, ctx.timeout(), box.env);
+    return reduceRun(json, realpathSync(box.cwd), files);
+  } catch {
+    return { load_error: true, cases: [] };
+  } finally {
+    if (box !== undefined) ctx.removeBox(ctx.cwd, box);
+  }
+}
+
 /** Every case of `files`, from one collection pass per file. */
 async function collect(ctx, files) {
-  const passes = await pool(files, ctx.limit, (file) =>
-    ctx.exec(ctx.cwd, fill(ctx.template, file, MATCH_NOTHING), ctx.timeout()).then((json) => reduceRun(json, ctx.root, [file])),
-  );
+  const passes = await pool(files, ctx.limit, (file) => sandboxed(ctx, fill(ctx.template, file, MATCH_NOTHING), [file]));
   return { load_error: passes.some((p) => p.load_error), cases: unique(passes.flatMap((p) => p.cases)).filter(reportable) };
 }
 
@@ -241,8 +331,7 @@ async function collect(ctx, files) {
  * same path both run under `-t`, as at intake); none at all is a load error, never a pass.
  */
 async function isolated(ctx, c) {
-  const json = await ctx.exec(ctx.cwd, resolveCommand(ctx.template, c.file, casePath(c)), ctx.timeout());
-  const run = reduceRun(json, ctx.root, [c.file]);
+  const run = await sandboxed(ctx, resolveCommand(ctx.template, c.file, casePath(c)), [c.file]);
   const matches = run.cases.filter((r) => casePath(r) === casePath(c));
   return { load_error: run.load_error || matches.length === 0, cases: matches };
 }
@@ -263,15 +352,17 @@ async function allRuns(ctx, files) {
   return ctx.expired() ? null : runs;
 }
 
-function context(cwd, options) {
+function context(cwd, head, options) {
   const start = Date.now();
   const deadline = options.deadlineMs ?? DEADLINE_MS;
   const left = () => deadline - (Date.now() - start);
   return {
     cwd,
-    root: realpathSync(cwd),
+    head,
     template: commandTemplate(cwd),
     exec: options.exec ?? vitestJson,
+    makeBox: options.makeBox ?? makeBox,
+    removeBox: options.removeBox ?? removeBox,
     limit: options.limit ?? availableParallelism(),
     expired: () => left() <= 0,
     timeout: () => Math.max(1, Math.min(CASE_TIMEOUT_MS, left())),
@@ -287,7 +378,7 @@ export async function judge({ cwd, base, head, out, write, token = randomBytes(1
   const files = addedTestFiles(cwd, base, head);
   const runs = files.length === 0
     ? Array.from({ length: RUNS }, () => ({ load_error: false, cases: [] }))
-    : await withStopCommands(write, token, () => allRuns(context(cwd, options), files));
+    : await withStopCommands(write, token, () => allRuns(context(cwd, head, options), files));
   writeReport(out, runs === null ? null : reportText(buildReport(head, runs)), write);
 }
 

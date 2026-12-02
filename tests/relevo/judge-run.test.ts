@@ -5,7 +5,7 @@
  * tests/integration/judge-run*.test.ts.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -15,7 +15,7 @@ import * as script from "../../.github/relevo/judge-run.mjs";
 import { resolveCommand as deskResolveCommand } from "../../src/desk/config.js";
 import { redStep } from "../../src/desk/judge/red-step.js";
 import { MAX_REPORT_CHARS, MAX_TITLE_CHARS, parseJudgeReport } from "../../src/desk/judge/report.js";
-import { RepoPathSchema } from "../../src/desk/primitives.js";
+import { looksLikeCredential, RepoPathSchema } from "../../src/desk/primitives.js";
 import { testIdPattern as deskTestIdPattern } from "../../src/desk/vitest-report.js";
 import { FakeJudgeChecks, RED, TempRepo } from "../desk/judge/scenarios.js";
 import { unitFixture } from "../desk/store/helpers.js";
@@ -29,6 +29,7 @@ const titles = unit.red_test.test_id.split(" > ");
 const RED_TITLES = { ancestorTitles: titles.slice(0, -1), title: titles.at(-1) ?? "" };
 
 let repo: TempRepo;
+/** Where vitest runs: the checkout, then each fake process's worktree (vitest names files under it). */
 let root: string;
 let base: string;
 let head: string;
@@ -105,9 +106,28 @@ function isolatedJson(plan: Planned[], file: string, pattern: string, calls: Map
  * command and plants a file where the report goes, as the agent's code could. Returns the output,
  * every argv, and the report file's text (null when there is none).
  */
-async function run(plan: Planned[], options: { from?: string; to?: string; collectErrors?: Record<string, string | null>; deadlineMs?: number; limit?: number } = {}) {
+interface RunOptions {
+  from?: string;
+  to?: string;
+  collectErrors?: Record<string, string | null>;
+  deadlineMs?: number;
+  limit?: number;
+  /** Runs inside the fake process, in its worktree, before it answers. */
+  inside?: (cwd: string, env: script.BoxEnv, argv: string[]) => void;
+  /**
+   * Each process in a real clean worktree. Off by default: a worktree costs about 15 ms, and the
+   * mutation battery runs this file once per mutation; the isolation tests turn it on.
+   */
+  boxed?: boolean;
+}
+
+/** A box that is the checkout itself: no git, no copy (the tests that are not about isolation). */
+const sharedBox = { makeBox: (checkout: string) => ({ dir: checkout, cwd: checkout, env: { PATH: "", HOME: "", TMPDIR: "", CI: "true" } }), removeBox: () => undefined };
+
+async function run(plan: Planned[], options: RunOptions = {}) {
   const text: string[] = [];
   const argvs: string[][] = [];
+  const seen: Array<{ cwd: string; env: script.BoxEnv }> = [];
   const calls = new Map<string, number>();
   const out = join(outDir, `run-${argvs.length}-${Math.random()}`, "report.json");
   await judge({
@@ -118,8 +138,13 @@ async function run(plan: Planned[], options: { from?: string; to?: string; colle
     write: (line) => text.push(line),
     limit: options.limit ?? 4,
     ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }),
-    exec: async (_cwd, argv) => {
+    ...(options.boxed === true ? {} : sharedBox),
+    exec: async (cwd, argv, _timeout, env) => {
       argvs.push(argv);
+      seen.push({ cwd, env });
+      options.inside?.(cwd, env, argv);
+      // No await below: the answer is built for this process's worktree before another one runs.
+      root = realpathSync(cwd);
       text.push("::error::x\n");
       mkdirSync(dirname(out), { recursive: true });
       writeFileSync(out, "planted");
@@ -128,7 +153,7 @@ async function run(plan: Planned[], options: { from?: string; to?: string; colle
       return pattern === MATCH_NOTHING ? collected(plan, file, options.collectErrors ?? {}) : isolatedJson(plan, file, pattern, calls);
     },
   });
-  return { text: text.join(""), argvs, raw: existsSync(out) ? readFileSync(out, "utf8") : null, out };
+  return { text: text.join(""), argvs, seen, raw: existsSync(out) ? readFileSync(out, "utf8") : null, out };
 }
 
 async function verdict(raw: string | null) {
@@ -256,6 +281,63 @@ describe("each case alone, as intake runs it", () => {
   });
 });
 
+describe("a clean copy of the head for every process (H3)", () => {
+  const worktrees = () => repo.git("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length;
+
+  it("each process runs in its own worktree of the head, with node_modules linked and an empty HOME and TMPDIR", async () => {
+    const modules = join(repo.dir, "node_modules");
+    mkdirSync(modules, { recursive: true });
+    const wrong: string[] = [];
+    const { seen, raw } = await run([planned(["passed", "passed", "passed"]), sibling(["passed", "passed", "passed"], { file: OTHER })], {
+      boxed: true,
+      inside: (cwd, env) => {
+        if (realpathSync(cwd).startsWith(root)) wrong.push(`inside the checkout: ${cwd}`);
+        if (repo.git("-C", cwd, "rev-parse", "HEAD") !== head) wrong.push(`not the head: ${cwd}`);
+        if (realpathSync(join(cwd, "node_modules")) !== realpathSync(modules)) wrong.push(`node_modules: ${cwd}`);
+        for (const dir of [cwd, env.HOME, env.TMPDIR]) if (existsSync(join(dir, "leak"))) wrong.push(`sees a leak: ${dir}`);
+        if (readdirSync(env.HOME).length + readdirSync(env.TMPDIR).length > 0) wrong.push("HOME or TMPDIR not empty");
+        for (const dir of [cwd, env.HOME, env.TMPDIR]) writeFileSync(join(dir, "leak"), "x");
+      },
+    });
+    rmSync(modules, { recursive: true, force: true });
+    expect(wrong).toEqual([]);
+    expect(seen).toHaveLength(2 + 2 * 3);
+    expect(new Set(seen.flatMap((s) => [s.cwd, s.env.HOME, s.env.TMPDIR])).size).toBe(seen.length * 3);
+    expect(seen.every((s) => s.env.HOME !== process.env.HOME && s.env.TMPDIR !== tmpdir())).toBe(true);
+    expect(existsSync(join(repo.dir, "leak"))).toBe(false);
+    expect(statusesOf(raw)?.map((cases) => cases.length)).toEqual([2, 2, 2]);
+    expect(await verdict(raw)).toBe("pass");
+  });
+
+  it("every worktree is removed when its process ends, also when it throws or times out", async () => {
+    const ok = await run([planned(["passed", "passed", "passed"])], { boxed: true });
+    const thrown = await run([planned(["passed", "passed", "passed"])], {
+      boxed: true,
+      inside: () => {
+        throw new Error("the process could not start");
+      },
+    });
+    expect(parseJudgeReport(thrown.raw, head)?.runs.map((r) => r.load_error)).toEqual([true, true, true]);
+    const hung: string[] = [];
+    await judge({
+      cwd: repo.dir,
+      base,
+      head,
+      out: join(outDir, "hung", "report.json"),
+      write: () => undefined,
+      exec: (cwd, _argv, _timeout, env) => {
+        hung.push(cwd);
+        return script.vitestJson(cwd, [process.execPath, "-e", "setInterval(() => {}, 1000)"], 200, env);
+      },
+    });
+    expect(parseJudgeReport(readFileSync(join(outDir, "hung", "report.json"), "utf8"), head)?.runs.map((r) => r.load_error)).toEqual([true, true, true]);
+    const cwds = [...ok.seen, ...thrown.seen].map((s) => s.cwd).concat(hung);
+    expect(cwds.length).toBeGreaterThan(0);
+    expect(cwds.filter((cwd) => existsSync(dirname(cwd)))).toEqual([]);
+    expect(worktrees()).toBe(1);
+  });
+});
+
 describe("which files run", () => {
   it("only test files added between the merge base and the head", () => {
     expect(addedTestFiles(repo.dir, base, head).sort()).toEqual([RED, OTHER]);
@@ -275,12 +357,53 @@ describe("which files run", () => {
   });
 });
 
+// Built at run time so no scanner mistakes these fakes for real keys.
+const fake = (prefix: string, n: number, char = "A") => `${prefix}${char.repeat(n)}`;
+const CREDENTIAL_PATHS = [
+  `tests/${fake("gh" + "p_", 36)}.test.ts`,
+  `tests/${fake("sk-" + "ant-", 20)}.test.ts`,
+  `tests/${fake("AK" + "IA", 16)}.test.ts`,
+  `tests/x-${fake("sk-", 24)}.test.ts`,
+  `tests/a-${fake("sk-", 24)}.test.ts`,
+  `tests/${fake("rlv" + "_", 40, "a")}.test.ts`,
+  `tests/${fake("np" + "m_", 36)}.test.ts`,
+  `tests/${fake("AKIA", 15)}.test.ts`,
+];
+
 describe("cases the desk's schema would refuse (H2)", () => {
+  it("looksLikeCredential is the desk's", () => {
+    const corpus = [
+      ...CREDENTIAL_PATHS,
+      fake("sk-" + "ant-", 7),
+      `TOKEN_${fake("sk-" + "ant-", 9)}`,
+      "redacts-sk-prefixed-tokens-for-everyone-here",
+      fake("gh" + "o_", 19),
+      "github_" + "pat_x",
+      "gl" + "pat-x",
+      "xo" + "xb-1",
+      fake("AI" + "za", 35),
+      fake("h" + "f_", 30),
+      fake("xa" + "i-", 20),
+      fake("gs" + "k_", 20),
+      fake("sk_" + "live_", 10),
+      fake("rk_" + "test_", 9),
+      fake("ya" + "29.", 20),
+      `eyJ${"a".repeat(8)}.eyJ${"b".repeat(8)}.c`,
+      "-----BEGIN RSA PRIVATE" + " KEY-----",
+      "https://u:p" + "@host",
+      "hooks.slack.com/services/x",
+      'AWS_SECRET_ACCESS_KEY" = x',
+      "tests/plain.test.ts",
+    ];
+    for (const text of corpus) expect([text, script.looksLikeCredential(text)]).toEqual([text, looksLikeCredential(text)]);
+    expect(corpus.filter((t) => looksLikeCredential(t)).length).toBeGreaterThan(15);
+  });
+
   it("the limits are the desk's", () => {
     expect([script.MAX_TITLE_CHARS, script.MAX_PATH_CHARS, script.MAX_ANCESTOR_TITLES]).toEqual([MAX_TITLE_CHARS, 300, 20]);
     expect(RepoPathSchema.safeParse(`${"a".repeat(297)}.ts`).success).toBe(true);
     expect(RepoPathSchema.safeParse(`${"a".repeat(298)}.ts`).success).toBe(false);
-    for (const path of ["tests/a.test.ts", "tests/año.test.ts", "tests/a b.test.ts", "/abs.test.ts", "a//b.ts", "./a.ts", "a/../b.ts", "a/-b.ts", ".git/x.ts", "a/.GIT./x.ts", "a/.gitx/y.ts", "@s/+x.ts", `${"a".repeat(297)}.ts`, `${"a".repeat(298)}.ts`]) {
+    for (const path of ["tests/a.test.ts", "tests/año.test.ts", "tests/a b.test.ts", "/abs.test.ts", "a//b.ts", "./a.ts", "a/../b.ts", "a/-b.ts", ".git/x.ts", "a/.GIT./x.ts", "a/.gitx/y.ts", "@s/+x.ts", `${"a".repeat(297)}.ts`, `${"a".repeat(298)}.ts`, ...CREDENTIAL_PATHS]) {
       expect([path, script.reportablePath(path)]).toEqual([path, RepoPathSchema.safeParse(path).success]);
     }
   });
@@ -350,7 +473,8 @@ describe("the report file", () => {
   });
 
   it("past the deadline there is no report", async () => {
-    const { raw, text } = await run([planned(["passed", "passed", "passed"])], { deadlineMs: 0 });
+    const { raw, text, argvs } = await run([planned(["passed", "passed", "passed"])], { deadlineMs: 0 });
+    expect(argvs).toEqual([]);
     expect(raw).toBeNull();
     expect(text).toContain("no report written");
   });

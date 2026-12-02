@@ -36,7 +36,7 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   RELE-12 y por J4 (3/3, 2/3, 0/3, `skipped`, `load_error`, mismo título en otro fichero, sin tests
   añadidos, `::stop-commands::`, tope y fichero plantado), uno de integración con el vitest real (incluido
   un caso que falla junto al que pasa en el mismo fichero: sin `load_error`), las reglas de seguridad del
-  workflow y su subida del artefacto leídas del YAML, y mutaciones nuevas (`JW1`–`JW46`) vistas en rojo.
+  workflow y su subida del artefacto leídas del YAML, y mutaciones nuevas (`JW1`–`JW57`) vistas en rojo.
 - **Segunda ronda de arreglo (adversario, ronda 1)**:
   - **Cada caso, aislado como en la entrada (H1, bloqueante).** Ejecutar el fichero entero dejaba que un caso
     hermano calentara el estado del módulo y el caso rojo pasaba 3/3 sin arreglo. Ahora una pasada de recogida
@@ -57,6 +57,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
     entrada con esos límites.
   - Un directorio plantado en `REPORT_PATH` también se borra antes de escribir el informe, y el comentario
     de `ChecksPort.judgeReport` dice que el informe sale del artefacto `relevo-judge-report`.
+- **Tercera ronda de arreglo (adversario, ronda 2)**:
+  - **Una copia limpia del head por proceso (H3, bloqueante).** Aislar por proceso no bastaba: los casos
+    hermanos que guardan un fichero en el checkout, o un fichero añadido que escribe su fixture al cargarse
+    en la pasada de recogida, dejaban en el disco lo que el caso rojo leía, y un head sin arreglo daba 3/3.
+    Ahora cada pasada de recogida y cada ejecución de un caso corre en su propio `git worktree add --detach`
+    del head, fuera del checkout, con el `node_modules` instalado enlazado (es salida de la instalación,
+    no estado del agente; vitest y vite resuelven bien a través del enlace) y con `HOME` y `TMPDIR` propios
+    y vacíos. Se borra al terminar (`git worktree remove --force`, y `prune` si no pudo), también si el
+    proceso se corta por tiempo o falla.
+  - **Riesgo residual declarado** (en la cabecera del script): escrituras a rutas absolutas fuera del
+    worktree, `HOME` y `TMPDIR` (por ejemplo `/var/tmp`), y dentro del `node_modules` compartido.
+  - **Coste medido** (4 CPUs, `npx`, 4 procesos a la vez): 150 casos triviales pasan de 65 s a 113 s y 20
+    casos de 9,9 s a 24,7 s; añadir y quitar un worktree cuesta unos 9 ms. Tope (150 casos), plazo (10 min)
+    y `timeout-minutes` (20) no cambian: un runner tres veces más lento cabe en unos 6 minutos.
+  - Del verificador: una ruta que parece una credencial (el `looksLikeCredential` de `RepoPathSchema`,
+    copiado y atado al de TypeScript por un test) también se omite en vez de anular el informe, y pasado
+    el plazo no arranca ningún proceso nuevo.
 
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 

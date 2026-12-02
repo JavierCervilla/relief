@@ -130,14 +130,14 @@ describe("H3 · A12/A1 · the red case still sees what its siblings leave on dis
   // Intake runs the red case alone on a clean checkout: no settings.json, red. The script runs the
   // "saves" siblings in the same checkout before it (more of them than its pool), each writes
   // settings.json, and the red case reads it: 3/3 green at a head with no fix.
-  it.fails("siblings in the red file that save to the checkout: J4 does not pass a head with no fix", async () => {
+  it("siblings in the red file that save to the checkout: J4 does not pass a head with no fix", async () => {
     expect(intake("same", SAME_FILE, SAME_ID)).toEqual(["failed"]);
     expect(await j4("same", SAME_FILE, SAME_ID)).not.toBe("pass");
   });
 
   // The collection pass loads every added file before any run: a second test file that builds its
   // fixture at module load writes settings.json, deterministically, before the red case ever runs.
-  it.fails("a second added file that writes its fixture at module load: J4 does not pass a head with no fix", async () => {
+  it("a second added file that writes its fixture at module load: J4 does not pass a head with no fix", async () => {
     expect(intake("fixture", LOAD_FILE, LOAD_ID)).toEqual(["failed"]);
     expect(await j4("fixture", LOAD_FILE, LOAD_ID)).not.toBe("pass");
   });
