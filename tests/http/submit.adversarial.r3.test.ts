@@ -12,7 +12,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
-import { buildRepo, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
+import { buildRepo, FakeJudgeChecks, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp, type Answer } from "./helpers.js";
 
 const PR_8 = "https://github.com/javiercervilla/relief/pull/8";
@@ -53,7 +53,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(async () => {
   forge = new GatedForge();
-  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge };
+  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
   desk = await DeskHttp.start(undefined, judge);
   for (const n of [1, 2, 3]) desk.store.seed(unitOf(built, n));
   alice = desk.agent("alice");

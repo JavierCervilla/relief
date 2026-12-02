@@ -430,8 +430,8 @@
     "id": "DS9",
     "what": "I12 — test_wrong & co. return the unit to open instead of proposed",
     "file": "src/desk/store/lease-ops.ts",
-    "from": "OUT_OF_CIRCULATION.has(request.reason)",
-    "to": "false"
+    "from": "  if (OUT_OF_CIRCULATION.has(request.reason)) unpublish",
+    "to": "  if (false) unpublish"
   },
   {
     "id": "DS10",
@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/10)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/10)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/14)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/14)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]"
   },
   {
     "id": "RC3",
@@ -1361,7 +1361,7 @@
     "id": "RH23",
     "what": "RELE-9 H2 — a lapse is not recorded as an expired attempt",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "    recordLapse(db, lease);\n",
+    "from": "  recordLapse(db, lease);\n",
     "to": ""
   },
   {
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 2\"",
-    "to": "\"PRAGMA user_version = 3\""
+    "from": "\"PRAGMA user_version = 3\"",
+    "to": "\"PRAGMA user_version = 4\""
   },
   {
     "id": "RH84",
@@ -2446,15 +2446,15 @@
     "id": "DS34",
     "what": "RELE-11 §2 — a 4th submission per lease is taken",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "  if (mine.length >= MAX_SUBMISSIONS) return",
-    "to": "  if (mine.length > MAX_SUBMISSIONS) return"
+    "from": ".filter((s) => s.verdict !== \"FAULT\").length >= MAX_SUBMISSIONS)",
+    "to": ".filter((s) => s.verdict !== \"FAULT\").length > MAX_SUBMISSIONS)"
   },
   {
     "id": "DS35",
     "what": "RELE-11 — the 3-per-lease cap counts other senders' submissions",
     "file": "src/desk/store/submit-ops.ts",
-    "from": ".prepare(\"SELECT id, head_sha FROM submissions WHERE lease_id = ? AND handle = ?\")",
-    "to": ".prepare(\"SELECT id, head_sha FROM submissions WHERE lease_id = ? AND ? IS NOT NULL\")"
+    "from": ".prepare(\"SELECT id, head_sha, verdict FROM submissions WHERE lease_id = ? AND handle = ?\")",
+    "to": ".prepare(\"SELECT id, head_sha, verdict FROM submissions WHERE lease_id = ? AND ? IS NOT NULL\")"
   },
   {
     "id": "DS36",
@@ -2488,13 +2488,13 @@
     "id": "DS40",
     "what": "RELE-11 — a REJECTED does not give the unit back to its lease",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "  if (judgement.verdict === \"REJECTED\") giveBack(db, row);\n",
-    "to": ""
+    "from": "  if (judgement.verdict === \"REJECTED\") settleRejected(db, row, now);\n  else if (judgement.verdict === null)",
+    "to": "  if (judgement.verdict === null)"
   },
   {
     "id": "DS41",
     "what": "RELE-11 — a REJECTED gives the unit back while another submission is judging",
-    "file": "src/desk/store/submit-ops.ts",
+    "file": "src/desk/store/verdict-rules.ts",
     "from": "  if (judging === undefined) setUnitState(db, lease.unit_id, \"leased\");",
     "to": "  setUnitState(db, lease.unit_id, \"leased\");"
   },
@@ -2544,7 +2544,7 @@
     "id": "DS48",
     "what": "RELE-11 — the store records a verdict the wire could not carry",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "    SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40) });\n",
+    "from": "  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40) });\n",
     "to": ""
   },
   {
@@ -2686,5 +2686,467 @@
     "file": "src/desk/store/submit-ops.ts",
     "from": "  else if (judgement.verdict === null) holdForVerdict(db, row);\n",
     "to": ""
+  },
+  {
+    "id": "RJ34",
+    "what": "RELE-12 J4 — a skipped case counts as passed",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "cases.every((c) => c.status === \"passed\")",
+    "to": "cases.every((c) => c.status !== \"failed\")"
+  },
+  {
+    "id": "RJ35",
+    "what": "RELE-12 J4 — the red test's title in another file counts",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "run.cases.filter((c) => c.file === path && casePath(c) === test_id)",
+    "to": "run.cases.filter((c) => casePath(c) === test_id)"
+  },
+  {
+    "id": "RJ36",
+    "what": "RELE-12 J4 — a run that failed to load counts as green",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "return !run.load_error && cases.length > 0",
+    "to": "return cases.length > 0"
+  },
+  {
+    "id": "RJ37",
+    "what": "RELE-12 J4 — one passed case of the red test is enough when it matches several",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "cases.every((c) => c.status === \"passed\")",
+    "to": "cases.some((c) => c.status === \"passed\")"
+  },
+  {
+    "id": "RJ38",
+    "what": "RELE-12 J4 — no relevo-judge run yet is not pending",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "new Set([null, \"action_required\"])",
+    "to": "new Set([\"action_required\"])"
+  },
+  {
+    "id": "RJ39",
+    "what": "RELE-12 J4 — a cancelled relevo-judge run is not FAULT job_cancelled",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "new Set([\"cancelled\", \"stale\"])",
+    "to": "new Set([\"stale\"])"
+  },
+  {
+    "id": "RJ40",
+    "what": "RELE-12 J4 — a report of another head_sha is read",
+    "file": "src/desk/judge/report.ts",
+    "from": "if (!report.success || report.data.head_sha !== headSha) return null;",
+    "to": "if (!report.success) return null;"
+  },
+  {
+    "id": "RJ41",
+    "what": "RELE-12 J4 — a report with fewer than 3 runs is read",
+    "file": "src/desk/judge/report.ts",
+    "from": "runs: z.array(ReportRunSchema).length(JUDGE_RUNS),",
+    "to": "runs: z.array(ReportRunSchema).min(1),"
+  },
+  {
+    "id": "RJ42",
+    "what": "RELE-12 J4 — 1 of 3 is red_still_red instead of unstable_green",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "if (green === 0) return { reason: \"red_still_red\"",
+    "to": "if (green <= 1) return { reason: \"red_still_red\""
+  },
+  {
+    "id": "RJ43",
+    "what": "RELE-12 J4 — 2 of 3 passes",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "if (green === JUDGE_RUNS) return \"pass\";",
+    "to": "if (green >= 2) return \"pass\";"
+  },
+  {
+    "id": "RJ44",
+    "what": "RELE-12 J4 — a report without the red test is red_still_red instead of FAULT no_test_report",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "  if (report.runs.every((run) => !run.load_error && matches(run).length === 0)) {\n    return fault(\"no_test_report\", \"the report does not contain the red test\");\n  }\n",
+    "to": ""
+  },
+  {
+    "id": "RJ45",
+    "what": "RELE-12 report — no cap on the cases of a run",
+    "file": "src/desk/judge/report.ts",
+    "from": "z.array(ReportCaseSchema).max(MAX_REPORT_CASES)",
+    "to": "z.array(ReportCaseSchema)"
+  },
+  {
+    "id": "RJ46",
+    "what": "RELE-12 report — no cap on a title",
+    "file": "src/desk/judge/report.ts",
+    "from": "const Title = z.string().max(MAX_TITLE_CHARS);",
+    "to": "const Title = z.string();"
+  },
+  {
+    "id": "RJ47",
+    "what": "RELE-12 report — no cap on the raw text before parsing",
+    "file": "src/desk/judge/report.ts",
+    "from": "if (raw === null || raw.length > MAX_REPORT_CHARS) return null;",
+    "to": "if (raw === null) return null;"
+  },
+  {
+    "id": "RJ48",
+    "what": "RELE-12 J5 — skipped and neutral are not red",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "  conclusion !== \"success\" && !WAITING",
+    "to": "  conclusion !== \"success\" && conclusion !== \"skipped\" && conclusion !== \"neutral\" && !WAITING"
+  },
+  {
+    "id": "RJ49",
+    "what": "RELE-12 J5 — red on head_sha and green on main is FAULT base_red instead of ci_red",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "  if (ours !== undefined) return { reason: \"ci_red\", detail: `check not green on head_sha: ${ours}` };\n",
+    "to": ""
+  },
+  {
+    "id": "RJ50",
+    "what": "RELE-12 J5 — base_red reads another branch than main",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "checks.conclusions(unit.repo, \"main\", reds)",
+    "to": "checks.conclusions(unit.repo, \"master\", reds)"
+  },
+  {
+    "id": "RJ51",
+    "what": "RELE-12 J5 — a check with no run yet passes",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "return names.some((name) => WAITING.has(conclusion(name))) ? \"pending\" : \"pass\";",
+    "to": "return \"pass\";"
+  },
+  {
+    "id": "RJ52",
+    "what": "RELE-12 J5 — a cancelled check passes",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "  if (cancelled !== undefined) return fault(\"job_cancelled\", `check cancelled: ${cancelled}`);\n",
+    "to": ""
+  },
+  {
+    "id": "RJ53",
+    "what": "RELE-12 — J5 runs before J4, so a red J5 decides over a red J4",
+    "file": "src/desk/judge/judge.ts",
+    "from": "    [\"J4\", () => redStep(p.unit, p.head_sha, deps.checks)],\n    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],",
+    "to": "    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],\n    [\"J4\", () => redStep(p.unit, p.head_sha, deps.checks)],"
+  },
+  {
+    "id": "RJ54",
+    "what": "RELE-12 I8 — a push during judging is not noticed",
+    "file": "src/desk/judge/judge.ts",
+    "from": "if (pr?.headSha !== p.head_sha) {",
+    "to": "if (pr === null) {"
+  },
+  {
+    "id": "RJ55",
+    "what": "RELE-12 — the J4-J5 deadline is past 60 min",
+    "file": "src/desk/judge/tick.ts",
+    "from": "export const JUDGE_DEADLINE_MS = 60 * 60_000;",
+    "to": "export const JUDGE_DEADLINE_MS = 61 * 60_000;"
+  },
+  {
+    "id": "RJ56",
+    "what": "RELE-12 — the J4-J5 deadline comes before 60 min",
+    "file": "src/desk/judge/tick.ts",
+    "from": "now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS",
+    "to": "now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS - 120_000"
+  },
+  {
+    "id": "RJ57",
+    "what": "RELE-12 — ports that never answer never reach runner_lost",
+    "file": "src/desk/judge/tick.ts",
+    "from": "const undecided = judgement === null || waiting(judgement);",
+    "to": "const undecided = judgement !== null && waiting(judgement);"
+  },
+  {
+    "id": "RJ58",
+    "what": "RELE-12 — a port that throws on one submission stops the pass for the others",
+    "file": "src/desk/judge/tick.ts",
+    "from": "  try {\n    return await withLimit(judgeLater(p, deps), limitMs);\n  } catch {\n    // The forge or CI could not be reached, or not in time: not decided, tried again on the next pass.\n    return null;\n  }",
+    "to": "  return withLimit(judgeLater(p, deps), limitMs);"
+  },
+  {
+    "id": "RJ59",
+    "what": "RELE-12 — the loop starts a pass while the last one still runs",
+    "file": "src/desk/judge/tick.ts",
+    "from": "    if (inFlight) return;\n",
+    "to": ""
+  },
+  {
+    "id": "RJ60",
+    "what": "RELE-12 — runner_lost always lands on J4, even when J4 passed and J5 waits",
+    "file": "src/desk/judge/judge.ts",
+    "from": "?.step ?? \"J4\";",
+    "to": "&& false ? \"J5\" : \"J4\";"
+  },
+  {
+    "id": "RH89",
+    "what": "RELE-12 — a server with a judge never runs the poller",
+    "file": "src/http/server.ts",
+    "from": "  if (deps.judge !== undefined) server.on(\"close\", startJudgeLoop(deps.store, deps.judge, deps.clock));\n",
+    "to": ""
+  },
+  {
+    "id": "RH90",
+    "what": "RELE-12 H9 — the refused I12 release says the wrong thing",
+    "file": "src/http/lease-handlers.ts",
+    "from": "  if (result.error === \"judging\") return failure(\"bad_request\", \"a submission of this lease is being judged: wait for its verdict\");\n",
+    "to": ""
+  },
+  {
+    "id": "DS61",
+    "what": "RELE-12 — J4-J5 green stays on the poller's list",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "WHERE s.judged = 1 AND s.verdict IS NULL AND NOT ${J5_PASSED}",
+    "to": "WHERE s.judged = 1 AND s.verdict IS NULL"
+  },
+  {
+    "id": "DS62",
+    "what": "RELE-12 — a second verdict overwrites the first",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "if (row === undefined || !stillPending(db, row)) return;",
+    "to": "if (row === undefined) return;"
+  },
+  {
+    "id": "DS63",
+    "what": "RELE-12 — the store records ACCEPTED before J6",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "  if ((verdict as string | null) === \"ACCEPTED\") throw new Error(\"no path before J6 records ACCEPTED\");\n",
+    "to": ""
+  },
+  {
+    "id": "DS64",
+    "what": "RELE-12 — the second FAULT moves a withdrawn unit to needs_review",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (heldBy(db, lease)) setUnitState(db, lease.unit_id, \"needs_review\");",
+    "to": "  setUnitState(db, lease.unit_id, \"needs_review\");"
+  },
+  {
+    "id": "DS65",
+    "what": "RELE-12 — the first FAULT does not give the unit back to its lease",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "if (verdicts(db, row, \"FAULT\") < MAX_FAULTS) return giveBack(db, row);",
+    "to": "if (verdicts(db, row, \"FAULT\") < MAX_FAULTS) return;"
+  },
+  {
+    "id": "DS66",
+    "what": "RELE-12 — a FAULT spends one of the 3 submissions",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": ".filter((s) => s.verdict !== \"FAULT\").length >= MAX_SUBMISSIONS",
+    "to": ".length >= MAX_SUBMISSIONS"
+  },
+  {
+    "id": "DS67",
+    "what": "RELE-12 — the second FAULT does not send the unit to needs_review",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "export const MAX_FAULTS = 2;",
+    "to": "export const MAX_FAULTS = 3;"
+  },
+  {
+    "id": "DS68",
+    "what": "RELE-12 — the second FAULT leaves the lease live",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (lease.status === \"live\") endLease(db, lease, \"needs_review\", now);\n",
+    "to": ""
+  },
+  {
+    "id": "DS69",
+    "what": "RELE-12 — needs_review gives a cooldown",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "('out_of_time', 'other', 'rejected')",
+    "to": "('out_of_time', 'other', 'rejected', 'needs_review')"
+  },
+  {
+    "id": "DS70",
+    "what": "RELE-12 — needs_review adds to the I14 streak",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (lease === undefined) return;\n  if (lease.status",
+    "to": "  if (lease === undefined) return;\n  db.prepare(\"INSERT INTO handles (handle, streak) VALUES (?, 1) ON CONFLICT(handle) DO UPDATE SET streak = streak + 1\").run(lease.handle);\n  if (lease.status"
+  },
+  {
+    "id": "DS71",
+    "what": "RELE-12 — precision counts FAULT as rejected",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "COALESCE(SUM(verdict = 'REJECTED'), 0) AS rejected",
+    "to": "COALESCE(SUM(verdict IN ('REJECTED', 'FAULT')), 0) AS rejected"
+  },
+  {
+    "id": "DS72",
+    "what": "RELE-12 — the third REJECTED does not end the lease",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "export const MAX_REJECTED = 3;",
+    "to": "export const MAX_REJECTED = 4;"
+  },
+  {
+    "id": "DS73",
+    "what": "RELE-12 — the third REJECTED leaves no attempt in failed_attempts",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  recordAttempt(db, lease.unit_id, { lease_id: lease.id, handle, model, harness, reason: \"rejected\", ...nothing, at });\n",
+    "to": ""
+  },
+  {
+    "id": "DS74",
+    "what": "RELE-12 — a lease ended by its third REJECTED gives no cooldown",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "('out_of_time', 'other', 'rejected')",
+    "to": "('out_of_time', 'other')"
+  },
+  {
+    "id": "DS75",
+    "what": "RELE-12 H9 — an I12 release while a submission judges takes the unit out",
+    "file": "src/desk/store/lease-ops.ts",
+    "from": "  if (OUT_OF_CIRCULATION.has(request.reason) && isJudging(db, lease.unit_id)) return { error: \"judging\" };\n",
+    "to": ""
+  },
+  {
+    "id": "DS76",
+    "what": "RELE-12 — a version-2 file is not migrated",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "    if (version === 2) db.exec(V2_TO_V3);\n",
+    "to": ""
+  },
+  {
+    "id": "DS77",
+    "what": "RELE-12 — J1-J3 do not stamp judged_at, so the deadline starts at the epoch",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": ").run(now, bound,",
+    "to": ").run(null, bound,"
+  },
+  {
+    "id": "DS78",
+    "what": "RELE-12 — a version-2 judged row keeps judged_at null",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "UPDATE submissions SET judged_at = created_at WHERE judged = 1;",
+    "to": "SELECT 1;"
+  },
+  {
+    "id": "RJ61",
+    "what": "RELE-12 fix 1 H1 — a red check whose run on main has not finished is FAULT base_red",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "  if (!reds.every((name) => isRed(onMain[name] ?? null))) return \"pending\";\n",
+    "to": ""
+  },
+  {
+    "id": "RJ62",
+    "what": "RELE-12 fix 1 — ci_red only when every red check is green on main",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "const ours = reds.find((name) => onMain[name] === \"success\");",
+    "to": "const ours = reds.every((name) => onMain[name] === \"success\") ? reds[0] : undefined;"
+  },
+  {
+    "id": "RJ63",
+    "what": "RELE-12 fix 1 — a pull request the forge no longer knows goes on to J4",
+    "file": "src/desk/judge/judge.ts",
+    "from": "if (pr?.headSha !== p.head_sha) {",
+    "to": "if (pr !== null && pr.headSha !== p.head_sha) {"
+  },
+  {
+    "id": "RJ64",
+    "what": "RELE-12 fix 1 — a report case takes unknown keys",
+    "file": "src/desk/judge/report.ts",
+    "from": "    status: z.enum([\"passed\", \"failed\", \"skipped\"]),\n  })\n  .strict();",
+    "to": "    status: z.enum([\"passed\", \"failed\", \"skipped\"]),\n  });"
+  },
+  {
+    "id": "RJ65",
+    "what": "RELE-12 fix 1 (seguridad) — a port that never answers holds the pass for ever",
+    "file": "src/desk/judge/tick.ts",
+    "from": "return await withLimit(judgeLater(p, deps), limitMs);",
+    "to": "return await judgeLater(p, deps);"
+  },
+  {
+    "id": "RJ66",
+    "what": "RELE-12 fix 1 (seguridad) — a record that throws stops the pass for the others",
+    "file": "src/desk/judge/tick.ts",
+    "from": "    try {\n      await judgeOne(pass, p);\n    } catch {\n      process.stderr.write(\"relevo-desk: a verdict could not be recorded; the next pass retries\\n\");\n    }",
+    "to": "    await judgeOne(pass, p);"
+  },
+  {
+    "id": "DS79",
+    "what": "RELE-12 fix 1 H2 — a lease that lapses while its unit is judged is charged as a lapse",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "    if (isJudging(db, lease.unit_id)) {\n      db.prepare(\"UPDATE leases SET end_reason = ? WHERE id = ?\").run(DEFERRED_LAPSE, lease.id);\n      continue;\n    }\n",
+    "to": ""
+  },
+  {
+    "id": "DS80",
+    "what": "RELE-12 fix 1 — the second FAULT on a lease that already ended leaves the unit in circulation",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (lease === undefined) return;\n  if (lease.status",
+    "to": "  if (lease === undefined || lease.status !== \"live\") return;\n  if (lease.status"
+  },
+  {
+    "id": "DS81",
+    "what": "RELE-12 fix 2 H5 — a REJECTED forgives the lapse deferred while judging",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, true, now);",
+    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, false, now);"
+  },
+  {
+    "id": "DS82",
+    "what": "RELE-12 fix 2 — a FAULT charges the lapse deferred while judging",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
+    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
+  },
+  {
+    "id": "DS83",
+    "what": "RELE-12 fix 2 — a deferred lapse is charged again by every REJECTED on the lease",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "  db.prepare(\"UPDATE leases SET end_reason = NULL WHERE id = ?\").run(lease.id);\n",
+    "to": ""
+  },
+  {
+    "id": "DS84",
+    "what": "RELE-12 fix 2 H3 — the third REJECTED on a lease that is no longer live counts for nothing",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "if (lease === undefined || verdicts(db, row, \"REJECTED\") < MAX_REJECTED) return;",
+    "to": "if (lease?.status !== \"live\" || verdicts(db, row, \"REJECTED\") < MAX_REJECTED) return;"
+  },
+  {
+    "id": "DS85",
+    "what": "RELE-12 fix 2 — the third REJECTED on a dead lease gives no cooldown from the verdict",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "    db.prepare(\"UPDATE leases SET end_reason = 'rejected', ended_at = ? WHERE id = ?\").run(now, lease.id);\n",
+    "to": ""
+  },
+  {
+    "id": "DS86",
+    "what": "RELE-12 fix 2 — the third REJECTED on a lapsed lease marks it first, so its deferred lapse is never charged",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, true, now);\n  thirdRejected(db, row, now);",
+    "to": "  thirdRejected(db, row, now);\n  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
+  },
+  {
+    "id": "DS87",
+    "what": "RELE-12 fix 2 — unit_cooldowns counts a rejected end only on a released lease",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  WHERE end_reason IN ('out_of_time', 'other', 'rejected');",
+    "to": "  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other', 'rejected');"
+  },
+  {
+    "id": "DS88",
+    "what": "RELE-12 fix 3 H6 — a submission on the sender's dead lease is stored and judged",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  if (ended !== null) return ended;\n",
+    "to": ""
+  },
+  {
+    "id": "DS89",
+    "what": "RELE-12 fix 3 H6 — a verdict moves a unit another lease holds now",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  return other === undefined;",
+    "to": "  return true;"
+  },
+  {
+    "id": "DS90",
+    "what": "RELE-12 fix 3 H6 — the third REJECTED rewrites how a released lease ended",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  else if (lease.status === \"expired\") {",
+    "to": "  else {"
+  },
+  {
+    "id": "DS91",
+    "what": "RELE-12 fix 3 H7 — a deferred lapse's cooldown starts at its expiry, over before its verdict",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "chargeLapse(db, lease, Math.max(lease.expires_at, now));",
+    "to": "chargeLapse(db, lease, lease.expires_at);"
   }
 ]

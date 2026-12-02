@@ -111,6 +111,10 @@ export class FakeChecks implements ChecksPort {
     this.calls += 1;
     return Object.fromEntries(names.map((n) => [n, this.red.has(n) ? "failure" : "success"]));
   }
+
+  async judgeReport(): Promise<string | null> {
+    return null;
+  }
 }
 
 export interface World extends IntakeDeps {

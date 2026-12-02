@@ -9,7 +9,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MAX_BLOB_BYTES, type ForgePort, type PullRequestFacts } from "../../../src/desk/ports.js";
+import { JUDGE_REPORT_SCHEMA } from "../../../src/desk/judge/report.js";
+import { MAX_BLOB_BYTES, type ChecksPort, type ForgePort, type PullRequestFacts } from "../../../src/desk/ports.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { unitFixture } from "../store/helpers.js";
 
@@ -158,5 +159,48 @@ export class FakeForge implements ForgePort {
 
   open(url: string, author: string, headSha: string, repo = "javiercervilla/relief"): void {
     this.prs.set(url, { author, repo, headSha });
+  }
+}
+
+type ReportCase = { file: string; ancestorTitles: string[]; title: string; status: "passed" | "failed" | "skipped" };
+
+/** One case of the example unit's red test (`RED`, its test_id), with `status`. */
+export function redCase(status: ReportCase["status"] = "passed", file = RED): ReportCase {
+  const titles = unitFixture(1).red_test.test_id.split(" > ");
+  return { file, ancestorTitles: titles.slice(0, -1), title: titles.at(-1) ?? "", status };
+}
+
+/** A `relevo.judge-report/v1` of `head` whose 3 runs hold the red test with these statuses. */
+export function reportOf(head: string, statuses: Array<ReportCase["status"]> = ["passed", "passed", "passed"]): string {
+  const runs = statuses.map((status) => ({ load_error: false, cases: [redCase(status)] }));
+  return JSON.stringify({ schema: JUDGE_REPORT_SCHEMA, head_sha: head, runs });
+}
+
+/**
+ * Check runs and judge reports per commit (or branch), as the test sets them. A commit with nothing
+ * set has every check green and a 3/3 report; `down` makes every call throw.
+ */
+export class FakeJudgeChecks implements ChecksPort {
+  /** `<sha or branch> <check name>` → conclusion; a missing key reads `success`. */
+  readonly conclusionsBy = new Map<string, string | null>();
+  readonly reports = new Map<string, string | null>();
+  down = false;
+  calls: string[] = [];
+
+  set(ref: string, name: string, conclusion: string | null): this {
+    this.conclusionsBy.set(`${ref} ${name}`, conclusion);
+    return this;
+  }
+
+  async conclusions(_repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
+    if (this.down) throw new Error("checks unreachable");
+    this.calls.push(sha);
+    const key = (n: string) => `${sha} ${n}`;
+    return Object.fromEntries(names.map((n) => [n, this.conclusionsBy.has(key(n)) ? (this.conclusionsBy.get(key(n)) ?? null) : "success"]));
+  }
+
+  async judgeReport(_repo: string, sha: string): Promise<string | null> {
+    if (this.down) throw new Error("checks unreachable");
+    return this.reports.has(sha) ? (this.reports.get(sha) ?? null) : reportOf(sha);
   }
 }

@@ -82,10 +82,18 @@ describe("submit", () => {
     expect("error" in result ? result.error : result.submission.unit).toBeNull();
   });
 
-  it("a lapsed lease is not live: no unit", () => {
+  it("the same key repeated after the lease lapsed (a 500 first) holds nothing: no unit, the unit stays open", () => {
+    idOf(submit("alice", sha(1), { key: "lapsed-repeat-1" }));
     h.clock.advance(16);
-    const result = submit();
-    expect("error" in result ? result.error : result.submission.unit).toBeNull();
+    const again = submit("alice", sha(1), { key: "lapsed-repeat-1" });
+    expect("error" in again ? again.error : again.submission.unit).toBeNull();
+    expect(store.unit("U-relief-0001")?.state).toBe("open");
+  });
+
+  // RELE-12 fix round 3 (H6): the sender's own dead lease takes no submission at all.
+  it("a lapsed lease of the sender's takes no submission: lease_gone, nothing stored", () => {
+    h.clock.advance(16);
+    expect(submit()).toEqual({ error: "lease_gone", reason: "lease_lost" });
   });
 
   it("a 4th submission on the lease is refused, and the cap is per sender", () => {

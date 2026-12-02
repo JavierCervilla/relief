@@ -2,7 +2,8 @@
  * Adversarial pass, round 4, on `holdForVerdict` (RELE-11, H7): once J1-J3 pass the unit is
  * `submitted`, and a unit whose submission is judging must not reach another agent by any ordering
  * of release, beat, lapse, repeat or a second submission; nor may the hold move a unit that left the
- * lease while the judge worked. `it.fails` is an open finding; `it` is a probe the desk held.
+ * lease while the judge worked. `it.fails` is an open finding; `it` is a probe the desk held. The
+ * first finding (H9) is closed in RELE-12: an I12 release is refused while a submission judges.
  */
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +14,9 @@ import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
 import { UnitSchema } from "../../src/desk/unit.js";
-import { buildRepo, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
+import type { JudgeDeps } from "../../src/desk/judge/judge.js";
+import { judgeTick } from "../../src/desk/judge/tick.js";
+import { buildRepo, FakeJudgeChecks, PR_URL, reportOf, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp, type Answer } from "./helpers.js";
 
 const PR_8 = "https://github.com/javiercervilla/relief/pull/8";
@@ -45,6 +48,8 @@ class GatedForge implements ForgePort {
 
 let built: Built;
 let forge: GatedForge;
+let checks: FakeJudgeChecks;
+let judgeDeps: JudgeDeps;
 let desk: DeskHttp;
 let alice = "";
 let lease = "";
@@ -55,8 +60,9 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(async () => {
   forge = new GatedForge();
-  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge };
-  desk = await DeskHttp.start(undefined, judge);
+  checks = new FakeJudgeChecks();
+  judgeDeps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks };
+  desk = await DeskHttp.start(undefined, judgeDeps);
   for (const n of [1, 2, 3]) desk.store.seed(unitOf(built, n));
   alice = desk.agent("alice");
   lease = LeasedUnitSchema.parse((await desk.next(alice)).body).lease.id;
@@ -100,21 +106,37 @@ async function judging(): Promise<void> {
 }
 
 describe("A9 a judging unit must not reach another agent", () => {
-  // Finding: `releaseLease` with a reason that takes the unit out of circulation (`test_wrong`,
-  // `spec_ambiguous`, `missing_dependency`, `env_broken`) calls `unpublish` without asking
-  // `isJudging`: the judging unit goes to `proposed`. When the human looks and re-approves it (the
-  // test was right), `promoteReady` opens it and bob takes it while alice's submission still judges.
-  it.fails("release test_wrong after J1-J3, then the human re-approves: bob does not get the judging unit", async () => {
+  // H9 (closed in RELE-12): a release with a reason that takes the unit out of circulation
+  // (`test_wrong`, `spec_ambiguous`, `missing_dependency`, `env_broken`) used to `unpublish` the
+  // judging unit; re-approved by the human, `promoteReady` opened it and bob took it while alice's
+  // submission still judged. The promise: bob never gets a unit being judged.
+  it.each(["test_wrong", "spec_ambiguous", "missing_dependency", "env_broken"])(
+    "release %s while a submission judges: 400, the unit stays submitted, nothing to re-approve, bob does not get it",
+    async (reason) => {
+      await judging();
+      const refused = await release(reason);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toBe("a submission of this lease is being judged: wait for its verdict");
+      expect(state()).toBe("submitted");
+      const unit = UnitSchema.parse(desk.store.unit(U1));
+      const approval = {
+        decision_ref: "cmx0000000000000000000099",
+        approved_by: "human-session",
+        approved_at: "2026-12-01T09:00:00.000Z",
+        approved_hash: approvalHash(unit),
+      };
+      expect(desk.store.publish(U1, approval)).toEqual({ error: "not_proposed" });
+      expect(await bobsUnits()).not.toContain(U1);
+    },
+  );
+
+  it("after the verdict, the same release test_wrong takes the unit out of circulation", async () => {
     await judging();
+    checks.reports.set(built.heads.good, reportOf(built.heads.good, ["failed", "failed", "failed"]));
+    await judgeTick(desk.store, judgeDeps, desk.clock.now());
+    expect(state()).toBe("leased");
     expect((await release("test_wrong")).status).toBe(200);
-    const unit = UnitSchema.parse(desk.store.unit(U1));
-    const approval = {
-      decision_ref: "cmx0000000000000000000099",
-      approved_by: "human-session",
-      approved_at: "2026-12-01T09:00:00.000Z",
-      approved_hash: approvalHash(unit),
-    };
-    expect(desk.store.publish(U1, approval)).toMatchObject({ published: true });
+    expect(state()).toBe("proposed");
     expect(await bobsUnits()).not.toContain(U1);
   });
 

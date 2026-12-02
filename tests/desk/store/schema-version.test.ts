@@ -68,6 +68,36 @@ describe("store schema version", () => {
     check.close();
   });
 
+  it("a version-2 file (before judged_at) is brought up to the current version, with its data", () => {
+    const path = join(dir, "v2.db");
+    const at = new Date("2026-12-01T10:00:00.000Z");
+    const before = new SqliteDeskStore({ path, clock: () => at });
+    before.seed(unitFixture(1));
+    const lease = before.next({ handle: "alice", idempotencyKey: "v2-key-1", request: {}, agent: { model: "m", harness: "h" } });
+    const request = { lease_id: lease.lease?.id ?? "", pr_url: "https://github.com/a/b/pull/1", head_sha: "1".repeat(40) };
+    const sent = before.submit({ handle: "alice", idempotencyKey: "v2-submit-1", request });
+    if ("error" in sent) throw new Error(sent.error);
+    const steps = (["J1", "J2", "J3", "J4", "J5", "J6"] as const).map((step) => ({ step, status: step < "J4" ? ("pass" as const) : ("pending" as const) }));
+    before.recordJudgement(sent.submission.id, { verdict: null, reason: null, steps });
+    before.close();
+    // Version 2 had no judged_at, and its view did not count a lease ended by `rejected`.
+    const raw = new DatabaseSync(path);
+    raw.exec(`ALTER TABLE submissions DROP COLUMN judged_at; DROP VIEW unit_cooldowns;
+      CREATE VIEW unit_cooldowns AS SELECT handle, unit_id, at FROM lapses UNION ALL
+      SELECT handle, unit_id, ended_at AS at FROM leases WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
+      PRAGMA user_version = 2`);
+    raw.close();
+    const store = new SqliteDeskStore({ path, clock: () => at });
+    expect(store.pendingVerdicts()).toEqual([expect.objectContaining({ id: sent.submission.id, judgedAt: at.getTime() })]);
+    expect(store.unit("U-relief-0001")?.state).toBe("submitted");
+    store.close();
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    const check = new DatabaseSync(path);
+    const view = check.prepare("SELECT sql FROM sqlite_master WHERE name = 'unit_cooldowns'").get() as { sql: string };
+    check.close();
+    expect(view.sql).toContain("'rejected'");
+  });
+
   it("a store from a newer desk is refused", () => {
     const path = join(dir, "new.db");
     open(path).close();

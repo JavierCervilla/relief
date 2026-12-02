@@ -9,6 +9,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import type { JudgeDeps } from "../desk/judge/judge.js";
+import { startJudgeLoop } from "../desk/judge/tick.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
 import { agentContext, caller, type TokenAuthority } from "./auth.js";
 import { readJsonBody } from "./body.js";
@@ -23,7 +24,10 @@ export interface DeskHttpDeps {
   join: Join;
   /** The rate limiter's clock; the store keeps its own. */
   clock: () => Date;
-  /** The judge's ports; without them `submit` answers 503 and stores nothing. */
+  /**
+   * The judge's ports; without them `submit` answers 503 and stores nothing. With them the server
+   * also runs the judge's poller (J4-J5) until it closes, on `clock`.
+   */
   judge?: JudgeDeps;
 }
 
@@ -93,11 +97,13 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpD
 export function createDeskHttpServer(deps: DeskHttpDeps): Server {
   const limiter = new RateLimiter();
   const options = { requestTimeout: REQUEST_TIMEOUT_MS, headersTimeout: HEADERS_TIMEOUT_MS };
-  return createServer(options, (req, res) => {
+  const server = createServer(options, (req, res) => {
     handle(req, res, deps, limiter).catch((error: unknown) => {
       if (res.headersSent) return void res.destroy();
       if (isBusy(error)) return send(res, failure("unavailable", "the desk is busy", { retryAfterS: BUSY_RETRY_S }));
       return sendInternalError(res);
     });
   });
+  if (deps.judge !== undefined) server.on("close", startJudgeLoop(deps.store, deps.judge, deps.clock));
+  return server;
 }

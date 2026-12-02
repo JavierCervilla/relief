@@ -1,8 +1,8 @@
 /**
- * The judge, rungs J1-J3 (design doc RELE-4 §4): a pipeline in order, all on the one `head_sha` of
- * the submission (I8), where the first red rung decides (`REJECTED` with its reason) and the rungs
- * after it are `skipped`. When J1-J3 pass, J4-J6 (red test, checks, adversarial pass: RELE-12,
- * RELE-13) stay `pending` and the submission keeps judging, with no verdict.
+ * The judge (design doc RELE-4 §4): a pipeline in order, all on the one `head_sha` of the
+ * submission (I8), where the first red rung decides (`REJECTED` or `FAULT` with its reason) and the
+ * rungs after it are `skipped`. J1-J3 run at submit (`judge`); when they pass, J4-J6 stay `pending`
+ * and the poller (`tick.ts`) runs J4-J5 on each pass (`judgeLater`). J6 (RELE-13) stays `pending`.
  *
  * FAULT vs REJECTED: none of the contract's FAULT reasons (base_red, runner_lost, job_cancelled,
  * no_test_report, red_not_reproducible) fits a failure of J1-J3's own machinery, so a forge that
@@ -12,11 +12,13 @@
  */
 
 import type { DeskConfig } from "../config.js";
-import type { ForgePort, GitPort } from "../ports.js";
-import type { Judgement, SubmissionCase, SubmissionResponse } from "../store/desk-store.js";
+import type { ChecksPort, ForgePort, GitPort } from "../ports.js";
+import type { Judgement, PendingVerdict, SubmissionCase, SubmissionResponse } from "../store/desk-store.js";
 import type { Unit } from "../unit.js";
+import { checksStep } from "./checks-step.js";
 import { leaseStep } from "./lease-step.js";
-import type { Red } from "./red.js";
+import { fault, type Fault, type LaterOutcome, type Red } from "./red.js";
+import { redStep } from "./red-step.js";
 import { scopeStep } from "./scope-step.js";
 
 export interface JudgeDeps {
@@ -24,6 +26,8 @@ export interface JudgeDeps {
   config: DeskConfig;
   git: GitPort;
   forge: ForgePort;
+  /** J4 and J5: check runs and the `relevo-judge` report, always read on the submission's head_sha. */
+  checks: ChecksPort;
 }
 
 type Step = SubmissionResponse["steps"][number];
@@ -31,14 +35,17 @@ type StepName = Step["step"];
 
 const LATER: readonly StepName[] = ["J4", "J5", "J6"];
 
-function rejected(passed: readonly StepName[], failed: StepName, red: Red): Judgement {
-  const order: readonly StepName[] = ["J1", "J2", "J3", ...LATER];
-  const after = order.slice(order.indexOf(failed) + 1);
+const ORDER: readonly StepName[] = ["J1", "J2", "J3", ...LATER];
+const EARLY: readonly StepName[] = ["J1", "J2", "J3"];
+
+function rejected(passed: readonly StepName[], failed: StepName, red: Red | Fault): Judgement {
+  const after = ORDER.slice(ORDER.indexOf(failed) + 1);
   const steps: Step[] = [
     ...passed.map((step): Step => ({ step, status: "pass" })),
     { step: failed, status: "fail", detail: red.detail },
     ...after.map((step): Step => ({ step, status: "skipped" })),
   ];
+  if ("fault" in red) return { verdict: "FAULT", reason: red.fault, steps };
   return { verdict: "REJECTED", reason: red.reason, steps };
 }
 
@@ -59,4 +66,54 @@ export async function judge(c: SubmissionCase, deps: JudgeDeps): Promise<Judgeme
   if (scope !== null) return rejected(["J1", "J2"], "J3", scope);
   const passed: Step[] = (["J1", "J2", "J3"] as const).map((step) => ({ step, status: "pass" }));
   return { verdict: null, reason: null, steps: [...passed, ...LATER.map((step): Step => ({ step, status: "pending" }))] };
+}
+
+/** J1-J3 passed and J4 onwards `pending` from `from` on: the submission keeps judging, no verdict. */
+function judging(from: StepName): Judgement {
+  const at = ORDER.indexOf(from);
+  const steps = ORDER.map((step, i): Step => ({ step, status: i < at ? "pass" : "pending" }));
+  return { verdict: null, reason: null, steps };
+}
+
+/** I8: the pull request still points at the submitted head, or the judge stops at J1. */
+export const HEAD_MOVED = "the pull request's head changed during judging: submit the new one";
+
+/**
+ * One pass of J4-J5 on a submission whose J1-J3 are recorded, in order, all on its `head_sha` (I8):
+ * the first red or FAULT decides, a `pending` stops the pass. First the forge is asked again: a pull
+ * request whose head moved since the submission is lease_invalid at J1. J4-J5 green is not
+ * ACCEPTED: J6 (RELE-13) stays pending and the submission keeps judging. The ports throw when they
+ * cannot be reached; the caller keeps the submission as it is.
+ */
+export async function judgeLater(p: PendingVerdict, deps: JudgeDeps): Promise<Judgement> {
+  const pr = await deps.forge.pullRequest(p.pr_url);
+  if (pr?.headSha !== p.head_sha) {
+    return rejected([], "J1", { reason: "lease_invalid", detail: pr === null ? "no such pull request" : HEAD_MOVED });
+  }
+  const steps: Array<[StepName, () => Promise<LaterOutcome>]> = [
+    ["J4", () => redStep(p.unit, p.head_sha, deps.checks)],
+    ["J5", () => checksStep(p.unit, p.head_sha, deps.checks)],
+  ];
+  const passed: StepName[] = [...EARLY];
+  for (const [step, run] of steps) {
+    const outcome = await run();
+    if (outcome === "pending") return judging(step);
+    if (outcome !== "pass") return rejected(passed, step, outcome);
+    passed.push(step);
+  }
+  return judging("J6");
+}
+
+/** Whether J4 or J5 still waits: the judgement of a pass that decided nothing. */
+export const waiting = (j: Judgement): boolean =>
+  j.steps.some((s) => (s.step === "J4" || s.step === "J5") && s.status === "pending");
+
+/**
+ * The deadline passed with J4 or J5 still waiting, or with the ports not answering (`null`): FAULT
+ * runner_lost on the first rung that waits (J4 when nothing answered).
+ */
+export function runnerLost(j: Judgement | null): Judgement {
+  const step = j?.steps.find((s) => (s.step === "J4" || s.step === "J5") && s.status === "pending")?.step ?? "J4";
+  const passed = ORDER.slice(0, ORDER.indexOf(step));
+  return rejected(passed, step, fault("runner_lost", "CI did not report on head_sha before the judge's deadline"));
 }

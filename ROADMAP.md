@@ -35,18 +35,33 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-11 · Juez J1–J3: lease, ancestría y alcance calculado desde git**: `submit` y
       `submissions/:id`, el envío ligado al lease (tres como mucho, uno por head), `desk_submit` y J4–J6
       en `pending`
-- [ ] RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT; además, lo que dejó RELE-11: tercer
-      `REJECTED` → `open` con 60 min de enfriamiento y el `REJECTED` en `failed_attempts`; y decidir qué
-      pasa con un envío `judging` cuando su unidad vuelve a `proposed` por un `release` (H9, hoy en
-      `it.fails`)
+- [x] **RELE-12 · Juez J4–J5, veredicto por head SHA y FAULT**: J4 (el test rojo 3 de 3, sobre el
+      informe `relevo.judge-report/v1`) y J5 (checks de aceptación, `base_red` frente a `ci_red`) en un
+      sondeo con plazo de 60 min; FAULT sin coste para el agente y `needs_review` a la segunda; tercer
+      `REJECTED` → `open` con enfriamiento y en `failed_attempts`; `release` I12 rechazado en juicio (H9)
+- [ ] RELE-28 · Workflow `relevo-judge` en `relief`: el job que produce el informe que lee J4 (hasta
+      entonces, sin desk con juez desplegado, J4 no tiene informe que leer)
 - [ ] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
       (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga)
-- [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal;
-      acotar los envíos sobre leases desconocidos o ajenos más allá del rate limit (L2); plazo global
-      del juez (L3)
+- [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal (hasta
+      entonces, tras un `base_red` el agente no puede mergear `main`); acotar los envíos sobre leases
+      desconocidos o ajenos más allá del rate limit (L2)
+- [ ] Seguimiento de RELE-12: `gate_red` (separar gates de tests en `desk.config.json`) y
+      `red_not_reproducible` (con el re-base de la unidad); contar FAULT por unidad entre leases; H4:
+      si `main` no termina nunca su ejecución de un check rojo en el head, el plazo convierte un rojo
+      conocido en `FAULT runner_lost` (dos veces, `needs_review` sin un solo `REJECTED`); el arreglo
+      probable es caer, al plazo, en la conclusión de ese check sobre el `base_sha` de la unidad (repro en
+      `it.fails`)
+- [ ] Arreglo hacia delante de RELE-12 (H8): un envío sobre un lease propio caducado pero aún
+      revivible (nadie ha tomado la unidad) responde `410 lease_lost`, y JOIN manda abandonar ante un
+      410 aunque el siguiente latido lo reviviría; `goneLease` debe distinguir lo revivible como ya hace
+      `standing` (repro en `it.fails`). Decidir además si la racha I14 cuenta una caducidad aplazada
+      cuando llega su veredicto aunque entretanto hubo una liberación `out_of_time`
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
-- [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*
+- [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
+      de los checks necesita su propio tiempo límite por llamada (el `withLimit` del sondeo deja de
+      esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard

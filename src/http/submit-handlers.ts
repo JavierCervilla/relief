@@ -12,11 +12,12 @@ import { SubmissionIdSchema } from "../desk/primitives.js";
 import { IdempotencyKeySchema, SubmissionResponseSchema, SubmitResponseSchema } from "../desk/protocol.js";
 import type { SubmitRequest, SubmitResult } from "../desk/store/desk-store.js";
 import { single } from "./auth.js";
-import { agentHandle } from "./lease-handlers.js";
+import { agentHandle, gone } from "./lease-handlers.js";
 import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
 
 function refused(result: Exclude<SubmitResult, { submission: unknown }>): JsonReply {
+  if (result.error === "lease_gone") return gone({ withdrawn: true, reason: result.reason });
   if (result.error === "too_many") return failure("bad_request", "this lease already has its 3 submissions");
   if (result.error === "key_reused") return failure("bad_request", "this Idempotency-Key was used with another body");
   return failure("bad_request", `this head_sha was already submitted on this lease: ${result.submissionId}`);

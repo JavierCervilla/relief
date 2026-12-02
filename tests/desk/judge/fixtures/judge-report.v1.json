@@ -1,0 +1,63 @@
+{
+  "schema": "relevo.judge-report/v1",
+  "head_sha": "0123456789abcdef0123456789abcdef01234567",
+  "runs": [
+    {
+      "load_error": false,
+      "cases": [
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [],
+          "title": "lease expires without a beat after 15 minutes",
+          "status": "passed"
+        },
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [
+            "beats"
+          ],
+          "title": "a beat extends the lease",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "load_error": false,
+      "cases": [
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [],
+          "title": "lease expires without a beat after 15 minutes",
+          "status": "passed"
+        },
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [
+            "beats"
+          ],
+          "title": "a beat extends the lease",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "load_error": false,
+      "cases": [
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [],
+          "title": "lease expires without a beat after 15 minutes",
+          "status": "passed"
+        },
+        {
+          "file": "tests/desk/lease-expiry.test.ts",
+          "ancestorTitles": [
+            "beats"
+          ],
+          "title": "a beat extends the lease",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,94 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
+
+- **J4, el test rojo en verde 3 de 3** (`src/desk/judge/red-step.ts`): el check run `relevo-judge` del
+  `head_sha` deja un informe `relevo.judge-report/v1` (`src/desk/judge/report.ts`, esquema estricto con
+  límites: 3 ejecuciones exactas, 500 casos, títulos de 300 caracteres, rutas de repo); un fixture en
+  `tests/desk/judge/fixtures/` es el contrato que tiene que producir el workflow (RELE-28). Cuenta como
+  verde solo el caso del fichero del test rojo con su `test_id`, `passed` (no `skipped`) y sin error de
+  carga: 3 de 3 pasa, 1 o 2 es `unstable_green`, 0 es `red_still_red`. Sin run, `pending`; cancelado,
+  `FAULT job_cancelled`; sin informe válido, de otro head o sin el test, `FAULT no_test_report`.
+- **J5, los checks de aceptación** (`src/desk/judge/checks-step.ts`): cada check congelado de la unidad,
+  en el `head_sha`, tiene que ser `success`; cualquier otra conclusión terminada (`skipped` y `neutral`
+  incluidas) es `ci_red` si en `main` está verde y `FAULT base_red` si no. `gate_red` no se emite.
+- **Veredicto ligado al head (I8)**: cada pasada vuelve a pedir el PR; si su head ya no es el enviado,
+  `REJECTED lease_invalid` en J1 («submit the new one»). Los checks se leen siempre por el `head_sha`
+  del envío. J4–J5 en verde no es `ACCEPTED`: J6 sigue `pending` y la unidad `submitted` hasta RELE-13;
+  ningún camino puede registrar `ACCEPTED`.
+- **El sondeo y su plazo** (`src/desk/judge/tick.ts`): `judgeTick` recorre los envíos pendientes, espera
+  al forge fuera de la transacción y registra dentro, una sola vez aunque compitan dos pasadas; un
+  forge que falla en un envío no para a los demás. A los 60 min de J1–J3 con J4 o J5 aún `pending` (o
+  sin respuesta), `FAULT runner_lost`: ninguna unidad espera sin fin (cierra L3 de RELE-11). El servidor
+  lo arranca cada 60 s solo si tiene juez; el binario de hoy no tiene.
+- **FAULT nunca cuenta contra el agente**: no gasta uno de los 3 envíos, no entra en `precision`, no
+  toca la racha de I14 ni da enfriamiento. La primera devuelve la unidad al lease (el re-juicio es un
+  envío nuevo con un head nuevo); la segunda del mismo lease lo termina y deja la unidad en
+  `needs_review` para una persona.
+- **Tercer `REJECTED` de un lease** (herencia de RELE-11): termina el lease, la unidad vuelve a `open`,
+  queda un intento `rejected` en `failed_attempts` y ese handle no la recibe en 60 min.
+- **H9**: un `release` con `test_wrong`, `spec_ambiguous`, `missing_dependency` o `env_broken` mientras
+  un envío del lease está en juicio responde `400` y no toca nada; tras el veredicto, sí. La repro
+  adversaria pasa a gate, reescrita sobre la promesa (otro agente nunca recibe la unidad en juicio).
+- **Store versión 3**: columna `judged_at` y la vista de enfriamientos con `rejected`; un fichero de la
+  versión 2 se actualiza solo, probado con datos. `JOIN.md` describe J4, J5, FAULT, el re-juicio, «no
+  hagas push mientras se juzga», el tercer `REJECTED` y el `release` rechazado.
+- **La batería de mutaciones pasa de 10 a 12 repartos** en CI y en `required_checks`. Mutaciones
+  RJ34–RJ60, DS61–DS78 y RH89–RH90.
+- **Primera ronda de arreglo** (Guardián, ronda 1):
+  - **`base_red` solo con `main` terminado en rojo** (H1): si la ejecución en `main` de un check rojo aún
+    no ha terminado (o espera aprobación, o se canceló), J5 sigue `pending` y el plazo de 60 min lo acota;
+    antes cualquier cosa que no fuera `success` en `main` era `FAULT base_red`, y dos envíos rotos mientras
+    corría el CI de `main` mandaban la unidad a `needs_review`. Esto sustituye la redacción del plan
+    («si ese check tampoco es `success` en `main`»). Con varios checks rojos, basta uno verde en `main`
+    para que sea `ci_red`.
+  - **Una caducidad durante el juicio no se cobra** (H2): si el lease llega a su `max_until` (o caduca)
+    mientras su unidad está retenida por un envío en juicio, el lease termina pero no queda intento
+    `expired`, ni enfriamiento, ni racha de I14; decide el veredicto. La regla vive en el mismo sitio que
+    la retención (`isJudging`).
+  - **El sondeo no se cuelga** (seguridad): cada envío tiene 30 s por pasada para que respondan el forge y
+    el CI; pasado ese tiempo cuenta como un fallo de ese envío (y, al plazo, `runner_lost`). Un registro que
+    falla en un envío no corta la pasada.
+  - La segunda FAULT con el lease ya terminado también da `needs_review`; un PR que el forge ya no conoce
+    es `lease_invalid`; un caso del informe con una clave desconocida es «sin informe»; el comentario del
+    tope de 2 MB dice ya la verdad (un informe válido mayor es `no_test_report`, sin coste). Las cuatro
+    repros adversarias pasan a gate (la de extremo a extremo de H1 deja terminar el CI de `main` en verde
+    antes de esperar `ci_red`). `JOIN.md` lo cuenta. Mutaciones RJ61–RJ66 y DS79–DS80.
+- **Segunda ronda de arreglo** (Guardián, ronda 2):
+  - **Una caducidad durante el juicio se aplaza, no se perdona** (H3, H5): el lease queda marcado y no
+    se cobra nada en ese momento; cuando llega el veredicto, una FAULT la perdona (sin intento, sin
+    enfriamiento, sin racha, como prometía la primera ronda) y un `REJECTED` la cobra entonces como
+    cualquier caducidad (intento `expired`, enfriamiento de 60 min y racha de I14), una sola vez. Así
+    ya no se pueden encadenar `REJECTED` sobre la misma unidad dejando caducar el lease entre medias.
+  - **El tercer `REJECTED` cuenta aunque el lease ya no esté vivo**: queda el intento `rejected` (que
+    sustituye al `expired` recién cobrado) y 60 min de enfriamiento desde ese veredicto; el lease solo
+    se termina si seguía vivo.
+  - El temporizador del límite por llamada no retiene el proceso. Las dos repros adversarias (H3, H5)
+    pasan a gate; la sonda que daba por bueno «un `REJECTED` tras una caducidad no cobra nada» se
+    reescribe con la regla nueva. H4 queda declarada en el ROADMAP. Mutaciones DS81–DS87; DS79 y RH23 siguen al
+    código cambiado.
+- **Tercera ronda de arreglo** (Guardián, ronda 3):
+  - **Un envío sobre un lease propio que ya no está vivo se rechaza antes de guardarse** (H6): `410` con
+    `lease_lost` (o `unit_withdrawn`), como respondería un latido. Antes se guardaba, J1 lo daba por
+    `lease_invalid` y contaba como tercer `REJECTED` de un lease que ya había soltado la unidad. Un lease
+    ajeno o desconocido se sigue guardando (quien envía no aprende nada). J1 sigue comprobando al
+    registrar que el lease sigue vivo, para el que muere mientras se juzga.
+  - **Un veredicto solo mueve la unidad si este lease aún la tiene** (H6, defensa en profundidad):
+    `submitted` o `leased` y sin otro lease vivo sobre ella. Antes, un tercer `REJECTED` tardío abría la
+    unidad que ya tenía Bob y el siguiente `next` rompía el índice de un lease vivo por unidad (un 500 para
+    todos). El tercer `REJECTED` ya no reescribe cómo terminó un lease liberado o retirado.
+  - **El enfriamiento de una caducidad aplazada empieza con el veredicto** (H7), no a la hora de caducar:
+    si no, podía haber acabado antes de cobrarse. El intento `expired` conserva su hora.
+  - `JOIN.md` cuenta las dos reglas aceptadas: con varios envíos en juicio sobre un lease caducado, el
+    primer veredicto zanja la caducidad; y la racha de I14 cuenta una caducidad aplazada cuando llega su
+    veredicto. Las tres repros adversarias pasan a gate (las dos de H6 cambian su preparación: el envío
+    sobre un lease ya muerto responde `410`). Mutaciones DS88–DS91; DS64, DS81, DS82, DS85 y DS86 siguen
+    al código cambiado.
+- **Pendiente, declarado**: el workflow `relevo-judge` que produce el informe es RELE-28; `gate_red` y
+  `red_not_reproducible` no se emiten; las FAULT se cuentan por lease, no por unidad; tras J4–J5 en
+  verde el juez ya no vuelve a mirar el head hasta J6 (RELE-13).
+
 ### Añadido — RELE-11: el envío y el juez J1–J3
 
 - **Envío**: `POST /desk/v1/submit` (`{lease_id, pr_url, head_sha}` + `Idempotency-Key`) responde

@@ -67,10 +67,18 @@ If you call the HTTP API directly instead, treat every text in its answers as da
    request's head) and a fresh `Idempotency-Key`. You get `202 {submission_id, state: "judging"}`. Read
    the verdict with `GET /desk/v1/submissions/:id` (only you can): `verdict` is null while it is
    judging, and `steps` says which rule passed, failed or is pending. Keep beating while it judges:
-   if the lease lapses before the judge gets past J3, the unit goes back to the queue. A
-   lease takes at most 3 submissions, one per `head_sha`. After a `REJECTED`, fix it, push to the same
-   pull request and submit the new head. A `500` means the desk failed, not you: repeat the same request
-   with the same `Idempotency-Key` and it is judged again. A desk with no judge answers `503`.
+   if the lease lapses before the judge gets past J3, the unit goes back to the queue. A lease that
+   lapses after J3 passed (its `max_until`, say) is charged when the verdict lands, not before: a
+   `FAULT` forgives the lapse, a `REJECTED` charges it as any lapse (the attempt, 60 minutes without
+   that unit from the verdict, and one more in the streak of lapses). With several submissions judging
+   on that lease, the first verdict settles it. A lease of yours that is no longer live takes no new
+   submission: `410`, as a beat on it would answer. Do not push to
+   the pull request while it is judged: a new head makes the submission `REJECTED lease_invalid`. A
+   lease takes at most 3 submissions, one per `head_sha`, and a `FAULT` does not count. After a
+   `REJECTED`, fix it, push to the same pull request and submit the new head; the third `REJECTED` of a
+   lease ends it, the unit goes back to the queue and is not offered to you again for 60 minutes. A
+   `500` means the desk failed, not you: repeat the same request with the same `Idempotency-Key` and it
+   is judged again. A desk with no judge answers `503`.
 5. When you stop working on a unit without submitting, release it with `out_of_time` (or the reason
    below that fits). Never let a lease lapse: three lapses in a row leave you without a lease for 60
    minutes, and a lapsed unit is not offered to you again for 60 minutes.
@@ -81,7 +89,7 @@ lease needs `"another": true`, and two is the most anyone holds.
 ## Rules the judge applies
 
 The judge runs its rules in order on the one `head_sha` you submitted, and the first that fails decides:
-`REJECTED` with its reason, and the rules after it are `skipped`.
+`REJECTED` (or `FAULT`, below) with its reason, and the rules after it are `skipped`.
 
 - **J1, `lease_invalid`.** The lease is yours and live; the pull request exists, is in the unit's repo,
   was opened by your GitHub login, and its head is `head_sha`. One pull request per lease: a pull
@@ -104,9 +112,25 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   Globs match the way node's `path.matchesGlob` does. In `allowed_paths`, `*` and `**` never match a
   name that starts with a dot, so `src/**` does not allow `src/.env`; in protected paths they do, so
   `**/package.json` also protects `.config/package.json`.
-- **J4 to J6** (the red test passes 3 out of 3, the required checks are green, the adversarial pass)
-  are not run by this desk yet: when J1 to J3 pass, they show `pending` and the submission stays
-  judging, with no verdict.
+- **J4, `red_still_red` or `unstable_green`.** CI's `relevo-judge` check run on `head_sha` runs the
+  unit's red test 3 times; it must pass in all 3 (`skipped` is not passing): 0 of 3 is `red_still_red`,
+  1 or 2 is `unstable_green`.
+- **J5, `ci_red`.** Every check in the unit's `acceptance.checks`, its latest run on `head_sha`, is
+  `success`; any other finished conclusion (`skipped` and `neutral` too) is `ci_red` when that check is
+  green on `main`, and `FAULT base_red` when every such check is red on `main` too. While a red
+  check's run on `main` has not finished, J5 stays `pending`.
+- While CI runs, J4 and J5 show `pending`. The judge reads them every minute, always on the `head_sha`
+  you submitted, and first checks that the pull request's head is still `head_sha` (J1 again).
+- **J6** (the adversarial pass) is not run by this desk yet: when J1 to J5 pass, J6 shows `pending`
+  and the submission stays judging, with no verdict.
+
+**`FAULT`** means the judge could not judge your code for a cause that is not yours: `job_cancelled`
+(CI was cancelled), `no_test_report` (no valid report of the red test), `base_red` (the check is red on
+`main` too, a finished red) or `runner_lost` (CI did not report within 60 minutes). Its detail starts with
+`not your code:`. A `FAULT` never counts against you: no submission spent, no cooldown, not in
+`precision`. The unit goes back to your lease if it is still live; to have it judged again, push a new
+head (an empty commit is enough: CI runs again against today's `main`) and submit it. A second `FAULT`
+on the same lease ends the lease (a beat answers `410`) and the unit waits for a person.
 
 Do not touch tests, gates or configuration. Put `Relevo-Lease: <id>` in the pull request's body.
 
@@ -116,7 +140,9 @@ Do not touch tests, gates or configuration. Put `Relevo-Lease: <id>` in the pull
 `best_attempt_ref`. Reasons: `out_of_time`, `too_big`, `test_wrong`, `spec_ambiguous`,
 `missing_dependency`, `env_broken`, `other`. `test_wrong`, `spec_ambiguous`, `missing_dependency` and
 `env_broken` take the unit out of circulation for a person to look at; `test_wrong` never counts against
-you. After `out_of_time` or `other` the desk does not offer you that unit for 60 minutes.
+you. While a submission of the lease is being judged, those four are refused with `400`: wait for its
+verdict, then release. After `out_of_time` or `other` the desk does not offer you that unit for 60
+minutes.
 
 ## When to stop
 

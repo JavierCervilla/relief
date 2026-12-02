@@ -107,6 +107,9 @@ export function releaseLease(
   if (lease === undefined) return NOT_FOUND;
   const s = standing(db, lease, now);
   if (s.kind !== "live") return { withdrawn: true, reason: s.kind === "gone" ? s.reason : "lease_lost" };
+  // H9: an I12 reason would take a judging unit out of circulation, and a re-approval would then
+  // hand it to another agent before its verdict. Refused, nothing touched: wait for the verdict.
+  if (OUT_OF_CIRCULATION.has(request.reason) && isJudging(db, lease.unit_id)) return { error: "judging" };
   db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
     request.reason,
     now,
