@@ -58,6 +58,12 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       410 aunque el siguiente latido lo reviviría; `goneLease` debe distinguir lo revivible como ya hace
       `standing` (repro en `it.fails`). Decidir además si la racha I14 cuenta una caducidad aplazada
       cuando llega su veredicto aunque entretanto hubo una liberación `out_of_time`
+- [ ] Arreglo hacia delante de RELE-28 (H4): en la copia limpia de cada caso, `node_modules` es un
+      enlace y git lo lista como sin seguimiento, así que un test rojo sobre el estado de git del repo
+      se rechazaría con el arreglo correcto (repro en `it.fails`). Además: un test que deje un
+      directorio de solo lectura podría impedir borrar la copia en el runner (usuario no root) y dejar
+      el juez sin informe; y con 46 casos el juez ya usa el 69 % de su plazo de 10 min, a vigilar en
+      el dogfood
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
