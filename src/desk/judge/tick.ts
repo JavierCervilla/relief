@@ -13,7 +13,7 @@
  */
 
 import { ADVERSARY_DELIVERY_MS, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
-import { adversarialStep, adversaryLost, disputed, type AdversarialDecision } from "./adversarial-step.js";
+import { adversarialStep, adversaryLost, type AdversarialDecision } from "./adversarial-step.js";
 import { judgeLater, runnerLost, waiting, type JudgeDeps } from "./judge.js";
 
 /** How long J4-J5 may wait for CI, counted from when J1-J3 were recorded. */
@@ -70,7 +70,8 @@ async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdv
   const decision = await adversarialOrNull(p, deps, limitMs);
   if (decision !== null) return store.recordAdversarial(p.id, decision.judgement, decision.repros);
   const limit = p.delivery === null ? ADVERSARY_DELIVERY_MS : ADVERSARY_DEADLINE_MS;
-  if (!disputed(p) && now.getTime() - p.j6Since >= limit) store.recordAdversarial(p.id, adversaryLost(p), []);
+  // A dispute has no deadline: the store writes nothing over it (recordAdversarial).
+  if (now.getTime() - p.j6Since >= limit) store.recordAdversarial(p.id, adversaryLost(p), []);
 }
 
 /** Runs `one` on every item, oldest first; an item whose record throws is left for the next pass. */

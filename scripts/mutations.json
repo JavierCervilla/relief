@@ -3731,13 +3731,6 @@
     "to": "export const ADVERSARY_DEADLINE_MS = 120 * 60_000;"
   },
   {
-    "id": "RJ88",
-    "what": "RELE-13 — an open dispute runs out of time",
-    "file": "src/desk/judge/tick.ts",
-    "from": "if (!disputed(p) && now.getTime() - p.j6Since >= limit)",
-    "to": "if (now.getTime() - p.j6Since >= limit)"
-  },
-  {
     "id": "RJ89",
     "what": "RELE-13 — the poller never runs J6",
     "file": "src/desk/judge/tick.ts",

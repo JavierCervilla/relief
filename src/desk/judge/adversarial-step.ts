@@ -142,6 +142,3 @@ export function adversaryLost(p: PendingAdversarial): Judgement {
   const why = p.delivery === null ? "the adversarial pass did not deliver in time" : "CI did not report on the repros before the judge's deadline";
   return rejected(BEFORE_J6, "J6", fault("runner_lost", why));
 }
-
-/** A repro of the submission waits for a person: J6 has no deadline then. */
-export const disputed = (p: PendingAdversarial): boolean => p.delivery?.repros.some((r) => r.status === "disputed") ?? false;
