@@ -201,6 +201,17 @@ describe("the third REJECTED of a lease", () => {
     expect(next(store, "alice").lease?.unit_id).toBe(U1);
   });
 
+  it("a J1 REJECTED landing long after a plain lapse (charged at its expiry): 60 min from that verdict", () => {
+    store.recordVerdict(judging(1), REJECTED);
+    store.recordVerdict(judging(2), REJECTED);
+    const third = submit(3);
+    if ("error" in third) throw new Error(third.error);
+    h.clock.advance(80);
+    store.recordJudgement(third.submission.id, { verdict: null, reason: null, steps: EARLY });
+    expect(store.submission("alice", third.submission.id)?.reason).toBe("lease_invalid");
+    expect(next(store, "alice").lease).toBeNull();
+  });
+
   it("on a lease released before it lands (out_of_time): the release keeps its own end and cooldown", () => {
     store.recordVerdict(judging(1), REJECTED);
     store.recordVerdict(judging(2), REJECTED);
