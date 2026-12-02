@@ -7,12 +7,15 @@
 import type { z } from "zod";
 
 import type {
+  AdversarialPendingSchema,
   BeatResponseSchema,
   GoneResponseSchema,
   LeaseSchema,
   NextRequestSchema,
   NextResponseSchema,
   ReleaseRequestSchema,
+  ReproClassSchema,
+  ReproDeliverySchema,
   StatusResponseSchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
@@ -28,6 +31,8 @@ export type ReleaseRequest = z.infer<typeof ReleaseRequestSchema>;
 export type StatusResponse = z.infer<typeof StatusResponseSchema>;
 export type SubmitRequest = z.infer<typeof SubmitRequestSchema>;
 export type SubmissionResponse = z.infer<typeof SubmissionResponseSchema>;
+export type ReproDelivery = z.infer<typeof ReproDeliverySchema>;
+export type AdversarialPending = z.infer<typeof AdversarialPendingSchema>;
 
 /** The lease is unknown, or belongs to another handle: the caller learns nothing about it. */
 export interface NotFound {
@@ -126,11 +131,12 @@ export type SubmitResult =
   | { error: "head_taken"; submissionId: string };
 
 /**
- * What the judge decided: REJECTED or FAULT with its reason, or still judging (null, null). No path
- * before J6 (RELE-13) can say ACCEPTED, so the type cannot carry it.
+ * What the judge decided: ACCEPTED, REJECTED or FAULT with its reason, or still judging (null, null).
+ * ACCEPTED is only built by `accepted` (judge.ts), with J1-J6 all `pass`, and only `recordAdversarial`
+ * stores it: `recordJudgement` and `recordVerdict` throw on it (RELE-13).
  */
 export interface Judgement {
-  verdict: "REJECTED" | "FAULT" | null;
+  verdict: "ACCEPTED" | "REJECTED" | "FAULT" | null;
   reason: SubmissionResponse["reason"];
   steps: SubmissionResponse["steps"];
 }
@@ -148,6 +154,81 @@ export interface PendingVerdict {
   unit: Unit;
   /** When J1-J3 were recorded (epoch ms, the store's clock): the judge's deadline counts from here. */
   judgedAt: number;
+}
+
+/** Design §4, J6: how long the adversarial pass has to deliver, from J4-J5 green (30 min + margin). */
+export const ADVERSARY_DELIVERY_MS = 45 * 60_000;
+/** The branch the adversary pushes a submission's repros to: `relevo-repro` runs on it. */
+export const reproBranch = (submissionId: string): string => `relevo/repros/${submissionId}`;
+
+export type ReproStatus = "pending" | "dropped" | "kept" | "disputed" | "dismissed";
+
+/** A repro of a delivery, as J6 reads it. */
+export interface StoredRepro {
+  id: string;
+  path: string;
+  test_id: string;
+  class: z.infer<typeof ReproClassSchema>;
+  status: ReproStatus;
+}
+
+/** A repro of the unit's ratchet: it broke an earlier submission and runs on every later one. */
+export interface KeptRepro {
+  id: string;
+  path: string;
+  test_id: string;
+  blob_id: string;
+  /** The submission whose delivery brought it (its branch is `relevo/repros/<submission_id>`). */
+  submission_id: string;
+}
+
+/** A submission waiting for J6 (J5 passed, no verdict): the second round of the poller. */
+export interface PendingAdversarial {
+  id: string;
+  handle: string;
+  pr_url: string;
+  head_sha: string;
+  unit: Unit;
+  /** When J4-J5 were recorded green (epoch ms): J6's deadlines count from here. */
+  j6Since: number;
+  /** null until the adversary delivers. */
+  delivery: { adversary: string; repro_commit: string | null; repros: StoredRepro[] } | null;
+  kept: KeptRepro[];
+}
+
+/** What the delivery handler checks a delivery against. */
+export interface AdversarialTarget {
+  id: string;
+  /** The sender, lower case. */
+  handle: string;
+  head_sha: string;
+  /** No verdict, J5 passed and its lease's unit known: the submission waits for the adversarial pass. */
+  waiting: boolean;
+  deliverBy: number;
+  unit: Unit | null;
+  kept: KeptRepro[];
+}
+
+export interface DeliverInput {
+  /** The adversary's login, lower case, from its token. */
+  adversary: string;
+  delivery: ReproDelivery;
+  /** The blob id of each new repro's path in `repro_commit`. */
+  blobs: Readonly<Record<string, string>>;
+}
+
+/**
+ * `recorded` the first time, `repeated` for the same delivery again (same adversary, commit and
+ * repros). Nothing is stored otherwise: `different` (another delivery already won), `own` (the
+ * adversary sent the submission), `late` (past `deliver_by`), `not_waiting` (the submission does not
+ * wait for J6 any more).
+ */
+export type DeliverResult = "recorded" | "repeated" | { error: "different" | "own" | "late" | "not_waiting" };
+
+/** What J6 decided about one new repro of a delivery. */
+export interface ReproDecision {
+  id: string;
+  status: "kept" | "disputed" | "dropped";
 }
 
 export interface DeskStore {
@@ -190,6 +271,24 @@ export interface DeskStore {
    * race record once). REJECTED and FAULT release the unit (`submit-ops.ts`); J4-J5 green keeps it.
    */
   recordVerdict(id: string, judgement: Judgement): void;
+  /**
+   * Adversary scope: the submissions waiting for a delivery and inside `deliver_by`, oldest first, at
+   * most 50, never the adversary's own.
+   */
+  adversarialPending(adversary: string): AdversarialPending;
+  /** The submission a delivery names, as the delivery handler checks it; null if unknown. */
+  adversarialTarget(submissionId: string): AdversarialTarget | null;
+  /** Records a delivery the handler checked against git, re-checking the submission's state. */
+  deliverRepros(input: DeliverInput): DeliverResult;
+  /** Submissions with J5 passed and no verdict: J6's work, oldest first. */
+  pendingAdversarial(): PendingAdversarial[];
+  /**
+   * Records what a pass of J6 decided, only while the submission waits for J6 (two passes that race
+   * record once). ACCEPTED, `adversarial_break` and a dispute (no verdict) need a delivery; ACCEPTED
+   * and a dispute are refused while a repro of the submission is disputed. Repro decisions apply to
+   * pending repros of the submission only. ACCEPTED ends the lease and accepts the unit.
+   */
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[]): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   close(): void;

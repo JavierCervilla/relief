@@ -1,0 +1,206 @@
+/**
+ * J6's side of the store (RELE-13): which submissions wait for the adversarial pass, its delivery,
+ * and recording what J6 decided. A submission waits for J6 while J5 passed and it has no verdict;
+ * the forge, CI and git are awaited outside the store, and each record re-checks that state in its
+ * own transaction.
+ */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import type { Unit } from "../unit.js";
+import {
+  ADVERSARY_DELIVERY_MS,
+  reproBranch,
+  type AdversarialPending,
+  type AdversarialTarget,
+  type DeliverInput,
+  type DeliverResult,
+  type Judgement,
+  type KeptRepro,
+  type PendingAdversarial,
+  type ReproDecision,
+  type StoredRepro,
+} from "./desk-store.js";
+import { readUnit } from "./lease-rows.js";
+import { reopenOrphans } from "./lease-rules.js";
+import { rowById, type SubmissionRow } from "./submit-ops.js";
+import { J5_PASSED } from "./verdict-ops.js";
+import { settleAccepted, settleFault, settleRejected } from "./verdict-rules.js";
+
+/** The most submissions one `adversarialPending` lists. */
+const MAX_PENDING = 50;
+const iso = (ms: number): string => new Date(ms).toISOString();
+
+interface WaitingRow {
+  id: string;
+  handle: string;
+  pr_url: string;
+  head_sha: string;
+  j6_since: number;
+  unit_id: string;
+}
+
+const WAITING_ROWS = `SELECT s.id, s.handle, s.pr_url, s.head_sha, s.j6_since, l.unit_id
+  FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
+  WHERE s.judged = 1 AND s.verdict IS NULL AND ${J5_PASSED}`;
+
+/** The unit's ratchet: its kept repros, oldest first. */
+function keptOf(db: DatabaseSync, unitId: string): KeptRepro[] {
+  return db
+    .prepare("SELECT id, path, test_id, blob_id, submission_id FROM repros WHERE unit_id = ? AND status = 'kept' ORDER BY rowid")
+    .all(unitId) as unknown as KeptRepro[];
+}
+
+function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
+  return db.prepare(`${WAITING_ROWS} AND s.id = ?`).get(id) as WaitingRow | undefined;
+}
+
+export function adversarialPendingOp(db: DatabaseSync, adversary: string, now: number): AdversarialPending {
+  const rows = db
+    .prepare(
+      `${WAITING_ROWS} AND s.handle != $adversary AND s.j6_since + $window > $now
+         AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
+       ORDER BY s.j6_since, s.rowid LIMIT $limit`,
+    )
+    .all({ adversary, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_PENDING }) as unknown as WaitingRow[];
+  const pending = rows.flatMap((r) => {
+    const unit = readUnit(db, r.unit_id);
+    if (unit === null) return [];
+    const kept = keptOf(db, r.unit_id).map((k) => ({
+      path: k.path,
+      test_id: k.test_id,
+      blob_id: k.blob_id,
+      branch: reproBranch(k.submission_id),
+    }));
+    const deliverBy = iso(r.j6_since + ADVERSARY_DELIVERY_MS);
+    const { id, pr_url, head_sha } = r;
+    return [{ submission_id: id, unit_id: unit.id, pr_url, head_sha, unit_commit: unit.unit_commit, deliver_by: deliverBy, branch: reproBranch(id), kept }];
+  });
+  return { pending };
+}
+
+export function adversarialTargetOp(db: DatabaseSync, id: string): AdversarialTarget | null {
+  const row = rowById(db, id);
+  if (row === undefined) return null;
+  const waiting = waitingRow(db, id);
+  const unit: Unit | null = waiting === undefined ? null : readUnit(db, waiting.unit_id);
+  const deliverBy = (waiting?.j6_since ?? 0) + ADVERSARY_DELIVERY_MS;
+  const kept = unit === null ? [] : keptOf(db, unit.id);
+  return { id, handle: row.handle, head_sha: row.head_sha, waiting: unit !== null, deliverBy, unit, kept };
+}
+
+interface DeliveryRow {
+  adversary: string;
+  repro_commit: string | null;
+}
+
+function deliveryOf(db: DatabaseSync, id: string): DeliveryRow | undefined {
+  return db.prepare("SELECT adversary, repro_commit FROM repro_deliveries WHERE submission_id = ?").get(id) as
+    | DeliveryRow
+    | undefined;
+}
+
+/** The new repros of a delivery, in a form two deliveries compare by. */
+function reproKey(repros: ReadonlyArray<{ path: string; test_id: string; class: string; claim: string }>): string {
+  const sorted = [...repros].sort((a, b) => (a.path < b.path ? -1 : 1));
+  return JSON.stringify(sorted.map((r) => [r.path, r.test_id, r.class, r.claim]));
+}
+
+function sameDelivery(db: DatabaseSync, stored: DeliveryRow, input: DeliverInput): boolean {
+  const { delivery } = input;
+  if (stored.adversary !== input.adversary || stored.repro_commit !== delivery.repro_commit) return false;
+  const repros = db
+    .prepare("SELECT path, test_id, class, claim FROM repros WHERE submission_id = ?")
+    .all(delivery.submission_id) as Array<{ path: string; test_id: string; class: string; claim: string }>;
+  return reproKey(repros) === reproKey(delivery.repros);
+}
+
+/** One delivery per submission: the first valid one wins, the same one again is answered the same. */
+export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, newId: () => string): DeliverResult {
+  const { delivery } = input;
+  const row = waitingRow(db, delivery.submission_id);
+  if (row === undefined) return { error: "not_waiting" };
+  if (row.handle === input.adversary) return { error: "own" };
+  const stored = deliveryOf(db, row.id);
+  if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
+  if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };
+  db.prepare("INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at) VALUES (?, ?, ?, ?)").run(
+    row.id,
+    input.adversary,
+    delivery.repro_commit,
+    now,
+  );
+  const insert = db.prepare(
+    `INSERT INTO repros (id, unit_id, submission_id, path, test_id, class, claim, blob_id, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+  );
+  for (const r of delivery.repros) {
+    const blob = input.blobs[r.path];
+    if (blob === undefined) throw new Error("a repro without its blob id");
+    insert.run(newId(), row.unit_id, row.id, r.path, r.test_id, r.class, r.claim, blob);
+  }
+  return "recorded";
+}
+
+function reprosOf(db: DatabaseSync, id: string): StoredRepro[] {
+  return db
+    .prepare("SELECT id, path, test_id, class, status FROM repros WHERE submission_id = ? ORDER BY rowid")
+    .all(id) as unknown as StoredRepro[];
+}
+
+export function pendingAdversarialOp(db: DatabaseSync): PendingAdversarial[] {
+  const rows = db.prepare(`${WAITING_ROWS} ORDER BY s.j6_since, s.rowid`).all() as unknown as WaitingRow[];
+  return rows.flatMap((r) => {
+    const unit = readUnit(db, r.unit_id);
+    if (unit === null) return [];
+    const stored = deliveryOf(db, r.id);
+    const delivery = stored === undefined ? null : { ...stored, repros: reprosOf(db, r.id) };
+    const { id, handle, pr_url, head_sha } = r;
+    return [{ id, handle, pr_url, head_sha, unit, j6Since: r.j6_since, delivery, kept: keptOf(db, r.unit_id) }];
+  });
+}
+
+const hasDispute = (db: DatabaseSync, id: string): boolean =>
+  db.prepare("SELECT 1 AS x FROM repros WHERE submission_id = ? AND status = 'disputed'").get(id) !== undefined;
+
+/** Whether this judgement may be written on a submission that waits for J6. */
+function admissible(db: DatabaseSync, id: string, judgement: Judgement): boolean {
+  const fromDelivery = judgement.verdict === "ACCEPTED" || judgement.verdict === null || judgement.reason === "adversarial_break";
+  if (fromDelivery && deliveryOf(db, id) === undefined) return false;
+  const closesDispute = judgement.verdict === "ACCEPTED" || judgement.verdict === null;
+  return !(closesDispute && hasDispute(db, id));
+}
+
+function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {
+  if (judgement.verdict === "ACCEPTED") settleAccepted(db, row, now);
+  else if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
+  else if (judgement.verdict === "FAULT") settleFault(db, row, now);
+}
+
+/**
+ * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
+ * verdict move the lease and the unit, in this one transaction. A repro kept by an
+ * `adversarial_break` joins the unit's ratchet here.
+ */
+export function recordAdversarialOp(
+  db: DatabaseSync,
+  id: string,
+  judgement: Judgement,
+  repros: readonly ReproDecision[],
+  now: number,
+): void {
+  const row = rowById(db, id);
+  if (row === undefined || waitingRow(db, id) === undefined || !admissible(db, id, judgement)) return;
+  db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
+    judgement.verdict,
+    judgement.reason,
+    JSON.stringify(judgement.steps),
+    id,
+  );
+  const decide = db.prepare(
+    "UPDATE repros SET status = ?, decided_at = ? WHERE id = ? AND submission_id = ? AND status = 'pending'",
+  );
+  for (const r of repros) decide.run(r.status, now, r.id, id);
+  settle(db, row, judgement, now);
+  reopenOrphans(db);
+}

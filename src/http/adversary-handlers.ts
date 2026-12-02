@@ -1,0 +1,45 @@
+/**
+ * The adversary's routes (RELE-13, J6): `GET /desk/v1/adversarial/pending` lists the submissions
+ * waiting for the adversarial pass, `POST /desk/v1/adversarial/repros` delivers its repros. Only the
+ * `adversary` scope reaches them, with no agent headers: the adversary follows its own skill, not
+ * JOIN.md. The delivery is checked against git here, synchronously, and stored only when every check
+ * passes; a commit the desk's clone lacks is `500` with nothing stored.
+ */
+
+import { checkDelivery } from "../desk/judge/repro-delivery.js";
+import { AdversarialPendingSchema, ReproDeliveryResponseSchema } from "../desk/protocol.js";
+import type { DeliverResult, ReproDelivery } from "../desk/store/desk-store.js";
+import { failure, json, type JsonReply } from "./reply.js";
+import type { HandlerContext } from "./route-types.js";
+
+const OWN = "you sent this submission: another adversary attacks it";
+
+/** The adversary's login, from its token record. Routes that call this admit the adversary scope only. */
+function adversaryHandle(ctx: HandlerContext): string {
+  if (ctx.who.scope !== "adversary") throw new Error("an adversary route was reached by another scope");
+  return ctx.who.handle;
+}
+
+export function adversarialPendingHandler(ctx: HandlerContext): JsonReply {
+  return json(200, ctx.store.adversarialPending(adversaryHandle(ctx)), AdversarialPendingSchema);
+}
+
+function delivered(result: DeliverResult): JsonReply {
+  if (result === "recorded" || result === "repeated") return json(202, { state: "judging" }, ReproDeliveryResponseSchema);
+  if (result.error === "own") return failure("forbidden_scope", OWN);
+  if (result.error === "different") return failure("bad_request", "this submission already has another delivery");
+  if (result.error === "late") return failure("bad_request", "past deliver_by: the delivery is closed");
+  return failure("bad_request", "the submission does not wait for the adversarial pass");
+}
+
+export async function reproDeliveryHandler(ctx: HandlerContext): Promise<JsonReply> {
+  if (ctx.judge === null) return failure("unavailable", "this desk has no judge configured: delivery is closed");
+  const adversary = adversaryHandle(ctx);
+  const delivery = ctx.body as ReproDelivery;
+  const target = ctx.store.adversarialTarget(delivery.submission_id);
+  if (target === null) return failure("bad_request", "no such submission");
+  if (target.handle === adversary.toLowerCase()) return failure("forbidden_scope", OWN);
+  const check = await checkDelivery(delivery, target, ctx.judge);
+  if ("problem" in check) return failure("bad_request", check.problem);
+  return delivered(ctx.store.deliverRepros({ adversary, delivery, blobs: check.blobs }));
+}

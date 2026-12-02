@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/16)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/16)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/18)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/18)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]"
   },
   {
     "id": "RC3",
@@ -1242,8 +1242,8 @@
     "id": "RH6",
     "what": "RELE-9 — an agent is rate-limited per token, so a second token doubles its budget",
     "file": "src/http/auth.ts",
-    "from": "record.scope === \"agent\" ? `agent:",
-    "to": "record.scope === \"nobody\" ? `agent:"
+    "from": "record.handle !== null ? `${record.scope}:${record.handle}`",
+    "to": "record.handle === \"nobody\" ? `${record.scope}:${record.handle}`"
   },
   {
     "id": "RH7",
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 3\"",
-    "to": "\"PRAGMA user_version = 4\""
+    "from": "\"PRAGMA user_version = 4\"",
+    "to": "\"PRAGMA user_version = 5\""
   },
   {
     "id": "RH84",
@@ -2831,8 +2831,8 @@
     "id": "RJ54",
     "what": "RELE-12 I8 — a push during judging is not noticed",
     "file": "src/desk/judge/judge.ts",
-    "from": "if (pr?.headSha !== p.head_sha) {",
-    "to": "if (pr === null) {"
+    "from": "  if (pr?.headSha === p.head_sha) return null;",
+    "to": "  if (pr !== null) return null;"
   },
   {
     "id": "RJ55",
@@ -2908,7 +2908,7 @@
     "id": "DS63",
     "what": "RELE-12 — the store records ACCEPTED before J6",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "  if ((verdict as string | null) === \"ACCEPTED\") throw new Error(\"no path before J6 records ACCEPTED\");\n",
+    "from": "  if (verdict === \"ACCEPTED\" && !(fromJ6 && allPass(steps))) throw new Error(\"ACCEPTED only from J6, with J1-J6 passed\");\n",
     "to": ""
   },
   {
@@ -3034,8 +3034,8 @@
     "id": "RJ63",
     "what": "RELE-12 fix 1 — a pull request the forge no longer knows goes on to J4",
     "file": "src/desk/judge/judge.ts",
-    "from": "if (pr?.headSha !== p.head_sha) {",
-    "to": "if (pr !== null && pr.headSha !== p.head_sha) {"
+    "from": "  if (pr?.headSha === p.head_sha) return null;",
+    "to": "  if (pr === null || pr.headSha === p.head_sha) return null;"
   },
   {
     "id": "RJ64",
@@ -3055,8 +3055,8 @@
     "id": "RJ66",
     "what": "RELE-12 fix 1 (seguridad) — a record that throws stops the pass for the others",
     "file": "src/desk/judge/tick.ts",
-    "from": "    try {\n      await judgeOne(pass, p);\n    } catch {\n      process.stderr.write(\"relevo-desk: a verdict could not be recorded; the next pass retries\\n\");\n    }",
-    "to": "    await judgeOne(pass, p);"
+    "from": "    try {\n      await one(item);\n    } catch {\n      process.stderr.write(\"relevo-desk: a verdict could not be recorded; the next pass retries\\n\");\n    }",
+    "to": "    await one(item);"
   },
   {
     "id": "DS79",

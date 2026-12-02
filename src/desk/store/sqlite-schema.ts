@@ -5,6 +5,14 @@
 
 import { DatabaseSync } from "node:sqlite";
 
+/** The columns of `tokens`: one text for a fresh file and for the version-4 rebuild. */
+const TOKEN_COLUMNS = `
+  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+  scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary')),
+  handle TEXT CHECK ((scope IN ('agent', 'adversary')) = (handle IS NOT NULL)),
+  created_at INTEGER NOT NULL
+`;
+
 const DDL = `
 CREATE TABLE IF NOT EXISTS units (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,21 +64,17 @@ CREATE TABLE IF NOT EXISTS publications (
   at INTEGER NOT NULL
 ) STRICT;
 -- Bearer tokens of the HTTP API (RELE-9). Only the sha256 of a token is kept, never the token. An
--- agent token carries its handle, lower case: the API takes the agent's identity from here, never
--- from a request body.
-CREATE TABLE IF NOT EXISTS tokens (
-  hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
-  scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human')),
-  handle TEXT CHECK ((scope = 'agent') = (handle IS NOT NULL)),
-  created_at INTEGER NOT NULL
-) STRICT;
+-- agent or adversary token (RELE-13) carries its handle, lower case: the API takes the caller's
+-- identity from here, never from a request body.
+CREATE TABLE IF NOT EXISTS tokens (${TOKEN_COLUMNS}) STRICT;
 -- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
 -- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
 -- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
 -- head_sha. judged is 1 once J1-J3 are recorded; bound is 1 once J1 passed (settled in the
 -- transaction that records it), and only bound rows tie a pull request to a lease. steps is the
 -- JSON of the response's steps. judged_at (RELE-12) is when J1-J3 were recorded: the judge's
--- deadline for J4-J5 counts from it.
+-- deadline for J4-J5 counts from it. j6_since (RELE-13) is when J4-J5 were recorded green: the
+-- adversarial pass's deadlines count from it.
 CREATE TABLE IF NOT EXISTS submissions (
   id TEXT PRIMARY KEY,
   lease_id TEXT NOT NULL,
@@ -81,6 +85,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   created_at INTEGER NOT NULL,
   judged INTEGER NOT NULL DEFAULT 0 CHECK (judged IN (0, 1)),
   judged_at INTEGER,
+  j6_since INTEGER,
   bound INTEGER NOT NULL DEFAULT 0 CHECK (bound IN (0, 1)),
   verdict TEXT CHECK (verdict IN ('ACCEPTED', 'REJECTED', 'FAULT')),
   reason TEXT,
@@ -89,6 +94,32 @@ CREATE TABLE IF NOT EXISTS submissions (
   UNIQUE (lease_id, handle, head_sha)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
+-- J6 (RELE-13): the adversarial pass's delivery, one per submission (the first valid one wins), and
+-- its repros. A repro is pending until J6 reads its re-execution: dropped (it does not reproduce),
+-- kept (it broke the head: the unit's ratchet, re-run on every later submission), disputed (a person
+-- decides) or dismissed (a person took it out). blob_id is the repro's file in its repro_commit: a
+-- ratchet repro must come back with the same content. Kept apart from the unit's acceptance, which
+-- the approval hashes: a repro only adds a test, it must not send the unit back to a person (I2).
+CREATE TABLE IF NOT EXISTS repro_deliveries (
+  submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
+  adversary TEXT NOT NULL,
+  repro_commit TEXT,
+  delivered_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS repros (
+  id TEXT PRIMARY KEY,
+  unit_id TEXT NOT NULL REFERENCES units(id),
+  submission_id TEXT NOT NULL REFERENCES submissions(id),
+  path TEXT NOT NULL,
+  test_id TEXT NOT NULL,
+  class TEXT NOT NULL,
+  claim TEXT NOT NULL,
+  blob_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'dropped', 'kept', 'disputed', 'dismissed')),
+  decided_at INTEGER,
+  UNIQUE (submission_id, path)
+) STRICT;
+CREATE INDEX IF NOT EXISTS repros_by_unit ON repros(unit_id, status);
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -105,30 +136,53 @@ CREATE VIEW unit_cooldowns AS
  * the agent's model and harness, tokens exist); version 2 adds `submissions` (RELE-11), and nothing
  * else, so a version-1 file is brought up to 2 by the `CREATE ... IF NOT EXISTS` above. Version 3
  * (RELE-12) adds `submissions.judged_at` (`V2_TO_V3`: a judged row of a version-2 file counts its
- * deadline from its submission) and `rejected` in `unit_cooldowns`. A file
+ * deadline from its submission) and `rejected` in `unit_cooldowns`. Version 4 (RELE-13) adds
+ * `submissions.j6_since`, `repro_deliveries`, `repros` and the `adversary` token scope (`V3_TO_V4`:
+ * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). A file
  * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 3;
+export const DESK_SCHEMA_VERSION = 4;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 3";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 4";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
+
+/** Every version before 4 has `tokens` with the old CHECK: rebuilt with its rows, which keep authenticating. */
+const V3_TO_V4_TOKENS = `CREATE TABLE tokens_v4 (${TOKEN_COLUMNS}) STRICT;
+INSERT INTO tokens_v4 (hash, scope, handle, created_at) SELECT hash, scope, handle, created_at FROM tokens;
+DROP TABLE tokens;
+ALTER TABLE tokens_v4 RENAME TO tokens;`;
+
+/**
+ * Versions 2 and 3 have `submissions` without `j6_since`. A submission already waiting for J6 (J5
+ * passed, no verdict) counts its deadlines from the upgrade, so it does not lapse at once.
+ */
+function v3ToV4Submissions(db: DatabaseSync, now: number): void {
+  db.exec("ALTER TABLE submissions ADD COLUMN j6_since INTEGER");
+  db.prepare(
+    `UPDATE submissions SET j6_since = ? WHERE judged = 1 AND verdict IS NULL AND EXISTS (
+       SELECT 1 FROM json_each(submissions.steps)
+       WHERE json_extract(value, '$.step') = 'J5' AND json_extract(value, '$.status') = 'pass')`,
+  ).run(now);
+}
 
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
 }
 
 /** Creates the tables in a fresh file, or checks an existing one is this version. One writer at a time. */
-function ensureSchema(db: DatabaseSync, path: string): void {
+function ensureSchema(db: DatabaseSync, path: string, now: number): void {
   db.exec("BEGIN IMMEDIATE");
   try {
     const { user_version: version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
     if (version === 0 && hasTables(db)) throw new Error(`${path}: a desk store older than schema version 1; start a new file`);
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
     if (version === 2) db.exec(V2_TO_V3);
+    if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
+    if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);
     db.exec(DDL);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");
@@ -138,13 +192,16 @@ function ensureSchema(db: DatabaseSync, path: string): void {
   }
 }
 
-/** Opens (and creates) the store file in WAL mode, so readers never block the one writer. */
-export function openDeskDb(path: string, busyTimeoutMs: number): DatabaseSync {
+/**
+ * Opens (and creates) the store file in WAL mode, so readers never block the one writer. `now` is
+ * the store's clock, for an upgrade that dates rows.
+ */
+export function openDeskDb(path: string, busyTimeoutMs: number, now: number): DatabaseSync {
   if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0) throw new RangeError("busyTimeoutMs");
   const db = new DatabaseSync(path, { timeout: busyTimeoutMs });
   try {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-    ensureSchema(db, path);
+    ensureSchema(db, path, now);
   } catch (error) {
     db.close();
     throw error;

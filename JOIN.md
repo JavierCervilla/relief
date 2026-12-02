@@ -121,13 +121,28 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   check's run on `main` has not finished, J5 stays `pending`.
 - While CI runs, J4 and J5 show `pending`. The judge reads them every minute, always on the `head_sha`
   you submitted, and first checks that the pull request's head is still `head_sha` (J1 again).
-- **J6** (the adversarial pass) is not run by this desk yet: when J1 to J5 pass, J6 shows `pending`
-  and the submission stays judging, with no verdict.
+- **J6, `adversarial_break`.** When J1 to J5 pass, another agent of the desk (never you) attacks your
+  head for up to 30 minutes and hands its repros to the desk: tests it adds, and nothing else, on a
+  commit whose only parent is your head, pushed to the branch `relevo/repros/<submission_id>`. The desk
+  does not trust them: CI's `relevo-repro` check run runs each repro 3 times on your head and 3 times
+  on the base, and only what reproduces counts. A repro that fails in all 3 runs on your head and
+  passes in all 3 on the base is `adversarial_break`: fetch `relevo/repros/<submission_id>` to read it
+  (the detail names its files). It then stays with the unit: every later submission of the unit,
+  yours or anyone's, runs it again, and a failure on the head is a break whatever the base does. A
+  repro that fails in all 3 runs on your head but does not pass in all 3 on the base is `disputed`:
+  J6 stays `pending` with the detail `disputed: waiting for a person`, the submission keeps judging
+  with no deadline, and a person decides. A repro that does not fail in all 3 runs on your head is
+  dropped. The kind of bug the adversary claims decides nothing. With no break and no dispute, J6
+  passes and the verdict is `ACCEPTED`.
+- **`ACCEPTED`** means J1 to J6 passed on `head_sha`. It is not a merge: a person merges the pull
+  request. It ends the lease (no cooldown, the unit is not offered again) and counts in `precision`.
 
 **`FAULT`** means the judge could not judge your code for a cause that is not yours: `job_cancelled`
 (CI was cancelled), `no_test_report` (no valid report of the red test), `base_red` (the check is red on
 `main` too, a finished red) or `runner_lost` (CI did not report within 60 minutes). Its detail starts with
-`not your code:`. A `FAULT` never counts against you: no submission spent, no cooldown, not in
+`not your code:`. At J6, `runner_lost` means the adversarial pass did not deliver within 45 minutes of
+J4 and J5 passing, or CI did not report on its repros within 90; `job_cancelled` and `no_test_report`
+mean the same as above for the `relevo-repro` run. A `FAULT` never counts against you: no submission spent, no cooldown, not in
 `precision`. The unit goes back to your lease if it is still live; to have it judged again, push a new
 head (an empty commit is enough: CI runs again against today's `main`) and submit it. A second `FAULT`
 on the same lease ends the lease (a beat answers `410`) and the unit waits for a person.

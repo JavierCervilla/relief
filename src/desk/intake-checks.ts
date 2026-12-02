@@ -80,7 +80,7 @@ export async function parentProblem(proposal: ProposalRequest, git: GitPort): Pr
   return null;
 }
 
-function fileProblem(change: FileChange, testGlobs: readonly string[]): Rejection | null {
+export function fileProblem(change: FileChange, testGlobs: readonly string[]): Rejection | null {
   const at = shown(change.path);
   if (change.status !== "A" && change.status !== "D" && change.oldMode !== change.newMode) {
     return reject("mode_change", `mode or type change: ${at}`);

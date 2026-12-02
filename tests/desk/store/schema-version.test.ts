@@ -19,6 +19,8 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const open = (path: string) => new SqliteDeskStore({ path, clock: () => new Date() });
+/** What version 4 (RELE-13) added on top of version 3, removed from a file to make it older. */
+const V4_ONLY = "DROP TABLE repros; DROP TABLE repro_deliveries; ALTER TABLE submissions DROP COLUMN j6_since;";
 const versionOf = (path: string) => {
   const raw = new DatabaseSync(path);
   const { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
@@ -80,9 +82,10 @@ describe("store schema version", () => {
     const steps = (["J1", "J2", "J3", "J4", "J5", "J6"] as const).map((step) => ({ step, status: step < "J4" ? ("pass" as const) : ("pending" as const) }));
     before.recordJudgement(sent.submission.id, { verdict: null, reason: null, steps });
     before.close();
-    // Version 2 had no judged_at, and its view did not count a lease ended by `rejected`.
+    // Version 2 had no judged_at, and its view did not count a lease ended by `rejected`. Nor had it
+    // what version 4 added (RELE-13).
     const raw = new DatabaseSync(path);
-    raw.exec(`ALTER TABLE submissions DROP COLUMN judged_at; DROP VIEW unit_cooldowns;
+    raw.exec(`${V4_ONLY} ALTER TABLE submissions DROP COLUMN judged_at; DROP VIEW unit_cooldowns;
       CREATE VIEW unit_cooldowns AS SELECT handle, unit_id, at FROM lapses UNION ALL
       SELECT handle, unit_id, ended_at AS at FROM leases WHERE status = 'released' AND end_reason IN ('out_of_time', 'other');
       PRAGMA user_version = 2`);
@@ -96,6 +99,64 @@ describe("store schema version", () => {
     const view = check.prepare("SELECT sql FROM sqlite_master WHERE name = 'unit_cooldowns'").get() as { sql: string };
     check.close();
     expect(view.sql).toContain("'rejected'");
+  });
+
+  it("a version-3 file (before J6) is brought up to version 4: tokens still authenticate, J6's clock starts at the upgrade", () => {
+    const path = join(dir, "v3.db");
+    const at = new Date("2026-12-01T10:00:00.000Z");
+    const before = new SqliteDeskStore({ path, clock: () => at });
+    before.seed(unitFixture(1));
+    const lease = before.next({ handle: "alice", idempotencyKey: "v3-key-1", request: {}, agent: { model: "m", harness: "h" } });
+    const request = { lease_id: lease.lease?.id ?? "", pr_url: "https://github.com/a/b/pull/1", head_sha: "1".repeat(40) };
+    const sent = before.submit({ handle: "alice", idempotencyKey: "v3-submit-1", request });
+    if ("error" in sent) throw new Error(sent.error);
+    const steps = (["J1", "J2", "J3", "J4", "J5", "J6"] as const).map((step) => ({ step, status: step < "J6" ? ("pass" as const) : ("pending" as const) }));
+    before.recordJudgement(sent.submission.id, { verdict: null, reason: null, steps: steps.map((s) => (s.step < "J4" ? s : { ...s, status: "pending" as const })) });
+    before.recordVerdict(sent.submission.id, { verdict: null, reason: null, steps });
+    before.close();
+    const tokens = new SqliteTokenStore({ path, clock: () => at });
+    const agent = tokens.mint("agent", "alice");
+    const reader = tokens.mint("reader");
+    tokens.close();
+    // Version 3: no J6 tables or column, and tokens with the three-scope CHECK.
+    const raw = new DatabaseSync(path);
+    raw.exec(`${V4_ONLY}
+      CREATE TABLE tokens_v3 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human')),
+        handle TEXT CHECK ((scope = 'agent') = (handle IS NOT NULL)), created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v3 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v3 RENAME TO tokens;
+      PRAGMA user_version = 3`);
+    raw.close();
+    const upgradedAt = new Date("2026-12-01T12:00:00.000Z");
+    const store = new SqliteDeskStore({ path, clock: () => upgradedAt });
+    expect(store.pendingAdversarial()).toEqual([expect.objectContaining({ id: sent.submission.id, j6Since: upgradedAt.getTime(), delivery: null })]);
+    store.close();
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    const after = new SqliteTokenStore({ path, clock: () => upgradedAt });
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    expect(after.authenticate(reader)).toEqual({ scope: "reader", handle: null });
+    expect(after.authenticate(after.mint("adversary", "eve"))).toEqual({ scope: "adversary", handle: "eve" });
+    after.close();
+  });
+
+  it("an upgrade leaves j6_since empty on a submission that does not wait for J6", () => {
+    const path = join(dir, "v3b.db");
+    const before = open(path);
+    before.seed(unitFixture(1));
+    const lease = before.next({ handle: "alice", idempotencyKey: "v3b-key-1", request: {}, agent: { model: "m", harness: "h" } });
+    const request = { lease_id: lease.lease?.id ?? "", pr_url: "https://github.com/a/b/pull/1", head_sha: "1".repeat(40) };
+    const sent = before.submit({ handle: "alice", idempotencyKey: "v3b-submit-1", request });
+    if ("error" in sent) throw new Error(sent.error);
+    const steps = (["J1", "J2", "J3", "J4", "J5", "J6"] as const).map((step) => ({ step, status: step < "J4" ? ("pass" as const) : ("pending" as const) }));
+    before.recordJudgement(sent.submission.id, { verdict: null, reason: null, steps });
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.exec(`${V4_ONLY} PRAGMA user_version = 3`);
+    raw.close();
+    open(path).close();
+    const check = new DatabaseSync(path);
+    expect(check.prepare("SELECT j6_since FROM submissions").get()).toEqual({ j6_since: null });
+    check.close();
   });
 
   it("a store from a newer desk is refused", () => {

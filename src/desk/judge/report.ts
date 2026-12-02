@@ -32,7 +32,7 @@ const ReportCaseSchema = z
   })
   .strict();
 
-const ReportRunSchema = z
+export const ReportRunSchema = z
   .object({ load_error: z.boolean(), cases: z.array(ReportCaseSchema).max(MAX_REPORT_CASES) })
   .strict();
 
@@ -47,7 +47,7 @@ export const JudgeReportSchema = z
 export type JudgeReport = z.infer<typeof JudgeReportSchema>;
 export type ReportRun = JudgeReport["runs"][number];
 
-function parseJson(raw: string): unknown {
+export function parseJson(raw: string): unknown {
   try {
     return JSON.parse(raw);
   } catch {

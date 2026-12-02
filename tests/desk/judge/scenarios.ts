@@ -203,4 +203,12 @@ export class FakeJudgeChecks implements ChecksPort {
     if (this.down) throw new Error("checks unreachable");
     return this.reports.has(sha) ? (this.reports.get(sha) ?? null) : reportOf(sha);
   }
+
+  /** `relevo.repro-report/v1` per `repro_commit`; none unless the test sets it. */
+  readonly reproReports = new Map<string, string>();
+
+  async reproReport(_repo: string, sha: string): Promise<string | null> {
+    if (this.down) throw new Error("checks unreachable");
+    return this.reproReports.get(sha) ?? null;
+  }
 }

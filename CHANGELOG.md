@@ -5,6 +5,51 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-13: el juez J6, el pase adversario re-ejecutado por el desk, y el primer `ACCEPTED`
+
+- **Scope `adversary`**: un token con handle (`desk-token --scope adversary --handle <login>`) que solo
+  acuña quien opera el desk. Dos rutas sin cabeceras de agente: `GET /desk/v1/adversarial/pending` (los
+  envíos con J4–J5 en verde, sin entrega y dentro de plazo, nunca los del propio adversario; como mucho
+  50, con su rama `relevo/repros/<submission_id>` y el trinquete de la unidad) y
+  `POST /desk/v1/adversarial/repros` (`relevo.desk.repros/v1`, con su ejemplo validado en
+  `docs/contracts/examples/ReproDelivery.json`). Un token `adversary` en una ruta de agente es `403`, y al
+  revés también. Límite de peticiones por handle, como los agentes.
+- **La entrega se valida contra el git del desk antes de guardar nada**: `repro_commit` con `head_sha`
+  como único padre, que solo **añade** ficheros de test normales (`100644`, sin binarios, dentro de
+  `test_globs`), exactamente las repros nuevas más las del trinquete, y cada una del trinquete con el
+  mismo blob que cuando entró. Una entrega por envío: la misma otra vez es `202`, otra distinta `400`. Un
+  envío propio es `403`; tarde, ajena al head o con cualquier otro fallo, `400` con el motivo; un commit
+  que el clon no tiene, `500` sin registrar nada.
+- **J6 en el sondeo**, sobre el informe `relevo.repro-report/v1` (fixture en
+  `tests/desk/judge/fixtures/repro-report.v1.json`, el contrato de RELE-29) del run `relevo-repro` sobre
+  `repro_commit`. Primero I8 (un push es `REJECTED lease_invalid`). Una repro reproduce si falla en las 3
+  ejecuciones del head; es verde en base si pasa en las 3 de la base. Rotura (`REJECTED
+  adversarial_break`, y la repro pasa al trinquete) solo con base verde y head rojo, o con una repro del
+  trinquete que vuelve a fallar; lo que reproduce sin base verde es `disputed` (J6 sigue `pending`, sin
+  plazo, a la espera de una persona); lo demás se descarta. Sin roturas ni disputas, `ACCEPTED`. La clase
+  que declara el adversario se guarda pero no decide. Un run cancelado es `FAULT job_cancelled`; sin
+  informe válido, o con una base que no es ancestro del head, `FAULT no_test_report`.
+- **Plazos de J6**, desde J4–J5 en verde (`j6_since`): sin entrega a los 45 min, `FAULT runner_lost`; con
+  la conclusión o el informe aún esperando a los 90 min, también.
+- **`ACCEPTED` (cambia el invariante de RELE-12)**: solo sale de J6, con J1–J6 en `pass` sobre el mismo
+  head re-chequeado en esa pasada, con una entrega registrada y sin disputa abierta. Solo lo construye
+  `accepted()`; `recordJudgement` y `recordVerdict` lo rechazan siempre, y `recordAdversarial` comprueba
+  entrega, J5 y disputas en la misma transacción. La unidad pasa a `accepted` si el lease la sigue
+  teniendo; el lease termina (`accepted`) sin enfriamiento, la caducidad aplazada se perdona, la racha
+  I14 vuelve a 0 y cuenta en `precision`. `ACCEPTED` no es un merge: lo mergea una persona (RELE-17).
+- **El trinquete vive fuera de `approved_hash`** (tabla `repros`): una repro guardada no devuelve la
+  unidad a `proposed`.
+- **Store en la versión 4**: `submissions.j6_since` (los envíos que ya esperaban J6 cuentan desde la
+  subida), `repro_deliveries`, `repros` y `tokens` reconstruida con el scope `adversary` (los tokens
+  existentes siguen autenticando). Subida probada con datos desde la versión 3.
+- **Puertos con fakes**: `ChecksPort.reproReport` y `GitPort.blobId` (con implementación real sobre
+  `git rev-parse <commit>:<path>`). Los adaptadores reales y la credencial son de RELE-22.
+- `JOIN.md` explica J6, las disputas, dónde ver la repro que te rompió, las FAULT de J6 y que `ACCEPTED`
+  no es merge (cambia su sha: quien siga el viejo recibe `409 join_outdated`). JSON Schema del contrato
+  con los tipos nuevos.
+- La batería de mutaciones pasa de 16 a 18 repartos (el más lento tardó 8m48s, el 59 %, y RELE-13 añade
+  unas 45 mutaciones): `ci.yml`, `required_checks`, `RC1`/`RC2` y el fixture de A11 se mueven juntos.
+
 ### Añadido — RELE-28: el workflow `relevo-judge`, que produce el informe de J4
 
 - **`.github/workflows/relevo-judge.yml`**: un job `relevo-judge` en cada `pull_request` (nunca

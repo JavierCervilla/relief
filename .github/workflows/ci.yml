@@ -42,7 +42,7 @@ jobs:
         run: node scripts/smoke-desk.mjs
 
   mutations:
-    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/16)
+    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/18)
     runs-on: ubuntu-latest
     # Rompe la implementación una vez por mutación y comprueba que los tests lo cazan. Una suite en verde
     # no dice nada por sí sola: este job es lo que convierte "N tests pasan" en "N tests protegen algo".
@@ -55,12 +55,14 @@ jobs:
     # so N = 8; with N = 8 shard 1 took 10m12s (68 %) at the end of RELE-11, so N = 10; with N = 10 the
     # slowest shard took 8m30s (57 %) and RELE-12 adds 46 mutations (about 9m30s, past 60 %), so N = 12;
     # with N = 12 shard 1 took 9m38s (64 %) at the end of RELE-12, so N = 14; with N = 14
-    # three shards took 9m13s-9m25s (62 %) in RELE-28, so N = 16.
+    # three shards took 9m13s-9m25s (62 %) in RELE-28, so N = 16; with N = 16 the slowest shard took
+    # 8m48s (59 %) at the end of RELE-28 and RELE-13 adds about 45 mutations (about 9m35s, past
+    # 60 %), so N = 18.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -73,8 +75,8 @@ jobs:
         # cuente «suite en rojo» como «mutación cazada» es ella misma borrable sin que nada se entere.
         if: matrix.shard == 1
         run: node scripts/mutate.mjs --self-test
-      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 16
-        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/16
+      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 18
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/18
 
   gates-honestos:
     name: Gate · los gates saben ponerse rojos

@@ -34,14 +34,15 @@ export function single(headers: DistinctHeaders, name: string): string | undefin
 export type Caller = TokenRecord & { rateKey: string };
 
 /**
- * The record of the presented bearer token, or null. An agent is counted under its handle, whatever
- * token it presents (see rate-limit.ts); another scope under its token's hash, never the token.
+ * The record of the presented bearer token, or null. An agent (or an adversary) is counted under its
+ * handle, whatever token it presents (see rate-limit.ts); another scope under its token's hash, never
+ * the token.
  */
 export function caller(headers: DistinctHeaders, tokens: TokenAuthority): Caller | null {
   const token = BEARER_RE.exec(single(headers, "authorization") ?? "")?.[1];
   const record = token === undefined ? null : tokens.authenticate(token);
   if (token === undefined || record === null) return null;
-  const rateKey = record.scope === "agent" ? `agent:${record.handle}` : `token:${hashToken(token)}`;
+  const rateKey = record.handle !== null ? `${record.scope}:${record.handle}` : `token:${hashToken(token)}`;
   return { ...record, rateKey };
 }
 

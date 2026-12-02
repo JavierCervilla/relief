@@ -1,18 +1,19 @@
 /**
- * What a REJECTED or a FAULT does to the lease and the unit (design doc RELE-4 §2, RELE-12). A
+ * What a verdict does to the lease and the unit (design doc RELE-4 §2, RELE-12, RELE-13). A
  * verdict only moves a unit that is still `submitted` (or `leased` on the same live lease): a unit the
  * person withdrew while the judge worked stays where it is.
  * - REJECTED gives the unit back to its live lease; the third REJECTED of a lease ends it.
  * - FAULT is never the agent's: no cooldown, no streak, no submission spent. The first of a lease
  *   gives the unit back like a REJECTED; the second ends the lease and leaves the unit for a person
  *   (`needs_review`).
+ * - ACCEPTED (J6) accepts the unit and ends the lease with no cooldown.
  */
 
 import type { DatabaseSync } from "node:sqlite";
 
 import { recordAttempt } from "./attempts.js";
 import { ownLease, setUnitState, unitState, type LeaseRow } from "./lease-rows.js";
-import { isJudging, settleDeferredLapse } from "./lease-rules.js";
+import { isJudging, resetStreak, settleDeferredLapse } from "./lease-rules.js";
 
 /** The submission a verdict lands on: its id, and the lease and sender it is bound to. */
 export interface Judged {
@@ -60,7 +61,7 @@ function heldBy(db: DatabaseSync, lease: LeaseRow): boolean {
   return other === undefined;
 }
 
-function endLease(db: DatabaseSync, lease: LeaseRow, reason: "rejected" | "needs_review", now: number): void {
+function endLease(db: DatabaseSync, lease: LeaseRow, reason: "rejected" | "needs_review" | "accepted", now: number): void {
   db.prepare("UPDATE leases SET status = 'released', end_reason = ?, ended_at = ? WHERE id = ?").run(
     reason,
     now,
@@ -102,4 +103,18 @@ export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
   if (lease === undefined) return;
   if (lease.status === "live") endLease(db, lease, "needs_review", now);
   if (heldBy(db, lease)) setUnitState(db, lease.unit_id, "needs_review");
+}
+
+/**
+ * ACCEPTED (J6): the unit is `accepted` if the lease still holds it; the live lease ends `released`
+ * with `end_reason = 'accepted'` (not in `unit_cooldowns`: no cooldown) and frees its I4 slot; a
+ * deferred lapse is forgiven; the I14 streak starts over, as after a release.
+ */
+export function settleAccepted(db: DatabaseSync, row: Judged, now: number): void {
+  settleDeferredLapse(db, row.handle, row.lease_id, false, now);
+  resetStreak(db, row.handle);
+  const lease = ownLease(db, row.handle, row.lease_id);
+  if (lease === undefined) return;
+  if (heldBy(db, lease)) setUnitState(db, lease.unit_id, "accepted");
+  if (lease.status === "live") endLease(db, lease, "accepted", now);
 }

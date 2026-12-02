@@ -64,13 +64,27 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       directorio de solo lectura podría impedir borrar la copia en el runner (usuario no root) y dejar
       el juez sin informe; y con 46 casos el juez ya usa el 69 % de su plazo de 10 min, a vigilar en
       el dogfood
-- [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
-- [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
+- [x] **RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk**: scope `adversary`
+      (cola de envíos y entrega `relevo.desk.repros/v1`, validada contra git: solo tests añadidos sobre
+      el head), J6 sobre el informe `relevo.repro-report/v1` (rotura solo con base 3/3 en verde y head
+      3/3 en rojo; lo demás que reproduce, `disputed`), trinquete de la unidad fuera de
+      `approved_hash`, plazos de 45 y 90 min y el primer `ACCEPTED`
+- [ ] RELE-29 · Workflow `relevo-repro` en `relief`: el job que produce el informe que lee J6 (las repros
+      añadidas por `repro_commit`, 3 veces en el head y 3 en la base, cada ejecución en su copia limpia)
+- [ ] RELE-30 · Decisiones humanas sobre las repros y trinquete visible: `GET /desk/v1/repros` y
+      `POST /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`), y las repros guardadas
+      visibles para el agente (REST vallado y `desk_unit`). Hasta entonces una disputa retiene la unidad
+      en `submitted` y solo `withdraw` la saca
+- [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar, el comentario
+      del veredicto en el PR y los `accepted` en `max_in_review` (I11)
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
       de los checks necesita su propio tiempo límite por llamada (el `withLimit` del sondeo deja de
       esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más; su
       `judgeReport` lee el artefacto `relevo-judge-report` del run `relevo-judge` del head (permiso
-      `actions: read` de solo lectura), descomprime el zip y devuelve el texto de `report.json`
+      `actions: read` de solo lectura), descomprime el zip y devuelve el texto de `report.json`; su
+      `reproReport` hace lo mismo con el artefacto `relevo-repro-report` del run `relevo-repro`; el clon
+      del desk hace `fetch` de `refs/heads/relevo/repros/*` además de las cabezas de PR; y el token
+      `adversary` de nuestro `qa-adversario` se acuña en el despliegue
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard
