@@ -5,6 +5,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-28: el workflow `relevo-judge`, que produce el informe de J4
+
+- **`.github/workflows/relevo-judge.yml`**: un job `relevo-judge` en cada `pull_request` (nunca
+  `pull_request_target`), con `permissions: contents: read`, sin secretos, acciones fijadas por sha,
+  `persist-credentials: false` y `timeout-minutes: 10`. Hace checkout del head del PR (no del commit de
+  merge) con la historia entera, para encontrar la base del merge. Los datos del PR llegan al script por
+  `env:`, nunca dentro de `run:`. No entra en `required_checks`: en `main` nunca tendría run.
+- **`.github/relevo/judge-run.mjs`** (Node 22, sin dependencias nuevas): los ficheros de test **añadidos**
+  entre la base del merge y el head (un renombrado cuenta como añadido; una ruta que empieza por `-` no
+  se ejecuta), `vitest run` 3 veces con el reporter JSON (90 s por ejecución) y la reducción a
+  `relevo.judge-report/v1` con el `head_sha` del PR y solo los casos de esos ficheros. Un fichero que
+  falla con mensaje, o una ejecución sin informe, es `load_error`. Sin tests añadidos no se ejecuta nada y
+  el informe lleva tres ejecuciones vacías (el juez lo lee como `FAULT no_test_report`).
+- **Una sola anotación `::notice`** con el JSON escapado (`%25`, `%0D`, `%0A`). El runner corta el mensaje
+  de una anotación a 4096 caracteres (`_maxIssueMessageLength` en `actions/runner`), así que un informe
+  más largo no se emite: el desk verá `no_test_report`, que no cuesta nada al agente.
+- **La salida del código del agente no llega al runner como comando**: las ejecuciones van entre
+  `::stop-commands::<token aleatorio>` y `::<token>::`, y vitest corre con un entorno mínimo (`PATH`,
+  `HOME`, `CI`). Riesgo aceptado A2: ese código sigue pudiendo falsificar el informe hasta el sandbox de
+  la fase 2.
+
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 
 - **J4, el test rojo en verde 3 de 3** (`src/desk/judge/red-step.ts`): el check run `relevo-judge` del

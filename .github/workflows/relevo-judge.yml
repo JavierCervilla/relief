@@ -1,0 +1,39 @@
+name: relevo-judge
+
+# The judge report the desk's J4 reads (RELE-28, contract in src/desk/judge/report.ts): the test
+# files the pull request adds, run three times, as one `::notice` annotation of the `relevo-judge`
+# check run on the PR head. It runs the agent's code, so it gets no secret and a read-only token.
+# Never `pull_request_target`: that one runs with the base repo's write token and secrets.
+# Not in desk.config.json's `required_checks`: it only runs on pull requests, never on `main`.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  relevo-judge:
+    name: relevo-judge
+    runs-on: ubuntu-latest
+    # Install plus three runs of a few files takes about a minute; each run is cut at 90 s, so even
+    # the worst case (about 5.5 minutes) stays under 60 % of the limit.
+    timeout-minutes: 10
+    steps:
+      # The commits ci.yml's `@v5` tags point to today, pinned: this job runs untrusted code.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The PR head itself, not the merge commit: the report names this sha. Full history so
+          # the script can find the merge base with the PR's base.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: Run the added tests three times and publish the judge report
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node .github/relevo/judge-run.mjs

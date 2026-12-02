@@ -39,8 +39,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       informe `relevo.judge-report/v1`) y J5 (checks de aceptación, `base_red` frente a `ci_red`) en un
       sondeo con plazo de 60 min; FAULT sin coste para el agente y `needs_review` a la segunda; tercer
       `REJECTED` → `open` con enfriamiento y en `failed_attempts`; `release` I12 rechazado en juicio (H9)
-- [ ] RELE-28 · Workflow `relevo-judge` en `relief`: el job que produce el informe que lee J4 (hasta
-      entonces, sin desk con juez desplegado, J4 no tiene informe que leer)
+- [x] **RELE-28 · Workflow `relevo-judge` en `relief`**: el job que produce el informe que lee J4 (los
+      tests añadidos por el PR, 3 veces, en una anotación `::notice` del head; solo `pull_request`,
+      `contents: read`, sin secretos, la salida del agente tras `::stop-commands::`)
 - [ ] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
       (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga)
 - [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal (hasta
