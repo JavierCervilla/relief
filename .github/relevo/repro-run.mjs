@@ -9,8 +9,8 @@
  * repros and the unit's ratchet. Every case runs alone, three times on the head (`repro_commit`) and
  * three times on the base, the merge base of `repro_commit` and `main` with the same files taken
  * from `repro_commit` and committed on top of it (`reproOnBase`). The isolation is judge-run.mjs's
- * (RELE-28), reused, not rewritten: one collection pass per file and one process per case, each in its own throwaway worktree with the
- * checkout's `node_modules` linked in and an empty `HOME` and `TMPDIR`, under `::stop-commands::`.
+ * (RELE-28), reused, not rewritten: one collection pass per file and one process per case, each in
+ * its own throwaway worktree with the checkout's `node_modules` linked in and an empty `HOME` and `TMPDIR`, under `::stop-commands::`.
  * Its residual risk is the same, and so is the accepted risk A2: the code can forge the report.
  *
  * A run names the files that failed to load (`load_errors`), never one flag for the run (H1). Each
