@@ -5,6 +5,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-32: CodeRabbit como revisor externo, solo consultivo
+
+- **`.coderabbit.yaml`**: una revisión por PR, cuando el PR sale de borrador (en paralelo a la CI
+  completa); ninguna en borrador ni en cada push. Perfil `chill`, en inglés, sin pedir cambios: comenta,
+  nunca bloquea un merge. No revisa `CHANGELOG.md`, `ROADMAP.md`, `docs/contracts/`, `docs/diagrams/`,
+  `scripts/mutations.json` ni `package-lock.json`. Sus hallazgos se reproducen en rojo antes de
+  arreglarse y se apuntan en el ledger del vault (T-537).
+
 ### Añadido — RELE-29: el workflow `relevo-repro`, que produce el informe de J6
 
 - **`.github/workflows/relevo-repro.yml`**: un job `relevo-repro` en cada `push` a `relevo/repros/**`
