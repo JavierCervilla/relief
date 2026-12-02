@@ -92,6 +92,42 @@ describe("a pass", () => {
   });
 });
 
+describe("a port or a record that misbehaves on one submission (fix round 1)", () => {
+  it("a forge that never answers is cut off at the call limit: the others are judged, and at 60 min it is runner_lost", async () => {
+    const hung = judging("alice", 1);
+    const fine = judging("bob", 2, PR_9, HEAD_2);
+    checks.set(HEAD_2, JUDGE_CHECK, "cancelled");
+    const real = forge.pullRequest.bind(forge);
+    forge.pullRequest = (url: string) => (url === PR_URL ? new Promise(() => undefined) : real(url));
+    const done = (limitMs: number) =>
+      Promise.race([judgeTick(store, deps, h.clock.now(), limitMs).then(() => true), new Promise((r) => setTimeout(() => r(false), 500))]);
+    expect(await done(20)).toBe(true);
+    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    h.clock.advance(60);
+    expect(await done(20)).toBe(true);
+    expect(verdict("alice", hung)).toBe("FAULT runner_lost");
+  });
+
+  it("a record that throws on one submission does not stop the pass", async () => {
+    const bad = judging("alice", 1);
+    const fine = judging("bob", 2, PR_9, HEAD_2);
+    checks.set(HEAD, JUDGE_CHECK, "cancelled").set(HEAD_2, JUDGE_CHECK, "cancelled");
+    const record = store.recordVerdict.bind(store);
+    const flaky = new Proxy(store, {
+      get: (target, key) =>
+        key === "recordVerdict"
+          ? (id: string, j: Judgement) => {
+              if (id === bad) throw new Error("bad row");
+              record(id, j);
+            }
+          : (Reflect.get(target, key, target) as () => unknown).bind(target),
+    });
+    await judgeTick(flaky, deps, h.clock.now());
+    expect(verdict("alice", bad)).toBe("judging");
+    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+  });
+});
+
 describe("the deadline: 60 min from J1-J3", () => {
   it("J4 still pending at 59 min keeps judging; at 60 min it is FAULT runner_lost on J4", async () => {
     const id = judging("alice", 1);

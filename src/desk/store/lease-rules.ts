@@ -66,6 +66,9 @@ export function expireLapsed(db: DatabaseSync, now: number): void {
     .all(now) as unknown as Lapsing[];
   for (const lease of lapsing) {
     db.prepare("UPDATE leases SET status = 'expired', ended_at = expires_at WHERE id = ?").run(lease.id);
+    // The lease ends, but a unit held by a judging submission was handed in on time: its verdict
+    // decides, and the agent is not charged a lapse (no attempt, no cooldown, no I14 streak).
+    if (isJudging(db, lease.unit_id)) continue;
     db.prepare("INSERT INTO lapses (lease_id, unit_id, handle, at) VALUES (?, ?, ?, ?)").run(
       lease.id,
       lease.unit_id,

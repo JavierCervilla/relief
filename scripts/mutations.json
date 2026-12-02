@@ -2859,8 +2859,8 @@
     "id": "RJ58",
     "what": "RELE-12 — a port that throws on one submission stops the pass for the others",
     "file": "src/desk/judge/tick.ts",
-    "from": "  try {\n    return await judgeLater(p, deps);\n  } catch {\n    // The forge or CI could not be reached: not decided, tried again on the next pass.\n    return null;\n  }",
-    "to": "  return judgeLater(p, deps);"
+    "from": "  try {\n    return await withLimit(judgeLater(p, deps), limitMs);\n  } catch {\n    // The forge or CI could not be reached, or not in time: not decided, tried again on the next pass.\n    return null;\n  }",
+    "to": "  return withLimit(judgeLater(p, deps), limitMs);"
   },
   {
     "id": "RJ59",
@@ -3015,5 +3015,61 @@
     "file": "src/desk/store/sqlite-schema.ts",
     "from": "UPDATE submissions SET judged_at = created_at WHERE judged = 1;",
     "to": "SELECT 1;"
+  },
+  {
+    "id": "RJ61",
+    "what": "RELE-12 fix 1 H1 — a red check whose run on main has not finished is FAULT base_red",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "  if (!reds.every((name) => isRed(onMain[name] ?? null))) return \"pending\";\n",
+    "to": ""
+  },
+  {
+    "id": "RJ62",
+    "what": "RELE-12 fix 1 — ci_red only when every red check is green on main",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "const ours = reds.find((name) => onMain[name] === \"success\");",
+    "to": "const ours = reds.every((name) => onMain[name] === \"success\") ? reds[0] : undefined;"
+  },
+  {
+    "id": "RJ63",
+    "what": "RELE-12 fix 1 — a pull request the forge no longer knows goes on to J4",
+    "file": "src/desk/judge/judge.ts",
+    "from": "if (pr?.headSha !== p.head_sha) {",
+    "to": "if (pr !== null && pr.headSha !== p.head_sha) {"
+  },
+  {
+    "id": "RJ64",
+    "what": "RELE-12 fix 1 — a report case takes unknown keys",
+    "file": "src/desk/judge/report.ts",
+    "from": "    status: z.enum([\"passed\", \"failed\", \"skipped\"]),\n  })\n  .strict();",
+    "to": "    status: z.enum([\"passed\", \"failed\", \"skipped\"]),\n  });"
+  },
+  {
+    "id": "RJ65",
+    "what": "RELE-12 fix 1 (seguridad) — a port that never answers holds the pass for ever",
+    "file": "src/desk/judge/tick.ts",
+    "from": "return await withLimit(judgeLater(p, deps), limitMs);",
+    "to": "return await judgeLater(p, deps);"
+  },
+  {
+    "id": "RJ66",
+    "what": "RELE-12 fix 1 (seguridad) — a record that throws stops the pass for the others",
+    "file": "src/desk/judge/tick.ts",
+    "from": "    try {\n      await judgeOne(pass, p);\n    } catch {\n      process.stderr.write(\"relevo-desk: a verdict could not be recorded; the next pass retries\\n\");\n    }",
+    "to": "    await judgeOne(pass, p);"
+  },
+  {
+    "id": "DS79",
+    "what": "RELE-12 fix 1 H2 — a lease that lapses while its unit is judged is charged as a lapse",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "    if (isJudging(db, lease.unit_id)) continue;\n",
+    "to": ""
+  },
+  {
+    "id": "DS80",
+    "what": "RELE-12 fix 1 — the second FAULT on a lease that already ended leaves the unit in circulation",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  if (lease === undefined) return;\n  if (lease.status",
+    "to": "  if (lease === undefined || lease.status !== \"live\") return;\n  if (lease.status"
   }
 ]

@@ -14,7 +14,11 @@ export const JUDGE_REPORT_SCHEMA = "relevo.judge-report/v1";
 export const JUDGE_RUNS = 3;
 export const MAX_REPORT_CASES = 500;
 export const MAX_TITLE_CHARS = 300;
-/** No report of 3 x 500 cases with 300-char titles comes near this; the text is never parsed past it. */
+/**
+ * The text is never parsed past this. The schema alone would allow more (3 runs x 500 cases x 20
+ * titles of 300 chars), so a report that is valid but this large is "no report": FAULT
+ * no_test_report, which costs the agent nothing. A real report of one red test is a few KiB.
+ */
 export const MAX_REPORT_CHARS = 2_000_000;
 
 const Title = z.string().max(MAX_TITLE_CHARS);

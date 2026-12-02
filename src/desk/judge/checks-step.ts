@@ -1,9 +1,11 @@
 /**
  * J5, the acceptance checks (design doc RELE-4 §4): every check of `unit.acceptance.checks` (frozen
  * when the unit was approved), its latest run on the submission's `head_sha`, must be `success`. Any
- * other finished conclusion is red (`skipped` and `neutral` too): REJECTED ci_red when that check is
- * green on `main`, FAULT base_red when it is not (the base is broken, not the fix). A red decides
- * before a cancelled run, and a cancelled run before one still running.
+ * other finished conclusion is red (`skipped` and `neutral` too): REJECTED ci_red when one red check
+ * is green on `main`, FAULT base_red when every red check is red on `main` too (the same red set: the
+ * base is broken, not the fix). While a red check's run on `main` has not finished (or was cancelled),
+ * J5 stays `pending`, and the judge's deadline bounds the wait (runner_lost). A red decides before a
+ * cancelled run, and a cancelled run before one still running.
  *
  * `gate_red` is never emitted: `desk.config.json` does not tell gates from tests, and a rule built on
  * a check's name would be invented.
@@ -21,6 +23,7 @@ async function redOutcome(unit: Unit, reds: readonly string[], checks: ChecksPor
   const onMain = await checks.conclusions(unit.repo, "main", reds);
   const ours = reds.find((name) => onMain[name] === "success");
   if (ours !== undefined) return { reason: "ci_red", detail: `check not green on head_sha: ${ours}` };
+  if (!reds.every((name) => isRed(onMain[name] ?? null))) return "pending";
   return fault("base_red", `check red on main too: ${reds[0] ?? ""}`);
 }
 

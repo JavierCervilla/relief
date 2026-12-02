@@ -40,6 +40,25 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   hagas push mientras se juzga», el tercer `REJECTED` y el `release` rechazado.
 - **La batería de mutaciones pasa de 10 a 12 repartos** en CI y en `required_checks`. Mutaciones
   RJ34–RJ60, DS61–DS78 y RH89–RH90.
+- **Primera ronda de arreglo** (Guardián, ronda 1):
+  - **`base_red` solo con `main` terminado en rojo** (H1): si la ejecución en `main` de un check rojo aún
+    no ha terminado (o espera aprobación, o se canceló), J5 sigue `pending` y el plazo de 60 min lo acota;
+    antes cualquier cosa que no fuera `success` en `main` era `FAULT base_red`, y dos envíos rotos mientras
+    corría el CI de `main` mandaban la unidad a `needs_review`. Esto sustituye la redacción del plan
+    («si ese check tampoco es `success` en `main`»). Con varios checks rojos, basta uno verde en `main`
+    para que sea `ci_red`.
+  - **Una caducidad durante el juicio no se cobra** (H2): si el lease llega a su `max_until` (o caduca)
+    mientras su unidad está retenida por un envío en juicio, el lease termina pero no queda intento
+    `expired`, ni enfriamiento, ni racha de I14; decide el veredicto. La regla vive en el mismo sitio que
+    la retención (`isJudging`).
+  - **El sondeo no se cuelga** (seguridad): cada envío tiene 30 s por pasada para que respondan el forge y
+    el CI; pasado ese tiempo cuenta como un fallo de ese envío (y, al plazo, `runner_lost`). Un registro que
+    falla en un envío no corta la pasada.
+  - La segunda FAULT con el lease ya terminado también da `needs_review`; un PR que el forge ya no conoce
+    es `lease_invalid`; un caso del informe con una clave desconocida es «sin informe»; el comentario del
+    tope de 2 MB dice ya la verdad (un informe válido mayor es `no_test_report`, sin coste). Las cuatro
+    repros adversarias pasan a gate (la de extremo a extremo de H1 deja terminar el CI de `main` en verde
+    antes de esperar `ci_red`). `JOIN.md` lo cuenta. Mutaciones RJ61–RJ66 y DS79–DS80.
 - **Pendiente, declarado**: el workflow `relevo-judge` que produce el informe es RELE-28; `gate_red` y
   `red_not_reproducible` no se emiten; las FAULT se cuentan por lease, no por unidad; tras J4–J5 en
   verde el juez ya no vuelve a mirar el head hasta J6 (RELE-13).

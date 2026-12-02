@@ -126,6 +126,17 @@ describe("FAULT is never the agent's", () => {
     expect(status.cooldowns).toEqual([]);
   });
 
+  it.each([
+    ["released out_of_time", () => store.release("alice", { lease_id: lease, reason: "out_of_time" })],
+    ["lapsed", () => h.clock.advance(16)],
+  ] as const)("the second FAULT with the lease already %s: needs_review all the same", (_, end) => {
+    store.recordVerdict(judging(1), FAULT);
+    const id = judging(2);
+    end();
+    store.recordVerdict(id, FAULT);
+    expect(state()).toBe("needs_review");
+  });
+
   it("the second FAULT does not move a unit the person withdrew while it was judged", () => {
     store.recordVerdict(judging(1), FAULT);
     const id = judging(2);

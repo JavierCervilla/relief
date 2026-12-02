@@ -46,14 +46,14 @@ const runsWith = (...runs: Array<{ load_error: boolean; cases: unknown[] }>): st
 describe("H1 · A12/A3 · base_red while main's CI has not finished", () => {
   // The agent's code is red on head_sha and the same check is green on the last finished main; the
   // latest main commit (a merge a minute ago) has its run still going: `null` on main is not red.
-  it.fails("red on head_sha, main still running (null): not FAULT base_red", async () => {
+  it("red on head_sha, main still running (null): not FAULT base_red", async () => {
     checks.set(HEAD, GATE, "failure").set("main", GATE, null);
     const result = await judgeLater(pendingOf(), deps);
     expect(result.verdict).not.toBe("FAULT");
     expect(verdictOf(result)).not.toBe("FAULT base_red");
   });
 
-  it.fails("red on head_sha, main waiting for approval (action_required): not FAULT base_red", async () => {
+  it("red on head_sha, main waiting for approval (action_required): not FAULT base_red", async () => {
     checks.set(HEAD, GATE, "failure").set("main", GATE, "action_required");
     expect((await judgeLater(pendingOf(), deps)).verdict).not.toBe("FAULT");
   });
@@ -84,7 +84,7 @@ describe("H1 end to end · two broken submissions while main's CI runs send the 
 
   // Alice's fix breaks the gate both times; each time a merge landed on main a minute before and
   // its run is still going. The desk says "not your code" twice and the unit leaves circulation.
-  it.fails("the agent's own red CI twice: REJECTED ci_red and the unit stays in circulation", async () => {
+  it("the agent's own red CI twice: REJECTED ci_red and the unit stays in circulation", async () => {
     store.seed(unitFixture(1));
     const lease = leaseId(next(store, "alice"));
     const ids: string[] = [];
@@ -94,6 +94,10 @@ describe("H1 end to end · two broken submissions while main's CI runs send the 
       store.recordJudgement(sent.submission.id, PASSED);
       forge.open(PR_URL, "alice", head);
       checks.set(head, GATE, "failure").set("main", GATE, null);
+      await judgeTick(store, deps, h.clock.now());
+      // Fix round 1 (H1): while main's run has not finished J5 waits; it decides once main is green.
+      expect(store.submission("alice", sent.submission.id)?.verdict).toBeNull();
+      checks.set("main", GATE, "success");
       await judgeTick(store, deps, h.clock.now());
       ids.push(sent.submission.id);
     }

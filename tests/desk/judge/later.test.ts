@@ -51,6 +51,12 @@ describe("the judge report relevo.judge-report/v1", () => {
     expect(parseJudgeReport(FIXTURE, HEAD)).toBeNull();
   });
 
+  it("an unknown key in a case: no report", () => {
+    const report = JSON.parse(FIXTURE) as { runs: Array<{ cases: Array<Record<string, unknown>> }> };
+    for (const run of report.runs) for (const c of run.cases) c.duration = 1;
+    expect(parseJudgeReport(JSON.stringify(report), FIXTURE_HEAD)).toBeNull();
+  });
+
   it("not JSON, an unknown key, a path that is not a repo path: no report", () => {
     expect(parseJudgeReport("{", FIXTURE_HEAD)).toBeNull();
     expect(parseJudgeReport(JSON.stringify({ ...JSON.parse(FIXTURE), extra: 1 }), FIXTURE_HEAD)).toBeNull();
@@ -160,6 +166,18 @@ describe("J5 the acceptance checks", () => {
     expect(result.steps[4]?.detail).toMatch(/^not your code: /);
   });
 
+  it("several red checks, one green on main and one red on main: REJECTED ci_red", async () => {
+    checks.set(HEAD, GATE, "failure").set(HEAD, JUDGE_CHECK, "failure");
+    checks.set("main", GATE, "failure").set("main", JUDGE_CHECK, "success");
+    expect(verdictOf(await judged())).toBe("REJECTED ci_red");
+  });
+
+  it("red on head_sha, and on main one finished red and one still running: pending, not base_red", async () => {
+    checks.set(HEAD, GATE, "failure").set(HEAD, JUDGE_CHECK, "failure");
+    checks.set("main", GATE, "failure").set("main", JUDGE_CHECK, null);
+    expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pass J5:pending J6:pending");
+  });
+
   it("a check with no run yet: pending", async () => {
     checks.set(HEAD, GATE, null);
     expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pass J5:pending J6:pending");
@@ -185,6 +203,12 @@ describe("I8 the verdict is bound to the submitted head", () => {
     const result = await judged();
     expect(verdictOf(result)).toBe("REJECTED lease_invalid");
     expect(result.steps[0]).toEqual({ step: "J1", status: "fail", detail: HEAD_MOVED });
+  });
+
+  it("a pull request the forge no longer knows: REJECTED lease_invalid at J1", async () => {
+    forge.prs.clear();
+    const result = await judged();
+    expect(result.steps[0]).toEqual({ step: "J1", status: "fail", detail: "no such pull request" });
   });
 
   it("green for the new head and red for the submitted one: the submitted one counts", async () => {

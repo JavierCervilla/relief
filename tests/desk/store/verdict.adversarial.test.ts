@@ -72,7 +72,7 @@ describe("H2 · A8 · the judge's 60 minutes run past the lease's max_until", ()
   // beating; CI never reports (a runner lost: ours). At max_until the lease lapses during judging,
   // and the lapse is charged to her: an `expired` attempt, the 60-min unit cooldown and +1 in the
   // I14 streak. The FAULT runner_lost that follows says "not your code" and "no cooldown".
-  it.fails("a FAULT runner_lost on a submission made in time leaves the agent no cooldown and no lapse", async () => {
+  it("a FAULT runner_lost on a submission made in time leaves the agent no cooldown and no lapse", async () => {
     store.seed(unitFixture(1, "warmup"));
     const lease = leaseId(next(store, "alice"));
     beatFor(lease, 50);
