@@ -74,7 +74,7 @@ const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 // The same metacharacters as `testIdPattern` in src/desk/vitest-report.ts.
 const REGEX_META = /[.*+?^${}()|[\]\\]/g;
 
-function git(cwd, args) {
+export function git(cwd, args) {
   const run = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
   return run.stdout;
@@ -92,7 +92,7 @@ export function addedTestFiles(cwd, base, head) {
 export const testIdPattern = (testId) => `^${testId.replace(REGEX_META, "\\$&")}$`;
 
 /** The template with `<path>` and a raw `-t` pattern; function replacers, so `$&` stays literal. */
-const fill = (template, path, pattern) =>
+export const fill = (template, path, pattern) =>
   template.map((arg) => arg.replaceAll("<path>", () => path).replaceAll("<test_id>", () => pattern));
 
 /** `resolveCommand` of src/desk/config.ts. */
@@ -230,23 +230,38 @@ export async function withStopCommands(write, token, fn) {
   }
 }
 
+/** Kills the process group `pid` leads; one already gone is fine. */
+export function killGroup(pid) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // ESRCH: the group has no process left.
+  }
+}
+
 /**
  * One vitest process in `cwd` with `env`, `argv` plus the JSON reporter; its parsed report, or null
- * when it left none.
+ * when it left none. The process leads its own process group, and the whole group is killed when the
+ * timeout passes and again when the leader exits: killing `npx` alone left vitest and its workers
+ * running the agent's code into the next runs and past the job's end (RELE-29, F2). A process that
+ * starts a session of its own (`setsid`) leaves the group and is not reached: accepted risk A2.
  */
 export function vitestJson(cwd, argv, timeoutMs, env) {
   const dir = mkdtempSync(join(tmpdir(), "relevo-judge-"));
   const out = join(dir, "report.json");
   const [command = "npx", ...args] = argv;
-  const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs };
+  const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], detached: true };
   return new Promise((done) => {
-    const finish = () => {
-      done(readJson(out));
-      rmSync(dir, { recursive: true, force: true });
-    };
     // A red run exits 1: the result is read from the report, never from the exit code. A command
     // that cannot start leaves no report: a load error.
     const child = spawn(command, [...args, "--reporter=json", `--outputFile=${out}`], options);
+    const timer = setTimeout(() => killGroup(child.pid), timeoutMs);
+    const finish = () => {
+      clearTimeout(timer);
+      if (child.pid !== undefined) killGroup(child.pid);
+      done(readJson(out));
+      rmSync(dir, { recursive: true, force: true });
+    };
     child.once("error", finish);
     child.once("exit", finish);
   });
@@ -274,7 +289,7 @@ export async function pool(items, limit, fn) {
   return results;
 }
 
-const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
+export const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
 
 /**
  * A clean copy of the head for one vitest process: a detached worktree outside the checkout, the
@@ -300,12 +315,17 @@ export function makeBox(checkout, head) {
 /** Removes the worktree and its directory; prunes the worktree's record when `remove` could not. */
 export function removeBox(checkout, box) {
   const removed = spawnSync("git", ["worktree", "remove", "--force", box.cwd], { cwd: checkout }).status === 0;
-  rmSync(box.dir, { recursive: true, force: true });
+  try {
+    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // A directory something still writes into is left in the runner's tmp, which the runner
+    // discards: never worth losing a report over (RELE-29, F2).
+  }
   if (!removed) spawnSync("git", ["worktree", "prune"], { cwd: checkout });
 }
 
 /** One vitest process in its own box, reduced to the cases of `files`; a box that fails is a load error. */
-async function sandboxed(ctx, argv, files) {
+export async function sandboxed(ctx, argv, files) {
   // Past the deadline no new process starts: the report is dropped anyway.
   if (ctx.expired()) return { load_error: true, cases: [] };
   let box;
@@ -330,7 +350,7 @@ async function collect(ctx, files) {
  * One case, alone, as intake runs it. Every result with its case path counts (two cases with the
  * same path both run under `-t`, as at intake); none at all is a load error, never a pass.
  */
-async function isolated(ctx, c) {
+export async function isolated(ctx, c) {
   const run = await sandboxed(ctx, resolveCommand(ctx.template, c.file, casePath(c)), [c.file]);
   const matches = run.cases.filter((r) => casePath(r) === casePath(c));
   return { load_error: run.load_error || matches.length === 0, cases: matches };
@@ -352,7 +372,7 @@ async function allRuns(ctx, files) {
   return ctx.expired() ? null : runs;
 }
 
-function context(cwd, head, options) {
+export function context(cwd, head, options) {
   const start = Date.now();
   const deadline = options.deadlineMs ?? DEADLINE_MS;
   const left = () => deadline - (Date.now() - start);

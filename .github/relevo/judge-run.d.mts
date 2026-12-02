@@ -54,6 +54,7 @@ export function reportable(c: Omit<JudgeCase, "status">): boolean;
 export function buildReport(headSha: string, runs: JudgeRun[]): JudgeReport;
 export function reportText(report: JudgeReport): string | null;
 export function withStopCommands<T>(write: Write, token: string, fn: () => Promise<T>): Promise<T>;
+export function killGroup(pid: number): void;
 export function vitestJson(cwd: string, argv: string[], timeoutMs: number, env: BoxEnv): Promise<unknown>;
 export function makeBox(checkout: string, head: string): Box;
 export function removeBox(checkout: string, box: Box): void;

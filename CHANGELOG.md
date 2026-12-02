@@ -5,6 +5,46 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-29: el workflow `relevo-repro`, que produce el informe de J6
+
+- **`.github/workflows/relevo-repro.yml`**: un job `relevo-repro` en cada `push` a `relevo/repros/**`
+  (las ramas donde el adversario entrega sus repros), con `permissions: contents: read`, sin secretos,
+  las mismas acciones fijadas por sha que `relevo-judge`, `persist-credentials: false` y
+  `timeout-minutes: 40`. Hace checkout del commit empujado con la historia entera (incluida
+  `origin/main`). `repro_commit` y `origin/main` llegan al script por `env:`. `ci.yml` no corre en esas
+  ramas (solo en `push` a `main` y en `pull_request`).
+- **`.github/relevo/repro-run.mjs`** (Node 22, sin dependencias nuevas), sobre lo que exporta
+  `judge-run.mjs` (el mismo aislamiento de RELE-28: cada caso solo, con la plantilla `vitest-one`, en su
+  worktree desechable con `node_modules` enlazado y `HOME`/`TMPDIR` vacíos, tras `::stop-commands::`):
+  los ficheros de test que `repro_commit` añade sobre su padre (repros nuevas y trinquete), cada caso 3
+  veces en el head y 3 en la base, que es `merge-base(repro_commit, origin/main)` con esos ficheros
+  sacados de `repro_commit`. Cada lado recoge sus propios casos. Escribe `relevo.repro-report/v1` tal
+  como lo lee `parseReproReport`: `load_errors` por ejecución con los ficheros que no cargaron (en la
+  recogida de un lado, en sus 3 ejecuciones; un proceso de caso sin informe o sin el caso, solo en esa).
+  Se sube como artefacto `relevo-repro-report`.
+- **La base es un commit, como el head** (arreglo del pase adversario, F1): los ficheros de repro se
+  ponen sobre la base del merge en un commit hecho con plomería (índice temporal, sin hooks ni firma,
+  identidad fija), y cada caja de la base es una copia limpia de ese commit. Antes quedaban en el índice
+  (`A` en `git status`) en la base y confirmados en el head, y una repro que mira el árbol convertía una
+  rotura en disputa.
+- **Ningún proceso sobrevive a su caso** (F2, también en `relevo-judge`): cada proceso de vitest lidera
+  su propio grupo, y el grupo entero se mata al pasar el plazo del caso y otra vez cuando el líder
+  termina. Antes solo moría `npx`, y vitest y sus workers seguían ejecutando el código del agente
+  durante el lado de la base y después del job. Quitar una caja que no se deja borrar ya no tumba el
+  informe: el directorio se queda en el tmp del runner.
+- **Sin informe** (el desk verá `FAULT no_test_report`): más de 50 ficheros de repro, más de 150 casos
+  en un lado, pasado el plazo de 20 min, más grande que lo que lee el desk, o un error de git (sin padre,
+  sin base del merge, o una base sobre la que no se puede hacer el commit de las repros, que se construye
+  antes de ejecutar nada). Lo que hubiera en la ruta del informe se borra antes de cualquier llamada a git
+  y otra vez al final, así que tampoco queda el informe de un run anterior. Una base que fallara caja a
+  caja se leería como errores de carga en la base, y una repro roja como una disputa que espera a una
+  persona para siempre; sin informe, el desk ve `FAULT no_test_report` y otro run lo puede arreglar.
+- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 25 mutaciones (JW58–JW82) y con
+  22 el reparto más lento (8m21s) llegaría a unas 29 por reparto, unos 9m10s, por encima del 60 %.
+- **Visto en GitHub**: un push a `relevo/repros/rele29-probe` (tres casos de prueba) corrió el workflow
+  en 27 s y dejó el artefacto `relevo-repro-report`, con `base_sha` la base del merge, sin
+  `load_errors`, aceptado por `parseReproReport`.
+
 ### Añadido — RELE-13: el juez J6, el pase adversario re-ejecutado por el desk, y el primer `ACCEPTED`
 
 - **Scope `adversary`**: un token con handle (`desk-token --scope adversary --handle <login>`) que solo

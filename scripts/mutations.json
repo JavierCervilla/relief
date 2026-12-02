@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/22)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/22)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/24)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/24)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]"
   },
   {
     "id": "RC3",
@@ -4040,10 +4040,10 @@
   },
   {
     "id": "RC10",
-    "what": "RELE-13 — required_checks drops shard 22 of the battery",
+    "what": "RELE-13 — required_checks drops the last shard of the battery",
     "file": "desk.config.json",
-    "from": "    \"Gate · la batería sabe ponerse roja (21/22)\",\n    \"Gate · la batería sabe ponerse roja (22/22)\"",
-    "to": "    \"Gate · la batería sabe ponerse roja (21/22)\""
+    "from": "    \"Gate · la batería sabe ponerse roja (23/24)\",\n    \"Gate · la batería sabe ponerse roja (24/24)\"",
+    "to": "    \"Gate · la batería sabe ponerse roja (23/24)\""
   },
   {
     "id": "RJ101",
@@ -4149,5 +4149,180 @@
     "file": "src/desk/store/adversarial-ops.ts",
     "from": "  return judgement.reason === \"lease_invalid\" || !hasDispute(db, id);",
     "to": "  return !hasDispute(db, id);"
+  },
+  {
+    "id": "JW58",
+    "what": "RELE-29 — the base is the repro commit's parent, not the merge base with main",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "const base = git(cwd, [\"merge-base\", repro, mainRef]).trim();",
+    "to": "const base = git(cwd, [\"rev-parse\", `${repro}^`]).trim();"
+  },
+  {
+    "id": "JW59",
+    "what": "RELE-29 — main is always origin/main, whatever MAIN_REF says",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "[\"merge-base\", repro, mainRef]",
+    "to": "[\"merge-base\", repro, MAIN_REF]"
+  },
+  {
+    "id": "JW60",
+    "what": "RELE-29 — the repros are the files added since the merge base with main, the unit's tests included",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "addedTestFiles(cwd, `${repro}^`, repro)",
+    "to": "addedTestFiles(cwd, base, repro)"
+  },
+  {
+    "id": "JW61",
+    "what": "RELE-29 — a path the desk's schema refuses still runs and voids the report",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "addedTestFiles(cwd, `${repro}^`, repro).filter(reportablePath);",
+    "to": "addedTestFiles(cwd, `${repro}^`, repro);"
+  },
+  {
+    "id": "JW62",
+    "what": "RELE-29 — the base side runs on the repro commit",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "const baseCtx = { ...ctx, head: base,",
+    "to": "const baseCtx = { ...ctx, head: repro,"
+  },
+  {
+    "id": "JW63",
+    "what": "RELE-29 — the base side runs in head boxes, without the repro files on the base",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "makeBox: ctx.makeBaseBox(repro, files, ctx.baseCommit) };",
+    "to": "makeBox: ctx.makeBox };"
+  },
+  {
+    "id": "JW64",
+    "what": "RELE-29 — the base box does not take the repro files from repro_commit",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "    gitIn(checkout, [\"update-index\", \"-z\", \"--index-info\"], env, entries);\n",
+    "to": ""
+  },
+  {
+    "id": "JW65",
+    "what": "RELE-29 — a file that does not collect is not a load error of the runs",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  const failed = new Set(unloaded);",
+    "to": "  const failed = new Set();"
+  },
+  {
+    "id": "JW66",
+    "what": "RELE-29 — a case process with no report is not a load error of its file",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "    if (part.load_error) failed.add(cases[i].file);\n",
+    "to": ""
+  },
+  {
+    "id": "JW67",
+    "what": "RELE-29 — the cases of a file that does not collect still run",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": ".filter((c) => reportable(c) && !unloaded.includes(c.file));",
+    "to": ".filter((c) => reportable(c));"
+  },
+  {
+    "id": "JW68",
+    "what": "RELE-29 — more than MAX_FILES repro files still run",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  else if (files.length <= MAX_FILES) {",
+    "to": "  else {"
+  },
+  {
+    "id": "JW69",
+    "what": "RELE-29 — more than MAX_CASES cases on a side still run",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  if (cases.length > MAX_CASES) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "JW70",
+    "what": "RELE-29 — a report past the deadline is written",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "return baseRuns === null || ctx.expired() ? null :",
+    "to": "return baseRuns === null ? null :"
+  },
+  {
+    "id": "JW71",
+    "what": "RELE-29 — what the agent's code planted at the report path stays when there is no report",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  rmSync(out, { recursive: true, force: true });\n  if (text === null) {\n    write(\"relevo-repro",
+    "to": "  if (text === null) {\n    write(\"relevo-repro"
+  },
+  {
+    "id": "JW72",
+    "what": "RELE-29 — the runs are not framed by stop-commands",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "await withStopCommands(write, token, () => bothSides(ctx, repro, base, files));",
+    "to": "await bothSides(ctx, repro, base, files);"
+  },
+  {
+    "id": "JW73",
+    "what": "RELE-29 F1 — the repro files are staged on the base box, not committed",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  return (checkout, base) => makeBox(checkout, (commit ??= reproOnBase(checkout, base, repro, files)));",
+    "to": "  return (checkout, base) => {\n    const box = makeBox(checkout, base);\n    spawnSync(\"git\", [\"checkout\", repro, \"--\", ...files], { cwd: box.cwd });\n    return box;\n  };"
+  },
+  {
+    "id": "JW74",
+    "what": "RELE-29 F1 — the base's repro commit sits on the repro commit, not on the base",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "tree, \"-p\", base, \"-m\"",
+    "to": "tree, \"-p\", repro, \"-m\""
+  },
+  {
+    "id": "JW75",
+    "what": "RELE-29 F1 — the base box takes the repro files from the base, not from repro_commit",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "[\"ls-tree\", \"-z\", repro, \"--\", ...files]",
+    "to": "[\"ls-tree\", \"-z\", base, \"--\", ...files]"
+  },
+  {
+    "id": "JW76",
+    "what": "RELE-29 the file cap is not the parser's MAX_LOAD_ERRORS",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "export const MAX_FILES = 50;",
+    "to": "export const MAX_FILES = 60;"
+  },
+  {
+    "id": "JW77",
+    "what": "RELE-29 F2 — a case process does not lead its own process group",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "stdio: [\"ignore\", \"inherit\", \"inherit\"], detached: true };",
+    "to": "stdio: [\"ignore\", \"inherit\", \"inherit\"], detached: false };"
+  },
+  {
+    "id": "JW78",
+    "what": "RELE-29 F2 — the case timeout kills nothing",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const timer = setTimeout(() => killGroup(child.pid), timeoutMs);",
+    "to": "const timer = setTimeout(() => undefined, timeoutMs);"
+  },
+  {
+    "id": "JW79",
+    "what": "RELE-29 F2 — what the case left behind when it exited keeps running",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "      if (child.pid !== undefined) killGroup(child.pid);\n",
+    "to": ""
+  },
+  {
+    "id": "JW80",
+    "what": "RELE-29 F2 — a box that cannot be removed throws and the run loses its report",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch {",
+    "to": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch (error) {\n    throw error;"
+  },
+  {
+    "id": "JW81",
+    "what": "RELE-29 fix 2 — a base that cannot be built fails per process: load errors on the base, a red repro disputed",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "    ctx.baseCommit = reproOnBase(cwd, base, repro, files);\n",
+    "to": ""
+  },
+  {
+    "id": "JW82",
+    "what": "RELE-29 fix 2 — a report an earlier run left at out survives a git error",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  rmSync(out, { recursive: true, force: true });\n  const base = git(",
+    "to": "  const base = git("
   }
 ]

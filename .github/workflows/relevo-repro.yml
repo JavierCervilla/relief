@@ -1,0 +1,56 @@
+name: relevo-repro
+
+# The repro report the desk's J6 reads (RELE-29, contract in src/desk/judge/repro-report.ts): the
+# repros an adversary pushed to `relevo/repros/<submission>` on a `repro_commit`, run three times on
+# that commit and three times on its merge base with `main`, as the `relevo-repro-report` artifact
+# of the run on `repro_commit`. It runs the agent's code and the adversary's, so it gets no secret
+# and a read-only token. The workflow that runs is the one in `repro_commit`, which only adds tests
+# on a head that passed J3: the base's.
+# Not in desk.config.json's `required_checks`: it never runs on `main` (ci.yml does not run on
+# these branches either: it runs on pushes to `main` and on pull requests).
+
+on:
+  push:
+    branches: ["relevo/repros/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  relevo-repro:
+    name: relevo-repro
+    runs-on: ubuntu-latest
+    # The script runs every repro case alone, three times on each side, and stops at a 20-minute
+    # deadline (see DEADLINE_MS in repro-run.mjs and MAX_CASES in judge-run.mjs): with about a minute
+    # of install the worst case is about 21 minutes, under 60 % of the limit.
+    timeout-minutes: 40
+    steps:
+      # The same pinned shas as relevo-judge.yml: this job runs untrusted code.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The pushed commit itself, not whatever the branch points to when the job starts. Full
+          # history, `origin/main` included, so the script can find the merge base with `main`.
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: Run the repros three times on the head and on the base and publish the repro report
+        env:
+          REPRO_COMMIT: ${{ github.sha }}
+          MAIN_REF: origin/main
+          # Outside the checkout, and never passed to the tests' environment.
+          REPORT_PATH: ${{ runner.temp }}/relevo-repro/report.json
+        run: node .github/relevo/repro-run.mjs
+      - name: Upload the repro report
+        # Also when an earlier step failed: no file there is no artifact, and the desk sees
+        # no_test_report. Not on a cancelled run, which the desk reads as job_cancelled.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: relevo-repro-report
+          path: ${{ runner.temp }}/relevo-repro/report.json
+          if-no-files-found: ignore
+          retention-days: 30

@@ -479,3 +479,63 @@ describe("the report file", () => {
     expect(text).toContain("no report written");
   });
 });
+
+describe("no process outlives its case (RELE-29, F2)", () => {
+  /** Alive: in /proc and not a zombie waiting for a reaper. */
+  const alive = (pid: number) => {
+    try {
+      return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+    } catch {
+      return false;
+    }
+  };
+  /**
+   * A leader that starts a looping child in its group, writes its own pid and the child's, then
+   * loops or exits.
+   */
+  const leader = (then: string) =>
+    `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+require("node:fs").writeFileSync("pids", process.pid + " " + c.pid); ${then}`;
+  const kill = (pid: number) => {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      // gone
+    }
+  };
+
+  /**
+   * Whether the child is alive once vitestJson is done (or after 3 s, when it never is). Both are
+   * killed after, so a broken guard fails the test instead of hanging the suite.
+   */
+  async function childAlive(then: string, timeoutMs: number): Promise<boolean> {
+    const cwd = mkdtempSync(join(tmpdir(), "relevo-judge-group-"));
+    const env = { PATH: process.env.PATH ?? "", HOME: cwd, TMPDIR: cwd, CI: "true" };
+    // `--`: the reporter flags vitestJson appends reach the script, not node.
+    const done = script.vitestJson(cwd, [process.execPath, "-e", leader(then), "--"], timeoutMs, env);
+    await Promise.race([done, new Promise((resolve) => setTimeout(resolve, 3_000))]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const pids = readFileSync(join(cwd, "pids"), "utf8").split(" ").map(Number);
+    const result = alive(pids[1] ?? 0);
+    pids.forEach(kill);
+    await done;
+    rmSync(cwd, { recursive: true, force: true });
+    return result;
+  }
+
+  it("a case killed at its timeout takes every process of its group with it", async () => {
+    expect(await childAlive("setInterval(() => {}, 1000);", 500)).toBe(false);
+  });
+
+  it("a process the case left behind when it exited is killed too", async () => {
+    expect(await childAlive("process.exit(0);", 10_000)).toBe(false);
+  });
+
+  it("a box whose directory cannot be removed does not throw: the run keeps its report", () => {
+    // Under a file, the directory cannot be removed (ENOTDIR), whoever runs the test.
+    const file = join(outDir, "a-file");
+    writeFileSync(file, "");
+    const box = { dir: join(file, "box"), cwd: join(file, "box", "wt"), env: { PATH: "", HOME: "", TMPDIR: "", CI: "true" } };
+    expect(() => script.removeBox(repo.dir, box)).not.toThrow();
+  });
+});
