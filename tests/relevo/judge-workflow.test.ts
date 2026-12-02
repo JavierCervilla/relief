@@ -14,8 +14,10 @@ const TEXT = readFileSync(".github/workflows/relevo-judge.yml", "utf8");
 const CODE = TEXT.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
 
 interface Step {
+  if?: string;
   uses?: string;
   run?: string;
+  env?: Record<string, string>;
   with?: Record<string, unknown>;
 }
 interface Job {
@@ -60,5 +62,20 @@ describe("the relevo-judge workflow", () => {
   it("puts no expression inside a run line; the PR shas reach the script by env", () => {
     expect(steps.every((step) => !(step.run ?? "").includes("${{"))).toBe(true);
     expect(steps.some((step) => step.run === "node .github/relevo/judge-run.mjs")).toBe(true);
+  });
+
+  it("uploads the report file as the relevo-judge-report artifact after the script, even when it failed", () => {
+    const script = steps.findIndex((step) => step.run === "node .github/relevo/judge-run.mjs");
+    const upload = steps.findIndex((step) => step.uses?.startsWith("actions/upload-artifact@"));
+    expect(upload).toBeGreaterThan(script);
+    const step = steps[upload];
+    expect(step?.if).toMatch(/^\$\{\{ (!cancelled\(\)|always\(\)) \}\}$/);
+    expect(step?.with).toEqual({
+      name: "relevo-judge-report",
+      path: steps[script]?.env?.REPORT_PATH,
+      "if-no-files-found": "ignore",
+      "retention-days": 30,
+    });
+    expect(steps[script]?.env?.REPORT_PATH).toMatch(/^\$\{\{ runner\.temp \}\}\//);
   });
 });

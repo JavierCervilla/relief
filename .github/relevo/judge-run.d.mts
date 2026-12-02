@@ -20,18 +20,18 @@ export type RunOnce = (cwd: string, files: string[]) => unknown;
 
 export const SCHEMA: string;
 export const RUNS: number;
-export const MAX_ANNOTATION_CHARS: number;
+export const MAX_REPORT_CHARS: number;
 export function addedTestFiles(cwd: string, base: string, head: string): string[];
 export function reduceRun(vitestJson: unknown, root: string, files: readonly string[]): JudgeRun;
 export function buildReport(headSha: string, runs: JudgeRun[]): JudgeReport;
-export function escapeData(text: string): string;
-export function annotation(report: JudgeReport): string | null;
+export function reportText(report: JudgeReport): string | null;
 export function withStopCommands<T>(write: Write, token: string, fn: () => T): T;
 export function vitestOnce(cwd: string, files: string[]): unknown;
 export function judge(options: {
   cwd: string;
   base: string;
   head: string;
+  out: string;
   write: Write;
   runOnce?: RunOnce;
   token?: string;

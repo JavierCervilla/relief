@@ -18,17 +18,25 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   `relevo.judge-report/v1` con el `head_sha` del PR y solo los casos de esos ficheros. Un fichero que
   falla con mensaje, o una ejecución sin informe, es `load_error`. Sin tests añadidos no se ejecuta nada y
   el informe lleva tres ejecuciones vacías (el juez lo lee como `FAULT no_test_report`).
-- **Una sola anotación `::notice`** con el JSON escapado (`%25`, `%0D`, `%0A`). El runner corta el mensaje
-  de una anotación a 4096 caracteres (`_maxIssueMessageLength` en `actions/runner`), así que un informe
-  más largo no se emite: el desk verá `no_test_report`, que no cuesta nada al agente.
-- **La salida del código del agente no llega al runner como comando**: las ejecuciones van entre
+- **El informe sale como artefacto**, no como anotación: el script escribe `report.json` bajo
+  `RUNNER_TEMP` (fuera del checkout y fuera del entorno de los tests) y el paso siguiente lo sube como
+  artefacto `relevo-judge-report` con `actions/upload-artifact` fijado por sha (`if-no-files-found:
+  ignore`, 30 días, también si el paso anterior falló, salvo cancelación). Una anotación se corta a 4096
+  caracteres (`_maxIssueMessageLength` en `actions/runner`) y el informe del propio PR ocupaba 11 951: con
+  unos 188 caracteres por caso y ejecución solo cabían unos 9 casos. El tope es ahora el del parser (2 MB):
+  un informe mayor no se escribe, y un fichero que el código del agente hubiera dejado en esa ruta se
+  borra antes, así que el desk verá `no_test_report`, que no cuesta nada al agente. Los tests en rojo no
+  hacen fallar el script.
+- **La salida de vitest no emite comandos del runner**: las ejecuciones van entre
   `::stop-commands::<token aleatorio>` y `::<token>::`, y vitest corre con un entorno mínimo (`PATH`,
-  `HOME`, `CI`). Riesgo aceptado A2: ese código sigue pudiendo falsificar el informe hasta el sandbox de
-  la fase 2.
+  `HOME`, `CI`). No es una garantía: un proceso hijo desacoplado, `sudo` o una escritura en los ficheros de
+  comandos del runner la saltan, y el código del agente puede falsificar el informe. Es el riesgo aceptado
+  A2 (§7 del diseño), que cierra el sandbox de la fase 2.
 - **Verificación**: tests del script contra un repo git temporal con el informe leído por el parser de
   RELE-12 y por J4 (3/3, 2/3, 0/3, `skipped`, `load_error`, mismo título en otro fichero, sin tests
-  añadidos, escapado, `::stop-commands::` y tamaño), uno de integración con el vitest real, las reglas
-  de seguridad del workflow leídas del YAML, y 25 mutaciones nuevas (`JW1`–`JW25`) vistas en rojo.
+  añadidos, `::stop-commands::`, tope y fichero plantado), uno de integración con el vitest real (incluido
+  un caso que falla junto al que pasa en el mismo fichero: sin `load_error`), las reglas de seguridad del
+  workflow y su subida del artefacto leídas del YAML, y 30 mutaciones nuevas (`JW1`–`JW30`) vistas en rojo.
 
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 

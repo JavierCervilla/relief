@@ -40,8 +40,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       sondeo con plazo de 60 min; FAULT sin coste para el agente y `needs_review` a la segunda; tercer
       `REJECTED` → `open` con enfriamiento y en `failed_attempts`; `release` I12 rechazado en juicio (H9)
 - [x] **RELE-28 · Workflow `relevo-judge` en `relief`**: el job que produce el informe que lee J4 (los
-      tests añadidos por el PR, 3 veces, en una anotación `::notice` del head; solo `pull_request`,
-      `contents: read`, sin secretos, la salida del agente tras `::stop-commands::`)
+      tests añadidos por el PR, 3 veces, en el artefacto `relevo-judge-report` del run del head; solo
+      `pull_request`, `contents: read`, sin secretos, la salida de vitest tras `::stop-commands::`)
 - [ ] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
       (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga)
 - [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal (hasta
@@ -62,7 +62,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
       de los checks necesita su propio tiempo límite por llamada (el `withLimit` del sondeo deja de
-      esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más
+      esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más; su
+      `judgeReport` lee el artefacto `relevo-judge-report` del run `relevo-judge` del head (permiso
+      `actions: read` de solo lectura), descomprime el zip y devuelve el texto de `report.json`
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard

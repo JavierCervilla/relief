@@ -1,8 +1,8 @@
 name: relevo-judge
 
 # The judge report the desk's J4 reads (RELE-28, contract in src/desk/judge/report.ts): the test
-# files the pull request adds, run three times, as one `::notice` annotation of the `relevo-judge`
-# check run on the PR head. It runs the agent's code, so it gets no secret and a read-only token.
+# files the pull request adds, run three times, as the `relevo-judge-report` artifact of the run on
+# the PR head. It runs the agent's code, so it gets no secret and a read-only token.
 # Never `pull_request_target`: that one runs with the base repo's write token and secrets.
 # Not in desk.config.json's `required_checks`: it only runs on pull requests, never on `main`.
 
@@ -36,4 +36,16 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Outside the checkout, and never passed to the tests' environment.
+          REPORT_PATH: ${{ runner.temp }}/relevo-judge/report.json
         run: node .github/relevo/judge-run.mjs
+      - name: Upload the judge report
+        # Also when an earlier step failed: no file there is no artifact, and the desk sees
+        # no_test_report. Not on a cancelled run, which the desk reads as job_cancelled.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: relevo-judge-report
+          path: ${{ runner.temp }}/relevo-judge/report.json
+          if-no-files-found: ignore
+          retention-days: 30

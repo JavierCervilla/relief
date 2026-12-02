@@ -1,31 +1,33 @@
 #!/usr/bin/env node
 /**
  * The `relevo-judge` job (RELE-28): runs the test files a pull request ADDS three times with vitest's
- * JSON reporter and leaves one `relevo.judge-report/v1` report (src/desk/judge/report.ts) as the only
- * `::notice` annotation of the job, for the desk's J4 to read by the PR head sha.
+ * JSON reporter and writes one `relevo.judge-report/v1` report (src/desk/judge/report.ts) to
+ * `REPORT_PATH`. The next workflow step uploads it as the `relevo-judge-report` artifact of the run,
+ * which the desk's J4 reads by the PR head sha.
  *
- * The runs execute the agent's code, so they are wrapped in `::stop-commands::<random token>`: what
- * that code prints cannot reach the runner as a workflow command. The code still runs in the same
- * machine and can forge the report (risk A2, accepted in the RELE-4 design until the phase-2 sandbox).
+ * The runs execute the agent's code. They are wrapped in `::stop-commands::<random token>`, which
+ * stops what the vitest process itself prints on stdout from issuing workflow commands. It is not a
+ * guarantee: a detached child, `sudo`, or a write to the runner's file-command paths can still get
+ * past it, and the code can forge the report. That is the accepted risk A2 (RELE-4 design §7),
+ * closed by the phase-2 sandbox, not here.
  *
- * Usage (CI): BASE_SHA=<pr base> HEAD_SHA=<pr head> node .github/relevo/judge-run.mjs
+ * Usage (CI): BASE_SHA=<pr base> HEAD_SHA=<pr head> REPORT_PATH=<file> node .github/relevo/judge-run.mjs
  */
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SCHEMA = "relevo.judge-report/v1";
 export const RUNS = 3;
 /**
- * The runner cuts an annotation's message at 4096 characters after unescaping it (actions/runner
- * src/Runner.Worker/ExecutionContext.cs, `_maxIssueMessageLength = 4096`, checked at ff017d1). A cut
- * report is invalid JSON, so a longer one is not emitted at all: the desk sees no_test_report.
+ * The desk never parses a report longer than this (`MAX_REPORT_CHARS` in src/desk/judge/report.ts),
+ * so a longer one is not written at all: the desk sees no_test_report.
  */
-export const MAX_ANNOTATION_CHARS = 4096;
+export const MAX_REPORT_CHARS = 2_000_000;
 /** vitest's default include: what counts as a test file among the added ones. */
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 /** One run of the added tests; past it the run has no report, a load error. */
@@ -81,14 +83,24 @@ export function reduceRun(vitestJson, root, files) {
 
 export const buildReport = (headSha, runs) => ({ schema: SCHEMA, head_sha: headSha, runs });
 
-/** The data of a workflow command, escaped the way the runner unescapes it. */
-export const escapeData = (text) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-
-/** The one `::notice` line that carries the report, or null when it does not fit an annotation. */
-export function annotation(report) {
+/** The report's text, or null when the desk would not parse it for its size. */
+export function reportText(report) {
   const json = JSON.stringify(report);
-  if (json.length > MAX_ANNOTATION_CHARS) return null;
-  return `::notice title=relevo-judge-report::${escapeData(json)}\n`;
+  return json.length > MAX_REPORT_CHARS ? null : json;
+}
+
+/**
+ * Writes the report to `out`, or leaves no file there when it does not fit. A file the agent's code
+ * planted at `out` during the runs is removed first, so it is never uploaded in the report's place.
+ */
+function writeReport(out, text, write) {
+  rmSync(out, { force: true });
+  if (text === null) {
+    write(`relevo-judge: the report passes ${MAX_REPORT_CHARS} chars; no report written\n`);
+    return;
+  }
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, text);
 }
 
 /** Runs `fn` with the runner's command processing stopped; resumes it whatever `fn` does. */
@@ -125,20 +137,21 @@ function runAll(cwd, files, runOnce) {
 }
 
 /**
- * The whole job: the report of `head` written as one annotation through `write`. With no added test
- * file nothing runs (a bare `vitest run` would run the whole suite) and the runs carry no case.
+ * The whole job: the report of `head` written to `out`. With no added test file nothing runs (a bare
+ * `vitest run` would run the whole suite) and the runs carry no case. Exits normally whatever the
+ * tests say: a red run is a result, not a failure of the job.
  */
-export function judge({ cwd, base, head, write, runOnce = vitestOnce, token = randomBytes(16).toString("hex") }) {
+export function judge({ cwd, base, head, out, write, runOnce = vitestOnce, token = randomBytes(16).toString("hex") }) {
   const files = addedTestFiles(cwd, base, head);
   const runs = files.length === 0
     ? Array.from({ length: RUNS }, () => ({ load_error: false, cases: [] }))
     : withStopCommands(write, token, () => runAll(cwd, files, runOnce));
-  const line = annotation(buildReport(head, runs));
-  write(line ?? `relevo-judge: the report passes ${MAX_ANNOTATION_CHARS} chars; no annotation emitted\n`);
+  writeReport(out, reportText(buildReport(head, runs)), write);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { BASE_SHA, HEAD_SHA } = process.env;
-  if (!BASE_SHA || !HEAD_SHA) throw new Error("BASE_SHA and HEAD_SHA are required");
-  judge({ cwd: process.cwd(), base: BASE_SHA, head: HEAD_SHA, write: (text) => process.stdout.write(text) });
+  const { BASE_SHA, HEAD_SHA, REPORT_PATH } = process.env;
+  if (!BASE_SHA || !HEAD_SHA || !REPORT_PATH) throw new Error("BASE_SHA, HEAD_SHA and REPORT_PATH are required");
+  const write = (text) => process.stdout.write(text);
+  judge({ cwd: process.cwd(), base: BASE_SHA, head: HEAD_SHA, out: REPORT_PATH, write });
 }

@@ -3216,36 +3216,36 @@
     "id": "JW10",
     "what": "RELE-28 — the report names the base, not the PR head",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "annotation(buildReport(head, runs))",
-    "to": "annotation(buildReport(base, runs))"
+    "from": "reportText(buildReport(head, runs))",
+    "to": "reportText(buildReport(base, runs))"
   },
   {
     "id": "JW11",
-    "what": "RELE-28 — % is not escaped",
+    "what": "RELE-28 — a file the agent's code planted where the report goes survives an oversized report",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "text.replaceAll(\"%\", \"%25\").",
-    "to": "text."
+    "from": "  rmSync(out, { force: true });\n",
+    "to": ""
   },
   {
     "id": "JW12",
-    "what": "RELE-28 — % escaped last, double-escaping the newlines",
+    "what": "RELE-28 — the script's cap is not the parser's",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "text.replaceAll(\"%\", \"%25\").replaceAll(\"\\r\", \"%0D\").replaceAll(\"\\n\", \"%0A\")",
-    "to": "text.replaceAll(\"\\r\", \"%0D\").replaceAll(\"\\n\", \"%0A\").replaceAll(\"%\", \"%25\")"
+    "from": "export const MAX_REPORT_CHARS = 2_000_000;",
+    "to": "export const MAX_REPORT_CHARS = 4096;"
   },
   {
     "id": "JW13",
-    "what": "RELE-28 — a report at exactly the runner's limit is dropped",
+    "what": "RELE-28 — a report at exactly the parser's cap is not written",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "if (json.length > MAX_ANNOTATION_CHARS) return null;",
-    "to": "if (json.length >= MAX_ANNOTATION_CHARS) return null;"
+    "from": "return json.length > MAX_REPORT_CHARS ? null : json;",
+    "to": "return json.length >= MAX_REPORT_CHARS ? null : json;"
   },
   {
     "id": "JW14",
-    "what": "RELE-28 — a report past the runner's limit is emitted and cut",
+    "what": "RELE-28 — a report past the parser's cap is written anyway",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "if (json.length > MAX_ANNOTATION_CHARS) return null;",
-    "to": ""
+    "from": "return json.length > MAX_REPORT_CHARS ? null : json;",
+    "to": "return json;"
   },
   {
     "id": "JW15",
@@ -3323,5 +3323,40 @@
     "file": ".github/workflows/relevo-judge.yml",
     "from": "    name: relevo-judge\n",
     "to": "    name: judge\n"
+  },
+  {
+    "id": "JW26",
+    "what": "RELE-28 workflow — the upload is skipped when the script step failed",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "        if: ${{ !cancelled() }}\n",
+    "to": ""
+  },
+  {
+    "id": "JW27",
+    "what": "RELE-28 workflow — upload-artifact pinned by a movable tag",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+    "to": "actions/upload-artifact@v4"
+  },
+  {
+    "id": "JW28",
+    "what": "RELE-28 workflow — no report file fails the job instead of leaving no artifact",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "if-no-files-found: ignore",
+    "to": "if-no-files-found: error"
+  },
+  {
+    "id": "JW29",
+    "what": "RELE-28 workflow — the artifact gets a name the desk does not look for",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "          name: relevo-judge-report\n",
+    "to": "          name: report\n"
+  },
+  {
+    "id": "JW30",
+    "what": "RELE-28 workflow — the report is written inside the checkout",
+    "file": ".github/workflows/relevo-judge.yml",
+    "from": "REPORT_PATH: ${{ runner.temp }}/relevo-judge/report.json",
+    "to": "REPORT_PATH: ${{ github.workspace }}/report.json"
   }
 ]
