@@ -9,14 +9,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 - **`.github/workflows/relevo-judge.yml`**: un job `relevo-judge` en cada `pull_request` (nunca
   `pull_request_target`), con `permissions: contents: read`, sin secretos, acciones fijadas por sha,
-  `persist-credentials: false` y `timeout-minutes: 10`. Hace checkout del head del PR (no del commit de
+  `persist-credentials: false` y `timeout-minutes: 20`. Hace checkout del head del PR (no del commit de
   merge) con la historia entera, para encontrar la base del merge. Los datos del PR llegan al script por
   `env:`, nunca dentro de `run:`. No entra en `required_checks`: en `main` nunca tendría run.
 - **`.github/relevo/judge-run.mjs`** (Node 22, sin dependencias nuevas): los ficheros de test **añadidos**
   entre la base del merge y el head (un renombrado cuenta como añadido; una ruta que empieza por `-` no
-  se ejecuta), `vitest run` 3 veces con el reporter JSON (90 s por ejecución) y la reducción a
-  `relevo.judge-report/v1` con el `head_sha` del PR y solo los casos de esos ficheros. Un fichero que
-  falla con mensaje, o una ejecución sin informe, es `load_error`. Sin tests añadidos no se ejecuta nada y
+  se ejecuta), cada uno de sus casos ejecutado por separado 3 veces (ver «Segunda ronda de arreglo») y la
+  reducción a `relevo.judge-report/v1` con el `head_sha` del PR. Un fichero que falla con mensaje, o una
+  ejecución sin informe, es `load_error`. Sin tests añadidos no se ejecuta nada y
   el informe lleva tres ejecuciones vacías (el juez lo lee como `FAULT no_test_report`).
 - **El informe sale como artefacto**, no como anotación: el script escribe `report.json` bajo
   `RUNNER_TEMP` (fuera del checkout y fuera del entorno de los tests) y el paso siguiente lo sube como
@@ -36,7 +36,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   RELE-12 y por J4 (3/3, 2/3, 0/3, `skipped`, `load_error`, mismo título en otro fichero, sin tests
   añadidos, `::stop-commands::`, tope y fichero plantado), uno de integración con el vitest real (incluido
   un caso que falla junto al que pasa en el mismo fichero: sin `load_error`), las reglas de seguridad del
-  workflow y su subida del artefacto leídas del YAML, y 30 mutaciones nuevas (`JW1`–`JW30`) vistas en rojo.
+  workflow y su subida del artefacto leídas del YAML, y mutaciones nuevas (`JW1`–`JW46`) vistas en rojo.
+- **Segunda ronda de arreglo (adversario, ronda 1)**:
+  - **Cada caso, aislado como en la entrada (H1, bloqueante).** Ejecutar el fichero entero dejaba que un caso
+    hermano calentara el estado del módulo y el caso rojo pasaba 3/3 sin arreglo. Ahora una pasada de recogida
+    por fichero (`-t` que no casa con nada: vitest lista los casos, `it.each` incluido, sin ejecutar ninguno)
+    y después cada caso en su propio proceso con la misma plantilla que la entrada: `commands["vitest-one"]`
+    de `desk.config.json` en el head (protegido por J3), con `<path>` y `<test_id>` rellenados como
+    `resolveCommand` y `testIdPattern` (sus copias en JS están atadas a las de TypeScript por un test). Cada
+    ejecución del informe es la unión de los casos aislados; un caso cuya ejecución no selecciona ninguno o
+    no carga marca esa ejecución con `load_error`, que J4 nunca lee como verde. Las tres ejecuciones van una
+    tras otra; dentro de cada una, hasta tantos procesos como CPUs.
+  - **Tope y plazo medidos:** 150 casos triviales (451 procesos de vitest, 4 a la vez) tardaron 65 s en un
+    contenedor de 4 CPUs y 20 casos 9,9 s. Con más de 150 casos, o pasados 10 minutos, no hay informe
+    (`no_test_report`); `timeout-minutes` sube a 20 para que el peor caso (unos 11 minutos con la
+    instalación) quede por debajo del 60 %.
+  - **Los casos que el esquema del desk rechazaría se omiten (H2):** ruta fuera de `RepoPathSchema` (sin su
+    comprobación de credenciales), título de más de 300 caracteres o más de 20 `describe`; antes anulaban el
+    informe entero. Omitir un hermano no puede dar un `pass` falso: J4 solo mira el caso rojo, que pasó la
+    entrada con esos límites.
+  - Un directorio plantado en `REPORT_PATH` también se borra antes de escribir el informe, y el comentario
+    de `ChecksPort.judgeReport` dice que el informe sale del artefacto `relevo-judge-report`.
 
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 

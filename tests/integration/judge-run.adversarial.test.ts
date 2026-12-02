@@ -109,7 +109,7 @@ describe("H1 · A12/A6 · the report runs the whole red file, intake ran the red
   // Intake proved the red case red with `-t ^test_id$` (exactly one case runs). The script runs the
   // whole file, a sibling case runs first and changes the module's state, and the red case passes
   // 3/3 at a head that carries no fix: J4 passes an empty submission.
-  it.fails("at a head with no fix, J4 does not pass while the red case is still red the way intake runs it", async () => {
+  it("at a head with no fix, J4 does not pass while the red case is still red the way intake runs it", async () => {
     repo.git("checkout", "-q", "--detach", head);
     expect(isolatedStatuses()).toEqual(["failed"]);
     expect(await j4(head, raw.head ?? null)).not.toBe("pass");
@@ -121,11 +121,11 @@ describe("H2 · A5/A6 · one sibling the desk's schema refuses voids the whole r
   // name outside its path characters (a space, a "ñ") or one sibling title over 300 characters,
   // neither of which intake checks (it runs the red case alone), makes it "no report". A red test
   // fixed at the head is then FAULT no_test_report on every submission, and needs_review at the second.
-  it.fails("a second added test file named with a space and a non-ASCII letter: the fixed red test still passes J4", async () => {
+  it("a second added test file named with a space and a non-ASCII letter: the fixed red test still passes J4", async () => {
     expect(await j4(oddHead, raw.odd ?? null, SIBLING, "ok")).toBe("pass");
   });
 
-  it.fails("a sibling case with a 301-character title in the red file: the fixed red test still passes J4", async () => {
+  it("a sibling case with a 301-character title in the red file: the fixed red test still passes J4", async () => {
     expect(await j4(longHead, raw.long ?? null, LONG, "ok")).toBe("pass");
   });
 });
@@ -134,7 +134,9 @@ describe("probes (held)", () => {
   it("the report of that head parses, names its head and carries three runs of the red file", () => {
     const report = parseJudgeReport(raw.head ?? null, head);
     expect(report?.runs.map((r) => r.cases.map((c) => `${c.file}|${[...c.ancestorTitles, c.title].join(" > ")}|${c.status}`))).toEqual(
-      Array.from({ length: 3 }, () => [`${RED}|cache > warms|passed`, `${RED}|${TEST_ID}|passed`]),
+      // Fix 2 (H1): each case now runs alone, so the red case no longer sees the cache its sibling
+      // warmed and is `failed`, as at intake. The probe pinned the whole-file status, `passed`.
+      Array.from({ length: 3 }, () => [`${RED}|cache > warms|passed`, `${RED}|${TEST_ID}|failed`]),
     );
   });
 

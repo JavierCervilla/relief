@@ -16,9 +16,10 @@ jobs:
   relevo-judge:
     name: relevo-judge
     runs-on: ubuntu-latest
-    # Install plus three runs of a few files takes about a minute; each run is cut at 90 s, so even
-    # the worst case (about 5.5 minutes) stays under 60 % of the limit.
-    timeout-minutes: 10
+    # The script runs every added case alone, three times, and stops at a 10-minute deadline (see
+    # DEADLINE_MS and MAX_CASES in judge-run.mjs): with about a minute of install the worst case is
+    # about 11 minutes, under 60 % of the limit.
+    timeout-minutes: 20
     steps:
       # The commits ci.yml's `@v5` tags point to today, pinned: this job runs untrusted code.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0

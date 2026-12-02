@@ -3223,7 +3223,7 @@
     "id": "JW11",
     "what": "RELE-28 — a file the agent's code planted where the report goes survives an oversized report",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "  rmSync(out, { force: true });\n",
+    "from": "  rmSync(out, { recursive: true, force: true });\n",
     "to": ""
   },
   {
@@ -3251,8 +3251,8 @@
     "id": "JW15",
     "what": "RELE-28 — the agent's output is not framed by stop-commands",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "    : withStopCommands(write, token, () => runAll(cwd, files, runOnce));",
-    "to": "    : runAll(cwd, files, runOnce);"
+    "from": "    : await withStopCommands(write, token, () => allRuns(context(cwd, options), files));",
+    "to": "    : await allRuns(context(cwd, options), files);"
   },
   {
     "id": "JW16",
@@ -3358,5 +3358,117 @@
     "file": ".github/workflows/relevo-judge.yml",
     "from": "REPORT_PATH: ${{ runner.temp }}/relevo-judge/report.json",
     "to": "REPORT_PATH: ${{ github.workspace }}/report.json"
+  },
+  {
+    "id": "JW31",
+    "what": "RELE-28 fix 2 H1 — each case runs with a -t that selects the whole file",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "resolveCommand(ctx.template, c.file, casePath(c))",
+    "to": "fill(ctx.template, c.file, \"\")"
+  },
+  {
+    "id": "JW32",
+    "what": "RELE-28 fix 2 H1 — testIdPattern is not anchored",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "`^${testId.replace(REGEX_META, \"\\\\$&\")}$`",
+    "to": "`${testId.replace(REGEX_META, \"\\\\$&\")}`"
+  },
+  {
+    "id": "JW33",
+    "what": "RELE-28 fix 2 H1 — a path with $& is expanded by a string replacer",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": ".replaceAll(\"<path>\", () => path)",
+    "to": ".replaceAll(\"<path>\", path)"
+  },
+  {
+    "id": "JW34",
+    "what": "RELE-28 fix 2 H1 — desk.config.json's vitest-one template is ignored",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const template = config?.commands?.[COMMAND];",
+    "to": "const template = undefined;"
+  },
+  {
+    "id": "JW35",
+    "what": "RELE-28 fix 2 H1 — a case run that selects no case is not a load error",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "load_error: run.load_error || matches.length === 0",
+    "to": "load_error: run.load_error"
+  },
+  {
+    "id": "JW36",
+    "what": "RELE-28 fix 2 H1 — a file that does not load at collection is forgotten",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "load_error: collectError || parts.some((p) => p.load_error)",
+    "to": "load_error: parts.some((p) => p.load_error)"
+  },
+  {
+    "id": "JW37",
+    "what": "RELE-28 fix 2 H1 — a case run counts every case of the file, not only its own",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "const matches = run.cases.filter((r) => casePath(r) === casePath(c));",
+    "to": "const matches = run.cases;"
+  },
+  {
+    "id": "JW38",
+    "what": "RELE-28 fix 2 H2 — cases the desk's schema refuses stay in the report",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "cases: unique(passes.flatMap((p) => p.cases)).filter(reportable) }",
+    "to": "cases: unique(passes.flatMap((p) => p.cases)) }"
+  },
+  {
+    "id": "JW39",
+    "what": "RELE-28 fix 2 H2 — a title at exactly 300 chars is left out",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "every((t) => t.length <= MAX_TITLE_CHARS)",
+    "to": "every((t) => t.length < MAX_TITLE_CHARS)"
+  },
+  {
+    "id": "JW40",
+    "what": "RELE-28 fix 2 H2 — 20 describe titles are left out",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "c.ancestorTitles.length <= MAX_ANCESTOR_TITLES",
+    "to": "c.ancestorTitles.length < MAX_ANCESTOR_TITLES"
+  },
+  {
+    "id": "JW41",
+    "what": "RELE-28 fix 2 H2 — a .git segment counts as reportable",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": " && seg.toLowerCase().replace(/\\.+$/, \"\") !== \".git\"",
+    "to": ""
+  },
+  {
+    "id": "JW42",
+    "what": "RELE-28 fix 2 — no cap on the number of cases",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  if (found.cases.length > MAX_CASES) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "JW43",
+    "what": "RELE-28 fix 2 — exactly the cap of cases leaves no report",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "if (found.cases.length > MAX_CASES) return null;",
+    "to": "if (found.cases.length >= MAX_CASES) return null;"
+  },
+  {
+    "id": "JW44",
+    "what": "RELE-28 fix 2 — past the deadline the report is still written",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "return ctx.expired() ? null : runs;",
+    "to": "return runs;"
+  },
+  {
+    "id": "JW45",
+    "what": "RELE-28 fix 2 — the pool runs every process at once",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "Math.min(limit, items.length)",
+    "to": "items.length"
+  },
+  {
+    "id": "JW46",
+    "what": "RELE-28 fix 2 — a directory planted at REPORT_PATH makes the write fail",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "rmSync(out, { recursive: true, force: true });",
+    "to": "rmSync(out, { force: true });"
   }
 ]

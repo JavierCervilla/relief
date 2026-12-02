@@ -1,23 +1,30 @@
 #!/usr/bin/env node
 /**
- * The `relevo-judge` job (RELE-28): runs the test files a pull request ADDS three times with vitest's
- * JSON reporter and writes one `relevo.judge-report/v1` report (src/desk/judge/report.ts) to
+ * The `relevo-judge` job (RELE-28): runs every test case of the test files a pull request ADDS on
+ * its own, three times, and writes one `relevo.judge-report/v1` report (src/desk/judge/report.ts) to
  * `REPORT_PATH`. The next workflow step uploads it as the `relevo-judge-report` artifact of the run,
  * which the desk's J4 reads by the PR head sha.
  *
+ * Each case runs the way intake ran the red test: the `vitest-one` command of desk.config.json at
+ * the head (protected by J3) with `<path>` and `<test_id>` filled as `resolveCommand` does, in its
+ * own process. A whole-file run let a sibling case warm the module state the red case needed, and
+ * the red case passed with no fix (adversarial round 1, H1). The cases are found by one collection
+ * pass per file whose `-t` matches nothing: vitest lists every case, `it.each` expanded, as skipped,
+ * without running a case body.
+ *
  * The runs execute the agent's code. They are wrapped in `::stop-commands::<random token>`, which
- * stops what the vitest process itself prints on stdout from issuing workflow commands. It is not a
- * guarantee: a detached child, `sudo`, or a write to the runner's file-command paths can still get
- * past it, and the code can forge the report. That is the accepted risk A2 (RELE-4 design §7),
+ * stops what the vitest processes themselves print on stdout from issuing workflow commands. It is
+ * not a guarantee: a detached child, `sudo`, or a write to the runner's file-command paths can still
+ * get past it, and the code can forge the report. That is the accepted risk A2 (RELE-4 design §7),
  * closed by the phase-2 sandbox, not here.
  *
  * Usage (CI): BASE_SHA=<pr base> HEAD_SHA=<pr head> REPORT_PATH=<file> node .github/relevo/judge-run.mjs
  */
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,10 +35,33 @@ export const RUNS = 3;
  * so a longer one is not written at all: the desk sees no_test_report.
  */
 export const MAX_REPORT_CHARS = 2_000_000;
+/** The desk's limits on one case (report.ts and `RepoPathSchema`); a case past them is left out. */
+export const MAX_PATH_CHARS = 300;
+export const MAX_TITLE_CHARS = 300;
+export const MAX_ANCESTOR_TITLES = 20;
+const PATH_CHARS = /^[A-Za-z0-9._\-/@+]+$/;
+/**
+ * More cases than this and no report. Measured in RELE-28 fix 2 on a 4-CPU container with `npx`:
+ * 150 trivial cases (451 vitest processes, 4 at a time) took 65 s, 20 cases 9.9 s. A GitHub runner
+ * three times slower still fits 150 in about 3.5 minutes, well inside the deadline.
+ */
+export const MAX_CASES = 150;
+/**
+ * Every run together stops here and leaves no report. With about a minute of install, the worst
+ * case is about 11 minutes, under 60 % of the job's 20.
+ */
+export const DEADLINE_MS = 10 * 60_000;
+/** One case process; past it the case's run is a load error. */
+const CASE_TIMEOUT_MS = 60_000;
+/** The intake command for the red test, and the one used when desk.config.json has none. */
+export const COMMAND = "vitest-one";
+export const DEFAULT_TEMPLATE = ["npx", "vitest", "run", "<path>", "-t", "<test_id>"];
+/** A `-t` pattern that matches no name: the collection pass runs no case body. */
+export const MATCH_NOTHING = "(?!)";
 /** vitest's default include: what counts as a test file among the added ones. */
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
-/** One run of the added tests; past it the run has no report, a load error. */
-const RUN_TIMEOUT_MS = 90_000;
+// The same metacharacters as `testIdPattern` in src/desk/vitest-report.ts.
+const REGEX_META = /[.*+?^${}()|[\]\\]/g;
 
 function git(cwd, args) {
   const run = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -46,6 +76,32 @@ export function addedTestFiles(cwd, base, head) {
   // A path starting with `-` would reach vitest's argv as an option: it is not run.
   return git(cwd, diff).split("\0").filter((path) => TEST_FILE.test(path) && !path.startsWith("-"));
 }
+
+/** `testIdPattern` of src/desk/vitest-report.ts: anchored, metacharacters escaped. */
+export const testIdPattern = (testId) => `^${testId.replace(REGEX_META, "\\$&")}$`;
+
+/** The template with `<path>` and a raw `-t` pattern; function replacers, so `$&` stays literal. */
+const fill = (template, path, pattern) =>
+  template.map((arg) => arg.replaceAll("<path>", () => path).replaceAll("<test_id>", () => pattern));
+
+/** `resolveCommand` of src/desk/config.ts. */
+export const resolveCommand = (template, path, testId) => fill(template, path, testIdPattern(testId));
+
+const isStringArray = (value) => Array.isArray(value) && value.length > 0 && value.every((a) => typeof a === "string");
+
+/** The `vitest-one` template of desk.config.json in `cwd`, or the default when there is none. */
+export function commandTemplate(cwd) {
+  let config;
+  try {
+    config = JSON.parse(readFileSync(join(cwd, "desk.config.json"), "utf8"));
+  } catch {
+    return DEFAULT_TEMPLATE;
+  }
+  const template = config?.commands?.[COMMAND];
+  return isStringArray(template) ? template : DEFAULT_TEMPLATE;
+}
+
+export const casePath = (c) => [...c.ancestorTitles, c.title].join(" > ");
 
 /** vitest names a file by its absolute path; the report names it relative to the checkout. */
 function relativeTo(root, name) {
@@ -64,9 +120,8 @@ const toCase = (file, a) => ({
 });
 
 /**
- * One run of the report from vitest's JSON report, keeping only the added files. A file that failed
- * with a message failed outside its cases (it did not load, or a hook threw): a load error. No
- * report at all is one too.
+ * The cases of `files` in one vitest JSON report. A file that failed with a message failed outside
+ * its cases (it did not load, or a hook threw): a load error. No report at all is one too.
  */
 export function reduceRun(vitestJson, root, files) {
   const results = vitestJson?.testResults;
@@ -81,6 +136,21 @@ export function reduceRun(vitestJson, root, files) {
   };
 }
 
+/** `RepoPathSchema` without its credential check: length, characters and work-tree segments. */
+export function reportablePath(path) {
+  if (path.length > MAX_PATH_CHARS || !PATH_CHARS.test(path)) return false;
+  return path.split("/").every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.startsWith("-") && seg.toLowerCase().replace(/\.+$/, "") !== ".git");
+}
+
+/**
+ * A case the desk's schema accepts. One it would refuse is left out instead of voiding the report:
+ * J4 reads only the red case, which passed intake under the same limits (H2).
+ */
+export const reportable = (c) =>
+  reportablePath(c.file) &&
+  c.ancestorTitles.length <= MAX_ANCESTOR_TITLES &&
+  [...c.ancestorTitles, c.title].every((t) => t.length <= MAX_TITLE_CHARS);
+
 export const buildReport = (headSha, runs) => ({ schema: SCHEMA, head_sha: headSha, runs });
 
 /** The report's text, or null when the desk would not parse it for its size. */
@@ -90,13 +160,14 @@ export function reportText(report) {
 }
 
 /**
- * Writes the report to `out`, or leaves no file there when it does not fit. A file the agent's code
- * planted at `out` during the runs is removed first, so it is never uploaded in the report's place.
+ * Writes the report to `out`, or leaves nothing there when there is no report. Whatever the agent's
+ * code planted at `out` during the runs, file or directory, is removed first, so it is never
+ * uploaded in the report's place.
  */
 function writeReport(out, text, write) {
-  rmSync(out, { force: true });
+  rmSync(out, { recursive: true, force: true });
   if (text === null) {
-    write(`relevo-judge: the report passes ${MAX_REPORT_CHARS} chars; no report written\n`);
+    write("relevo-judge: no report written (too many cases, past the deadline or too large)\n");
     return;
   }
   mkdirSync(dirname(out), { recursive: true });
@@ -104,54 +175,125 @@ function writeReport(out, text, write) {
 }
 
 /** Runs `fn` with the runner's command processing stopped; resumes it whatever `fn` does. */
-export function withStopCommands(write, token, fn) {
+export async function withStopCommands(write, token, fn) {
   write(`::stop-commands::${token}\n`);
   try {
-    return fn();
+    return await fn();
   } finally {
     write(`\n::${token}::\n`);
   }
 }
 
-/** One vitest run of `files` with the JSON reporter; its parsed report, or null when it left none. */
-export function vitestOnce(cwd, files) {
+/** One vitest process, `argv` plus the JSON reporter; its parsed report, or null when it left none. */
+export function vitestJson(cwd, argv, timeoutMs) {
   const dir = mkdtempSync(join(tmpdir(), "relevo-judge-"));
   const out = join(dir, "report.json");
-  const vitest = join(cwd, "node_modules/vitest/vitest.mjs");
   const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? dir, CI: "true" };
-  const args = [vitest, "run", "--reporter=json", `--outputFile=${out}`, ...files];
-  // A red run exits 1: the result is read from the report, never from the exit code.
-  spawnSync(process.execPath, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"], timeout: RUN_TIMEOUT_MS });
+  const [command = "npx", ...args] = argv;
+  const options = { cwd, env, stdio: ["ignore", "inherit", "inherit"], timeout: timeoutMs };
+  return new Promise((done) => {
+    const finish = () => {
+      done(readJson(out));
+      rmSync(dir, { recursive: true, force: true });
+    };
+    // A red run exits 1: the result is read from the report, never from the exit code. A command
+    // that cannot start leaves no report: a load error.
+    const child = spawn(command, [...args, "--reporter=json", `--outputFile=${out}`], options);
+    child.once("error", finish);
+    child.once("exit", finish);
+  });
+}
+
+function readJson(path) {
   try {
-    return JSON.parse(readFileSync(out, "utf8"));
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return null;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function runAll(cwd, files, runOnce) {
-  const root = realpathSync(cwd);
-  return Array.from({ length: RUNS }, () => reduceRun(runOnce(cwd, files), root, files));
+/** Runs `fn` on every item, at most `limit` at a time, keeping the order of the results. */
+export async function pool(items, limit, fn) {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
+
+/** Every case of `files`, from one collection pass per file. */
+async function collect(ctx, files) {
+  const passes = await pool(files, ctx.limit, (file) =>
+    ctx.exec(ctx.cwd, fill(ctx.template, file, MATCH_NOTHING), ctx.timeout()).then((json) => reduceRun(json, ctx.root, [file])),
+  );
+  return { load_error: passes.some((p) => p.load_error), cases: unique(passes.flatMap((p) => p.cases)).filter(reportable) };
 }
 
 /**
- * The whole job: the report of `head` written to `out`. With no added test file nothing runs (a bare
- * `vitest run` would run the whole suite) and the runs carry no case. Exits normally whatever the
- * tests say: a red run is a result, not a failure of the job.
+ * One case, alone, as intake runs it. Every result with its case path counts (two cases with the
+ * same path both run under `-t`, as at intake); none at all is a load error, never a pass.
  */
-export function judge({ cwd, base, head, out, write, runOnce = vitestOnce, token = randomBytes(16).toString("hex") }) {
+async function isolated(ctx, c) {
+  const json = await ctx.exec(ctx.cwd, resolveCommand(ctx.template, c.file, casePath(c)), ctx.timeout());
+  const run = reduceRun(json, ctx.root, [c.file]);
+  const matches = run.cases.filter((r) => casePath(r) === casePath(c));
+  return { load_error: run.load_error || matches.length === 0, cases: matches };
+}
+
+/** One run of the report: the union of every case run alone. */
+async function oneRun(ctx, cases, collectError) {
+  const parts = await pool(cases, ctx.limit, (c) => isolated(ctx, c));
+  return { load_error: collectError || parts.some((p) => p.load_error), cases: parts.flatMap((p) => p.cases) };
+}
+
+/** The three runs, or null when there are too many cases or the deadline passed. */
+async function allRuns(ctx, files) {
+  const found = await collect(ctx, files);
+  if (found.cases.length > MAX_CASES) return null;
+  const runs = [];
+  // One run after the other: the order of the three is the order of the report.
+  for (let i = 0; i < RUNS; i++) runs.push(await oneRun(ctx, found.cases, found.load_error));
+  return ctx.expired() ? null : runs;
+}
+
+function context(cwd, options) {
+  const start = Date.now();
+  const deadline = options.deadlineMs ?? DEADLINE_MS;
+  const left = () => deadline - (Date.now() - start);
+  return {
+    cwd,
+    root: realpathSync(cwd),
+    template: commandTemplate(cwd),
+    exec: options.exec ?? vitestJson,
+    limit: options.limit ?? availableParallelism(),
+    expired: () => left() <= 0,
+    timeout: () => Math.max(1, Math.min(CASE_TIMEOUT_MS, left())),
+  };
+}
+
+/**
+ * The whole job: the report of `head` written to `out`. With no added test file nothing runs and
+ * the runs carry no case. Ends normally whatever the tests say: a red run is a result, not a
+ * failure of the job.
+ */
+export async function judge({ cwd, base, head, out, write, token = randomBytes(16).toString("hex"), ...options }) {
   const files = addedTestFiles(cwd, base, head);
   const runs = files.length === 0
     ? Array.from({ length: RUNS }, () => ({ load_error: false, cases: [] }))
-    : withStopCommands(write, token, () => runAll(cwd, files, runOnce));
-  writeReport(out, reportText(buildReport(head, runs)), write);
+    : await withStopCommands(write, token, () => allRuns(context(cwd, options), files));
+  writeReport(out, runs === null ? null : reportText(buildReport(head, runs)), write);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { BASE_SHA, HEAD_SHA, REPORT_PATH } = process.env;
   if (!BASE_SHA || !HEAD_SHA || !REPORT_PATH) throw new Error("BASE_SHA, HEAD_SHA and REPORT_PATH are required");
   const write = (text) => process.stdout.write(text);
-  judge({ cwd: process.cwd(), base: BASE_SHA, head: HEAD_SHA, out: REPORT_PATH, write });
+  await judge({ cwd: process.cwd(), base: BASE_SHA, head: HEAD_SHA, out: REPORT_PATH, write });
 }
