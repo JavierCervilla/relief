@@ -91,6 +91,10 @@ interface RunOptions {
   /** The files whose collection pass fails, per side. */
   unloaded?: Partial<Record<Side, string[]>>;
   deadlineMs?: number;
+  /** The real base box (`makeBaseBox`) instead of a fake one. */
+  realBase?: boolean;
+  /** A report an earlier run left where this one writes. */
+  stale?: boolean;
 }
 
 /** Boxes that are the checkout itself, marked by side in HOME; every sha a box was asked for. */
@@ -135,26 +139,37 @@ async function run(plan: Planned[], options: RunOptions = {}) {
   const calls = new Map<string, number>();
   const out = join(outDir, `run-${Math.random()}`, "report.json");
   const commit = options.to ?? repro;
-  await reproRun({
-    cwd: repo.dir,
-    repro: commit,
-    mainRef: options.mainRef ?? "main",
-    out,
-    write: (line) => text.push(line),
-    limit: 4,
-    ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }),
-    ...fakeBoxes(made, baseCalls),
-    exec: async (_cwd, argv, _timeout, env) => {
-      files.push(argv[3] ?? "");
-      text.push("::error::x\n");
-      // What the agent's code could do: plant a file where the report goes.
-      mkdirSync(dirname(out), { recursive: true });
-      writeFileSync(out, "planted");
-      return answer(plan, env.HOME as Side, argv, options, calls);
-    },
-  });
+  const { makeBaseBox: fakeBase, ...boxes } = fakeBoxes(made, baseCalls);
+  if (options.stale === true) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, "stale");
+  }
+  let error: unknown = null;
+  try {
+    await reproRun({
+      cwd: repo.dir,
+      repro: commit,
+      mainRef: options.mainRef ?? "main",
+      out,
+      write: (line) => text.push(line),
+      limit: 4,
+      ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }),
+      ...boxes,
+      ...(options.realBase === true ? {} : { makeBaseBox: fakeBase }),
+      exec: async (_cwd, argv, _timeout, env) => {
+        files.push(argv[3] ?? "");
+        text.push("::error::x\n");
+        // What the agent's code could do: plant a file where the report goes.
+        mkdirSync(dirname(out), { recursive: true });
+        writeFileSync(out, "planted");
+        return answer(plan, env.HOME as Side, argv, options, calls);
+      },
+    });
+  } catch (thrown) {
+    error = thrown;
+  }
   const raw = existsSync(out) ? readFileSync(out, "utf8") : null;
-  return { text: text.join(""), files: [...new Set(files)], made, baseCalls, raw, report: parseReproReport(raw, commit) };
+  return { text: text.join(""), files: [...new Set(files)], made, baseCalls, raw, error, report: parseReproReport(raw, commit) };
 }
 
 const BOTH = [planned(R1, "breaks", RED3, GREEN3), planned(R2, "stays", GREEN3, GREEN3)];
@@ -197,8 +212,24 @@ describe("the report the desk reads", () => {
     expect([...(report?.head_runs ?? []), ...(report?.base_runs ?? [])]).toEqual(Array.from({ length: 6 }, () => ({ load_errors: [], cases: [] })));
   });
 
-  it("an unknown main ref is a git error: the job fails and leaves no report", async () => {
-    await expect(run(BOTH, { mainRef: "no-such-ref" })).rejects.toThrow(/merge-base/);
+  it("an unknown main ref is a git error: the job fails and leaves no report, not even an earlier one", async () => {
+    const { error, raw } = await run(BOTH, { mainRef: "no-such-ref", stale: true });
+    expect(String(error)).toMatch(/merge-base/);
+    expect(raw).toBeNull();
+  });
+
+  it("a base the repros cannot be committed on is a git error: no report, never load errors on the base", async () => {
+    // A clone that lacks the repro's blob (a partial clone, a lost object): the base's tree cannot
+    // be written. The head side here needs no blob (its boxes are fakes, and the diff reads trees).
+    const file = "tests/lost.test.ts";
+    const lost = repo.commitOn(head, () => repo.write(file, "a blob nobody else has\n"));
+    const blob = repo.git("rev-parse", `${lost}:${file}`);
+    rmSync(join(repo.dir, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+    const { error, raw, files } = await run([planned(file, "breaks", RED3, GREEN3)], { to: lost, realBase: true, stale: true });
+    expect(String(error)).toMatch(/write-tree/);
+    expect(raw).toBeNull();
+    // It fails before any process runs: none of the agent's code ran for a report that is not written.
+    expect(files).toEqual([]);
   });
 });
 

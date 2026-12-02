@@ -8,10 +8,11 @@
  * The repros are the test files `repro_commit` adds over its parent (the submission's head): the new
  * repros and the unit's ratchet. Every case runs alone, three times on the head (`repro_commit`) and
  * three times on the base, the merge base of `repro_commit` and `main` with the same files taken
- * from `repro_commit` and committed on top of it (`reproOnBase`). The isolation is judge-run.mjs's
- * (RELE-28), reused, not rewritten: one collection pass per file and one process per case, each in
- * its own throwaway worktree with the checkout's `node_modules` linked in and an empty `HOME` and
- * `TMPDIR`, under `::stop-commands::`.
+ * from `repro_commit` and committed on top of it (`reproOnBase`, built once before any process
+ * runs; when it cannot be built there is no report). The isolation is judge-run.mjs's (RELE-28),
+ * reused, not rewritten: one collection pass per file and one process per case, each in its own
+ * throwaway worktree with the checkout's `node_modules` linked in and an empty `HOME` and `TMPDIR`,
+ * under `::stop-commands::`.
  * Its residual risk is the same, and so is the accepted risk A2: the code can forge the report.
  *
  * A run names the files that failed to load (`load_errors`), never one flag for the run (H1). Each
@@ -98,11 +99,11 @@ export function reproOnBase(checkout, base, repro, files) {
 }
 
 /**
- * A clean copy of the base for one vitest process: `makeBox` at `reproOnBase`, built once for all
- * the boxes of the run. The paths passed `reportablePath`: no character git reads as pathspec magic.
+ * A clean copy of the base for one vitest process: `makeBox` at `commit`, the `reproOnBase` the job
+ * built before any process ran (built here, once, when none is given). The paths passed
+ * `reportablePath`: no character git reads as pathspec magic.
  */
-export function makeBaseBox(repro, files) {
-  let commit = null;
+export function makeBaseBox(repro, files, commit = null) {
   return (checkout, base) => makeBox(checkout, (commit ??= reproOnBase(checkout, base, repro, files)));
 }
 
@@ -132,7 +133,7 @@ async function sideRuns(ctx, files) {
 async function bothSides(ctx, repro, base, files) {
   const head = await sideRuns(ctx, files);
   if (head === null) return null;
-  const baseCtx = { ...ctx, head: base, makeBox: ctx.makeBaseBox(repro, files) };
+  const baseCtx = { ...ctx, head: base, makeBox: ctx.makeBaseBox(repro, files, ctx.baseCommit) };
   const baseRuns = await sideRuns(baseCtx, files);
   return baseRuns === null || ctx.expired() ? null : { head, base: baseRuns };
 }
@@ -160,16 +161,24 @@ const emptyRuns = () => Array.from({ length: RUNS }, () => ({ load_errors: [], c
 
 /**
  * The whole job: the report of `repro` written to `out`. Ends normally whatever the repros say: a
- * red run is a result, not a failure of the job. A git error (no parent, no merge base) throws and
- * leaves no report.
+ * red run is a result, not a failure of the job. A git error (no parent, no merge base, a base the
+ * repros cannot be committed on) throws and leaves no report, not even one an earlier run left at
+ * `out`: the desk reads FAULT no_test_report, which a new run can clear. A base that failed per
+ * process instead would read as load errors on the base, and a red repro as a dispute that waits for
+ * a person for good.
  */
 export async function reproRun({ cwd, repro, mainRef = MAIN_REF, out, write, token = randomBytes(16).toString("hex"), ...options }) {
+  rmSync(out, { recursive: true, force: true });
   const base = git(cwd, ["merge-base", repro, mainRef]).trim();
   const files = addedTestFiles(cwd, `${repro}^`, repro).filter(reportablePath);
   const ctx = { ...context(cwd, repro, { deadlineMs: DEADLINE_MS, ...options }), makeBaseBox: options.makeBaseBox ?? makeBaseBox };
   let runs = null;
   if (files.length === 0) runs = { head: emptyRuns(), base: emptyRuns() };
-  else if (files.length <= MAX_FILES) runs = await withStopCommands(write, token, () => bothSides(ctx, repro, base, files));
+  else if (files.length <= MAX_FILES) {
+    // Before any process runs, so it fails as a whole or not at all.
+    ctx.baseCommit = reproOnBase(cwd, base, repro, files);
+    runs = await withStopCommands(write, token, () => bothSides(ctx, repro, base, files));
+  }
   writeReport(out, runs === null ? null : reportText(buildReport(repro, base, runs)), write);
 }
 

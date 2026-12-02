@@ -34,9 +34,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   informe: el directorio se queda en el tmp del runner.
 - **Sin informe** (el desk verá `FAULT no_test_report`): más de 50 ficheros de repro, más de 150 casos
   en un lado, pasado el plazo de 20 min, más grande que lo que lee el desk, o un error de git (sin padre,
-  sin base del merge). Lo que el código del agente dejara en la ruta del informe se borra antes.
-- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 23 mutaciones (JW58–JW80) y con
-  22 el reparto más lento (8m21s) llegaría a unas 28 por reparto, unos 8m50s, demasiado cerca del 60 %.
+  sin base del merge, o una base sobre la que no se puede hacer el commit de las repros, que se construye
+  antes de ejecutar nada). Lo que hubiera en la ruta del informe se borra antes de cualquier llamada a git
+  y otra vez al final, así que tampoco queda el informe de un run anterior. Una base que fallara caja a
+  caja se leería como errores de carga en la base, y una repro roja como una disputa que espera a una
+  persona para siempre; sin informe, el desk ve `FAULT no_test_report` y otro run lo puede arreglar.
+- **La batería de mutaciones pasa de 22 a 24 repartos**: RELE-29 añade 25 mutaciones (JW58–JW82) y con
+  22 el reparto más lento (8m21s) llegaría a unas 29 por reparto, unos 9m10s, por encima del 60 %.
 - **Visto en GitHub**: un push a `relevo/repros/rele29-probe` (tres casos de prueba) corrió el workflow
   en 27 s y dejó el artefacto `relevo-repro-report`, con `base_sha` la base del merge, sin
   `load_errors`, aceptado por `parseReproReport`.

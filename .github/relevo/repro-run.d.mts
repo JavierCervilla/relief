@@ -20,7 +20,7 @@ export const MAX_FILES: number;
 export const DEADLINE_MS: number;
 export const MAIN_REF: string;
 export function reproOnBase(checkout: string, base: string, repro: string, files: readonly string[]): string;
-export function makeBaseBox(repro: string, files: readonly string[]): MakeBox;
+export function makeBaseBox(repro: string, files: readonly string[], commit?: string | null): MakeBox;
 export function buildReport(repro: string, base: string, runs: { head: ReproRun[]; base: ReproRun[] }): ReproReport;
 export function reproRun(options: {
   cwd: string;
@@ -36,5 +36,5 @@ export function reproRun(options: {
   makeBox?: MakeBox;
   removeBox?: (checkout: string, box: Box) => void;
   /** Where each base process runs; the default is a clean worktree of the base with the repro files. */
-  makeBaseBox?: (repro: string, files: readonly string[]) => MakeBox;
+  makeBaseBox?: (repro: string, files: readonly string[], commit?: string | null) => MakeBox;
 }): Promise<void>;

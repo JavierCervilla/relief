@@ -4189,7 +4189,7 @@
     "id": "JW63",
     "what": "RELE-29 — the base side runs in head boxes, without the repro files on the base",
     "file": ".github/relevo/repro-run.mjs",
-    "from": "makeBox: ctx.makeBaseBox(repro, files) };",
+    "from": "makeBox: ctx.makeBaseBox(repro, files, ctx.baseCommit) };",
     "to": "makeBox: ctx.makeBox };"
   },
   {
@@ -4224,8 +4224,8 @@
     "id": "JW68",
     "what": "RELE-29 — more than MAX_FILES repro files still run",
     "file": ".github/relevo/repro-run.mjs",
-    "from": "  else if (files.length <= MAX_FILES) runs =",
-    "to": "  else runs ="
+    "from": "  else if (files.length <= MAX_FILES) {",
+    "to": "  else {"
   },
   {
     "id": "JW69",
@@ -4310,5 +4310,19 @@
     "file": ".github/relevo/judge-run.mjs",
     "from": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch {",
     "to": "  try {\n    rmSync(box.dir, { recursive: true, force: true, maxRetries: 3 });\n  } catch (error) {\n    throw error;"
+  },
+  {
+    "id": "JW81",
+    "what": "RELE-29 fix 2 — a base that cannot be built fails per process: load errors on the base, a red repro disputed",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "    ctx.baseCommit = reproOnBase(cwd, base, repro, files);\n",
+    "to": ""
+  },
+  {
+    "id": "JW82",
+    "what": "RELE-29 fix 2 — a report an earlier run left at out survives a git error",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "  rmSync(out, { recursive: true, force: true });\n  const base = git(",
+    "to": "  const base = git("
   }
 ]
