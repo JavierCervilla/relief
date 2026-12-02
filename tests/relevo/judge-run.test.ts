@@ -70,15 +70,17 @@ interface Planned extends Titles {
 const planned = (statuses: Array<string | null>, extra: Partial<Planned> = {}): Planned => ({ file: RED, ...RED_TITLES, statuses, ...extra });
 const pathOf = (c: Titles) => [...c.ancestorTitles, c.title].join(" > ");
 const assertion = (c: Titles, status: string) => ({ ancestorTitles: c.ancestorTitles, title: c.title, status });
-const fileResult = (file: string, assertionResults: unknown[], message = "") => ({
+const fileResult = (file: string, assertionResults: Array<{ status: string }>, message = "") => ({
   name: join(root, file),
-  status: message === "" ? "passed" : "failed",
+  // As vitest does: a file with a failed case is `failed` too, with no message.
+  status: message === "" && assertionResults.every((a) => a.status !== "failed") ? "passed" : "failed",
   message,
   assertionResults,
 });
 
 /** The JSON of a collection pass (`-t` that matches nothing): every case of the file, skipped. */
-function collected(plan: Planned[], file: string, collectErrors: Record<string, string>) {
+function collected(plan: Planned[], file: string, collectErrors: Record<string, string | null>) {
+  if (collectErrors[file] === null) return null;
   const cases = plan.filter((c) => c.file === file).map((c) => assertion(c, "skipped"));
   return { testResults: [fileResult(file, cases, collectErrors[file] ?? "")] };
 }
@@ -103,7 +105,7 @@ function isolatedJson(plan: Planned[], file: string, pattern: string, calls: Map
  * command and plants a file where the report goes, as the agent's code could. Returns the output,
  * every argv, and the report file's text (null when there is none).
  */
-async function run(plan: Planned[], options: { from?: string; to?: string; collectErrors?: Record<string, string>; deadlineMs?: number; limit?: number } = {}) {
+async function run(plan: Planned[], options: { from?: string; to?: string; collectErrors?: Record<string, string | null>; deadlineMs?: number; limit?: number } = {}) {
   const text: string[] = [];
   const argvs: string[][] = [];
   const calls = new Map<string, number>();
@@ -179,6 +181,11 @@ describe("the report the desk reads", () => {
     const { raw } = await run([planned(["passed", "passed", "passed"])], { collectErrors: { [OTHER]: "Cannot find module" } });
     expect(parseJudgeReport(raw, head)?.runs.map((r) => r.load_error)).toEqual([true, true, true]);
     expect(await verdict(raw)).toMatchObject({ reason: "red_still_red" });
+  });
+
+  it("a collection pass that leaves no vitest report makes every run a load error", async () => {
+    const { raw } = await run([planned(["passed", "passed", "passed"])], { collectErrors: { [OTHER]: null } });
+    expect(parseJudgeReport(raw, head)?.runs.map((r) => r.load_error)).toEqual([true, true, true]);
   });
 
   it("the same title in another file keeps its own file, and J4 does not count it", async () => {
