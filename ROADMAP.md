@@ -52,6 +52,11 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       conocido en `FAULT runner_lost` (dos veces, `needs_review` sin un solo `REJECTED`); el arreglo
       probable es caer, al plazo, en la conclusión de ese check sobre el `base_sha` de la unidad (repro en
       `it.fails`)
+- [ ] Arreglo hacia delante de RELE-12 (H8): un envío sobre un lease propio caducado pero aún
+      revivible (nadie ha tomado la unidad) responde `410 lease_lost`, y JOIN manda abandonar ante un
+      410 aunque el siguiente latido lo reviviría; `goneLease` debe distinguir lo revivible como ya hace
+      `standing` (repro en `it.fails`). Decidir además si la racha I14 cuenta una caducidad aplazada
+      cuando llega su veredicto aunque entretanto hubo una liberación `out_of_time`
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
