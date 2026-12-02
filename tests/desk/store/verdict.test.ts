@@ -189,10 +189,36 @@ describe("the third REJECTED of a lease", () => {
     expect(state()).toBe("open");
   });
 
+  it("on a lease that lapsed long before (no lapse cooldown left): 60 min from the third REJECTED", () => {
+    store.recordVerdict(judging(1), REJECTED);
+    store.recordVerdict(judging(2), REJECTED);
+    const third = judging(3);
+    h.clock.advance(80);
+    store.recordVerdict(third, REJECTED);
+    expect(state()).toBe("open");
+    expect(next(store, "alice").lease).toBeNull();
+    h.clock.advance(61);
+    expect(next(store, "alice").lease?.unit_id).toBe(U1);
+  });
+
   it("two REJECTED keep the lease", () => {
     store.recordVerdict(judging(1), REJECTED);
     store.recordVerdict(judging(2), REJECTED);
     expect(state()).toBe("leased");
     expect(checkedStatus(store, "alice").leases).toHaveLength(1);
+  });
+});
+
+describe("a lapse while judging is deferred, then settled once (fix round 2)", () => {
+  it("two REJECTED on the lapsed lease charge its lapse once: one more lapse leaves no handle cooldown", () => {
+    store.seed(unitFixture(2));
+    const first = judging(1);
+    const second = judging(2);
+    h.clock.advance(16);
+    store.recordVerdict(first, REJECTED);
+    store.recordVerdict(second, REJECTED);
+    leaseId(next(store, "alice"));
+    h.clock.advance(16);
+    expect(checkedStatus(store, "alice").cooldowns.filter((c) => c.scope === "handle")).toEqual([]);
   });
 });

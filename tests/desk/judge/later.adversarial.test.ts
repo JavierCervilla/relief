@@ -83,7 +83,8 @@ describe("H1 end to end · two broken submissions while main's CI runs send the 
   };
 
   // Alice's fix breaks the gate both times; each time a merge landed on main a minute before and
-  // its run is still going. The desk says "not your code" twice and the unit leaves circulation.
+  // its run is still going. Before fix round 1 the desk said "not your code" twice and the unit left
+  // circulation; now J5 waits while main's run is unfinished and says ci_red once main is green.
   it("the agent's own red CI twice: REJECTED ci_red and the unit stays in circulation", async () => {
     store.seed(unitFixture(1));
     const lease = leaseId(next(store, "alice"));

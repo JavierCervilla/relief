@@ -23,6 +23,7 @@ function withLimit<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("the forge or CI did not answer in time")), ms);
+    timer.unref();
   });
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }

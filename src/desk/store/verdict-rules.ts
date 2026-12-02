@@ -12,7 +12,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { recordAttempt } from "./attempts.js";
 import { ownLease, setUnitState, unitState, type LeaseRow } from "./lease-rows.js";
-import { isJudging } from "./lease-rules.js";
+import { isJudging, settleDeferredLapse } from "./lease-rules.js";
 
 /** The submission a verdict lands on: its id, and the lease and sender it is bound to. */
 export interface Judged {
@@ -56,14 +56,15 @@ function endLease(db: DatabaseSync, lease: LeaseRow, reason: "rejected" | "needs
 }
 
 /**
- * The third REJECTED of a live lease ends it: the unit goes back to `open`, the attempt is recorded
- * as `rejected` (one per lease, as a lapse) and `unit_cooldowns` keeps the unit from that handle for
- * 60 min.
+ * The third REJECTED of a lease, live or not: the attempt is recorded as `rejected` (one per handle:
+ * it replaces the `expired` of a lapse settled just before) and `unit_cooldowns` keeps the unit from
+ * that handle for 60 min from now. A live lease ends; the unit goes back to `open`.
  */
 function thirdRejected(db: DatabaseSync, row: Judged, now: number): void {
   const lease = ownLease(db, row.handle, row.lease_id);
-  if (lease?.status !== "live" || verdicts(db, row, "REJECTED") < MAX_REJECTED) return;
-  endLease(db, lease, "rejected", now);
+  if (lease === undefined || verdicts(db, row, "REJECTED") < MAX_REJECTED) return;
+  if (lease.status === "live") endLease(db, lease, "rejected", now);
+  else db.prepare("UPDATE leases SET end_reason = 'rejected', ended_at = ? WHERE id = ?").run(now, lease.id);
   const { handle, model, harness } = lease;
   const nothing = { tried: null, suspected_cause: null, best_attempt_ref: null };
   const at = new Date(now).toISOString();
@@ -76,11 +77,13 @@ function thirdRejected(db: DatabaseSync, row: Judged, now: number): void {
 
 export function settleRejected(db: DatabaseSync, row: Judged, now: number): void {
   giveBack(db, row);
+  settleDeferredLapse(db, row.handle, row.lease_id, true);
   thirdRejected(db, row, now);
 }
 
 /** The second FAULT of a lease: the lease ends with no cooldown, and the unit waits for a person. */
 export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
+  settleDeferredLapse(db, row.handle, row.lease_id, false);
   if (verdicts(db, row, "FAULT") < MAX_FAULTS) return giveBack(db, row);
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease === undefined) return;

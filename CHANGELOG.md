@@ -59,6 +59,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
     tope de 2 MB dice ya la verdad (un informe válido mayor es `no_test_report`, sin coste). Las cuatro
     repros adversarias pasan a gate (la de extremo a extremo de H1 deja terminar el CI de `main` en verde
     antes de esperar `ci_red`). `JOIN.md` lo cuenta. Mutaciones RJ61–RJ66 y DS79–DS80.
+- **Segunda ronda de arreglo** (Guardián, ronda 2):
+  - **Una caducidad durante el juicio se aplaza, no se perdona** (H3, H5): el lease queda marcado y no
+    se cobra nada en ese momento; cuando llega el veredicto, una FAULT la perdona (sin intento, sin
+    enfriamiento, sin racha, como prometía la primera ronda) y un `REJECTED` la cobra entonces como
+    cualquier caducidad (intento `expired`, enfriamiento de 60 min y racha de I14), una sola vez. Así
+    ya no se pueden encadenar `REJECTED` sobre la misma unidad dejando caducar el lease entre medias.
+  - **El tercer `REJECTED` cuenta aunque el lease ya no esté vivo**: queda el intento `rejected` (que
+    sustituye al `expired` recién cobrado) y 60 min de enfriamiento desde ese veredicto; el lease solo
+    se termina si seguía vivo.
+  - El temporizador del límite por llamada no retiene el proceso. Las dos repros adversarias (H3, H5)
+    pasan a gate; la sonda que daba por bueno «un `REJECTED` tras una caducidad no cobra nada» se
+    reescribe con la regla nueva. H4 queda declarada en el ROADMAP. Mutaciones DS81–DS87; DS79 y RH23 siguen al
+    código cambiado.
 - **Pendiente, declarado**: el workflow `relevo-judge` que produce el informe es RELE-28; `gate_red` y
   `red_not_reproducible` no se emiten; las FAULT se cuentan por lease, no por unidad; tras J4–J5 en
   verde el juez ya no vuelve a mirar el head hasta J6 (RELE-13).

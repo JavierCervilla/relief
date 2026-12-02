@@ -51,6 +51,35 @@ export function resetStreak(db: DatabaseSync, handle: string): void {
   db.prepare("UPDATE handles SET streak = 0 WHERE handle = ?").run(handle);
 }
 
+/** What a lapse costs: the permanent event, the I14 streak and the `expired` attempt. */
+function chargeLapse(db: DatabaseSync, lease: Lapsing): void {
+  db.prepare("INSERT INTO lapses (lease_id, unit_id, handle, at) VALUES (?, ?, ?, ?)").run(
+    lease.id,
+    lease.unit_id,
+    lease.handle,
+    lease.expires_at,
+  );
+  countLapse(db, lease.handle, lease.expires_at);
+  recordLapse(db, lease);
+}
+
+/** `end_reason` of a lease that lapsed while its unit was judged: the lapse waits for the verdict. */
+const DEFERRED_LAPSE = "lapsed_judging";
+
+/**
+ * The verdict on a lease whose lapse was deferred settles it, once: a REJECTED (`charge`) charges it
+ * exactly as a lapse at its expiry; a FAULT forgives it (not the agent's doing). Nothing for any
+ * other lease.
+ */
+export function settleDeferredLapse(db: DatabaseSync, handle: string, leaseId: string, charge: boolean): void {
+  const lease = db
+    .prepare("SELECT id, unit_id, handle, expires_at, model, harness FROM leases WHERE id = ? AND handle = ? AND end_reason = ?")
+    .get(leaseId, handle, DEFERRED_LAPSE) as unknown as Lapsing | undefined;
+  if (lease === undefined) return;
+  db.prepare("UPDATE leases SET end_reason = NULL WHERE id = ?").run(lease.id);
+  if (charge) chargeLapse(db, lease);
+}
+
 /**
  * I5: every lease past its expiry lapses, and its unit goes back to `open`. Runs first in every
  * write transaction. A beat never sets `expires_at` past `max_until`, so this one comparison also
@@ -66,17 +95,12 @@ export function expireLapsed(db: DatabaseSync, now: number): void {
     .all(now) as unknown as Lapsing[];
   for (const lease of lapsing) {
     db.prepare("UPDATE leases SET status = 'expired', ended_at = expires_at WHERE id = ?").run(lease.id);
-    // The lease ends, but a unit held by a judging submission was handed in on time: its verdict
-    // decides, and the agent is not charged a lapse (no attempt, no cooldown, no I14 streak).
-    if (isJudging(db, lease.unit_id)) continue;
-    db.prepare("INSERT INTO lapses (lease_id, unit_id, handle, at) VALUES (?, ?, ?, ?)").run(
-      lease.id,
-      lease.unit_id,
-      lease.handle,
-      lease.expires_at,
-    );
-    countLapse(db, lease.handle, lease.expires_at);
-    recordLapse(db, lease);
+    // A unit held by a judging submission: the lapse is deferred, not forgiven (`settleDeferredLapse`).
+    if (isJudging(db, lease.unit_id)) {
+      db.prepare("UPDATE leases SET end_reason = ? WHERE id = ?").run(DEFERRED_LAPSE, lease.id);
+      continue;
+    }
+    chargeLapse(db, lease);
   }
   db.prepare(
     `UPDATE units SET state = 'open', body = json_set(body, '$.state', 'open')

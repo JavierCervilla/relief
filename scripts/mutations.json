@@ -1361,7 +1361,7 @@
     "id": "RH23",
     "what": "RELE-9 H2 — a lapse is not recorded as an expired attempt",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "    recordLapse(db, lease);\n",
+    "from": "  recordLapse(db, lease);\n",
     "to": ""
   },
   {
@@ -3062,7 +3062,7 @@
     "id": "DS79",
     "what": "RELE-12 fix 1 H2 — a lease that lapses while its unit is judged is charged as a lapse",
     "file": "src/desk/store/lease-rules.ts",
-    "from": "    if (isJudging(db, lease.unit_id)) continue;\n",
+    "from": "    if (isJudging(db, lease.unit_id)) {\n      db.prepare(\"UPDATE leases SET end_reason = ? WHERE id = ?\").run(DEFERRED_LAPSE, lease.id);\n      continue;\n    }\n",
     "to": ""
   },
   {
@@ -3071,5 +3071,54 @@
     "file": "src/desk/store/verdict-rules.ts",
     "from": "  if (lease === undefined) return;\n  if (lease.status",
     "to": "  if (lease === undefined || lease.status !== \"live\") return;\n  if (lease.status"
+  },
+  {
+    "id": "DS81",
+    "what": "RELE-12 fix 2 H5 — a REJECTED forgives the lapse deferred while judging",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, true);",
+    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, false);"
+  },
+  {
+    "id": "DS82",
+    "what": "RELE-12 fix 2 — a FAULT charges the lapse deferred while judging",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, false);",
+    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, true);"
+  },
+  {
+    "id": "DS83",
+    "what": "RELE-12 fix 2 — a deferred lapse is charged again by every REJECTED on the lease",
+    "file": "src/desk/store/lease-rules.ts",
+    "from": "  db.prepare(\"UPDATE leases SET end_reason = NULL WHERE id = ?\").run(lease.id);\n",
+    "to": ""
+  },
+  {
+    "id": "DS84",
+    "what": "RELE-12 fix 2 H3 — the third REJECTED on a lease that is no longer live counts for nothing",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "if (lease === undefined || verdicts(db, row, \"REJECTED\") < MAX_REJECTED) return;",
+    "to": "if (lease?.status !== \"live\" || verdicts(db, row, \"REJECTED\") < MAX_REJECTED) return;"
+  },
+  {
+    "id": "DS85",
+    "what": "RELE-12 fix 2 — the third REJECTED on a dead lease gives no cooldown from the verdict",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  else db.prepare(\"UPDATE leases SET end_reason = 'rejected', ended_at = ? WHERE id = ?\").run(now, lease.id);\n",
+    "to": ""
+  },
+  {
+    "id": "DS86",
+    "what": "RELE-12 fix 2 — the expired of a settled lapse replaces the third REJECTED's rejected attempt",
+    "file": "src/desk/store/verdict-rules.ts",
+    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, true);\n  thirdRejected(db, row, now);",
+    "to": "  thirdRejected(db, row, now);\n  settleDeferredLapse(db, row.handle, row.lease_id, true);"
+  },
+  {
+    "id": "DS87",
+    "what": "RELE-12 fix 2 — unit_cooldowns counts a rejected end only on a released lease",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  WHERE end_reason IN ('out_of_time', 'other', 'rejected');",
+    "to": "  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other', 'rejected');"
   }
 ]

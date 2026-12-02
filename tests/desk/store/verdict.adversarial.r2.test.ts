@@ -61,7 +61,7 @@ describe("H3 · A8/A4 · the third REJECTED after an uncharged lapse at max_unti
   // the third at minute 50 and keeps beating. The lease reaches max_until while it is judged (no
   // longer charged, the H2 fix) and the third REJECTED lands at minute 70 on a lease that is not
   // live: nothing ends it, no `rejected` attempt, no cooldown. Alice takes the unit back at once.
-  it.fails("the third REJECTED of the lease still keeps the unit from alice for 60 min", () => {
+  it("the third REJECTED of the lease still keeps the unit from alice for 60 min", () => {
     store.seed(unitFixture(1, "warmup"));
     const lease = leaseId(next(store, "alice"));
     beatFor(lease, 5);
@@ -96,7 +96,7 @@ describe("H5 · A4 · lease churn: submit, stop beating, REJECTED, lease the uni
   // attempt, no cooldown, and the unit is open. She leases it again with a new pull request (one per
   // lease, as JOIN asks) and repeats: six REJECTED on one unit in 96 minutes, and the unit's
   // `failed_attempts` keeps no trace of any of her six leases.
-  it.fails("six REJECTED on one unit by one handle leave a trace and a cooldown", () => {
+  it("six REJECTED on one unit by one handle leave a trace and a cooldown", () => {
     store.seed(unitFixture(1));
     const leased: string[] = [];
     for (let n = 1; n <= 6; n++) {
@@ -127,7 +127,9 @@ describe("the H2 fix (held)", () => {
     expect(whyNone(next(store, "alice"))).toBe(`leased ${U1}`);
   });
 
-  it("lapse while judged, then alice takes another unit; the verdict on the first charges nothing", () => {
+  // Fix round 2 changed this probe: the lapse is deferred, not forgiven, so a REJECTED settles it as
+  // a normal lapse (a FAULT would forgive it, see the probe above).
+  it("lapse while judged, then alice takes another unit; a REJECTED on the first settles the lapse", () => {
     store.seed(unitFixture(1, "warmup"));
     store.seed(unitFixture(2));
     const lease = leaseId(next(store, "alice"));
@@ -138,8 +140,8 @@ describe("the H2 fix (held)", () => {
     expect(store.unit(U1)?.state).toBe("submitted");
     store.recordVerdict(id, REJECTED);
     expect(store.unit(U1)?.state).toBe("open");
-    expect(store.unit(U1)?.failed_attempts.filter((a) => a.handle === "alice")).toEqual([]);
-    expect(checkedStatus(store, "alice").cooldowns).toEqual([]);
+    expect(store.unit(U1)?.failed_attempts).toContainEqual(expect.objectContaining({ handle: "alice", reason: "expired" }));
+    expect(checkedStatus(store, "alice").cooldowns).toContainEqual(expect.objectContaining({ scope: "unit", unit_id: U1 }));
   });
 
   it("a lapse with no submission judging is still charged (attempt and cooldown)", () => {

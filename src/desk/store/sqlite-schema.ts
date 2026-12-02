@@ -90,13 +90,14 @@ CREATE TABLE IF NOT EXISTS submissions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
--- lease ended by its third REJECTED. A view holds no data: it is dropped and created on every open.
+-- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
+-- and created on every open.
 DROP VIEW IF EXISTS unit_cooldowns;
 CREATE VIEW unit_cooldowns AS
   SELECT handle, unit_id, at FROM lapses
   UNION ALL
   SELECT handle, unit_id, ended_at AS at FROM leases
-  WHERE status = 'released' AND end_reason IN ('out_of_time', 'other', 'rejected');
+  WHERE end_reason IN ('out_of_time', 'other', 'rejected');
 `;
 
 /**

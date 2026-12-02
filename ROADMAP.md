@@ -47,10 +47,16 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       entonces, tras un `base_red` el agente no puede mergear `main`); acotar los envíos sobre leases
       desconocidos o ajenos más allá del rate limit (L2)
 - [ ] Seguimiento de RELE-12: `gate_red` (separar gates de tests en `desk.config.json`) y
-      `red_not_reproducible` (con el re-base de la unidad); contar FAULT por unidad entre leases
+      `red_not_reproducible` (con el re-base de la unidad); contar FAULT por unidad entre leases; H4:
+      si `main` no termina nunca su ejecución de un check rojo en el head, el plazo convierte un rojo
+      conocido en `FAULT runner_lost` (dos veces, `needs_review` sin un solo `REJECTED`); el arreglo
+      probable es caer, al plazo, en la conclusión de ese check sobre el `base_sha` de la unidad (repro en
+      `it.fails`)
 - [ ] RELE-13 · Juez J6: repros del pase adversario re-ejecutadas por el desk
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar
-- [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*
+- [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
+      de los checks necesita su propio tiempo límite por llamada (el `withLimit` del sondeo deja de
+      esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard
