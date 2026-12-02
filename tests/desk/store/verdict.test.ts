@@ -210,6 +210,21 @@ describe("the third REJECTED of a lease", () => {
 });
 
 describe("a lapse while judging is deferred, then settled once (fix round 2)", () => {
+  it("the third REJECTED on a lapsed lease still charges its lapse: two more lapses make a handle cooldown", () => {
+    store.seed(unitFixture(2));
+    store.seed(unitFixture(3));
+    store.recordVerdict(judging(1), REJECTED);
+    store.recordVerdict(judging(2), REJECTED);
+    const third = judging(3);
+    h.clock.advance(16);
+    store.recordVerdict(third, REJECTED);
+    for (let i = 0; i < 2; i++) {
+      leaseId(next(store, "alice"));
+      h.clock.advance(16);
+    }
+    expect(checkedStatus(store, "alice").cooldowns.filter((c) => c.scope === "handle")).toHaveLength(1);
+  });
+
   it("two REJECTED on the lapsed lease charge its lapse once: one more lapse leaves no handle cooldown", () => {
     store.seed(unitFixture(2));
     const first = judging(1);

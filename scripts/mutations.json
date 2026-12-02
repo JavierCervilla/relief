@@ -3109,7 +3109,7 @@
   },
   {
     "id": "DS86",
-    "what": "RELE-12 fix 2 — the expired of a settled lapse replaces the third REJECTED's rejected attempt",
+    "what": "RELE-12 fix 2 — the third REJECTED on a lapsed lease marks it first, so its deferred lapse is never charged",
     "file": "src/desk/store/verdict-rules.ts",
     "from": "  settleDeferredLapse(db, row.handle, row.lease_id, true);\n  thirdRejected(db, row, now);",
     "to": "  thirdRejected(db, row, now);\n  settleDeferredLapse(db, row.handle, row.lease_id, true);"
