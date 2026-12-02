@@ -5,6 +5,76 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-28: el workflow `relevo-judge`, que produce el informe de J4
+
+- **`.github/workflows/relevo-judge.yml`**: un job `relevo-judge` en cada `pull_request` (nunca
+  `pull_request_target`), con `permissions: contents: read`, sin secretos, acciones fijadas por sha,
+  `persist-credentials: false` y `timeout-minutes: 20`. Hace checkout del head del PR (no del commit de
+  merge) con la historia entera, para encontrar la base del merge. Los datos del PR llegan al script por
+  `env:`, nunca dentro de `run:`. No entra en `required_checks`: en `main` nunca tendría run.
+- **`.github/relevo/judge-run.mjs`** (Node 22, sin dependencias nuevas): los ficheros de test **añadidos**
+  entre la base del merge y el head (un renombrado cuenta como añadido; una ruta que empieza por `-` no
+  se ejecuta), cada uno de sus casos ejecutado por separado 3 veces (ver «Segunda ronda de arreglo») y la
+  reducción a `relevo.judge-report/v1` con el `head_sha` del PR. Un fichero que falla con mensaje, o una
+  ejecución sin informe, es `load_error`. Sin tests añadidos no se ejecuta nada y
+  el informe lleva tres ejecuciones vacías (el juez lo lee como `FAULT no_test_report`).
+- **El informe sale como artefacto**, no como anotación: el script escribe `report.json` bajo
+  `RUNNER_TEMP` (fuera del checkout y fuera del entorno de los tests) y el paso siguiente lo sube como
+  artefacto `relevo-judge-report` con `actions/upload-artifact` fijado por sha (`if-no-files-found:
+  ignore`, 30 días, también si el paso anterior falló, salvo cancelación). Una anotación se corta a 4096
+  caracteres (`_maxIssueMessageLength` en `actions/runner`) y el informe del propio PR ocupaba 11 951: con
+  unos 188 caracteres por caso y ejecución solo cabían unos 9 casos. El tope es ahora el del parser (2 MB):
+  un informe mayor no se escribe, y un fichero que el código del agente hubiera dejado en esa ruta se
+  borra antes, así que el desk verá `no_test_report`, que no cuesta nada al agente. Los tests en rojo no
+  hacen fallar el script.
+- **La salida de vitest no emite comandos del runner**: las ejecuciones van entre
+  `::stop-commands::<token aleatorio>` y `::<token>::`, y vitest corre con un entorno mínimo (`PATH`,
+  `HOME`, `CI`). No es una garantía: un proceso hijo desacoplado, `sudo` o una escritura en los ficheros de
+  comandos del runner la saltan, y el código del agente puede falsificar el informe. Es el riesgo aceptado
+  A2 (§7 del diseño), que cierra el sandbox de la fase 2.
+- **Verificación**: tests del script contra un repo git temporal con el informe leído por el parser de
+  RELE-12 y por J4 (3/3, 2/3, 0/3, `skipped`, `load_error`, mismo título en otro fichero, sin tests
+  añadidos, `::stop-commands::`, tope y fichero plantado), uno de integración con el vitest real (incluido
+  un caso que falla junto al que pasa en el mismo fichero: sin `load_error`), las reglas de seguridad del
+  workflow y su subida del artefacto leídas del YAML, y mutaciones nuevas (`JW1`–`JW57`) vistas en rojo.
+- **Segunda ronda de arreglo (adversario, ronda 1)**:
+  - **Cada caso, aislado como en la entrada (H1, bloqueante).** Ejecutar el fichero entero dejaba que un caso
+    hermano calentara el estado del módulo y el caso rojo pasaba 3/3 sin arreglo. Ahora una pasada de recogida
+    por fichero (`-t` que no casa con nada: vitest lista los casos, `it.each` incluido, sin ejecutar ninguno)
+    y después cada caso en su propio proceso con la misma plantilla que la entrada: `commands["vitest-one"]`
+    de `desk.config.json` en el head (protegido por J3), con `<path>` y `<test_id>` rellenados como
+    `resolveCommand` y `testIdPattern` (sus copias en JS están atadas a las de TypeScript por un test). Cada
+    ejecución del informe es la unión de los casos aislados; un caso cuya ejecución no selecciona ninguno o
+    no carga marca esa ejecución con `load_error`, que J4 nunca lee como verde. Las tres ejecuciones van una
+    tras otra; dentro de cada una, hasta tantos procesos como CPUs.
+  - **Tope y plazo medidos:** 150 casos triviales (451 procesos de vitest, 4 a la vez) tardaron 65 s en un
+    contenedor de 4 CPUs y 20 casos 9,9 s. Con más de 150 casos, o pasados 10 minutos, no hay informe
+    (`no_test_report`); `timeout-minutes` sube a 20 para que el peor caso (unos 11 minutos con la
+    instalación) quede por debajo del 60 %.
+  - **Los casos que el esquema del desk rechazaría se omiten (H2):** ruta fuera de `RepoPathSchema` (sin su
+    comprobación de credenciales), título de más de 300 caracteres o más de 20 `describe`; antes anulaban el
+    informe entero. Omitir un hermano no puede dar un `pass` falso: J4 solo mira el caso rojo, que pasó la
+    entrada con esos límites.
+  - Un directorio plantado en `REPORT_PATH` también se borra antes de escribir el informe, y el comentario
+    de `ChecksPort.judgeReport` dice que el informe sale del artefacto `relevo-judge-report`.
+- **Tercera ronda de arreglo (adversario, ronda 2)**:
+  - **Una copia limpia del head por proceso (H3, bloqueante).** Aislar por proceso no bastaba: los casos
+    hermanos que guardan un fichero en el checkout, o un fichero añadido que escribe su fixture al cargarse
+    en la pasada de recogida, dejaban en el disco lo que el caso rojo leía, y un head sin arreglo daba 3/3.
+    Ahora cada pasada de recogida y cada ejecución de un caso corre en su propio `git worktree add --detach`
+    del head, fuera del checkout, con el `node_modules` instalado enlazado (es salida de la instalación,
+    no estado del agente; vitest y vite resuelven bien a través del enlace) y con `HOME` y `TMPDIR` propios
+    y vacíos. Se borra al terminar (`git worktree remove --force`, y `prune` si no pudo), también si el
+    proceso se corta por tiempo o falla.
+  - **Riesgo residual declarado** (en la cabecera del script): escrituras a rutas absolutas fuera del
+    worktree, `HOME` y `TMPDIR` (por ejemplo `/var/tmp`), y dentro del `node_modules` compartido.
+  - **Coste medido** (4 CPUs, `npx`, 4 procesos a la vez): 150 casos triviales pasan de 65 s a 113 s y 20
+    casos de 9,9 s a 24,7 s; añadir y quitar un worktree cuesta unos 9 ms. Tope (150 casos), plazo (10 min)
+    y `timeout-minutes` (20) no cambian: un runner tres veces más lento cabe en unos 6 minutos.
+  - Del verificador: una ruta que parece una credencial (el `looksLikeCredential` de `RepoPathSchema`,
+    copiado y atado al de TypeScript por un test) también se omite en vez de anular el informe, y pasado
+    el plazo no arranca ningún proceso nuevo.
+
 ### Añadido — RELE-12: el juez J4–J5, el veredicto ligado al head y FAULT
 
 - **J4, el test rojo en verde 3 de 3** (`src/desk/judge/red-step.ts`): el check run `relevo-judge` del

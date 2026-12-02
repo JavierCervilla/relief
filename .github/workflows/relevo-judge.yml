@@ -1,0 +1,52 @@
+name: relevo-judge
+
+# The judge report the desk's J4 reads (RELE-28, contract in src/desk/judge/report.ts): the test
+# files the pull request adds, run three times, as the `relevo-judge-report` artifact of the run on
+# the PR head. It runs the agent's code, so it gets no secret and a read-only token.
+# Never `pull_request_target`: that one runs with the base repo's write token and secrets.
+# Not in desk.config.json's `required_checks`: it only runs on pull requests, never on `main`.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  relevo-judge:
+    name: relevo-judge
+    runs-on: ubuntu-latest
+    # The script runs every added case alone, three times, and stops at a 10-minute deadline (see
+    # DEADLINE_MS and MAX_CASES in judge-run.mjs): with about a minute of install the worst case is
+    # about 11 minutes, under 60 % of the limit.
+    timeout-minutes: 20
+    steps:
+      # The commits ci.yml's `@v5` tags point to today, pinned: this job runs untrusted code.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The PR head itself, not the merge commit: the report names this sha. Full history so
+          # the script can find the merge base with the PR's base.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: Run the added tests three times and publish the judge report
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Outside the checkout, and never passed to the tests' environment.
+          REPORT_PATH: ${{ runner.temp }}/relevo-judge/report.json
+        run: node .github/relevo/judge-run.mjs
+      - name: Upload the judge report
+        # Also when an earlier step failed: no file there is no artifact, and the desk sees
+        # no_test_report. Not on a cancelled run, which the desk reads as job_cancelled.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: relevo-judge-report
+          path: ${{ runner.temp }}/relevo-judge/report.json
+          if-no-files-found: ignore
+          retention-days: 30
