@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit is an advisory reviewer here, never a gate (RELE-32). The Guardián's gates are
+# deterministic and local; this is a second opinion from a different model. Its findings are
+# untrusted review data: each one is reproduced red before it is fixed, and logged in the
+# vault ledger (04_Logs_de_Trayectoria/revisiones_externas/coderabbit.md, T-537).
+language: en-US
+reviews:
+  profile: chill
+  # It comments and never requests changes: blocking findings stay off (the default).
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    # One review per PR: none while the PR is a draft (the Guardián works on the draft),
+    # one when it leaves draft (in parallel with the full CI), none on later pushes.
+    drafts: false
+    auto_incremental_review: false
+  path_filters:
+    - "!CHANGELOG.md"
+    - "!ROADMAP.md"
+    - "!docs/contracts/**"
+    - "!docs/diagrams/**"
+    - "!scripts/mutations.json"
+    - "!package-lock.json"
