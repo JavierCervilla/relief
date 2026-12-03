@@ -155,7 +155,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 24 jobs paralelos.
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 25 jobs paralelos.
 
 ## Servidor HTTP del desk
 
