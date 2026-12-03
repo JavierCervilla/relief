@@ -89,6 +89,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-33 · El README al día y sin mentir**: reescrito contra el código, con todas las rutas
       (y sus scopes) y todas las tools, un test de deriva que falla si faltan o sobran, y la regla en
       `CLAUDE.md`: README, CHANGELOG y ROADMAP en el mismo PR que cualquier cambio visible
+- [ ] RELE-31 · El desk ejecuta J4 y J6: una implementación real de `RunnerPort` que corre cada caso en
+      un contenedor Docker desechable, sin red y con límites de CPU, memoria y tiempo, con revisión de
+      `seguridad` y despliegue con visto bueno de una persona. Los workflows `relevo-judge` y
+      `relevo-repro` quedan solo como respaldo
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar, el comentario
       del veredicto en el PR y los `accepted` en `max_in_review` (I11)
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y

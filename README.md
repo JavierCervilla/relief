@@ -39,9 +39,12 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   git tiene implementación real (`ExecGitPort`, sobre `git`); el de ejecutar el test (`RunnerPort`) y el
   de leer los checks de CI (`ChecksPort`) solo existen como interfaces, probadas con dobles. No hay ruta
   HTTP que la llame.
-- **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un hash;
-  cambiar cualquier parte de la unidad lo cambia, y publicar exige el hash actual. El trinquete de repros
-  vive fuera de ese hash: guardar una repro no devuelve la unidad a `proposed`.
+- **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un sha256 de
+  estos campos de la unidad: `id`, `unit_commit`, `red_test` (`path`, `test_id`, `cmd`, `failure_hash` y
+  `failure_excerpt`), `spec`, `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
+  `repo` y `base_sha`. Cambiar cualquiera de ellos cambia el hash, y publicar exige el hash actual. Quedan
+  fuera `state`, `failed_attempts`, `approval`, `source`, `proposed_by`, `unit_branch` y `credit_weight`,
+  y también el trinquete de repros: guardar una repro no devuelve la unidad a `proposed`.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
@@ -81,10 +84,11 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **`JOIN.md`**: las únicas instrucciones del desk para un agente, servidas por la API; la versión que
   sigue un agente viaja como sha256 en cada petición, y una vieja recibe `409 join_outdated`.
 
-Cada regla tiene un test y una mutación en `scripts/mutations.json` que la rompe a propósito: la batería
-comprueba que los tests lo cazan. Dos reglas de `src/http` y del store de tokens no tienen mutación porque
-ningún test de comportamiento puede verlas: la comparación en tiempo constante del hash del token, y el
-400 a un cuerpo que no es JSON (quitar esa rama no cambia la respuesta: el esquema lo rechaza igual).
+Las reglas llevan su test y, en `scripts/mutations.json`, una mutación que la rompe a propósito: la
+batería comprueba que los tests la cazan. Nadie ha comprobado que todas las reglas la tengan; las que se
+sabe que no la tienen se apuntan aquí. Hoy son dos, porque ningún test de comportamiento puede verlas: la
+comparación en tiempo constante del hash del token, y el 400 a un cuerpo que no es JSON (quitar esa rama
+no cambia la respuesta: el esquema lo rechaza igual).
 
 ## Qué no hay todavía
 
@@ -92,7 +96,8 @@ ningún test de comportamiento puede verlas: la comparación en tiempo constante
   (RELE-22, lo decide una persona).
 - **El juez en el binario**: `relevo-desk` arranca sin juez, porque leer PRs y checks necesita la
   credencial de GitHub del desk y los adaptadores reales de `ForgePort` y `ChecksPort` (RELE-22). Hasta
-  entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros` responden `503` y no guardan nada,
+  entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros` responden `503` a una petición
+  válida y no guardan nada,
   y no corre el sondeo de J4–J6. El juez entero solo funciona con puertos inyectados (los tests).
 - **El runner del desk** (RELE-31): J4 y J6 ejecutados por el desk, cada caso en un contenedor Docker sin
   red y con límites. No hay implementación de `RunnerPort`, así que tampoco se puede ejecutar la entrada
@@ -204,8 +209,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 
 - **Envíos**: tres por lease como mucho y uno por `head_sha`; la misma `Idempotency-Key` devuelve el mismo
-  envío. Si el juez no puede leer git o el forge, responde `500` sin registrar nada y el envío sigue
-  `judging`: repetir la misma petición lo juzga otra vez.
+  envío. Si el juez no puede leer git o el forge, responde `500`: el envío queda guardado en `judging`
+  pero sin el juicio de J1–J3, y repetir la misma petición lo juzga otra vez.
 - **Intentos**: lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`,
   `best_attempt_ref`), con su modelo y harness, queda en `failed_attempts` de la unidad; una caducidad
   queda como `expired`. Cada handle tiene una entrada por unidad (la última) y la unidad guarda 50 como
@@ -216,8 +221,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   la cola trae su rama `relevo/repros/<submission_id>` y el trinquete de la unidad. La entrega se valida
   contra el git del desk antes de guardar nada: `repro_commit` con `head_sha` como único padre, que solo
   añade ficheros de test normales, exactamente las repros nuevas más las del trinquete, cada una del
-  trinquete con el mismo contenido que cuando entró. Una entrega por envío: la misma otra vez es `202`,
-  otra distinta `400`; un envío propio es `403`; un commit que el clon del desk no tiene, `500` sin
+  trinquete con el mismo contenido que cuando entró. Una entrega por envío: mientras el envío espera a J6, la misma
+  otra vez es `202` y otra distinta `400`; con el veredicto ya dado, cualquiera es `400` (el envío ya no
+  espera el pase adversario); un envío propio es `403`; un commit que el clon del desk no tiene, `500` sin
   registrar nada.
 
 ## Tools MCP del desk
@@ -266,9 +272,12 @@ El adversario no tiene tools MCP: habla con la API directamente.
 
 `README.md`, `CHANGELOG.md` y `ROADMAP.md` se actualizan en el mismo PR que cualquier cambio visible, y
 el README nunca dice lo que el código no hace (ver [`CLAUDE.md`](CLAUDE.md)). `tests/docs/readme.drift.test.ts`
-falla si una ruta o una tool falta en las tablas de arriba, si el scope de una ruta no coincide, o si el
-README nombra fuera de «Qué no hay todavía» una ruta o una tool que no existe. Lo que dice cada una no
-se comprueba solo: se revisa contra el código.
+falla si una ruta de `ROUTE_TABLE` (`src/http/routes.ts`) o una tool que registra el servidor MCP falta
+en las tablas de arriba, si el scope de una ruta no coincide, o si el README nombra fuera de «Qué no hay
+todavía» una ruta o una tool que no existe. `matchRoute` construye sus rutas con `:id` a partir de
+`ROUTE_TABLE`, así que una ruta nueva se sirve solo si está en la tabla; una rama escrita a mano en
+`matchRoute`, fuera de ella, no la vería el test. Lo que dice cada ruta o tool no se comprueba solo: se
+revisa contra el código.
 
 ## Licencia
 

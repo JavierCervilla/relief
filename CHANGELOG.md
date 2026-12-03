@@ -18,10 +18,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Relevo es independiente**: el README y los comentarios de `src/desk/unit.ts` y `src/http/routes.ts`
   ya no nombran al Dashboard como lector de la API: lo lee cualquier cliente con un token de lectura.
 - **`tests/docs/readme.drift.test.ts`**: falla si una ruta de `ROUTE_TABLE` (nuevo export de
-  `src/http/routes.ts`, sin cambio de comportamiento) o una tool que registra el servidor MCP falta en el
-  README, si el scope de una ruta no coincide, o si el README nombra una que no existe fuera de «Qué no
-  hay todavía». Cuatro mutaciones nuevas (`RD1`–`RD4`) lo ven ponerse rojo; con 622 mutaciones en 24
-  repartos ninguno pasa de 26.
+  `src/http/routes.ts`) o una tool que registra el servidor MCP falta en el README, si el scope de una
+  ruta no coincide, o si el README nombra una que no existe fuera de «Qué no hay todavía». `matchRoute`
+  construye ahora sus rutas con `:id` a partir de `ROUTE_TABLE` (las mismas respuestas que antes), así
+  que una ruta que el desk sirve tiene que estar en la tabla. Cinco mutaciones nuevas (`RD1`–`RD5`) lo
+  ven ponerse rojo.
+- **Arreglos del verificador**: el README ya no dice que toda regla tenga mutación (las que se sabe que no
+  la tienen se listan), lista los campos que entran en el hash de aprobación y los que no, dice que una
+  entrega repetida tras el veredicto es `400` y que un `500` en `submit` deja el envío guardado sin el
+  juicio de J1–J3. Nueva mutación `DS123`: la cola del adversario pierde su tope de 50. Con 624
+  mutaciones en 24 repartos ninguno pasa de 26. El ROADMAP gana la línea de RELE-31.
 - **`CLAUDE.md`** en la raíz: README, CHANGELOG y ROADMAP van en el mismo PR que cualquier cambio visible,
   y el README nunca dice lo que el código no hace.
 

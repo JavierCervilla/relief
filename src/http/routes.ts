@@ -22,9 +22,6 @@ import type { HandlerContext, Route } from "./route-types.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
-const UNITS_PREFIX = "/desk/v1/units/";
-const SUBMISSIONS_PREFIX = "/desk/v1/submissions/";
-const ATTEMPTS_SUFFIX = "/attempts";
 const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
 const ADVERSARY = ["adversary"] as const;
@@ -76,25 +73,41 @@ const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
 /** A submission, to its sender only. */
 const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
 
-/** Every route as «METHOD path», with `:id` where `matchRoute` takes one: what the README documents (RELE-33). */
+/**
+ * Every route as «METHOD path», with `:id` where it takes one. It is what `matchRoute` serves and what
+ * the README documents (RELE-33). The `:id` routes are tried in this order and the first match wins,
+ * so `/units/:id/attempts` goes before `/units/:id`.
+ */
 export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
-  ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
+  ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
 ]);
+
+interface ParamRoute {
+  method: string;
+  prefix: string;
+  suffix: string;
+  route: Route;
+}
+
+/** The `:id` routes of `ROUTE_TABLE`, split around their `:id`: the path matches any id, even an empty one. */
+const PARAM_ROUTES: readonly ParamRoute[] = [...ROUTE_TABLE]
+  .filter(([name]) => name.includes(":id"))
+  .map(([name, route]) => {
+    const [method = "", path = ""] = name.split(" ");
+    const [prefix = "", suffix = ""] = path.split(":id");
+    return { method, prefix, suffix, route };
+  });
 
 export function matchRoute(method: string, pathname: string): { route: Route; param: string } | null {
   const exact = ROUTES.get(`${method} ${pathname}`);
   if (exact !== undefined) return { route: exact, param: "" };
-  if (method === "GET" && pathname.startsWith(UNITS_PREFIX) && pathname.endsWith(ATTEMPTS_SUFFIX)) {
-    return { route: ATTEMPTS_ROUTE, param: pathname.slice(UNITS_PREFIX.length, -ATTEMPTS_SUFFIX.length) };
-  }
-  if (method === "GET" && pathname.startsWith(UNITS_PREFIX)) {
-    return { route: UNIT_ROUTE, param: pathname.slice(UNITS_PREFIX.length) };
-  }
-  if (method === "GET" && pathname.startsWith(SUBMISSIONS_PREFIX)) {
-    return { route: SUBMISSION_ROUTE, param: pathname.slice(SUBMISSIONS_PREFIX.length) };
+  for (const p of PARAM_ROUTES) {
+    if (method === p.method && pathname.startsWith(p.prefix) && pathname.endsWith(p.suffix)) {
+      return { route: p.route, param: pathname.slice(p.prefix.length, pathname.length - p.suffix.length) };
+    }
   }
   return null;
 }
