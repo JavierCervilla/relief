@@ -3,8 +3,8 @@
  * store binds the submission to its lease and keeps the caps; the judge's J1-J3 run here, before the
  * `202`, because they are the desk's own and cheap: the `202` still says `judging`, since J4-J6 come
  * later. If the judge throws (forge or git unreachable, see `judge.ts`) the server answers
- * `500 internal_error` with nothing recorded, and repeating the request with the same
- * Idempotency-Key judges the same submission again.
+ * `500 internal_error`: the submission stays stored in `judging` without its J1-J3 judgement, and
+ * repeating the request with the same Idempotency-Key judges it again.
  */
 
 import { judge } from "../desk/judge/judge.js";

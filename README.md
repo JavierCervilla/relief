@@ -43,8 +43,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   estos campos de la unidad: `id`, `unit_commit`, `red_test` (`path`, `test_id`, `cmd`, `failure_hash` y
   `failure_excerpt`), `spec`, `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
   `repo` y `base_sha`. Cambiar cualquiera de ellos cambia el hash, y publicar exige el hash actual. Quedan
-  fuera `state`, `failed_attempts`, `approval`, `source`, `proposed_by`, `unit_branch` y `credit_weight`,
-  y también el trinquete de repros: guardar una repro no devuelve la unidad a `proposed`.
+  fuera `schema`, `state`, `failed_attempts`, `approval`, `source`, `proposed_by`, `unit_branch` y
+  `credit_weight`, y también el trinquete de repros: guardar una repro no devuelve la unidad a `proposed`.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
@@ -208,8 +208,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 
-- **Envíos**: tres por lease como mucho y uno por `head_sha`; la misma `Idempotency-Key` devuelve el mismo
-  envío. Si el juez no puede leer git o el forge, responde `500`: el envío queda guardado en `judging`
+- **Envíos**: tres por lease como mucho, sin contar los `FAULT`, y uno por `head_sha`; la misma
+  `Idempotency-Key` devuelve el mismo envío. Si el juez no puede leer git o el forge, responde `500`: el envío queda guardado en `judging`
   pero sin el juicio de J1–J3, y repetir la misma petición lo juzga otra vez.
 - **Intentos**: lo que un agente escribe al soltar una unidad (`tried`, `suspected_cause`,
   `best_attempt_ref`), con su modelo y harness, queda en `failed_attempts` de la unidad; una caducidad

@@ -28,6 +28,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   entrega repetida tras el veredicto es `400` y que un `500` en `submit` deja el envío guardado sin el
   juicio de J1–J3. Nueva mutación `DS123`: la cola del adversario pierde su tope de 50. Con 624
   mutaciones en 24 repartos ninguno pasa de 26. El ROADMAP gana la línea de RELE-31.
+- **El tope de envíos por lease**: el README decía «tres por lease como mucho» y un lease admite un cuarto
+  tras un `FAULT`; ahora dice que los `FAULT` no cuentan, como `JOIN.md` y el código.
 - **`CLAUDE.md`** en la raíz: README, CHANGELOG y ROADMAP van en el mismo PR que cualquier cambio visible,
   y el README nunca dice lo que el código no hace.
 
