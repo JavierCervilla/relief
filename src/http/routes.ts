@@ -31,7 +31,7 @@ const ADVERSARY = ["adversary"] as const;
 
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
- * it does not exist yet. A reader (the Dashboard's approval queue) does. An agent gets the earlier
+ * it does not exist yet. A reader (any client with a read token) does. An agent gets the earlier
  * giveups without their free text (`agent-view.ts`).
  */
 function unitHandler(ctx: HandlerContext): Reply {
@@ -75,6 +75,14 @@ const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, r
 const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
 /** A submission, to its sender only. */
 const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
+
+/** Every route as «METHOD path», with `:id` where `matchRoute` takes one: what the README documents (RELE-33). */
+export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
+  ...ROUTES,
+  ["GET /desk/v1/units/:id", UNIT_ROUTE],
+  ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
+  ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
+]);
 
 export function matchRoute(method: string, pathname: string): { route: Route; param: string } | null {
   const exact = ROUTES.get(`${method} ${pathname}`);

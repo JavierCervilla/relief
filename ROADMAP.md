@@ -1,6 +1,6 @@
 # Roadmap — Relevo
 
-Estado a 2026-12-01. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
+Estado a 2026-12-03. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
 decir *probado y de camino a `main`*, nunca "lo tengo casi".
 
 ## Pivote — Relevo como desk para repos de software (épica RELE-4)
@@ -86,6 +86,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`), así que la cola daría
       `500` y ninguna entrega podría llevarlo; y la misma entrega repetida después del veredicto
       responde `400` en vez de `202`
+- [x] **RELE-33 · El README al día y sin mentir**: reescrito contra el código, con todas las rutas
+      (y sus scopes) y todas las tools, un test de deriva que falla si faltan o sobran, y la regla en
+      `CLAUDE.md`: README, CHANGELOG y ROADMAP en el mismo PR que cualquier cambio visible
 - [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar, el comentario
       del veredicto en el PR y los `accepted` en `max_in_review` (I11)
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
@@ -100,9 +103,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       con ese nombre)
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
-Fuera de este repo, como hijas de la misma épica: ledger y vista de aprobación en el Dashboard
-(RELE-14…16), excepción de trayectoria-lease y skill cliente en el framework (RELE-18…20) y el archivo del
-diseño viejo en el vault (RELE-21).
+Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
+aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del
+código. Fuera de este repo quedan la excepción de trayectoria-lease y la skill cliente en el framework
+(RELE-18…20), que habla con relief como un cliente más, y el archivo del diseño viejo en el vault (RELE-21).
 
 ## Histórico (voluntariado, RELE-1..3)
 
