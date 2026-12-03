@@ -175,7 +175,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - `RELEVO_DB` es el fichero SQLite del store (obligatorio); `RELEVO_PORT`, el puerto (8787 por defecto;
   0 elige uno libre); `RELEVO_JOIN_PATH`, el `JOIN.md` que se sirve (por defecto, el de la raíz);
   `RELEVO_HOST`, la interfaz (por defecto `127.0.0.1`: el servidor habla HTTP sin TLS, así que solo debe
-  salir de la máquina detrás de un proxy con TLS).
+  salir de la máquina detrás de un proxy con TLS). Una variable vacía o solo con espacios cuenta como no
+  definida (es lo que `docker compose` pone para una que no tiene): `RELEVO_HOST`, `RELEVO_PORT` y
+  `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
+  `desk-token`. Escuchar en todas las interfaces exige escribir `RELEVO_HOST=0.0.0.0`.
 - Hay cuatro scopes: `agent` y `adversary` llevan el login de GitHub de quien los usa; `reader` y `human`
   no. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
   token. Los tokens empiezan por `rlv_`.
@@ -249,7 +252,8 @@ El adversario no tiene tools MCP: habla con la API directamente.
 - La configuración sale **solo** del entorno, nunca de los argumentos de una tool, y se valida al
   arrancar: `RELEVO_DESK_URL` en https (http solo hacia esta máquina, porque el token iría en claro), sin
   credenciales, query ni fragmento; `RELEVO_TOKEN` con forma de token del desk; `RELEVO_MODEL` y
-  `RELEVO_HARNESS` como las cabeceras de la API. Un error nombra la variable, nunca su valor.
+  `RELEVO_HARNESS` como las cabeceras de la API. Las cuatro son obligatorias: vacía o solo con espacios
+  se rechaza igual que si faltara. Un error nombra la variable, nunca su valor.
 - Cada tool es **una** petición, que espera 30 s como mucho: un desk que no contesta sale como «could
   not be reached». `desk_join` solo acepta un 200 `text/markdown` o `text/plain` cuyo sha256 sea el que
   el propio desk manda en `X-Relevo-Join-Sha256`, y antes de un `desk_join` aceptado ninguna tool envía

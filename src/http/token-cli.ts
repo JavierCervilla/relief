@@ -16,6 +16,7 @@ import { parseArgs } from "node:util";
 
 import { HandleSchema } from "../desk/primitives.js";
 import { HashPrefixSchema, SqliteTokenStore, TokenScopeSchema } from "../desk/store/token-store.js";
+import { setting } from "./config.js";
 
 export interface CliIo {
   out: (text: string) => void;
@@ -97,7 +98,7 @@ export function runTokenCli(argv: string[], io: CliIo): number {
     io.err(USAGE);
     return 2;
   }
-  const db = values.db ?? io.env.RELEVO_DB;
+  const db = setting(values.db ?? io.env.RELEVO_DB);
   if (!usable(values) || db === undefined) {
     io.err(USAGE);
     return 2;

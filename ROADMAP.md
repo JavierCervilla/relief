@@ -89,6 +89,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-33 · El README al día y sin mentir**: reescrito contra el código, con todas las rutas
       (y sus scopes) y todas las tools, un test de deriva que falla si faltan o sobran, y la regla en
       `CLAUDE.md`: README, CHANGELOG y ROADMAP en el mismo PR que cualquier cambio visible
+- [x] **RELE-34 · Una variable de entorno vacía es una variable sin definir**: `RELEVO_HOST`,
+      `RELEVO_PORT` y `RELEVO_JOIN_PATH` en blanco toman su valor por defecto (el desk ya no escucha en
+      todas las interfaces con `RELEVO_HOST=""`), y `RELEVO_DB` en blanco se rechaza también en
+      `desk-token`
 - [ ] RELE-31 · El desk ejecuta J4 y J6: una implementación real de `RunnerPort` que corre cada caso en
       un contenedor Docker desechable, sin red y con límites de CPU, memoria y tiempo, con revisión de
       `seguridad` y despliegue con visto bueno de una persona. Los workflows `relevo-judge` y

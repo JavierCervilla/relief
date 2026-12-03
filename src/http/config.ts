@@ -14,15 +14,23 @@ export interface DeskConfig {
   joinPath: string;
 }
 
+/**
+ * An empty or blank variable is an unset one: `docker compose` interpolates "" for a variable it does
+ * not have, and an empty RELEVO_HOST would make Node listen on every interface (RELE-34).
+ */
+export function setting(raw: string | undefined): string | undefined {
+  return raw === undefined || raw.trim() === "" ? undefined : raw;
+}
+
 export type ConfigResult = { ok: true; config: DeskConfig } | { ok: false; error: string };
 
 export function resolveConfig(env: Record<string, string | undefined>, defaultJoinPath: string): ConfigResult {
-  const db = env.RELEVO_DB;
-  if (db === undefined || db === "") return { ok: false, error: "RELEVO_DB must name the store file" };
-  const port = Number(env.RELEVO_PORT ?? DEFAULT_PORT);
+  const db = setting(env.RELEVO_DB);
+  if (db === undefined) return { ok: false, error: "RELEVO_DB must name the store file" };
+  const port = Number(setting(env.RELEVO_PORT) ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 0 || port > 65_535) {
     return { ok: false, error: "RELEVO_PORT must be a port number" };
   }
-  const host = env.RELEVO_HOST ?? DEFAULT_HOST;
-  return { ok: true, config: { db, port, host, joinPath: env.RELEVO_JOIN_PATH ?? defaultJoinPath } };
+  const host = setting(env.RELEVO_HOST) ?? DEFAULT_HOST;
+  return { ok: true, config: { db, port, host, joinPath: setting(env.RELEVO_JOIN_PATH) ?? defaultJoinPath } };
 }
