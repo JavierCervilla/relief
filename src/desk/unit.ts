@@ -118,7 +118,7 @@ export const SourceSchema = z
 
 export const ApprovalSchema = z
   .object({
-    /** Id of the `desk_unit_publish` instance in the Dashboard's decision ledger. */
+    /** Id of the `desk_unit_publish` instance in the decision ledger where a person approved the unit. */
     decision_ref: untrustedLine(200),
     approved_by: untrustedLine(100),
     approved_at: Timestamp,

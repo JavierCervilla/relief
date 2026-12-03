@@ -5,6 +5,34 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-33: el README, al día y sin mentir
+
+- **`README.md` reescrito contra el código**: el juez J1–J6 entero (J4–J5 en el sondeo, J6 con el pase
+  adversario, las disputas y el trinquete de repros), el primer `ACCEPTED`, el scope `adversary` y sus
+  dos rutas, el store en la versión 4, y los workflows `relevo-judge` y `relevo-repro` como respaldo
+  mientras no exista el runner del desk (RELE-31), no como autoridad. Una tabla con las once rutas y sus
+  scopes y otra con las siete tools. «Qué no hay todavía» dice lo que falta: despliegue y adaptadores
+  reales (RELE-22), runner (RELE-31), `POST /units`, decisiones humanas sobre las disputas (RELE-30),
+  registro de decisiones (RELE-17) y la interfaz propia de relief. Antes decía que J4–J6 quedaban
+  `pending`, que ningún envío llegaba a `ACCEPTED` y hablaba de nueve endpoints.
+- **Relevo es independiente**: el README y los comentarios de `src/desk/unit.ts` y `src/http/routes.ts`
+  ya no nombran al Dashboard como lector de la API: lo lee cualquier cliente con un token de lectura.
+- **`tests/docs/readme.drift.test.ts`**: falla si una ruta de `ROUTE_TABLE` (nuevo export de
+  `src/http/routes.ts`) o una tool que registra el servidor MCP falta en el README, si el scope de una
+  ruta no coincide, o si el README nombra una que no existe fuera de «Qué no hay todavía». `matchRoute`
+  construye ahora sus rutas con `:id` a partir de `ROUTE_TABLE` (las mismas respuestas que antes), así
+  que una ruta que el desk sirve tiene que estar en la tabla. Cinco mutaciones nuevas (`RD1`–`RD5`) lo
+  ven ponerse rojo.
+- **Arreglos del verificador**: el README ya no dice que toda regla tenga mutación (las que se sabe que no
+  la tienen se listan), lista los campos que entran en el hash de aprobación y los que no, dice que una
+  entrega repetida tras el veredicto es `400` y que un `500` en `submit` deja el envío guardado sin el
+  juicio de J1–J3. Nueva mutación `DS123`: la cola del adversario pierde su tope de 50. Con 624
+  mutaciones en 24 repartos ninguno pasa de 26. El ROADMAP gana la línea de RELE-31.
+- **El tope de envíos por lease**: el README decía «tres por lease como mucho» y un lease admite un cuarto
+  tras un `FAULT`; ahora dice que los `FAULT` no cuentan, como `JOIN.md` y el código.
+- **`CLAUDE.md`** en la raíz: README, CHANGELOG y ROADMAP van en el mismo PR que cualquier cambio visible,
+  y el README nunca dice lo que el código no hace.
+
 ### Añadido — RELE-32: CodeRabbit como revisor externo, solo consultivo
 
 - **`.coderabbit.yaml`**: una revisión por PR, cuando el PR sale de borrador (en paralelo a la CI

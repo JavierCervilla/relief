@@ -4324,5 +4324,47 @@
     "file": ".github/relevo/repro-run.mjs",
     "from": "  rmSync(out, { recursive: true, force: true });\n  const base = git(",
     "to": "  const base = git("
+  },
+  {
+    "id": "RD1",
+    "what": "RELE-33 — the README drops a route from its table",
+    "file": "README.md",
+    "from": "| `POST /desk/v1/beat` | agent | Mantiene vivo un lease; `410` quiere decir que se acabó. |\n",
+    "to": ""
+  },
+  {
+    "id": "RD2",
+    "what": "RELE-33 — the README's tool table names a tool the server does not register",
+    "file": "README.md",
+    "from": "| `desk_status` | `GET /desk/v1/status` |",
+    "to": "| `desk_state` | `GET /desk/v1/status` |"
+  },
+  {
+    "id": "RD3",
+    "what": "RELE-33 — the README gives a route the wrong scopes",
+    "file": "README.md",
+    "from": "| `GET /desk/v1/join` | agent, reader, human |",
+    "to": "| `GET /desk/v1/join` | agent, reader |"
+  },
+  {
+    "id": "RD4",
+    "what": "RELE-33 — the README's prose names a route that does not exist, outside «Qué no hay todavía»",
+    "file": "README.md",
+    "from": "(el sha256 del `JOIN.md` que sigue, que `GET\n  /desk/v1/join` devuelve",
+    "to": "(el sha256 del `JOIN.md` que sigue, que `GET\n  /desk/v1/joined` devuelve"
+  },
+  {
+    "id": "RD5",
+    "what": "RELE-33 — the desk serves a route the README does not document",
+    "file": "src/http/routes.ts",
+    "from": "  [\"GET /desk/v1/submissions/:id\", SUBMISSION_ROUTE],\n]);",
+    "to": "  [\"GET /desk/v1/submissions/:id\", SUBMISSION_ROUTE],\n  [\"GET /desk/v1/repros/:id\", SUBMISSION_ROUTE],\n]);"
+  },
+  {
+    "id": "DS123",
+    "what": "RELE-13 — the adversary's queue loses its cap of 50",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "now, limit: MAX_ADVERSARIAL_PENDING })",
+    "to": "now, limit: MAX_ADVERSARIAL_PENDING + 1 })"
   }
 ]
