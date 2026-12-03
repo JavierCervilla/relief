@@ -6,8 +6,7 @@
 language: en-US
 reviews:
   profile: chill
-  # It comments; it never blocks a merge.
-  request_changes_workflow: false
+  # It comments and never requests changes: blocking findings stay off (the default).
   high_level_summary: true
   poem: false
   auto_review:
