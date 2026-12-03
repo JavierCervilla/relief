@@ -176,16 +176,16 @@ describe("F3 · A12 · a served route the README still lists as not there yet", 
 
 // ---------------------------------------------------------------------------------------------------
 // F4 · HARDENING · A1 (boundary input) · README:177 «RELEVO_HOST, la interfaz (por defecto 127.0.0.1 …)».
-// An empty RELEVO_HOST (what `docker compose` interpolates for an unset variable) is kept as "" by
-// `resolveConfig` (src/http/config.ts:24) and Node listens on every interface: the plain-HTTP desk,
-// bearer tokens included, leaves the machine. RELEVO_DB="" is refused; RELEVO_HOST="" is not.
+// An empty RELEVO_HOST (what `docker compose` interpolates for an unset variable) was kept as "" by
+// `resolveConfig` and Node listened on every interface: the plain-HTTP desk, bearer tokens included,
+// left the machine. Fixed in RELE-34: a blank variable is an unset one (`setting`, src/http/config.ts).
 // ---------------------------------------------------------------------------------------------------
 
 describe("F4 · A1 · an empty RELEVO_HOST", () => {
   let server: Server | undefined;
   afterEach(() => new Promise<void>((done) => (server === undefined ? done() : server.close(() => done()))));
 
-  it.fails("an empty RELEVO_HOST is refused or falls back to loopback, never every interface", async () => {
+  it("an empty RELEVO_HOST is refused or falls back to loopback, never every interface", async () => {
     const resolved = resolveConfig({ RELEVO_DB: "desk.db", RELEVO_HOST: "", RELEVO_PORT: "0" }, "JOIN.md");
     if (!resolved.ok) return;
     const s = createServer();

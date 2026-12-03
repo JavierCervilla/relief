@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/24)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/24)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/25)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/25)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]"
   },
   {
     "id": "RC3",
@@ -1543,7 +1543,7 @@
     "id": "RH50",
     "what": "RELE-9 — relevo-desk starts without a store file",
     "file": "src/http/config.ts",
-    "from": "if (db === undefined || db === \"\") return",
+    "from": "if (db === undefined) return",
     "to": "if (false) return"
   },
   {
@@ -4042,8 +4042,8 @@
     "id": "RC10",
     "what": "RELE-13 — required_checks drops the last shard of the battery",
     "file": "desk.config.json",
-    "from": "    \"Gate · la batería sabe ponerse roja (23/24)\",\n    \"Gate · la batería sabe ponerse roja (24/24)\"",
-    "to": "    \"Gate · la batería sabe ponerse roja (23/24)\""
+    "from": "    \"Gate · la batería sabe ponerse roja (24/25)\",\n    \"Gate · la batería sabe ponerse roja (25/25)\"",
+    "to": "    \"Gate · la batería sabe ponerse roja (24/25)\""
   },
   {
     "id": "RJ101",
@@ -4366,5 +4366,54 @@
     "file": "src/desk/store/adversarial-ops.ts",
     "from": "now, limit: MAX_ADVERSARIAL_PENDING })",
     "to": "now, limit: MAX_ADVERSARIAL_PENDING + 1 })"
+  },
+  {
+    "id": "RV1",
+    "what": "RELE-34 — a blank variable is no longer an unset one",
+    "file": "src/http/config.ts",
+    "from": "  return raw === undefined || raw.trim() === \"\" ? undefined : raw;",
+    "to": "  return raw;"
+  },
+  {
+    "id": "RV2",
+    "what": "RELE-34 — only an empty variable is unset; one of spaces is a value",
+    "file": "src/http/config.ts",
+    "from": "raw.trim() === \"\"",
+    "to": "raw === \"\""
+  },
+  {
+    "id": "RV3",
+    "what": "RELE-34 — an empty RELEVO_HOST listens on every interface",
+    "file": "src/http/config.ts",
+    "from": "setting(env.RELEVO_HOST) ?? DEFAULT_HOST",
+    "to": "env.RELEVO_HOST ?? DEFAULT_HOST"
+  },
+  {
+    "id": "RV4",
+    "what": "RELE-34 — an empty RELEVO_PORT is port 0",
+    "file": "src/http/config.ts",
+    "from": "Number(setting(env.RELEVO_PORT) ?? DEFAULT_PORT)",
+    "to": "Number(env.RELEVO_PORT ?? DEFAULT_PORT)"
+  },
+  {
+    "id": "RV5",
+    "what": "RELE-34 — an empty RELEVO_JOIN_PATH is served as the JOIN.md path",
+    "file": "src/http/config.ts",
+    "from": "setting(env.RELEVO_JOIN_PATH) ?? defaultJoinPath",
+    "to": "env.RELEVO_JOIN_PATH ?? defaultJoinPath"
+  },
+  {
+    "id": "RV6",
+    "what": "RELE-34 — a blank RELEVO_DB names the store file",
+    "file": "src/http/config.ts",
+    "from": "const db = setting(env.RELEVO_DB);",
+    "to": "const db = env.RELEVO_DB;"
+  },
+  {
+    "id": "RV7",
+    "what": "RELE-34 — desk-token mints into a blank RELEVO_DB or --db",
+    "file": "src/http/token-cli.ts",
+    "from": "const db = setting(values.db ?? io.env.RELEVO_DB);",
+    "to": "const db = values.db ?? io.env.RELEVO_DB;"
   }
 ]

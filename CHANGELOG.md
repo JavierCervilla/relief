@@ -5,6 +5,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
+
+- **`RELEVO_HOST=""` ya no abre el desk a la red**: `docker compose` interpola `""` para una variable que
+  no tiene, y el desk escuchaba en todas las interfaces con HTTP sin TLS y tokens bearer. Ahora
+  `RELEVO_HOST`, `RELEVO_PORT` y `RELEVO_JOIN_PATH` vacíos o solo con espacios toman su valor por defecto
+  (`127.0.0.1`, `8787` en vez del puerto 0, y el `JOIN.md` de la raíz). `RELEVO_DB` en blanco sigue
+  rechazado, ahora también con espacios.
+- **`desk-token`** con `RELEVO_DB` o `--db` en blanco sale con el error de uso; antes acuñaba el token en
+  un store temporal que nadie lee.
+- **`relevo-mcp`** ya rechazaba sus cuatro variables vacías, nombrando la variable; ahora hay tests que lo
+  fijan. Los scripts de `.github/relevo/` ya trataban el vacío como ausente.
+- El hallazgo F4 del pase adversario de RELE-33 pasa de `it.fails` a `it`. Siete mutaciones nuevas
+  (`RV1`–`RV7`) ven ponerse rojo cada lectura en blanco. Con 631 mutaciones, la batería pasa de 24 a 25
+  repartos para que ninguno pase de 26.
+
 ### Cambiado — RELE-33: el README, al día y sin mentir
 
 - **`README.md` reescrito contra el código**: el juez J1–J6 entero (J4–J5 en el sondeo, J6 con el pase

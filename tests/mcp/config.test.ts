@@ -57,4 +57,11 @@ describe("resolveMcpConfig", () => {
       expect(errorOf({ ...GOOD, RELEVO_HARNESS: label })).toMatch(/^RELEVO_HARNESS/);
     }
   });
+
+  it.each(["RELEVO_DESK_URL", "RELEVO_TOKEN", "RELEVO_MODEL", "RELEVO_HARNESS"])(
+    "refuses %s empty or blank, naming it: none of the four has a default (RELE-34)",
+    (name) => {
+      for (const blank of ["", "   ", "\t\n"]) expect(errorOf({ ...GOOD, [name]: blank })).toMatch(new RegExp(`^${name} `));
+    },
+  );
 });
