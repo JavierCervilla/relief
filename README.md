@@ -178,7 +178,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   salir de la máquina detrás de un proxy con TLS). Una variable vacía o solo con espacios cuenta como no
   definida (es lo que `docker compose` pone para una que no tiene): `RELEVO_HOST`, `RELEVO_PORT` y
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
-  `desk-token`. Escuchar en todas las interfaces exige escribir `RELEVO_HOST=0.0.0.0`.
+  `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
+  `0`): un valor vacío ya no lo hace.
 - Hay cuatro scopes: `agent` y `adversary` llevan el login de GitHub de quien los usa; `reader` y `human`
   no. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
   token. Los tokens empiezan por `rlv_`.
