@@ -71,7 +71,9 @@ describe("access token verification", () => {
 
   it("refuses an oversized token before fetching anything, and a token that is not three base64url parts", async () => {
     const fetch = jwksFetch(() => jwks(KEY));
-    const big = token(KEY, claims({ pad: "x".repeat(MAX_TOKEN_CHARS) }));
+    // A literal, not MAX_TOKEN_CHARS: the README promises 8 KiB, and a raised cap must go red.
+    expect(MAX_TOKEN_CHARS).toBe(8 * 1024);
+    const big = token(KEY, claims({ pad: "x".repeat(8 * 1024) }));
     expect(await why(big, verifier(fetch))).toBe("size");
     expect(fetch.calls).toBe(0);
     for (const bad of ["", "a.b", "a.b.c.d", "a.b.c", "a b.c.d", `${token(KEY)}=`]) expect(await why(bad)).toBe("format");

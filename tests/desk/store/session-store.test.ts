@@ -37,12 +37,15 @@ describe("session rows", () => {
   });
 
   it("revokeHandle cuts the live sessions of a handle only, and counts them", () => {
-    let now = Date.parse("2026-12-05T10:00:00.000Z");
+    const at = Date.parse("2026-12-05T10:00:00.000Z");
+    let now = at;
     const store = new SqliteSessionStore({ path: join(dir, "desk.db"), clock: () => new Date(now) });
-    const old = store.open("user_01A", "alice").token;
-    now += 13 * 60 * 60 * 1000;
     const live = store.open("user_01A", "alice").token;
     const bob = store.open("user_01B", "bob").token;
+    // An expired row still in the file: opened 13 h earlier, after the live ones, so no open() deleted it.
+    now = at - 13 * 60 * 60 * 1000;
+    const old = store.open("user_01A", "alice").token;
+    now = at;
     expect(store.revokeHandle("Alice")).toBe(1);
     expect(store.find(live)).toBeNull();
     expect(store.find(old)).toBeNull();
