@@ -265,14 +265,20 @@ OAuth del emisor configurado.
   decir qué comprobación falló); una persona válida que no está en la lista, `403 not_on_desk` con su
   `sub` en el cuerpo, para que se lo pase al operador; si no, `201` con `{handle, expires_at}` y la cookie
   `__Host-relevo_session` (`Path=/; Secure; HttpOnly; SameSite=Strict`, 12 h). El store guarda solo el
-  sha256 de la cookie. Si la petición trae `Origin`, debe ser `RELEVO_WEB_ORIGIN`. Cuenta una petición
-  cada 2 s por token de acceso (su hash), no por dirección: detrás del proxy todas serían la misma.
+  sha256 de la cookie. Si la petición trae `Origin`, debe ser `RELEVO_WEB_ORIGIN`. Todo intento de login,
+  antes de verificar el token, gasta un único presupuesto compartido por el desk (ráfaga de 20 que se
+  recarga a 2 por segundo; después, `429`); un token verificado cuenta además un login cada 2 s por
+  `sub`. Así, quien manda tokens falsos solo puede agotar ese presupuesto compartido (retrasa el login de
+  todos), no gastar el de una persona ni hacer crecer la memoria del desk. No se cuenta por dirección:
+  detrás del proxy todas serían la misma.
 - Una cookie de sesión válida autentica como `human` con su handle. Si la petición trae también
   `Authorization`, manda el token y la cookie se ignora. Dos cookies `__Host-relevo_session` en la misma
   petición no autentican. Toda petición con cookie que no sea `GET` exige `Origin` igual a
   `RELEVO_WEB_ORIGIN` y una cabecera `X-Relevo-Intent` no vacía; si no, `403 forbidden_origin`.
 - Una sesión tiene su propio presupuesto: ráfaga de 30 peticiones que se recarga a una por segundo, por
-  handle. Los demás siguen con una cada 2 s.
+  handle. Los demás siguen con una cada 2 s. Los limitadores olvidan las entradas que ya no frenan a nadie
+  (plazo cumplido o ráfaga llena otra vez), y abrir una sesión borra del store las caducadas y las
+  revocadas.
 
 ## Tools MCP del desk
 

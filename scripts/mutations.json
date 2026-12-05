@@ -4548,5 +4548,180 @@
     "file": "src/http/server.ts",
     "from": "if (route.sessionOnly === true && who.session === null) {",
     "to": "if (false) {"
+  },
+  {
+    "id": "RL5",
+    "what": "RELE-38 — nbf in the future is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS + LEEWAY_S < claims.nbf",
+    "to": "false"
+  },
+  {
+    "id": "RL9",
+    "what": "RELE-38 — the JWKS size cap is gone",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "if (size > MAX_JWKS_BYTES) return null;",
+    "to": ""
+  },
+  {
+    "id": "RL18",
+    "what": "RELE-38 — a session gets no burst: one request at a time like everyone",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const SESSION_BURST = 30;",
+    "to": "export const SESSION_BURST = 1;"
+  },
+  {
+    "id": "RL24",
+    "what": "RELE-38 — a repeated sub in RELEVO_PEOPLE is accepted (the last wins)",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "if (people.has(sub)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RL25",
+    "what": "RELE-38 r1 — unverified logins have no shared budget",
+    "file": "src/http/server.ts",
+    "from": "if (wait !== null) return failure(\"rate_limited\", \"too many logins on this desk\"",
+    "to": "if (false) return failure(\"rate_limited\", \"too many logins on this desk\""
+  },
+  {
+    "id": "RL26",
+    "what": "RELE-38 r1 — a verified person is not held to one login every 2 s",
+    "file": "src/http/session.ts",
+    "from": "if (wait !== null) return failure(\"rate_limited\", \"one login every 2 s per person\"",
+    "to": "if (false) return failure(\"rate_limited\", \"one login every 2 s per person\""
+  },
+  {
+    "id": "RL27",
+    "what": "RELE-38 r1 — the unverified login budget is keyed by the presented token (memory grows per garbage token)",
+    "file": "src/http/server.ts",
+    "from": "limiters.login.take(LOGIN_KEY, now)",
+    "to": "limiters.login.take(token, now)"
+  },
+  {
+    "id": "RL28",
+    "what": "RELE-38 r1 — a person's login budget is keyed by the token, so a second token doubles it",
+    "file": "src/http/server.ts",
+    "from": "limiters.loginBySub.take(sub, now)",
+    "to": "limiters.loginBySub.take(token, now)"
+  },
+  {
+    "id": "RL29",
+    "what": "RELE-38 r1 — RateLimiter never evicts",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (this.#nextAllowed.size >= this.#sweepAt) this.#sweepAt = sweep(",
+    "to": "if (false) this.#sweepAt = sweep("
+  },
+  {
+    "id": "RL30",
+    "what": "RELE-38 r1 — RateLimiter's sweep forgets callers still waiting",
+    "file": "src/http/rate-limit.ts",
+    "from": "(at) => at <= nowMs",
+    "to": "() => true"
+  },
+  {
+    "id": "RL31",
+    "what": "RELE-38 r1 — BurstLimiter never evicts",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (bucket === undefined && this.#buckets.size >= this.#sweepAt) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RL32",
+    "what": "RELE-38 r1 — BurstLimiter's sweep forgets drained buckets",
+    "file": "src/http/rate-limit.ts",
+    "from": "(b) => this.#tokens(b, nowMs) >= this.burst",
+    "to": "() => true"
+  },
+  {
+    "id": "RL33",
+    "what": "RELE-38 r1 — the sweep is never re-armed after the first one",
+    "file": "src/http/rate-limit.ts",
+    "from": "return Math.max(SWEEP_AT, map.size * 2);",
+    "to": "return Infinity;"
+  },
+  {
+    "id": "RL34",
+    "what": "RELE-38 r1 — dead session rows are never deleted",
+    "file": "src/desk/store/session-store.ts",
+    "from": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);",
+    "to": ""
+  },
+  {
+    "id": "RL35",
+    "what": "RELE-38 r1 — only rows both expired and revoked are deleted",
+    "file": "src/desk/store/session-store.ts",
+    "from": "expires_at <= ? OR revoked_at IS NOT NULL",
+    "to": "expires_at <= ? AND revoked_at IS NOT NULL"
+  },
+  {
+    "id": "RL36",
+    "what": "RELE-38 r1 — the shared login burst grows tenfold",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const LOGIN_BURST = 20;",
+    "to": "export const LOGIN_BURST = 200;"
+  },
+  {
+    "id": "RL37",
+    "what": "RELE-38 r1 — the shared login budget refills ten times slower",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const LOGIN_REFILL_MS = 500;",
+    "to": "export const LOGIN_REFILL_MS = 5_000;"
+  },
+  {
+    "id": "RL38",
+    "what": "RELE-38 r1 — every person shares one login budget",
+    "file": "src/http/session.ts",
+    "from": "const wait = limit(verified.sub);",
+    "to": "const wait = limit(\"anyone\");"
+  },
+  {
+    "id": "RL39",
+    "what": "RELE-38 r1 — a login without a bearer token reaches the verifier",
+    "file": "src/http/server.ts",
+    "from": "if (token === undefined) return failure(\"unauthorized\", \"an OAuth access token is required\");",
+    "to": ""
+  },
+  {
+    "id": "RL40",
+    "what": "RELE-38 — the session cookie's Max-Age is in milliseconds",
+    "file": "src/http/session.ts",
+    "from": "Max-Age=${SESSION_TTL_MS / 1000}",
+    "to": "Max-Age=${SESSION_TTL_MS}"
+  },
+  {
+    "id": "RL41",
+    "what": "RELE-38 — the session cookie is SameSite=Lax",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Lax\";"
+  },
+  {
+    "id": "RL42",
+    "what": "RELE-38 — only POST is held to the CSRF rule, DELETE skips it",
+    "file": "src/http/session.ts",
+    "from": "if (who.session === null || method === \"GET\") return null;",
+    "to": "if (who.session === null || method !== \"POST\") return null;"
+  },
+  {
+    "id": "RL43",
+    "what": "RELE-38 — a login with a repeated Origin is accepted",
+    "file": "src/http/session.ts",
+    "from": "return headers.origin !== undefined && single(headers, \"origin\") !== login.webOrigin;",
+    "to": "return single(headers, \"origin\") !== undefined && single(headers, \"origin\") !== login.webOrigin;"
+  },
+  {
+    "id": "RL44",
+    "what": "RELE-38 — a session cookie after another cookie is not found",
+    "file": "src/http/auth.ts",
+    "from": "pair.slice(0, at).trim() === SESSION_COOKIE",
+    "to": "pair.slice(0, at) === SESSION_COOKIE"
+  },
+  {
+    "id": "RL45",
+    "what": "RELE-38 — a sub with spaces or control characters is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const SUB_RE = /^[\\x21-\\x7e]{1,255}$/;",
+    "to": "export const SUB_RE = /^.{1,255}$/;"
   }
 ]

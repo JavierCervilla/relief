@@ -25,12 +25,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   token y la cookie se ignora; dos cookies de sesión no autentican. Toda escritura con cookie exige
   `Origin` = `RELEVO_WEB_ORIGIN` y `X-Relevo-Intent`; si no, `403 forbidden_origin` (código nuevo del
   contrato, como `not_on_desk`, que lleva `sub`; `SessionResponse` entra en el JSON Schema).
-- **Presupuesto por sesión**: ráfaga de 30 peticiones que se recarga a una por segundo, por handle. El
-  login cuenta una cada 2 s por token de acceso. Los demás, igual que antes.
+- **Presupuesto por sesión**: ráfaga de 30 peticiones que se recarga a una por segundo, por handle. Todo
+  intento de login, antes de verificar el token, gasta un único presupuesto compartido (ráfaga de 20, 2
+  por segundo); un token verificado cuenta además un login cada 2 s por `sub`. Nada que mande un cliente
+  sin verificar se convierte en clave de un limitador, y los limitadores olvidan las entradas que ya no
+  frenan a nadie (lo encontró el verificador: 180 000 tokens basura dejaban 32,8 MB que nunca se
+  liberaban). Abrir una sesión borra las caducadas y las revocadas. Los demás, igual que antes.
 - **Store v5**: tabla `sessions`; un fichero v4 se sube al abrirlo.
-- 19 mutaciones nuevas (`RL1`–`RL23`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
-  cookie repetida, la sesión revocada o caducada y la configuración. La batería pasa a 650 mutaciones, 26
-  por reparto.
+- 44 mutaciones nuevas (`RL1`–`RL45`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
+  cookie repetida, la sesión revocada o caducada, la configuración, los presupuestos del login y el
+  olvido de los limitadores. La batería pasa a 675 mutaciones, 27 por reparto.
 
 ### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
 

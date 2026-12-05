@@ -8,7 +8,7 @@ import type { DeskStore } from "../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
 import { loadJoin } from "../../src/http/join.js";
-import { RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
+import { deskLimiters, RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
 import type { Join, Login } from "../../src/http/route-types.js";
 import { createDeskHttpServer } from "../../src/http/server.js";
 import { Clock } from "../desk/store/helpers.js";
@@ -44,6 +44,8 @@ export class DeskHttp {
   ms = Date.parse("2026-12-01T10:00:00.000Z");
   readonly store: DeskStore;
   readonly tokens = new SqliteTokenStore({ path: ":memory:", clock: () => new Date(this.ms) });
+  /** The server's rate limiters, so a test can read how many keys they hold. */
+  readonly limiters = deskLimiters();
   readonly server: Server;
   port = 0;
 
@@ -54,7 +56,7 @@ export class DeskHttp {
    */
   constructor(store?: DeskStore, readonly join: Join = { ...JOIN }, judge?: JudgeDeps, login?: (desk: DeskHttp) => Login) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
-    const base = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms) };
+    const base = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms), limiters: this.limiters };
     const deps = login === undefined ? base : { ...base, login: login(this) };
     this.server = createDeskHttpServer(judge === undefined ? deps : { ...deps, judge });
   }

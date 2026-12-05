@@ -61,7 +61,8 @@ export interface TokenRoute {
  */
 export interface LoginRoute {
   scopes: readonly ["person"];
-  exchange(login: Login, accessToken: string): Promise<Reply>;
+  /** `limit` charges the verified `sub` its login budget: null to go ahead, else the seconds to wait. */
+  exchange(login: Login, accessToken: string, limit: (sub: string) => number | null): Promise<Reply>;
 }
 
 export type Route = TokenRoute | LoginRoute;

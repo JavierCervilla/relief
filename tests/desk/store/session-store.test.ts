@@ -1,0 +1,38 @@
+/** Person sessions in the store (RELE-38 round 1): dead rows do not pile up. */
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { SESSION_TTL_MS, SqliteSessionStore } from "../../../src/desk/store/session-store.js";
+import { hashToken } from "../../../src/desk/store/token-store.js";
+
+let dir = "";
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "desk-sessions-"));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("session rows", () => {
+  it("opening a session deletes the expired and the revoked ones, and keeps the live ones", () => {
+    const path = join(dir, "desk.db");
+    let now = Date.parse("2026-12-05T10:00:00.000Z");
+    const store = new SqliteSessionStore({ path, clock: () => new Date(now) });
+    const expired = store.open("user_01A", "alice").token;
+    now += 1_000;
+    const revoked = store.open("user_01B", "bob").token;
+    store.revoke(hashToken(revoked));
+    now += SESSION_TTL_MS - 500;
+    const live = store.open("user_01C", "carol").token;
+    const raw = new DatabaseSync(path);
+    const hashes = (raw.prepare("SELECT token_hash FROM sessions ORDER BY handle").all() as Array<{ token_hash: string }>).map((r) => r.token_hash);
+    raw.close();
+    expect(hashes).toEqual([hashToken(live)]);
+    expect(store.find(expired)).toBeNull();
+    expect(store.find(live)).toMatchObject({ handle: "carol" });
+    store.close();
+  });
+});

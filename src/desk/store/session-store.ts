@@ -41,10 +41,14 @@ export class SqliteSessionStore implements SessionAuthority {
     this.#clock = options.clock;
   }
 
-  /** A new session for `handle`. Returns the cookie value: it is not kept. */
+  /**
+   * A new session for `handle`. Returns the cookie value: it is not kept. Expired and revoked rows
+   * are deleted first: they authenticate nobody, and kept they would grow the file with every login.
+   */
   open(sub: string, handle: string): { token: string; expiresAt: number } {
     const token = randomBytes(TOKEN_BYTES).toString("base64url");
     const now = this.#clock().getTime();
+    this.#db.prepare("DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL").run(now);
     const expiresAt = now + SESSION_TTL_MS;
     this.#db
       .prepare("INSERT INTO sessions (token_hash, sub, handle, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")

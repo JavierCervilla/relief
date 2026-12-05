@@ -13,10 +13,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { JudgeDeps } from "../desk/judge/judge.js";
 import { startJudgeLoop } from "../desk/judge/tick.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
-import { hashToken } from "../desk/store/token-store.js";
 import { agentContext, bearerToken, caller, type Caller, type TokenAuthority } from "./auth.js";
 import { readJsonBody } from "./body.js";
-import { BurstLimiter, RateLimiter } from "./rate-limit.js";
+import { deskLimiters, LOGIN_KEY, type DeskLimiters } from "./rate-limit.js";
 import { failure, send, sendInternalError, type Reply } from "./reply.js";
 import type { HandlerContext, Join, Login, LoginRoute, TokenRoute } from "./route-types.js";
 import { matchRoute } from "./routes.js";
@@ -35,13 +34,8 @@ export interface DeskHttpDeps {
   judge?: JudgeDeps;
   /** Person login (RELE-38); without it the session routes answer 404 and no cookie is read. */
   login?: Login;
-}
-
-interface Limiters {
-  /** One request every 2 s: every caller but a session, and logins. */
-  interval: RateLimiter;
-  /** A burst, then one a second: callers authenticated by a session cookie. */
-  burst: BurstLimiter;
+  /** The rate limiters; a test passes its own to read their sizes. */
+  limiters?: DeskLimiters;
 }
 
 /** A slow client cannot hold a connection open: whole request, and headers, within these. */
@@ -60,7 +54,7 @@ function isBusy(error: unknown): boolean {
 type Gate = { ok: true; ctx: HandlerContext } | { ok: false; reply: Reply };
 
 /** The caller's budget: a session's bucket, or the 2 s interval. Null when it may go ahead. */
-function overBudget(who: Caller, limiters: Limiters, nowMs: number): Reply | null {
+function overBudget(who: Caller, limiters: DeskLimiters, nowMs: number): Reply | null {
   const wait = who.session === null ? limiters.interval.take(who.rateKey, nowMs) : limiters.burst.take(who.rateKey, nowMs);
   if (wait === null) return null;
   const why = who.session === null ? "one request every 2 s" : "30 requests at once, then one a second";
@@ -68,7 +62,7 @@ function overBudget(who: Caller, limiters: Limiters, nowMs: number): Reply | nul
 }
 
 /** Everything before the body: who is calling, whether they may, and their context headers. */
-function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: DeskHttpDeps, limiters: Limiters): Gate {
+function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: DeskHttpDeps, limiters: DeskLimiters): Gate {
   const login = deps.login ?? null;
   const who = caller(req.headersDistinct, deps.tokens, login?.sessions ?? null);
   if (who === null) return { ok: false, reply: failure("unauthorized", "a valid bearer token is required") };
@@ -93,20 +87,20 @@ function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: Des
 }
 
 /**
- * `POST /desk/v1/session`. The login is counted under the hash of the access token it presents: a
- * person retrying the same token waits, and nobody can spend another person's budget without
- * holding their token. Counting under the client address would put everyone behind the TLS proxy
- * in one budget, which one attacker could then spend for all. A forger with fresh garbage tokens
- * gets no budget cap, but each one dies at parsing or at the signature, and the JWKS behind them is
- * fetched at most once a minute.
+ * `POST /desk/v1/session`. Nothing a client sends becomes a limiter key before it is verified: every
+ * attempt spends the one shared login budget (`LOGIN_BURST`, see rate-limit.ts), and only a verified
+ * token is then counted under its `sub`, one login every 2 s per person. An unverified caller can
+ * at most exhaust the shared budget; it cannot grow the desk's memory or spend one person's budget.
+ * The client address is not used: behind the TLS proxy every client has the same one.
  */
-async function loginGate(req: IncomingMessage, route: LoginRoute, login: Login, deps: DeskHttpDeps, limiter: RateLimiter) {
+async function loginGate(req: IncomingMessage, route: LoginRoute, login: Login, deps: DeskHttpDeps, limiters: DeskLimiters) {
   if (loginOriginRefused(req.headersDistinct, login)) return failure("forbidden_origin", "not from the desk's web");
   const token = bearerToken(req.headersDistinct);
   if (token === undefined) return failure("unauthorized", "an OAuth access token is required");
-  const wait = limiter.take(`session-login:${hashToken(token)}`, deps.clock().getTime());
-  if (wait !== null) return failure("rate_limited", "one login every 2 s", { retryAfterS: wait });
-  return route.exchange(login, token);
+  const now = deps.clock().getTime();
+  const wait = limiters.login.take(LOGIN_KEY, now);
+  if (wait !== null) return failure("rate_limited", "too many logins on this desk", { retryAfterS: wait });
+  return route.exchange(login, token, (sub) => limiters.loginBySub.take(sub, now));
 }
 
 async function withBody(req: IncomingMessage, route: TokenRoute, ctx: HandlerContext): Promise<Reply> {
@@ -129,7 +123,7 @@ function pathOf(target: string): string | null {
   }
 }
 
-async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpDeps, limiters: Limiters) {
+async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpDeps, limiters: DeskLimiters) {
   const pathname = pathOf(req.url ?? "/");
   if (pathname === null) return send(res, failure("bad_request", "malformed request target"));
   const match = matchRoute(req.method ?? "", pathname);
@@ -138,7 +132,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpD
   // Without login configured, the session routes do not exist (RELE-38).
   const absent = failure("not_found", "no such endpoint");
   if ("exchange" in route) {
-    return send(res, deps.login === undefined ? absent : await loginGate(req, route, deps.login, deps, limiters.interval));
+    return send(res, deps.login === undefined ? absent : await loginGate(req, route, deps.login, deps, limiters));
   }
   if (route.sessionOnly === true && deps.login === undefined) return send(res, absent);
   const gate = admit(req, route, match.param, deps, limiters);
@@ -147,7 +141,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpD
 }
 
 export function createDeskHttpServer(deps: DeskHttpDeps): Server {
-  const limiters = { interval: new RateLimiter(), burst: new BurstLimiter() };
+  const limiters = deps.limiters ?? deskLimiters();
   const options = { requestTimeout: REQUEST_TIMEOUT_MS, headersTimeout: HEADERS_TIMEOUT_MS };
   const server = createServer(options, (req, res) => {
     handle(req, res, deps, limiters).catch((error: unknown) => {

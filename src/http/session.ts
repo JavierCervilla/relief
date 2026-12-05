@@ -21,12 +21,15 @@ function sessionBody(handle: string, expiresAt: number) {
 
 /**
  * `POST /desk/v1/session`: a verified person on the people list gets a session. One who is not gets
- * `403 not_on_desk` with their `sub`, the only thing the operator needs to add them. The refusal of
+ * `403 not_on_desk` with their `sub`, the only thing the operator needs to add them. A verified
+ * `sub` is held to one login every 2 s, on the list or not. The refusal of
  * a token never says which check failed: that would tell a forger how far they got.
  */
-export async function exchange(login: Login, accessToken: string): Promise<Reply> {
+export async function exchange(login: Login, accessToken: string, limit: (sub: string) => number | null): Promise<Reply> {
   const verified = await login.verifier.verify(accessToken);
   if (!verified.ok) return failure("unauthorized", "the access token is not valid for this desk");
+  const wait = limit(verified.sub);
+  if (wait !== null) return failure("rate_limited", "one login every 2 s per person", { retryAfterS: wait });
   const handle = login.people.get(verified.sub);
   if (handle === undefined) {
     return failure("not_on_desk", "you are not on this desk: give your sub to whoever runs it", { sub: verified.sub });

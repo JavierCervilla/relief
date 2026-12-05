@@ -9,7 +9,7 @@ import { ErrorResponseSchema, SessionResponseSchema } from "../../src/desk/proto
 import { SESSION_TTL_MS, SqliteSessionStore } from "../../src/desk/store/session-store.js";
 import { hashToken } from "../../src/desk/store/token-store.js";
 import { createAccessTokenVerifier } from "../../src/http/oauth/access-token.js";
-import { SESSION_BURST } from "../../src/http/rate-limit.js";
+import { LOGIN_BURST, LOGIN_REFILL_MS, SESSION_BURST } from "../../src/http/rate-limit.js";
 import { unitFixture } from "../desk/store/helpers.js";
 import { AUDIENCE, claims, ISSUER, jwks, jwksFetch, JWKS_URL, newIssuer, token } from "./oauth/fixture.js";
 import { DeskHttp, JOIN, rawRequest, type CallOptions } from "./helpers.js";
@@ -107,15 +107,35 @@ describe("POST /desk/v1/session", () => {
     expect(same.status).toBe(201);
   });
 
-  it("counts logins per access token: the same token waits, another person's does not", async () => {
+  it("counts a person's logins by their verified sub: two tokens of one person share it, others do not", async () => {
     desk = await withLogin();
-    const mine = access();
-    expect((await desk.call("POST", SESSION, { token: mine, agent: false })).status).toBe(201);
-    const again = await desk.call("POST", SESSION, { token: mine, agent: false, burst: true });
+    expect((await desk.call("POST", SESSION, { token: access(), agent: false })).status).toBe(201);
+    const again = await desk.call("POST", SESSION, { token: access({ jti: "another-token" }), agent: false, burst: true });
     expect(again.status).toBe(429);
     expect(again.headers["retry-after"]).toBe("2");
-    const theirs = await desk.call("POST", SESSION, { token: access({ jti: "other" }), agent: false, burst: true });
-    expect(theirs.status).toBe(201);
+    expect(again.body.message).toBe("one login every 2 s per person");
+    const stranger = await desk.call("POST", SESSION, { token: access({ sub: "user_01STRANGER" }), agent: false, burst: true });
+    expect(stranger.status).toBe(403);
+    expect(desk.limiters.loginBySub.size).toBe(2);
+  });
+
+  it("garbage tokens only spend the one shared login budget: no key per token, and 401 then 429", async () => {
+    desk = await withLogin();
+    const statuses = new Map<number, number>();
+    for (let i = 0; i < 3_000; i++) {
+      const garbage = `${Buffer.from(`{"alg":"RS256","kid":"k${i}"}`).toString("base64url")}.e30.c2ln`;
+      const { status } = await desk.call("POST", SESSION, { token: garbage, agent: false, burst: true });
+      statuses.set(status, (statuses.get(status) ?? 0) + 1);
+    }
+    expect(Object.fromEntries(statuses)).toEqual({ 401: LOGIN_BURST, 429: 3_000 - LOGIN_BURST });
+    expect({ login: desk.limiters.login.size, bySub: desk.limiters.loginBySub.size, interval: desk.limiters.interval.size }).toEqual({
+      login: 1,
+      bySub: 0,
+      interval: 0,
+    });
+    // The shared budget refills, and a real person then logs in.
+    desk.ms += LOGIN_REFILL_MS;
+    expect((await desk.call("POST", SESSION, { token: access(), agent: false, burst: true })).status).toBe(201);
   });
 });
 
