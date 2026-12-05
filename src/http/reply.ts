@@ -26,7 +26,13 @@ export interface TextReply {
   contentType: string;
   headers: Record<string, string>;
 }
-export type Reply = JsonReply | TextReply;
+/** A `204`: no body, so no content type; `DELETE /desk/v1/session` sends its `Set-Cookie` here. */
+export interface EmptyReply {
+  kind: "empty";
+  status: 204;
+  headers: Record<string, string>;
+}
+export type Reply = JsonReply | TextReply | EmptyReply;
 
 export function json(status: number, body: unknown, schema: z.ZodType): JsonReply {
   return { kind: "json", status, body, schema };
@@ -35,6 +41,7 @@ export function json(status: number, body: unknown, schema: z.ZodType): JsonRepl
 export interface ErrorExtras {
   retryAfterS?: number;
   lease?: z.infer<typeof LeaseSchema>;
+  sub?: string;
 }
 
 /** An error of the contract, with the status `ERROR_STATUS` gives its code. */
@@ -42,6 +49,7 @@ export function failure(error: ErrorCode, message: string, extras: ErrorExtras =
   const body: Record<string, unknown> = { error, message };
   const reply = json(ERROR_STATUS[error], body, ErrorResponseSchema);
   if (extras.lease !== undefined) body.lease = extras.lease;
+  if (extras.sub !== undefined) body.sub = extras.sub;
   if (extras.retryAfterS !== undefined) {
     body.retry_after_s = extras.retryAfterS;
     reply.headers = { "Retry-After": String(extras.retryAfterS) };
@@ -52,11 +60,11 @@ export function failure(error: ErrorCode, message: string, extras: ErrorExtras =
 /** The answer to anything that went wrong inside the desk: `500 internal_error`, and nothing about why. */
 export const INTERNAL_ERROR = JSON.stringify({ error: "internal_error", message: "internal error" });
 
-function write(res: ServerResponse, status: number, contentType: string, payload: string, headers = {}): void {
+function write(res: ServerResponse, status: number, contentType: string | null, payload: string, headers = {}): void {
+  const body = contentType === null ? {} : { "Content-Type": contentType, "Content-Length": Buffer.byteLength(payload) };
   res.writeHead(status, {
     ...headers,
-    "Content-Type": contentType,
-    "Content-Length": Buffer.byteLength(payload),
+    ...body,
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
@@ -70,6 +78,10 @@ export function sendInternalError(res: ServerResponse): void {
 export function send(res: ServerResponse, reply: Reply): void {
   if (reply.kind === "text") {
     write(res, reply.status, reply.contentType, reply.text, reply.headers);
+    return;
+  }
+  if (reply.kind === "empty") {
+    write(res, reply.status, null, "", reply.headers);
     return;
   }
   if (!reply.schema.safeParse(reply.body).success) {

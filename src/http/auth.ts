@@ -1,12 +1,13 @@
 /**
- * Who is calling: the bearer token, and for an agent the context headers every agent request
- * carries (design doc RELE-4 §3). The agent's handle comes from its token record and from nowhere
- * else: no header and no body field can name it.
+ * Who is calling: the bearer token or a person's session cookie (RELE-38), and for an agent the
+ * context headers every agent request carries (design doc RELE-4 §3). The agent's handle comes from
+ * its token record and from nowhere else: no header and no body field can name it.
  */
 
 import type { z } from "zod";
 
 import { AgentContextSchema } from "../desk/protocol.js";
+import type { Session, SessionAuthority } from "../desk/store/session-store.js";
 import { hashToken, type TokenRecord } from "../desk/store/token-store.js";
 import { failure, type JsonReply } from "./reply.js";
 
@@ -30,20 +31,65 @@ export function single(headers: DistinctHeaders, name: string): string | undefin
   return values?.length === 1 ? values[0] : undefined;
 }
 
-/** A caller, with the key its rate limit is counted under. */
-export type Caller = TokenRecord & { rateKey: string };
+/** The token of the one `Authorization: Bearer` header, or undefined. */
+export function bearerToken(headers: DistinctHeaders): string | undefined {
+  return BEARER_RE.exec(single(headers, "authorization") ?? "")?.[1];
+}
+
+/** A caller, with the key its rate limit is counted under, and its session when a cookie spoke for it. */
+export type Caller = TokenRecord & { rateKey: string; session: Session | null };
+
+/** `__Host-`: the browser only accepts it Secure, from the desk's own host, on `Path=/`. */
+export const SESSION_COOKIE = "__Host-relevo_session";
+
+/**
+ * The value of the session cookie, or null when there is none or more than one: a second one may
+ * have been planted by a sibling subdomain, and which of the two is the person's cannot be told.
+ */
+export function sessionCookie(headers: DistinctHeaders): string | null {
+  const values: string[] = [];
+  for (const header of headers.cookie ?? []) {
+    for (const pair of header.split(";")) {
+      const at = pair.indexOf("=");
+      if (at !== -1 && pair.slice(0, at).trim() === SESSION_COOKIE) values.push(pair.slice(at + 1).trim());
+    }
+  }
+  return values.length === 1 ? (values[0] ?? null) : null;
+}
+
+/**
+ * Who a session cookie speaks for: a `human` with the handle the people list gave them, counted under
+ * that handle (`session-human:`), so two sessions of one person share one budget.
+ */
+function sessionCaller(headers: DistinctHeaders, sessions: SessionAuthority): Caller | null {
+  const value = sessionCookie(headers);
+  const session = value === null ? null : sessions.find(value);
+  if (session === null) return null;
+  return { scope: "human", handle: session.handle, rateKey: `session-human:${session.handle}`, session };
+}
+
+/**
+ * The caller, or null. Any `Authorization` header makes it a bearer request and the cookie is ignored:
+ * a client that sends a token means that token, and falling back to a cookie when the token is wrong
+ * would let a browser's session answer for a request its page did not make. Without login
+ * (`sessions` null) the cookie is never read and the desk behaves as before RELE-38.
+ */
+export function caller(headers: DistinctHeaders, tokens: TokenAuthority, sessions: SessionAuthority | null = null): Caller | null {
+  if (headers.authorization === undefined && sessions !== null) return sessionCaller(headers, sessions);
+  return bearerCaller(headers, tokens);
+}
 
 /**
  * The record of the presented bearer token, or null. An agent (or an adversary) is counted under its
  * handle, whatever token it presents (see rate-limit.ts); another scope under its token's hash, never
  * the token.
  */
-export function caller(headers: DistinctHeaders, tokens: TokenAuthority): Caller | null {
-  const token = BEARER_RE.exec(single(headers, "authorization") ?? "")?.[1];
+function bearerCaller(headers: DistinctHeaders, tokens: TokenAuthority): Caller | null {
+  const token = bearerToken(headers);
   const record = token === undefined ? null : tokens.authenticate(token);
   if (token === undefined || record === null) return null;
   const rateKey = record.handle !== null ? `${record.scope}:${record.handle}` : `token:${hashToken(token)}`;
-  return { ...record, rateKey };
+  return { ...record, rateKey, session: null };
 }
 
 /**

@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 4\"",
-    "to": "\"PRAGMA user_version = 5\""
+    "from": "\"PRAGMA user_version = 5\"",
+    "to": "\"PRAGMA user_version = 6\""
   },
   {
     "id": "RH84",
@@ -4415,5 +4415,138 @@
     "file": "src/http/token-cli.ts",
     "from": "const db = setting(values.db ?? io.env.RELEVO_DB);",
     "to": "const db = values.db ?? io.env.RELEVO_DB;"
+  },
+  {
+    "id": "RL1",
+    "what": "RELE-38 — a token whose alg is not RS256 is verified anyway",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (header.alg !== \"RS256\") return \"alg\";",
+    "to": "if (header.alg === \"RS1\") return \"alg\";"
+  },
+  {
+    "id": "RL2",
+    "what": "RELE-38 — the issuer is not checked",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.iss !== options.issuer) return \"iss\";",
+    "to": ""
+  },
+  {
+    "id": "RL3",
+    "what": "RELE-38 — the audience is not checked: another application's token opens a session",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (!audienceMatches(claims.aud, options.audience)) return \"aud\";",
+    "to": ""
+  },
+  {
+    "id": "RL4",
+    "what": "RELE-38 — an expired token is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS > claims.exp + LEEWAY_S",
+    "to": "false"
+  },
+  {
+    "id": "RL6",
+    "what": "RELE-38 — an AI agent's token opens a person session",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.sub_profile === \"ai_agent\") return \"ai_agent\";",
+    "to": ""
+  },
+  {
+    "id": "RL7",
+    "what": "RELE-38 — the signature is not checked",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (!verifySignature(",
+    "to": "if (false && verifySignature("
+  },
+  {
+    "id": "RL8",
+    "what": "RELE-38 — an unknown kid refetches the JWKS on every token",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "this.#options.now() - this.#lastFetch >= REFETCH_MS",
+    "to": "true"
+  },
+  {
+    "id": "RL10",
+    "what": "RELE-38 — a cookie-authenticated write skips the CSRF rule",
+    "file": "src/http/session.ts",
+    "from": "if (who.session === null || method === \"GET\") return null;",
+    "to": "if (true) return null;"
+  },
+  {
+    "id": "RL11",
+    "what": "RELE-38 — a repeated session cookie is trusted (the first wins)",
+    "file": "src/http/auth.ts",
+    "from": "return values.length === 1 ? (values[0] ?? null) : null;",
+    "to": "return values[0] ?? null;"
+  },
+  {
+    "id": "RL12",
+    "what": "RELE-38 — a wrong bearer token falls back to the session cookie",
+    "file": "src/http/auth.ts",
+    "from": "if (headers.authorization === undefined && sessions !== null)",
+    "to": "if (sessions !== null && sessionCookie(headers) !== null)"
+  },
+  {
+    "id": "RL13",
+    "what": "RELE-38 — a person not on the people list gets a session",
+    "file": "src/http/session.ts",
+    "from": "const handle = login.people.get(verified.sub);",
+    "to": "const handle = login.people.get(verified.sub) ?? \"alice\";"
+  },
+  {
+    "id": "RL14",
+    "what": "RELE-38 — a revoked session keeps authenticating",
+    "file": "src/desk/store/session-store.ts",
+    "from": "FROM sessions WHERE token_hash = ? AND revoked_at IS NULL\")",
+    "to": "FROM sessions WHERE token_hash = ?\")"
+  },
+  {
+    "id": "RL15",
+    "what": "RELE-38 — an expired session keeps authenticating",
+    "file": "src/desk/store/session-store.ts",
+    "from": "row.expires_at <= this.#clock().getTime()",
+    "to": "false"
+  },
+  {
+    "id": "RL16",
+    "what": "RELE-38 — the session cookie loses HttpOnly",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; SameSite=Strict\";"
+  },
+  {
+    "id": "RL17",
+    "what": "RELE-38 — the session routes exist without login configured",
+    "file": "src/http/server.ts",
+    "from": "if (route.sessionOnly === true && deps.login === undefined) return send(res, absent);",
+    "to": ""
+  },
+  {
+    "id": "RL20",
+    "what": "RELE-38 — a login with a foreign Origin is accepted",
+    "file": "src/http/server.ts",
+    "from": "if (loginOriginRefused(req.headersDistinct, login)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RL21",
+    "what": "RELE-38 — one login setting without the others starts the desk",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "if (issuer === undefined || resource === undefined || webOrigin === undefined) {",
+    "to": "if (set === 0) {"
+  },
+  {
+    "id": "RL22",
+    "what": "RELE-38 — plain HTTP is accepted for any host",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "url.protocol === \"http:\" && LOCAL_HOSTS.has(url.hostname)",
+    "to": "url.protocol === \"http:\""
+  },
+  {
+    "id": "RL23",
+    "what": "RELE-38 — a desk-token human token reaches the session routes",
+    "file": "src/http/server.ts",
+    "from": "if (route.sessionOnly === true && who.session === null) {",
+    "to": "if (false) {"
   }
 ]

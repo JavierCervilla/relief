@@ -5,6 +5,33 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-38: login de personas y sesiones del desk (2026-12-05)
+
+- **`POST /desk/v1/session`** canjea el token de acceso OAuth de una persona por una sesión: `201` con
+  `{handle, expires_at}` y la cookie `__Host-relevo_session` (`Path=/; Secure; HttpOnly;
+  SameSite=Strict`, 12 h; el store guarda solo su sha256). Una persona válida que no está en la lista
+  recibe `403 not_on_desk` con su `sub`; un token que no vale, `401` sin decir qué falló.
+  **`GET /desk/v1/session`** dice de quién es la sesión y cuándo caduca; **`DELETE /desk/v1/session`** la
+  revoca y borra la cookie.
+- **Verificación del token de acceso** con `node:crypto`, sin dependencias nuevas: solo RS256, `kid` del
+  JWKS, firma, `iss`, `aud` (= `RELEVO_RESOURCE_URL`), `exp`/`nbf` con 30 s de margen, `sub` y nunca
+  `sub_profile: "ai_agent"`; 8 KiB como mucho. El JWKS se cachea por `kid`, se vuelve a pedir ante un
+  `kid` desconocido como mucho una vez por minuto, con 5 s de timeout y 64 KiB como mucho.
+- **Configuración**: `RELEVO_OAUTH_ISSUER`, `RELEVO_RESOURCE_URL` y `RELEVO_WEB_ORIGIN` van juntos o no
+  va ninguno (uno sin los otros no arranca), en `https` salvo `localhost`; `RELEVO_OAUTH_JWKS_URL`
+  opcional; `RELEVO_PEOPLE="<sub>=<handle>,…"` es la lista de personas (mal formada, no arranca). Sin
+  login, las rutas de sesión responden `404` y el desk funciona como antes.
+- **La cookie autentica como `human`** con el handle de la lista. Con `Authorization` presente manda el
+  token y la cookie se ignora; dos cookies de sesión no autentican. Toda escritura con cookie exige
+  `Origin` = `RELEVO_WEB_ORIGIN` y `X-Relevo-Intent`; si no, `403 forbidden_origin` (código nuevo del
+  contrato, como `not_on_desk`, que lleva `sub`; `SessionResponse` entra en el JSON Schema).
+- **Presupuesto por sesión**: ráfaga de 30 peticiones que se recarga a una por segundo, por handle. El
+  login cuenta una cada 2 s por token de acceso. Los demás, igual que antes.
+- **Store v5**: tabla `sessions`; un fichero v4 se sube al abrirlo.
+- 19 mutaciones nuevas (`RL1`–`RL23`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
+  cookie repetida, la sesión revocada o caducada y la configuración. La batería pasa a 650 mutaciones, 26
+  por reparto.
+
 ### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
 
 - **`RELEVO_HOST=""` ya no abre el desk a la red**: `docker compose` interpola `""` para una variable que

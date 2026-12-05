@@ -298,6 +298,8 @@ export const ErrorCodeSchema = z.enum([
   "bad_request",
   "unauthorized",
   "forbidden_scope",
+  "forbidden_origin",
+  "not_on_desk",
   "not_found",
   "already_yours",
   "join_outdated",
@@ -311,18 +313,31 @@ export const ErrorResponseSchema = z
     message: untrustedLine(600),
     retry_after_s: z.int().min(0).max(86_400).optional(),
     lease: LeaseSchema.optional(),
+    /** The person's `sub`, for them to give to whoever runs the desk (RELE-38). */
+    sub: z.string().regex(/^[\x21-\x7e]{1,255}$/).optional(),
   })
   .strict()
   .refine((e) => (e.error === "already_yours") === (e.lease !== undefined), {
     message: "409 already_yours returns your lease, and only it carries one",
     path: ["lease"],
+  })
+  .refine((e) => (e.error === "not_on_desk") === (e.sub !== undefined), {
+    message: "403 not_on_desk returns the sub that is not on the desk's people list, and only it carries one",
+    path: ["sub"],
   });
+
+/** A person's session (RELE-38): the handle the desk's people list gives them, and when it ends. */
+export const SessionResponseSchema = z.object({ handle: HandleSchema, expires_at: Timestamp }).strict();
 
 /** The HTTP status each error code travels with (design §3). */
 export const ERROR_STATUS = {
   bad_request: 400,
   unauthorized: 401,
   forbidden_scope: 403,
+  /** A cookie-authenticated write without the web's Origin or `X-Relevo-Intent` (RELE-38). */
+  forbidden_origin: 403,
+  /** A valid person whose `sub` is not on the desk's people list (RELE-38). */
+  not_on_desk: 403,
   not_found: 404,
   already_yours: 409,
   join_outdated: 409,

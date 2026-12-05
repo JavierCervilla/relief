@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
+import { SqliteSessionStore } from "../../../src/desk/store/session-store.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
 import { unitFixture } from "./helpers.js";
 
@@ -157,6 +158,31 @@ describe("store schema version", () => {
     const check = new DatabaseSync(path);
     expect(check.prepare("SELECT j6_since FROM submissions").get()).toEqual({ j6_since: null });
     check.close();
+  });
+
+  it("a version-4 file (before sessions) is brought up to version 5: its data stays, sessions open", () => {
+    const path = join(dir, "v4.db");
+    const at = new Date("2026-12-05T10:00:00.000Z");
+    const before = open(path);
+    before.seed(unitFixture(1));
+    before.close();
+    const tokens = new SqliteTokenStore({ path, clock: () => at });
+    const agent = tokens.mint("agent", "alice");
+    tokens.close();
+    const raw = new DatabaseSync(path);
+    raw.exec("DROP TABLE sessions; PRAGMA user_version = 4");
+    raw.close();
+    const sessions = new SqliteSessionStore({ path, clock: () => at });
+    expect(versionOf(path)).toBe(5);
+    const { token } = sessions.open("user_01A", "alice");
+    expect(sessions.find(token)).toMatchObject({ handle: "alice" });
+    sessions.close();
+    const after = new SqliteTokenStore({ path, clock: () => at });
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    after.close();
+    const store = open(path);
+    expect(store.unit("U-relief-0001")?.id).toBe("U-relief-0001");
+    store.close();
   });
 
   it("a store from a newer desk is refused", () => {

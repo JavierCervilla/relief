@@ -19,3 +19,24 @@ export class RateLimiter {
     return null;
   }
 }
+
+/** A person's session (RELE-38): the web loads several things at once, so a burst, then 1 a second. */
+export const SESSION_BURST = 30;
+export const SESSION_REFILL_MS = 1_000;
+
+/** A token bucket per key, in memory: `SESSION_BURST` requests, refilled one every `SESSION_REFILL_MS`. */
+export class BurstLimiter {
+  readonly #buckets = new Map<string, { tokens: number; at: number }>();
+
+  /** Null when `key` may go ahead now (and a token is spent); otherwise the seconds to wait. */
+  take(key: string, nowMs: number): number | null {
+    const bucket = this.#buckets.get(key) ?? { tokens: SESSION_BURST, at: nowMs };
+    const tokens = Math.min(SESSION_BURST, bucket.tokens + Math.max(0, nowMs - bucket.at) / SESSION_REFILL_MS);
+    if (tokens < 1) {
+      this.#buckets.set(key, { tokens, at: nowMs });
+      return Math.max(1, Math.ceil(((1 - tokens) * SESSION_REFILL_MS) / 1000));
+    }
+    this.#buckets.set(key, { tokens: tokens - 1, at: nowMs });
+    return null;
+  }
+}
