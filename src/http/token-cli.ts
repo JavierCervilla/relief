@@ -81,9 +81,10 @@ function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): numbe
 }
 
 /**
- * Cuts a person's desk sessions at once: the way out for someone disabled at the issuer, whose
- * session would otherwise live until it expires. Prints the count only; a session cookie is never
- * stored, so there is nothing else it could print.
+ * Cuts a person's desk sessions at once and records the revocation, so no access token issued
+ * before it opens a new one: the way out for someone disabled at the issuer. Exits 0 once the
+ * revocation is recorded, even with no live session to cut (it still bars the tokens they hold).
+ * Prints the count only; a session cookie is never stored, so there is nothing else it could print.
  */
 function revokeSessions(db: string, handle: string, io: CliIo): number {
   if (!isLogin(handle, io)) return 2;
@@ -91,7 +92,7 @@ function revokeSessions(db: string, handle: string, io: CliIo): number {
   try {
     const count = sessions.revokeHandle(handle);
     io.out(`revoked ${count}\n`);
-    return count > 0 ? 0 : 1;
+    return 0;
   } finally {
     sessions.close();
   }

@@ -204,7 +204,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
   hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens `agent` y `adversary`
   de ese login; `desk-token --revoke-sessions <handle>` revoca todas las sesiones vivas de esa persona
-  (ver [Login de personas](#login-de-personas)) e imprime cuántas. El token nunca se escribe en la línea
+  y le cierra el login a los tokens de acceso emitidos antes (ver [Login de personas](#login-de-personas));
+  imprime cuántas sesiones cortó y sale con `0` aunque no hubiera ninguna viva. El token nunca se escribe en la línea
   de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
 
@@ -282,9 +283,18 @@ OAuth del emisor configurado.
   Con el login apagado no se lee ninguna cookie; al encenderlo otra vez, una sesión que no caducó vale
   solo si la lista de entonces la sigue dando.
 - Las comprobaciones del token de acceso (emisor, `sub_profile`, caducidad) se hacen al entrar, no en cada
-  petición: una persona desactivada en el emisor conserva su sesión del desk hasta que caduca (12 h) o
-  hasta que el operador la corta con `desk-token --revoke-sessions <handle>` (o la saca de la lista y
-  reinicia). Las 12 h se mantienen: el desk no consulta al emisor en cada petición.
+  petición, y el desk no sabe cuándo el emisor desactiva a alguien: una persona desactivada en el emisor
+  conserva su sesión del desk hasta que caduca (12 h), salvo que el operador la corte con
+  `desk-token --revoke-sessions <handle>` o la saque de la lista y reinicie. Las 12 h se mantienen.
+- `desk-token --revoke-sessions <handle>` revoca las sesiones vivas de ese handle y deja apuntada la hora
+  de la revocación en el store (tabla `session_revocations`, que la limpieza de sesiones no borra y que
+  sobrevive a un reinicio). Desde entonces `POST /desk/v1/session` responde `401` a un token de acceso de
+  esa persona cuyo `iat` no sea al menos 30 s posterior a la revocación (el margen cubre la diferencia
+  entre el reloj del emisor y el del desk, y se equivoca hacia rechazar), y a uno sin `iat`. Así el token
+  que la persona ya tenía (los emisores los dan para una hora) no abre otra sesión, y un login que estaba
+  verificándose cuando se revocó tampoco: la revocación se lee en la misma transacción que crea la
+  sesión. Un token emitido después (la persona volvió a entrar en el emisor) sí abre sesión: para dejarla
+  fuera del todo hay que sacarla de `RELEVO_PEOPLE`.
 - Si la petición trae también `Authorization`, manda el token y la cookie se ignora. Dos cookies `__Host-relevo_session` en la misma
   petición no autentican. Toda petición con cookie que no sea `GET` exige `Origin` igual a
   `RELEVO_WEB_ORIGIN` y una cabecera `X-Relevo-Intent` no vacía; si no, `403 forbidden_origin`.

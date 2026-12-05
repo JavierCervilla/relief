@@ -75,7 +75,8 @@ describe("A7 · desk-token --revoke-sessions cuts the person, not only the rows"
   // (12 h) o hasta que el operador la corta con desk-token --revoke-sessions <handle>». A person
   // disabled at the issuer still holds the access token they logged in with (an hour, as issuers
   // hand them out). Presenting it again, as any client does on a 401, opens a fresh 12 h session.
-  it.fails("after --revoke-sessions, the access token the person already holds opens no new session", async () => {
+  // Fixed in RELE-38 round 4: the revocation is recorded and bars tokens issued before it.
+  it("after --revoke-sessions, the access token the person already holds opens no new session", async () => {
     const { desk } = await run(new Map([[ALICE, "alice"]]));
     const held = accessToken(K1, ALICE, desk.ms);
     const first = await desk.call("POST", SESSION, { token: held, agent: false });
@@ -97,7 +98,8 @@ describe("A7 · desk-token --revoke-sessions cuts the person, not only the rows"
     const b = await desk.call("POST", SESSION, { token: accessToken(K1, BOB, desk.ms), agent: false });
     expect([a.status, b.status]).toEqual([201, 201]);
     expect(cli(["--revoke-sessions", "Alice", "--db", path])).toEqual({ code: 0, out: "revoked 1\n", err: "" });
-    expect(cli(["--revoke-sessions", "alice", "--db", path])).toEqual({ code: 1, out: "revoked 0\n", err: "" });
+    // Round 4 changed the contract: a recorded revocation exits 0 even with nothing live to cut.
+    expect(cli(["--revoke-sessions", "alice", "--db", path])).toEqual({ code: 0, out: "revoked 0\n", err: "" });
     expect(cli(["--revoke-sessions", "alice", "--revoke-handle", "alice", "--db", path]).code).toBe(2);
     expect(cli(["--revoke-sessions", "-alice", "--db", path]).code).toBe(2);
     expect((await who(desk, cookieOf(a))).status).toBe(401);

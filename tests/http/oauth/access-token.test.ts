@@ -22,8 +22,12 @@ const why = async (t: string, v = standard()) => {
 
 describe("access token verification", () => {
   it("accepts an RS256 token of the issuer for this audience, and returns its sub", async () => {
-    expect(await standard().verify(token(KEY))).toEqual({ ok: true, sub: "user_01PERSON" });
-    expect(await standard().verify(token(KEY, claims({ aud: ["other", AUDIENCE] })))).toEqual({ ok: true, sub: "user_01PERSON" });
+    expect(await standard().verify(token(KEY))).toEqual({ ok: true, sub: "user_01PERSON", issuedAt: NOW_MS });
+    const array = await standard().verify(token(KEY, claims({ aud: ["other", AUDIENCE] })));
+    expect(array).toEqual({ ok: true, sub: "user_01PERSON", issuedAt: NOW_MS });
+    // No iat: verified, with no issue time (the store decides whether that is enough).
+    expect(await standard().verify(token(KEY, claims({ iat: undefined })))).toEqual({ ok: true, sub: "user_01PERSON", issuedAt: null });
+    expect(await why(token(KEY, claims({ iat: "now" })))).toBe("iat");
   });
 
   it("refuses every algorithm but RS256: none, HS256 with the public key as secret, RS512", async () => {
@@ -107,6 +111,17 @@ describe("the JWKS", () => {
     // Forged kids, many of them: still one fetch a minute.
     for (let i = 0; i < 5; i++) expect(await why(token(newIssuer(`f${i}`)), v)).toBe("kid");
     expect(fetch.calls).toBe(2);
+  });
+
+  it("a refetch that brings no usable key keeps the keys already known", async () => {
+    let doc: unknown = jwks(KEY);
+    const clock = { ms: NOW_MS };
+    const v = verifier(jwksFetch(() => doc), clock);
+    expect(await why(token(KEY), v)).toBe("ok");
+    doc = { keys: [] };
+    clock.ms += REFETCH_MS;
+    expect(await why(token(OTHER), v)).toBe("kid");
+    expect(await why(token(KEY), v)).toBe("ok");
   });
 
   it("a failed fetch (status, network, not JSON, too large) verifies nothing and keeps the floor", async () => {

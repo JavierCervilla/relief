@@ -4898,5 +4898,180 @@
     "file": "src/http/oauth/jwks.ts",
     "from": "(jwk.use ?? \"sig\") !== \"sig\"",
     "to": "false"
+  },
+  {
+    "id": "RL71",
+    "what": "RELE-38 r4 — a revocation does not bar access tokens issued before it",
+    "file": "src/desk/store/session-store.ts",
+    "from": "if (revoked !== undefined && (issuedAt === null || issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS)) return null;",
+    "to": "if (false) return null;"
+  },
+  {
+    "id": "RL72",
+    "what": "RELE-38 r4 — after a revocation, a token with no iat opens a session",
+    "file": "src/desk/store/session-store.ts",
+    "from": "(issuedAt === null || issuedAt <=",
+    "to": "(issuedAt !== null && issuedAt <="
+  },
+  {
+    "id": "RL73",
+    "what": "RELE-38 r4 — no clock leeway on the revocation: a token stamped seconds after it passes",
+    "file": "src/desk/store/session-store.ts",
+    "from": "issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS",
+    "to": "issuedAt <= revoked.revoked_at"
+  },
+  {
+    "id": "RL74",
+    "what": "RELE-38 r4 — the revocation leeway goes the accepting way",
+    "file": "src/desk/store/session-store.ts",
+    "from": "issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS",
+    "to": "issuedAt <= revoked.revoked_at - REVOCATION_LEEWAY_MS"
+  },
+  {
+    "id": "RL75",
+    "what": "RELE-38 r4 — --revoke-sessions records no revocation",
+    "file": "src/desk/store/session-store.ts",
+    "from": ".run(handle.toLowerCase(), now);",
+    "to": ".run(\"nobody-recorded\", now);"
+  },
+  {
+    "id": "RL76",
+    "what": "RELE-38 r4 — the revocation leeway is zero",
+    "file": "src/desk/store/session-store.ts",
+    "from": "export const REVOCATION_LEEWAY_MS = 30_000;",
+    "to": "export const REVOCATION_LEEWAY_MS = 0;"
+  },
+  {
+    "id": "RL77",
+    "what": "RELE-38 r4 — the login's cleanup deletes the revocations too",
+    "file": "src/desk/store/session-store.ts",
+    "from": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);",
+    "to": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);\n    this.#db.exec(\"DELETE FROM session_revocations\");"
+  },
+  {
+    "id": "RL78",
+    "what": "RELE-38 r4 — a refused open() still answers with a session",
+    "file": "src/http/session.ts",
+    "from": "if (opened === null) return failure(",
+    "to": "if (false) return failure("
+  },
+  {
+    "id": "RL79",
+    "what": "RELE-38 r4 — the login hands the store no iat",
+    "file": "src/http/session.ts",
+    "from": "login.sessions.open(verified.sub, handle, verified.issuedAt)",
+    "to": "login.sessions.open(verified.sub, handle, null)"
+  },
+  {
+    "id": "RL80",
+    "what": "RELE-38 r4 — an iat that is not a number is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.iat !== undefined && typeof claims.iat !== \"number\") return \"iat\";",
+    "to": ""
+  },
+  {
+    "id": "RL81",
+    "what": "RELE-38 r4 — iat is compared in seconds against milliseconds",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "typeof iat === \"number\" ? iat * 1000 : null",
+    "to": "typeof iat === \"number\" ? iat : null"
+  },
+  {
+    "id": "RL82",
+    "what": "RELE-38 r4 — the verifier drops iat",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "issuedAt: typeof iat === \"number\" ? iat * 1000 : null",
+    "to": "issuedAt: null"
+  },
+  {
+    "id": "RL83",
+    "what": "RELE-38 r4 — --revoke-sessions exits 1 when nothing live was cut, though it recorded the revocation",
+    "file": "src/http/token-cli.ts",
+    "from": "    io.out(`revoked ${count}\\n`);\n    return 0;",
+    "to": "    io.out(`revoked ${count}\\n`);\n    return count > 0 ? 0 : 1;"
+  },
+  {
+    "id": "RL84",
+    "what": "RELE-38 — RELEVO_PEOPLE or RELEVO_OAUTH_JWKS_URL alone is ignored instead of refused",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL);",
+    "to": "const extras = undefined;"
+  },
+  {
+    "id": "RL85",
+    "what": "RELE-38 — plain HTTP to 127.0.0.1 is refused for local development",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const LOCAL_HOSTS = new Set([\"localhost\", \"127.0.0.1\", \"[::1]\"]);",
+    "to": "const LOCAL_HOSTS = new Set([\"localhost\"]);"
+  },
+  {
+    "id": "RL86",
+    "what": "RELE-38 — https URLs are refused",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "return url.protocol === \"https:\" || local ? url : null;",
+    "to": "return local ? url : null;"
+  },
+  {
+    "id": "RL87",
+    "what": "RELE-38 — RELEVO_OAUTH_JWKS_URL is ignored",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const jwksUrl = jwks ?? `",
+    "to": "const jwksUrl = `"
+  },
+  {
+    "id": "RL88",
+    "what": "RELE-38 — RELEVO_PEOPLE takes a sub with spaces",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "at === -1 || !SUB_RE.test(sub) ||",
+    "to": "at === -1 ||"
+  },
+  {
+    "id": "RL89",
+    "what": "RELE-38 — a refetch with no usable key forgets the keys already known",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "if (keys.size > 0) this.#keys = keys;",
+    "to": "this.#keys = keys;"
+  },
+  {
+    "id": "RL90",
+    "what": "RELE-38 — a token of four parts is parsed",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (parts.length !== 3 ||",
+    "to": "if (parts.length < 3 ||"
+  },
+  {
+    "id": "RL91",
+    "what": "RELE-38 — a blank X-Relevo-Intent passes the CSRF rule",
+    "file": "src/http/session.ts",
+    "from": "intent.trim() !== \"\"",
+    "to": "intent !== \"\""
+  },
+  {
+    "id": "RL92",
+    "what": "RELE-38 — POST /desk/v1/session is served without login configured",
+    "file": "src/http/server.ts",
+    "from": "deps.login === undefined ? absent : await loginGate(",
+    "to": "await loginGate("
+  },
+  {
+    "id": "RL93",
+    "what": "RELE-38 — each session of a person has its own budget",
+    "file": "src/http/auth.ts",
+    "from": "rateKey: `session-human:${session.handle}`",
+    "to": "rateKey: `session-human:${session.tokenHash}`"
+  },
+  {
+    "id": "RL94",
+    "what": "RELE-38 — a session is held to one request every 2 s",
+    "file": "src/http/server.ts",
+    "from": "const wait = who.session === null ? limiters.interval.take(who.rateKey, nowMs) : limiters.burst.take(who.rateKey, nowMs);",
+    "to": "const wait = limiters.interval.take(who.rateKey, nowMs);"
+  },
+  {
+    "id": "RL95",
+    "what": "RELE-38 — a refused login configuration starts the desk anyway",
+    "file": "src/http/config.ts",
+    "from": "if (!login.ok) return login;",
+    "to": ""
   }
 ]

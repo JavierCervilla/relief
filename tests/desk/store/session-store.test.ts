@@ -21,12 +21,12 @@ describe("session rows", () => {
     const path = join(dir, "desk.db");
     let now = Date.parse("2026-12-05T10:00:00.000Z");
     const store = new SqliteSessionStore({ path, clock: () => new Date(now) });
-    const expired = store.open("user_01A", "alice").token;
+    const expired = store.open("user_01A", "alice", null)?.token ?? "";
     now += 1_000;
-    const revoked = store.open("user_01B", "bob").token;
+    const revoked = store.open("user_01B", "bob", null)?.token ?? "";
     store.revoke(hashToken(revoked));
     now += SESSION_TTL_MS - 500;
-    const live = store.open("user_01C", "carol").token;
+    const live = store.open("user_01C", "carol", null)?.token ?? "";
     const raw = new DatabaseSync(path);
     const hashes = (raw.prepare("SELECT token_hash FROM sessions ORDER BY handle").all() as Array<{ token_hash: string }>).map((r) => r.token_hash);
     raw.close();
@@ -40,11 +40,11 @@ describe("session rows", () => {
     const at = Date.parse("2026-12-05T10:00:00.000Z");
     let now = at;
     const store = new SqliteSessionStore({ path: join(dir, "desk.db"), clock: () => new Date(now) });
-    const live = store.open("user_01A", "alice").token;
-    const bob = store.open("user_01B", "bob").token;
+    const live = store.open("user_01A", "alice", null)?.token ?? "";
+    const bob = store.open("user_01B", "bob", null)?.token ?? "";
     // An expired row still in the file: opened 13 h earlier, after the live ones, so no open() deleted it.
     now = at - 13 * 60 * 60 * 1000;
-    const old = store.open("user_01A", "alice").token;
+    const old = store.open("user_01A", "alice", null)?.token ?? "";
     now = at;
     expect(store.revokeHandle("Alice")).toBe(1);
     expect(store.find(live)).toBeNull();

@@ -34,7 +34,9 @@ export async function exchange(login: Login, accessToken: string, limit: (sub: s
   if (handle === undefined) {
     return failure("not_on_desk", "you are not on this desk: give your sub to whoever runs it", { sub: verified.sub });
   }
-  const opened = login.sessions.open(verified.sub, handle);
+  // Refused like a bad token when the operator revoked this person after the token was issued.
+  const opened = login.sessions.open(verified.sub, handle, verified.issuedAt);
+  if (opened === null) return failure("unauthorized", "the access token is not valid for this desk");
   const reply = json(201, sessionBody(handle, opened.expiresAt), SessionResponseSchema);
   reply.headers = { "Set-Cookie": `${SESSION_COOKIE}=${opened.token}; ${COOKIE_ATTRIBUTES}; Max-Age=${SESSION_TTL_MS / 1000}` };
   return reply;

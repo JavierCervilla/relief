@@ -170,12 +170,14 @@ describe("store schema version", () => {
     const agent = tokens.mint("agent", "alice");
     tokens.close();
     const raw = new DatabaseSync(path);
-    raw.exec("DROP TABLE sessions; PRAGMA user_version = 4");
+    raw.exec("DROP TABLE sessions; DROP TABLE session_revocations; PRAGMA user_version = 4");
     raw.close();
     const sessions = new SqliteSessionStore({ path, clock: () => at });
     expect(versionOf(path)).toBe(5);
-    const { token } = sessions.open("user_01A", "alice");
+    const token = sessions.open("user_01A", "alice", null)?.token ?? "";
     expect(sessions.find(token)).toMatchObject({ handle: "alice" });
+    sessions.revokeHandle("alice");
+    expect(sessions.open("user_01A", "alice", null)).toBeNull();
     sessions.close();
     const after = new SqliteTokenStore({ path, clock: () => at });
     expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });

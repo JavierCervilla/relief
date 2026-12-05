@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SqliteSessionStore } from "../../src/desk/store/session-store.js";
-import { createAccessTokenVerifier } from "../../src/http/oauth/access-token.js";
+import { createAccessTokenVerifier, type AccessTokenVerifier } from "../../src/http/oauth/access-token.js";
 import { runTokenCli } from "../../src/http/token-cli.js";
 import { AUDIENCE, claims, ISSUER, jwks, jwksFetch, JWKS_URL, newIssuer, token } from "./oauth/fixture.js";
 import { DeskHttp, JOIN } from "./helpers.js";
@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 /** One run of the desk on `path`, with login and `people`, or without login when `people` is null. */
-async function run(people: Map<string, string> | null): Promise<DeskHttp> {
+async function run(people: Map<string, string> | null, wrap = (v: AccessTokenVerifier) => v): Promise<DeskHttp> {
   let sessions: SqliteSessionStore | undefined;
   const login =
     people === null
@@ -43,7 +43,7 @@ async function run(people: Map<string, string> | null): Promise<DeskHttp> {
           sessions = new SqliteSessionStore({ path, clock: () => new Date(d.ms) });
           const fetch = jwksFetch(() => jwks(KEY));
           const verifier = createAccessTokenVerifier({ issuer: ISSUER, audience: AUDIENCE, jwksUrl: JWKS_URL, fetch, now: () => d.ms });
-          return { verifier, sessions, people, webOrigin: "https://relevo.example.test" };
+          return { verifier: wrap(verifier), sessions, people, webOrigin: "https://relevo.example.test" };
         };
   const desk = await new DeskHttp(undefined, { ...JOIN }, undefined, login).listen();
   running.push(async () => {
@@ -144,12 +144,88 @@ describe("desk-token --revoke-sessions", () => {
     expect((await who(desk, a1)).status).toBe(401);
     expect((await who(desk, a2)).status).toBe(401);
     expect((await who(desk, b)).status).toBe(200);
-    expect(cli(["--revoke-sessions", "alice", "--db", path])).toEqual({ code: 1, out: "revoked 0\n", err: "" });
+    // Nothing live to cut, but the revocation is recorded: exit 0 (RELE-38 round 4).
+    expect(cli(["--revoke-sessions", "alice", "--db", path])).toEqual({ code: 0, out: "revoked 0\n", err: "" });
   });
 
   it("refuses something that is not a login, and a second action in the same run", () => {
     expect(cli(["--revoke-sessions", "not a login!", "--db", path])).toMatchObject({ code: 2, err: "desk-token: not a GitHub login\n" });
     expect(cli(["--revoke-sessions", "alice", "--list", "--db", path]).code).toBe(2);
     expect(cli(["--revoke-sessions", "alice"]).code).toBe(2);
+  });
+});
+
+describe("a revocation bars the access tokens issued before it", () => {
+  const revoke = (handle: string) => runTokenCli(["--revoke-sessions", handle, "--db", path], { out: () => undefined, err: () => undefined, env: {} });
+
+  /** A desk on the wall clock, which the CLI's revocation is dated by. */
+  async function live(people = new Map([[ALICE, "alice"], [BOB, "bob"]]), wrap?: (v: AccessTokenVerifier) => AccessTokenVerifier) {
+    const desk = await run(people, wrap);
+    desk.ms = Date.now();
+    return desk;
+  }
+
+  /** An access token for `sub` issued at `iatMs` (null: no iat), valid for an hour. */
+  const issued = (sub: string, iatMs: number | null) =>
+    token(KEY, claims({ sub, iat: iatMs === null ? undefined : iatMs / 1000, exp: Date.now() / 1000 + 3600 }));
+  const post = (desk: DeskHttp, t: string) => desk.call("POST", SESSION, { token: t, agent: false });
+
+  it("the token held before the revocation opens nothing; one issued past the leeway does", async () => {
+    const desk = await live();
+    const held = issued(ALICE, Date.now() - 60_000);
+    expect((await post(desk, held)).status).toBe(201);
+    expect(revoke("alice")).toBe(0);
+    const revokedAt = Date.now();
+    expect((await post(desk, held)).status).toBe(401);
+    // Within 30 s of the revocation the issuer's clock cannot be told from the desk's: refused.
+    expect((await post(desk, issued(ALICE, revokedAt + 10_000))).status).toBe(401);
+    expect((await post(desk, issued(ALICE, revokedAt + 31_000))).status).toBe(201);
+    // Another person is not touched.
+    expect((await post(desk, issued(BOB, Date.now() - 60_000))).status).toBe(201);
+  });
+
+  it("a token with no iat: refused once the handle has a revocation, accepted while it has none", async () => {
+    const desk = await live();
+    expect((await post(desk, issued(BOB, null))).status).toBe(201);
+    expect(revoke("alice")).toBe(0);
+    expect((await post(desk, issued(ALICE, null))).status).toBe(401);
+  });
+
+  it("a login verifying when the operator revokes does not land after the revocation", async () => {
+    const desk = await live(undefined, (verifier) => ({
+      async verify(t) {
+        const verified = await verifier.verify(t);
+        // The operator's revocation commits between the verification and the session's insert.
+        revoke("alice");
+        return verified;
+      },
+    }));
+    const answer = await post(desk, issued(ALICE, Date.now() - 1_000));
+    expect(answer.status).toBe(401);
+    expect(answer.headers["set-cookie"]).toBeUndefined();
+    const raw = new DatabaseSync(path);
+    expect(raw.prepare("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+    raw.close();
+  });
+
+  it("the revocation outlives the login's cleanup of dead sessions and a restart", async () => {
+    const before = issued(ALICE, Date.now() - 60_000);
+    const desk = await live();
+    expect((await post(desk, before)).status).toBe(201);
+    revoke("alice");
+    // Bob's login deletes the revoked rows; the revocation itself stays.
+    expect((await post(desk, issued(BOB, Date.now() - 60_000))).status).toBe(201);
+    const raw = new DatabaseSync(path);
+    expect(raw.prepare("SELECT count(*) AS n FROM sessions WHERE handle = 'alice'").get()).toEqual({ n: 0 });
+    expect(raw.prepare("SELECT handle FROM session_revocations").all()).toEqual([{ handle: "alice" }]);
+    raw.close();
+    await stopAll();
+    expect((await post(await live(), before)).status).toBe(401);
+  });
+
+  it("refuses an iat that is not a number", async () => {
+    const desk = await live();
+    const t = token(KEY, claims({ sub: BOB, iat: "now", exp: Date.now() / 1000 + 3600 }));
+    expect((await post(desk, t)).status).toBe(401);
   });
 });

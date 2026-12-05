@@ -35,13 +35,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   salía de `RELEVO_PEOPLE` seguía 12 h dentro con su cookie). El `sub` de la sesión tiene que seguir en la
   lista actual con el mismo handle; si no, `401` y la sesión queda revocada (también si el handle cambió o
   pasó a otro `sub`). **`desk-token --revoke-sessions <handle>`** corta todas las sesiones vivas de una
-  persona e imprime cuántas. Las comprobaciones del token (emisor, `sub_profile`) siguen siendo solo al
-  entrar: una persona desactivada en el emisor conserva su sesión hasta que caduca o el operador la corta.
-- **Store v5**: tabla `sessions`; un fichero v4 se sube al abrirlo.
-- 69 mutaciones nuevas (`RL1`–`RL70`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
+  persona, imprime cuántas y deja apuntada la revocación: desde entonces ningún token de acceso suyo con
+  `iat` anterior a la revocación más 30 s (ni sin `iat`) abre sesión, tampoco un login que se estaba
+  verificando en ese momento (lo encontró el pase adversario: el token de una hora que la persona ya tenía
+  abría otra sesión de 12 h). Sale con `0` aunque no hubiera sesiones vivas. Las comprobaciones del token
+  (emisor, `sub_profile`) siguen siendo solo al entrar: una persona desactivada en el emisor conserva su
+  sesión hasta que caduca, salvo que el operador la corte o la saque de la lista.
+- **Store v5**: tablas `sessions` y `session_revocations`; un fichero v4 se sube al abrirlo.
+- 94 mutaciones nuevas (`RL1`–`RL95`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
   cookie y sus atributos, la sesión revocada o caducada, la lista de personas en cada petición,
-  `--revoke-sessions`, la configuración, los presupuestos del login y el olvido de los limitadores. La
-  batería pasa a 700 mutaciones, 28 por reparto.
+  `--revoke-sessions` y la revocación que deja apuntada, la configuración, los presupuestos del login y
+  el olvido de los limitadores. La batería pasa a 725 mutaciones, 29 por reparto.
 - **La batería no admite patrones perdidos ni repetidos**: `mutate.mjs --self-test` (en `npm run mutate` y
   en CI) falla, nombrando la mutación, si el `from` de alguna no aparece exactamente una vez en su
   fichero. Lo destapó RH53, que se quedó sin patrón al reescribir `desk-token` y ponía rojo un reparto;

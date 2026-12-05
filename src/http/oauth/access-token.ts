@@ -31,7 +31,8 @@ export interface VerifierOptions {
 }
 
 /** `why` names the check that failed, for a log line; it never carries the token. */
-export type Verification = { ok: true; sub: string } | { ok: false; why: string };
+/** `issuedAt` is the token's `iat` in epoch ms, or null when it has none. */
+export type Verification = { ok: true; sub: string; issuedAt: number | null } | { ok: false; why: string };
 
 export interface AccessTokenVerifier {
   verify(token: string): Promise<Verification>;
@@ -60,6 +61,7 @@ function claimFailure(claims: Json, options: VerifierOptions): string | null {
   if (typeof claims.exp !== "number" || nowS > claims.exp + LEEWAY_S) return "exp";
   if (claims.nbf !== undefined && (typeof claims.nbf !== "number" || nowS + LEEWAY_S < claims.nbf)) return "nbf";
   if (typeof claims.sub !== "string" || !SUB_RE.test(claims.sub)) return "sub";
+  if (claims.iat !== undefined && typeof claims.iat !== "number") return "iat";
   // An agent acting for a person holds its own token; a session is for the person only.
   if (claims.sub_profile === "ai_agent") return "ai_agent";
   return null;
@@ -98,7 +100,9 @@ export function createAccessTokenVerifier(options: VerifierOptions): AccessToken
         return { ok: false, why: "signature" };
       }
       const failed = claimFailure(parsed.claims, options);
-      return failed === null ? { ok: true, sub: parsed.claims.sub as string } : { ok: false, why: failed };
+      if (failed !== null) return { ok: false, why: failed };
+      const iat = parsed.claims.iat;
+      return { ok: true, sub: parsed.claims.sub as string, issuedAt: typeof iat === "number" ? iat * 1000 : null };
     },
   };
 }

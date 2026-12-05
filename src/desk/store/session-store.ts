@@ -23,8 +23,17 @@ export interface Session {
   expiresAt: number;
 }
 
+/**
+ * An access token's `iat` must be this much past a revocation (ms). The issuer's clock and the
+ * desk's differ; the leeway errs towards refusing, so a token the issuer signed just before the
+ * revocation never passes for one signed after it. A person revoked by mistake logs in again a
+ * minute later.
+ */
+export const REVOCATION_LEEWAY_MS = 30_000;
+
 export interface SessionAuthority {
-  open(sub: string, handle: string): { token: string; expiresAt: number };
+  /** Null when the handle was revoked after (or too close to) `issuedAt`, epoch ms of the token's `iat`. */
+  open(sub: string, handle: string, issuedAt: number | null): { token: string; expiresAt: number } | null;
   find(token: string): Session | null;
   revoke(tokenHash: string): void;
 }
@@ -44,12 +53,33 @@ export class SqliteSessionStore implements SessionAuthority {
   }
 
   /**
-   * A new session for `handle`. Returns the cookie value: it is not kept. Expired and revoked rows
-   * are deleted first: they authenticate nobody, and kept they would grow the file with every login.
+   * A new session for `handle`, or null when the operator revoked the handle after the access token
+   * was issued. Returns the cookie value: it is not kept. Expired and revoked rows are deleted
+   * first: they authenticate nobody, and kept they would grow the file with every login.
+   *
+   * The revocation is read in the same write transaction that inserts the session, so a login that
+   * was verifying while the operator revoked cannot land after the revocation. A token with no
+   * `iat` is refused only when the handle has a revocation: without one there is nothing to compare.
    */
-  open(sub: string, handle: string): { token: string; expiresAt: number } {
-    const token = randomBytes(TOKEN_BYTES).toString("base64url");
+  open(sub: string, handle: string, issuedAt: number | null): { token: string; expiresAt: number } | null {
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const opened = this.#openLocked(sub, handle, issuedAt);
+      this.#db.exec("COMMIT");
+      return opened;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  #openLocked(sub: string, handle: string, issuedAt: number | null): { token: string; expiresAt: number } | null {
     const now = this.#clock().getTime();
+    const revoked = this.#db.prepare("SELECT revoked_at FROM session_revocations WHERE handle = ?").get(handle) as
+      | { revoked_at: number }
+      | undefined;
+    if (revoked !== undefined && (issuedAt === null || issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS)) return null;
+    const token = randomBytes(TOKEN_BYTES).toString("base64url");
     this.#db.prepare("DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL").run(now);
     const expiresAt = now + SESSION_TTL_MS;
     this.#db
@@ -78,11 +108,18 @@ export class SqliteSessionStore implements SessionAuthority {
   }
 
   /**
-   * Revokes every live session of `handle` (lower case, as the people list stores it). For the
-   * operator (`desk-token --revoke-sessions`): returns how many, never a cookie.
+   * Revokes every live session of `handle` (lower case, as the people list stores it) and records
+   * the revocation, so no access token issued before now opens a new one. For the operator
+   * (`desk-token --revoke-sessions`): returns how many live sessions it cut, never a cookie.
    */
   revokeHandle(handle: string): number {
     const now = this.#clock().getTime();
+    this.#db
+      .prepare(
+        "INSERT INTO session_revocations (handle, revoked_at) VALUES (?, ?) " +
+          "ON CONFLICT (handle) DO UPDATE SET revoked_at = excluded.revoked_at",
+      )
+      .run(handle.toLowerCase(), now);
     return Number(
       this.#db
         .prepare("UPDATE sessions SET revoked_at = ? WHERE handle = ? AND revoked_at IS NULL AND expires_at > ?")

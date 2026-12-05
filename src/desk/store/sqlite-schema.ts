@@ -131,6 +131,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at INTEGER NOT NULL,
   revoked_at INTEGER
 ) STRICT;
+-- The operator's revocations (desk-token --revoke-sessions, RELE-38): the last time each handle's
+-- sessions were cut. No access token issued before it opens a session. Never deleted by the login's
+-- cleanup of dead sessions: it is what outlives them.
+CREATE TABLE IF NOT EXISTS session_revocations (
+  handle TEXT PRIMARY KEY,
+  revoked_at INTEGER NOT NULL
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -150,7 +157,8 @@ CREATE VIEW unit_cooldowns AS
  * deadline from its submission) and `rejected` in `unit_cooldowns`. Version 4 (RELE-13) adds
  * `submissions.j6_since`, `repro_deliveries`, `repros` and the `adversary` token scope (`V3_TO_V4`:
  * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). Version 5 (RELE-38) adds
- * `sessions`, and nothing else, so a version-4 file is brought up to 5 by its `CREATE`. A file
+ * `sessions` and `session_revocations`, and nothing else, so a version-4 file is brought up to 5 by
+ * their `CREATE`. A file
  * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
