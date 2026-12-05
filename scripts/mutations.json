@@ -122,8 +122,8 @@
     "id": "DK16",
     "what": "RELE-5 I10 — a pasted credential passes free text",
     "file": "src/desk/primitives.ts",
-    "from": "!looksLikeCredential(s)",
-    "to": "true || !looksLikeCredential(s)"
+    "from": "const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s)",
+    "to": "const NO_CREDENTIAL = [(s: string) => true || !looksLikeCredential(s)"
   },
   {
     "id": "DK18",
@@ -1340,8 +1340,8 @@
     "id": "RH20",
     "what": "RELE-9 — an agent token keeps the handle's case, so Alice and alice are two budgets",
     "file": "src/desk/store/token-store.ts",
-    "from": "HandleSchema.parse(handle).toLowerCase()",
-    "to": "HandleSchema.parse(handle)"
+    "from": "const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase()",
+    "to": "const who = handle === undefined ? null : HandleSchema.parse(handle)"
   },
   {
     "id": "RH21",
@@ -1564,7 +1564,7 @@
     "id": "RH53",
     "what": "RELE-9 — desk-token runs with several actions at once",
     "file": "src/http/token-cli.ts",
-    "from": "if (actions.length !== 1) return false;",
+    "from": "if (actions.filter((v) => v !== undefined).length !== 1) return false;",
     "to": "if (false) return false;"
   },
   {
@@ -1765,7 +1765,7 @@
   },
   {
     "id": "RH82",
-    "what": "RELE-9 r4 — --revoke-handle with an invalid login dumps the validation error",
+    "what": "RELE-9 r4 — --revoke-handle (and, since RELE-38, --revoke-sessions) with an invalid login dumps the validation error",
     "file": "src/http/token-cli.ts",
     "from": "if (!HandleSchema.safeParse(handle).success) {",
     "to": "if (false) {"
@@ -1844,15 +1844,15 @@
     "id": "RM9",
     "what": "RELE-10 — next reuses one fixed Idempotency-Key instead of a fresh one per call",
     "file": "src/mcp/tools.ts",
-    "from": "const key = idempotency_key ?? crypto.randomUUID();",
-    "to": "const key = idempotency_key ?? \"fixed-key-0001\";"
+    "from": "const key = idempotency_key ?? crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\"",
+    "to": "const key = idempotency_key ?? \"fixed-key-0001\";\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\""
   },
   {
     "id": "RM10",
     "what": "RELE-10 — next ignores the caller's Idempotency-Key",
     "file": "src/mcp/tools.ts",
-    "from": "const key = idempotency_key ?? crypto.randomUUID();",
-    "to": "const key = crypto.randomUUID();"
+    "from": "const key = idempotency_key ?? crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\"",
+    "to": "const key = crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\""
   },
   {
     "id": "RM11",
@@ -3083,8 +3083,8 @@
     "id": "DS82",
     "what": "RELE-12 fix 2 — a FAULT charges the lapse deferred while judging",
     "file": "src/desk/store/verdict-rules.ts",
-    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
-    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
+    "from": "export function settleFault(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
+    "to": "export function settleFault(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
   },
   {
     "id": "DS83",

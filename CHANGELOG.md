@@ -42,6 +42,10 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   cookie y sus atributos, la sesión revocada o caducada, la lista de personas en cada petición,
   `--revoke-sessions`, la configuración, los presupuestos del login y el olvido de los limitadores. La
   batería pasa a 700 mutaciones, 28 por reparto.
+- **La batería no admite patrones perdidos ni repetidos**: `mutate.mjs --self-test` (en `npm run mutate` y
+  en CI) falla, nombrando la mutación, si el `from` de alguna no aparece exactamente una vez en su
+  fichero. Lo destapó RH53, que se quedó sin patrón al reescribir `desk-token` y ponía rojo un reparto;
+  RH82, DK16, RH20, RM9, RM10 y DS82 tenían el suyo repetido y ahora llevan contexto.
 
 ### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
 

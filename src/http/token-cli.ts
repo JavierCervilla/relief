@@ -64,11 +64,17 @@ function revoke(store: SqliteTokenStore, prefix: string, io: CliIo): number {
   return 2;
 }
 
-function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): number {
+/** A login for `--revoke-handle` and `--revoke-sessions`; otherwise says so on stderr and returns false. */
+function isLogin(handle: string, io: CliIo): boolean {
   if (!HandleSchema.safeParse(handle).success) {
     io.err("desk-token: not a GitHub login\n");
-    return 2;
+    return false;
   }
+  return true;
+}
+
+function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): number {
+  if (!isLogin(handle, io)) return 2;
   const count = store.revokeHandle(handle);
   io.out(`revoked ${count}\n`);
   return count > 0 ? 0 : 1;
@@ -80,10 +86,7 @@ function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): numbe
  * stored, so there is nothing else it could print.
  */
 function revokeSessions(db: string, handle: string, io: CliIo): number {
-  if (!HandleSchema.safeParse(handle).success) {
-    io.err("desk-token: not a GitHub login\n");
-    return 2;
-  }
+  if (!isLogin(handle, io)) return 2;
   const sessions = new SqliteSessionStore({ path: db, clock: () => new Date() });
   try {
     const count = sessions.revokeHandle(handle);
