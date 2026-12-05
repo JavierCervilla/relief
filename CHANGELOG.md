@@ -31,10 +31,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   sin verificar se convierte en clave de un limitador, y los limitadores olvidan las entradas que ya no
   frenan a nadie (lo encontró el verificador: 180 000 tokens basura dejaban 32,8 MB que nunca se
   liberaban). Abrir una sesión borra las caducadas y las revocadas. Los demás, igual que antes.
+- **La lista de personas manda en cada petición**, no solo al entrar (lo encontró el pase adversario: quien
+  salía de `RELEVO_PEOPLE` seguía 12 h dentro con su cookie). El `sub` de la sesión tiene que seguir en la
+  lista actual con el mismo handle; si no, `401` y la sesión queda revocada (también si el handle cambió o
+  pasó a otro `sub`). **`desk-token --revoke-sessions <handle>`** corta todas las sesiones vivas de una
+  persona e imprime cuántas. Las comprobaciones del token (emisor, `sub_profile`) siguen siendo solo al
+  entrar: una persona desactivada en el emisor conserva su sesión hasta que caduca o el operador la corta.
 - **Store v5**: tabla `sessions`; un fichero v4 se sube al abrirlo.
-- 44 mutaciones nuevas (`RL1`–`RL45`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
-  cookie repetida, la sesión revocada o caducada, la configuración, los presupuestos del login y el
-  olvido de los limitadores. La batería pasa a 675 mutaciones, 27 por reparto.
+- 69 mutaciones nuevas (`RL1`–`RL70`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
+  cookie y sus atributos, la sesión revocada o caducada, la lista de personas en cada petición,
+  `--revoke-sessions`, la configuración, los presupuestos del login y el olvido de los limitadores. La
+  batería pasa a 700 mutaciones, 28 por reparto.
 
 ### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
 

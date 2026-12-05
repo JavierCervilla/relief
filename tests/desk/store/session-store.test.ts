@@ -35,4 +35,19 @@ describe("session rows", () => {
     expect(store.find(live)).toMatchObject({ handle: "carol" });
     store.close();
   });
+
+  it("revokeHandle cuts the live sessions of a handle only, and counts them", () => {
+    let now = Date.parse("2026-12-05T10:00:00.000Z");
+    const store = new SqliteSessionStore({ path: join(dir, "desk.db"), clock: () => new Date(now) });
+    const old = store.open("user_01A", "alice").token;
+    now += 13 * 60 * 60 * 1000;
+    const live = store.open("user_01A", "alice").token;
+    const bob = store.open("user_01B", "bob").token;
+    expect(store.revokeHandle("Alice")).toBe(1);
+    expect(store.find(live)).toBeNull();
+    expect(store.find(old)).toBeNull();
+    expect(store.find(bob)).toMatchObject({ handle: "bob" });
+    expect(store.revokeHandle("alice")).toBe(0);
+    store.close();
+  });
 });

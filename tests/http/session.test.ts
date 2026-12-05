@@ -71,7 +71,7 @@ describe("POST /desk/v1/session", () => {
     });
     const cookie = COOKIE_RE.exec(String(answer.headers["set-cookie"]))?.[1] ?? "";
     expect(cookie).toHaveLength(43);
-    expect(sessions?.find(cookie)).toEqual({ handle: "alice", tokenHash: hashToken(cookie), expiresAt: desk.ms + SESSION_TTL_MS });
+    expect(sessions?.find(cookie)).toEqual({ sub: "user_01PERSON", handle: "alice", tokenHash: hashToken(cookie), expiresAt: desk.ms + SESSION_TTL_MS });
   });
 
   it("answers 403 not_on_desk with the sub of a valid person who is not on the list", async () => {

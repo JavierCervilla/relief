@@ -64,7 +64,7 @@ function overBudget(who: Caller, limiters: DeskLimiters, nowMs: number): Reply |
 /** Everything before the body: who is calling, whether they may, and their context headers. */
 function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: DeskHttpDeps, limiters: DeskLimiters): Gate {
   const login = deps.login ?? null;
-  const who = caller(req.headersDistinct, deps.tokens, login?.sessions ?? null);
+  const who = caller(req.headersDistinct, deps.tokens, login);
   if (who === null) return { ok: false, reply: failure("unauthorized", "a valid bearer token is required") };
   const spent = overBudget(who, limiters, deps.clock().getTime());
   if (spent !== null) return { ok: false, reply: spent };

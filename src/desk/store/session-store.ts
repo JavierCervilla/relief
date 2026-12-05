@@ -15,6 +15,8 @@ export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const SESSION_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
 export interface Session {
+  /** The person's `sub` at login: the people list is checked against it on every request. */
+  sub: string;
   handle: string;
   tokenHash: string;
   /** Epoch milliseconds. */
@@ -61,18 +63,31 @@ export class SqliteSessionStore implements SessionAuthority {
     if (!SESSION_TOKEN_RE.test(token)) return null;
     const presented = hashToken(token);
     const row = this.#db
-      .prepare("SELECT token_hash, handle, expires_at FROM sessions WHERE token_hash = ? AND revoked_at IS NULL")
-      .get(presented) as { token_hash: string; handle: string; expires_at: number } | undefined;
+      .prepare("SELECT token_hash, sub, handle, expires_at FROM sessions WHERE token_hash = ? AND revoked_at IS NULL")
+      .get(presented) as { token_hash: string; sub: string; handle: string; expires_at: number } | undefined;
     if (row === undefined || row.expires_at <= this.#clock().getTime()) return null;
     // As with desk tokens: the index lookup may leak timing, the match itself is constant time.
     if (!timingSafeEqual(Buffer.from(row.token_hash, "hex"), Buffer.from(presented, "hex"))) return null;
-    return { handle: row.handle, tokenHash: row.token_hash, expiresAt: row.expires_at };
+    return { sub: row.sub, handle: row.handle, tokenHash: row.token_hash, expiresAt: row.expires_at };
   }
 
   revoke(tokenHash: string): void {
     this.#db
       .prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")
       .run(this.#clock().getTime(), tokenHash);
+  }
+
+  /**
+   * Revokes every live session of `handle` (lower case, as the people list stores it). For the
+   * operator (`desk-token --revoke-sessions`): returns how many, never a cookie.
+   */
+  revokeHandle(handle: string): number {
+    const now = this.#clock().getTime();
+    return Number(
+      this.#db
+        .prepare("UPDATE sessions SET revoked_at = ? WHERE handle = ? AND revoked_at IS NULL AND expires_at > ?")
+        .run(now, handle.toLowerCase(), now).changes,
+    );
   }
 
   close(): void {

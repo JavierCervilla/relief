@@ -57,14 +57,30 @@ export function sessionCookie(headers: DistinctHeaders): string | null {
   return values.length === 1 ? (values[0] ?? null) : null;
 }
 
+/** What a session cookie is checked against: the store, and the people list the desk runs with now. */
+export interface SessionGrant {
+  sessions: SessionAuthority;
+  people: ReadonlyMap<string, string>;
+}
+
 /**
  * Who a session cookie speaks for: a `human` with the handle the people list gave them, counted under
  * that handle (`session-human:`), so two sessions of one person share one budget.
+ *
+ * The list is the authority, on every request and not only at login (RELE-38 round 2): the row's
+ * `sub` must still be on the current list, mapped to the same handle the row was opened with.
+ * Otherwise the session authenticates nobody and is revoked. Both must match, rather than taking the
+ * current handle: a session opened as «alice» never turns into someone else mid-session; if the
+ * operator renamed a person, they log in again and sign with the new name from then on.
  */
-function sessionCaller(headers: DistinctHeaders, sessions: SessionAuthority): Caller | null {
+function sessionCaller(headers: DistinctHeaders, grant: SessionGrant): Caller | null {
   const value = sessionCookie(headers);
-  const session = value === null ? null : sessions.find(value);
+  const session = value === null ? null : grant.sessions.find(value);
   if (session === null) return null;
+  if (grant.people.get(session.sub) !== session.handle) {
+    grant.sessions.revoke(session.tokenHash);
+    return null;
+  }
   return { scope: "human", handle: session.handle, rateKey: `session-human:${session.handle}`, session };
 }
 
@@ -72,10 +88,11 @@ function sessionCaller(headers: DistinctHeaders, sessions: SessionAuthority): Ca
  * The caller, or null. Any `Authorization` header makes it a bearer request and the cookie is ignored:
  * a client that sends a token means that token, and falling back to a cookie when the token is wrong
  * would let a browser's session answer for a request its page did not make. Without login
- * (`sessions` null) the cookie is never read and the desk behaves as before RELE-38.
+ * (`grant` null) the cookie is never read and the desk behaves as before RELE-38. Turning login off
+ * leaves the rows in the store; turned on again, each one is checked against the list it then has.
  */
-export function caller(headers: DistinctHeaders, tokens: TokenAuthority, sessions: SessionAuthority | null = null): Caller | null {
-  if (headers.authorization === undefined && sessions !== null) return sessionCaller(headers, sessions);
+export function caller(headers: DistinctHeaders, tokens: TokenAuthority, grant: SessionGrant | null = null): Caller | null {
+  if (headers.authorization === undefined && grant !== null) return sessionCaller(headers, grant);
   return bearerCaller(headers, tokens);
 }
 

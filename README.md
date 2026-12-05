@@ -172,6 +172,8 @@ npm run build
 # guarda su sha256.
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <login>
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope adversary --handle <login>
+# Cortar todas las sesiones de una persona (login de personas), sin imprimir ninguna:
+RELEVO_DB=desk.db node scripts/desk-token.mjs --revoke-sessions <handle>
 # Un token de lectura (cualquier cliente que solo lee) o de persona:
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope reader
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope human
@@ -201,7 +203,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash.
   `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
   hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens `agent` y `adversary`
-  de ese login. El token nunca se escribe en la línea de comandos. Si un token se pierde no se puede
+  de ese login; `desk-token --revoke-sessions <handle>` revoca todas las sesiones vivas de esa persona
+  (ver [Login de personas](#login-de-personas)) e imprime cuántas. El token nunca se escribe en la línea
+  de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
 
 ### Rutas
@@ -271,8 +275,17 @@ OAuth del emisor configurado.
   `sub`. Así, quien manda tokens falsos solo puede agotar ese presupuesto compartido (retrasa el login de
   todos), no gastar el de una persona ni hacer crecer la memoria del desk. No se cuenta por dirección:
   detrás del proxy todas serían la misma.
-- Una cookie de sesión válida autentica como `human` con su handle. Si la petición trae también
-  `Authorization`, manda el token y la cookie se ignora. Dos cookies `__Host-relevo_session` en la misma
+- Una cookie de sesión válida autentica como `human` con su handle, y la lista manda en cada petición, no
+  solo al entrar: el `sub` de la sesión tiene que seguir en la lista actual con el mismo handle con el que
+  se abrió. Si no (la persona salió de la lista, su handle cambió o pasó a otro `sub`), la petición es
+  `401` y esa sesión queda revocada; si cambió el handle, la persona vuelve a entrar y firma con el nuevo.
+  Con el login apagado no se lee ninguna cookie; al encenderlo otra vez, una sesión que no caducó vale
+  solo si la lista de entonces la sigue dando.
+- Las comprobaciones del token de acceso (emisor, `sub_profile`, caducidad) se hacen al entrar, no en cada
+  petición: una persona desactivada en el emisor conserva su sesión del desk hasta que caduca (12 h) o
+  hasta que el operador la corta con `desk-token --revoke-sessions <handle>` (o la saca de la lista y
+  reinicia). Las 12 h se mantienen: el desk no consulta al emisor en cada petición.
+- Si la petición trae también `Authorization`, manda el token y la cookie se ignora. Dos cookies `__Host-relevo_session` en la misma
   petición no autentican. Toda petición con cookie que no sea `GET` exige `Origin` igual a
   `RELEVO_WEB_ORIGIN` y una cabecera `X-Relevo-Intent` no vacía; si no, `403 forbidden_origin`.
 - Una sesión tiene su propio presupuesto: ráfaga de 30 peticiones que se recarga a una por segundo, por

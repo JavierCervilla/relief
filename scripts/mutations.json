@@ -4483,8 +4483,8 @@
     "id": "RL12",
     "what": "RELE-38 — a wrong bearer token falls back to the session cookie",
     "file": "src/http/auth.ts",
-    "from": "if (headers.authorization === undefined && sessions !== null)",
-    "to": "if (sessions !== null && sessionCookie(headers) !== null)"
+    "from": "if (headers.authorization === undefined && grant !== null)",
+    "to": "if (grant !== null && sessionCookie(headers) !== null)"
   },
   {
     "id": "RL13",
@@ -4723,5 +4723,180 @@
     "file": "src/http/oauth/access-token.ts",
     "from": "export const SUB_RE = /^[\\x21-\\x7e]{1,255}$/;",
     "to": "export const SUB_RE = /^.{1,255}$/;"
+  },
+  {
+    "id": "RL46",
+    "what": "RELE-38 r2 — a session is not checked against the current people list",
+    "file": "src/http/auth.ts",
+    "from": "if (grant.people.get(session.sub) !== session.handle) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RL47",
+    "what": "RELE-38 r2 — a session only needs its sub on the list, whatever handle the list gives it now",
+    "file": "src/http/auth.ts",
+    "from": "grant.people.get(session.sub) !== session.handle",
+    "to": "!grant.people.has(session.sub)"
+  },
+  {
+    "id": "RL48",
+    "what": "RELE-38 r2 — a session the list no longer grants is refused but not revoked",
+    "file": "src/http/auth.ts",
+    "from": "    grant.sessions.revoke(session.tokenHash);\n",
+    "to": ""
+  },
+  {
+    "id": "RL49",
+    "what": "RELE-38 r2 — with login on, session cookies are never read",
+    "file": "src/http/server.ts",
+    "from": "const who = caller(req.headersDistinct, deps.tokens, login);",
+    "to": "const who = caller(req.headersDistinct, deps.tokens, null);"
+  },
+  {
+    "id": "RL50",
+    "what": "RELE-38 r2 — the store hands back the handle as the session's sub",
+    "file": "src/desk/store/session-store.ts",
+    "from": "return { sub: row.sub, handle: row.handle,",
+    "to": "return { sub: row.handle, handle: row.handle,"
+  },
+  {
+    "id": "RL51",
+    "what": "RELE-38 r2 — revoking one person's sessions revokes everyone's",
+    "file": "src/desk/store/session-store.ts",
+    "from": "WHERE handle = ? AND revoked_at IS NULL AND expires_at > ?",
+    "to": "WHERE ? IS NOT NULL AND revoked_at IS NULL AND expires_at > ?"
+  },
+  {
+    "id": "RL52",
+    "what": "RELE-38 r2 — --revoke-sessions is case-sensitive",
+    "file": "src/desk/store/session-store.ts",
+    "from": ".run(now, handle.toLowerCase(), now).changes",
+    "to": ".run(now, handle, now).changes"
+  },
+  {
+    "id": "RL53",
+    "what": "RELE-38 r2 — --revoke-sessions counts sessions that had already expired",
+    "file": "src/desk/store/session-store.ts",
+    "from": "AND revoked_at IS NULL AND expires_at > ?\")",
+    "to": "AND revoked_at IS NULL AND ? > 0\")"
+  },
+  {
+    "id": "RL54",
+    "what": "RELE-38 r2 — --revoke-sessions revokes nothing",
+    "file": "src/http/token-cli.ts",
+    "from": "const count = sessions.revokeHandle(handle);",
+    "to": "const count = 0;"
+  },
+  {
+    "id": "RL55",
+    "what": "RELE-38 r2 — --revoke-sessions goes with another action in the same run",
+    "file": "src/http/token-cli.ts",
+    "from": "values[\"revoke-sessions\"], values.scope];",
+    "to": "values.scope];"
+  },
+  {
+    "id": "RL56",
+    "what": "RELE-38 — the session cookie loses its __Host- prefix",
+    "file": "src/http/auth.ts",
+    "from": "export const SESSION_COOKIE = \"__Host-relevo_session\";",
+    "to": "export const SESSION_COOKIE = \"relevo_session\";"
+  },
+  {
+    "id": "RL57",
+    "what": "RELE-38 — the session cookie loses Secure",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; HttpOnly; SameSite=Strict\";"
+  },
+  {
+    "id": "RL58",
+    "what": "RELE-38 — the session cookie loses Path=/ (which __Host- requires)",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Secure; HttpOnly; SameSite=Strict\";"
+  },
+  {
+    "id": "RL59",
+    "what": "RELE-38 — logout does not tell the browser to drop the cookie at once",
+    "file": "src/http/session.ts",
+    "from": "${COOKIE_ATTRIBUTES}; Max-Age=0`",
+    "to": "${COOKIE_ATTRIBUTES}; Max-Age=60`"
+  },
+  {
+    "id": "RL60",
+    "what": "RELE-38 — logout does not revoke the session in the store",
+    "file": "src/http/session.ts",
+    "from": "  ctx.login.sessions.revoke(session.tokenHash);\n",
+    "to": ""
+  },
+  {
+    "id": "RL61",
+    "what": "RELE-38 — a session lasts 24 h instead of 12",
+    "file": "src/desk/store/session-store.ts",
+    "from": "export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;",
+    "to": "export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;"
+  },
+  {
+    "id": "RL62",
+    "what": "RELE-38 — the exp leeway is subtracted instead of added",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS > claims.exp + LEEWAY_S",
+    "to": "nowS > claims.exp - LEEWAY_S"
+  },
+  {
+    "id": "RL63",
+    "what": "RELE-38 — the clock leeway grows to 5 min",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const LEEWAY_S = 30;",
+    "to": "export const LEEWAY_S = 300;"
+  },
+  {
+    "id": "RL64",
+    "what": "RELE-38 — the token size cap grows to 64 KiB",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const MAX_TOKEN_CHARS = 8 * 1024;",
+    "to": "export const MAX_TOKEN_CHARS = 64 * 1024;"
+  },
+  {
+    "id": "RL65",
+    "what": "RELE-38 — an aud array that holds the desk's resource is refused",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "(Array.isArray(aud) && aud.includes(audience))",
+    "to": "false"
+  },
+  {
+    "id": "RL66",
+    "what": "RELE-38 — RELEVO_WEB_ORIGIN may carry a path",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "origin.href !== `${origin.origin}/`",
+    "to": "false"
+  },
+  {
+    "id": "RL67",
+    "what": "RELE-38 — a handle in RELEVO_PEOPLE keeps its case",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "people.set(sub, handle.data.toLowerCase());",
+    "to": "people.set(sub, handle.data);"
+  },
+  {
+    "id": "RL68",
+    "what": "RELE-38 — the JWKS default path is wrong",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "/oauth2/jwks`;",
+    "to": "/jwks`;"
+  },
+  {
+    "id": "RL69",
+    "what": "RELE-38 — a JWKS key for another algorithm is tried",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "(jwk.alg ?? \"RS256\") !== \"RS256\"",
+    "to": "false"
+  },
+  {
+    "id": "RL70",
+    "what": "RELE-38 — a JWKS key for encryption is tried as a signing key",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "(jwk.use ?? \"sig\") !== \"sig\"",
+    "to": "false"
   }
 ]

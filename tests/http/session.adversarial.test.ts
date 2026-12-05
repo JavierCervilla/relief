@@ -81,8 +81,9 @@ const withCookie = (cookie: string, options: CallOptions = {}): CallOptions => (
 describe("A7 · the people list is the authority of a session", () => {
   // The README: «La lista de personas vive en una variable de entorno, y cambiarla exige reiniciar el
   // desk», and «La cookie autentica como human con el handle de esa lista». An operator who takes a
-  // person off the list and restarts expects them out; the store keeps their session for 12 h.
-  it.fails("a person taken off RELEVO_PEOPLE and a restart later no longer authenticates with the old cookie", async () => {
+  // person off the list and restarts expects them out; the store kept their session for 12 h.
+  // Fixed in RELE-38 round 2: every session request is checked against the current list.
+  it("a person taken off RELEVO_PEOPLE and a restart later no longer authenticates with the old cookie", async () => {
     const path = dbFile();
     const first = await deskRun(path, new Map([[ALICE, "alice"]]));
     const cookie = await login(first.desk);
@@ -101,7 +102,7 @@ describe("A7 · the people list is the authority of a session", () => {
     expect(unit.status).toBe(401);
   });
 
-  it.fails("a handle the operator moved to another sub stops being the old sub's after a restart", async () => {
+  it("a handle the operator moved to another sub stops being the old sub's after a restart", async () => {
     const path = dbFile();
     const first = await deskRun(path, new Map([[ALICE, "alice"]]));
     const cookie = await login(first.desk);
