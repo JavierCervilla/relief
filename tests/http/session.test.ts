@@ -127,14 +127,16 @@ describe("POST /desk/v1/session", () => {
       const { status } = await desk.call("POST", SESSION, { token: garbage, agent: false, burst: true });
       statuses.set(status, (statuses.get(status) ?? 0) + 1);
     }
-    expect(Object.fromEntries(statuses)).toEqual({ 401: LOGIN_BURST, 429: 3_000 - LOGIN_BURST });
+    // The README promises a burst of 20 and 2 a second: literals, so a changed constant goes red.
+    expect({ LOGIN_BURST, LOGIN_REFILL_MS }).toEqual({ LOGIN_BURST: 20, LOGIN_REFILL_MS: 500 });
+    expect(Object.fromEntries(statuses)).toEqual({ 401: 20, 429: 2_980 });
     expect({ login: desk.limiters.login.size, bySub: desk.limiters.loginBySub.size, interval: desk.limiters.interval.size }).toEqual({
       login: 1,
       bySub: 0,
       interval: 0,
     });
     // The shared budget refills, and a real person then logs in.
-    desk.ms += LOGIN_REFILL_MS;
+    desk.ms += 500;
     expect((await desk.call("POST", SESSION, { token: access(), agent: false, burst: true })).status).toBe(201);
   });
 });
