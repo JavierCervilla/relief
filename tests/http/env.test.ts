@@ -50,12 +50,13 @@ describe("relevo-desk configuration", () => {
   });
 
   it("unset takes the defaults and an explicit value wins", () => {
-    expect(config({})).toEqual({ db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md" });
+    expect(config({})).toEqual({ db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md", login: null });
     expect(config({ RELEVO_HOST: "0.0.0.0", RELEVO_PORT: "0", RELEVO_JOIN_PATH: "/x.md" })).toEqual({
       db: "d.db",
       port: 0,
       host: "0.0.0.0",
       joinPath: "/x.md",
+      login: null,
     });
   });
 });

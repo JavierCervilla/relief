@@ -8,8 +8,8 @@ import type { DeskStore } from "../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
 import { loadJoin } from "../../src/http/join.js";
-import { RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
-import type { Join } from "../../src/http/route-types.js";
+import { deskLimiters, RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
+import type { Join, Login } from "../../src/http/route-types.js";
 import { createDeskHttpServer } from "../../src/http/server.js";
 import { Clock } from "../desk/store/helpers.js";
 
@@ -44,16 +44,20 @@ export class DeskHttp {
   ms = Date.parse("2026-12-01T10:00:00.000Z");
   readonly store: DeskStore;
   readonly tokens = new SqliteTokenStore({ path: ":memory:", clock: () => new Date(this.ms) });
+  /** The server's rate limiters, so a test can read how many keys they hold. */
+  readonly limiters = deskLimiters();
   readonly server: Server;
   port = 0;
 
   /**
    * The JOIN.md the server serves; a test may change it in place to make a client's copy outdated.
-   * Without `judge`, the desk has none and `submit` answers 503.
+   * Without `judge`, the desk has none and `submit` answers 503. `login` builds the person login
+   * (RELE-38) on this desk's rate clock; without it the session routes answer 404.
    */
-  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }, judge?: JudgeDeps) {
+  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }, judge?: JudgeDeps, login?: (desk: DeskHttp) => Login) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
-    const deps = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms) };
+    const base = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms), limiters: this.limiters };
+    const deps = login === undefined ? base : { ...base, login: login(this) };
     this.server = createDeskHttpServer(judge === undefined ? deps : { ...deps, judge });
   }
 
@@ -62,10 +66,13 @@ export class DeskHttp {
   }
 
   static async start(store?: DeskStore, judge?: JudgeDeps): Promise<DeskHttp> {
-    const desk = new DeskHttp(store, { ...JOIN }, judge);
-    await new Promise<void>((resolve) => desk.server.listen(0, "127.0.0.1", resolve));
-    desk.port = (desk.server.address() as AddressInfo).port;
-    return desk;
+    return new DeskHttp(store, { ...JOIN }, judge).listen();
+  }
+
+  async listen(): Promise<this> {
+    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
+    this.port = (this.server.address() as AddressInfo).port;
+    return this;
   }
 
   agent(handle: string): string {

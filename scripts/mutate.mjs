@@ -28,7 +28,56 @@ import { dirname, join } from "node:path";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mutations = JSON.parse(readFileSync(join(ROOT, "scripts/mutations.json"), "utf8"));
 
+/**
+ * Every `from` must occur exactly once in its file (RELE-38 round 3). Missing, the mutation tests
+ * nothing; twice or more, `replace` mutates the first and the reader cannot tell which one is meant,
+ * and a refactor that copies the line silently moves the mutation. One check, for the run and for
+ * `--self-test`, which runs it over the whole battery so CI fails before any shard does.
+ */
+function patternProblems(list, read) {
+  const problems = [];
+  for (const mutation of list) {
+    let text;
+    try {
+      text = read(mutation.file);
+    } catch {
+      problems.push(`${mutation.id}: ${mutation.file} does not exist`);
+      continue;
+    }
+    const count = mutation.from === "" ? 0 : text.split(mutation.from).length - 1;
+    if (count !== 1) problems.push(`${mutation.id}: its "from" occurs ${count} times in ${mutation.file}, not exactly once`);
+  }
+  return problems;
+}
+
+const readRepoFile = (file) => readFileSync(join(ROOT, file), "utf8");
+
 if (process.argv.includes("--self-test")) {
+  // The pattern check must be able to go red: a missing and a duplicated pattern, each named.
+  const files = { "a.ts": "one two one" };
+  const probe = patternProblems(
+    [
+      { id: "MISSING", file: "a.ts", from: "three" },
+      { id: "TWICE", file: "a.ts", from: "one" },
+      { id: "ONCE", file: "a.ts", from: "two" },
+      { id: "NOFILE", file: "b.ts", from: "one" },
+    ],
+    (file) => {
+      if (!(file in files)) throw new Error("ENOENT");
+      return files[file];
+    },
+  );
+  const named = probe.map((p) => p.split(":")[0]).join(",");
+  if (named !== "MISSING,TWICE,NOFILE") {
+    console.error(`self-test: the pattern check should name MISSING,TWICE,NOFILE and named "${named}"`);
+    process.exit(1);
+  }
+  const problems = patternProblems(mutations, readRepoFile);
+  if (problems.length > 0) {
+    console.error(`self-test: ${problems.length} mutations without exactly one pattern:\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
+  console.log(`self-test: every one of the ${mutations.length} patterns occurs exactly once in its file.`);
   // Rompe un test a propósito en una copia del árbol y exige que el baseline lo cace con exit 2.
   const fixture = join(ROOT, "tests/__self-test-roto.test.ts");
   writeFileSync(
@@ -94,9 +143,10 @@ for (const mutation of selected) {
   const path = join(ROOT, mutation.file);
   const original = readFileSync(path, "utf8");
 
-  if (!original.includes(mutation.from)) {
+  const [problem] = patternProblems([mutation], () => original);
+  if (problem !== undefined) {
     // Una mutación que ya no se puede aplicar es una mutación que miente sobre lo que cubre.
-    console.log(`✗ ${mutation.id}  el patrón ya no existe en ${mutation.file} — actualiza mutations.json`);
+    console.log(`✗ ${problem} — actualiza mutations.json`);
     survivors.push(mutation.id);
     continue;
   }

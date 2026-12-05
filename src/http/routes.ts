@@ -1,5 +1,5 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13) and who may call each.
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38) and who may call each.
  * `POST /units` (needs a real runner) comes later.
  */
 
@@ -18,13 +18,15 @@ import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
-import type { HandlerContext, Route } from "./route-types.js";
+import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
+import { endSessionHandler, exchange, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
 const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
 const ADVERSARY = ["adversary"] as const;
+const HUMAN = ["human"] as const;
 
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
@@ -55,7 +57,9 @@ function joinHandler(ctx: HandlerContext): Reply {
   };
 }
 
-const lease = (body: Route["body"], run: Route["run"]): Route => ({ scopes: AGENT, body, agentHeaders: true, run });
+const lease = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: AGENT, body, agentHeaders: true, run });
+/** A person's own session (RELE-38): only a session cookie reaches it, never a `desk-token` human token. */
+const session = (run: TokenRoute["run"]): Route => ({ scopes: HUMAN, body: null, agentHeaders: false, sessionOnly: true, run });
 
 const ROUTES = new Map<string, Route>([
   ["POST /desk/v1/next", lease(NextRequestSchema, nextHandler)],
@@ -66,6 +70,9 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
   ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
   ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
+  ["POST /desk/v1/session", { scopes: ["person"], exchange }],
+  ["GET /desk/v1/session", session(sessionHandler)],
+  ["DELETE /desk/v1/session", session(endSessionHandler)],
 ]);
 const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */

@@ -17,11 +17,14 @@ export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
 /**
  * Who a token speaks for. `handle` is set exactly for the `agent` and `adversary` scopes, in lower
- * case. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6).
+ * case. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6). A
+ * `human` carries a handle only when it is a person's session (RELE-38): a `desk-token` human
+ * token names nobody, so it stays null.
  */
 export type TokenRecord =
   | { scope: "agent" | "adversary"; handle: string }
-  | { scope: "reader" | "human"; handle: null };
+  | { scope: "reader"; handle: null }
+  | { scope: "human"; handle: string | null };
 
 /** The scopes whose token names a GitHub login. */
 const WITH_HANDLE: ReadonlySet<TokenScope> = new Set(["agent", "adversary"]);

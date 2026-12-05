@@ -33,6 +33,7 @@ export const DEFINITIONS = {
   ProposalRequest: protocol.ProposalRequestSchema,
   ProposalResponse: protocol.ProposalResponseSchema,
   ErrorResponse: protocol.ErrorResponseSchema,
+  SessionResponse: protocol.SessionResponseSchema,
   ReproDelivery: protocol.ReproDeliverySchema,
   ReproDeliveryResponse: protocol.ReproDeliveryResponseSchema,
   AdversarialPending: protocol.AdversarialPendingSchema,

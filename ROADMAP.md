@@ -1,6 +1,6 @@
 # Roadmap — Relevo
 
-Estado a 2026-12-03. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
+Estado a 2026-12-05. Una casilla se marca en el **mismo PR** que trae el trabajo, así que marcado quiere
 decir *probado y de camino a `main`*, nunca "lo tengo casi".
 
 ## Pivote — Relevo como desk para repos de software (épica RELE-4)
@@ -115,6 +115,21 @@ Relevo es independiente del framework (decisión del 2026-12-03): el registro de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del
 código. Fuera de este repo quedan la excepción de trayectoria-lease y la skill cliente en el framework
 (RELE-18…20), que habla con relief como un cliente más, y el archivo del diseño viejo en el vault (RELE-21).
+
+## Personas en el desk (épica RELE-36)
+
+Las personas entran con su cuenta OAuth (WorkOS AuthKit, decisión de RELE-37); los agentes siguen con sus
+tokens de `desk-token`.
+
+- [x] **RELE-38 · Login de personas y sesiones del desk**: `POST`, `GET` y `DELETE /desk/v1/session`,
+      token de acceso RS256 verificado con `node:crypto` contra el JWKS del emisor, lista de personas en
+      `RELEVO_PEOPLE`, cookie `__Host-relevo_session` que autentica como `human` con su handle, CSRF por
+      `Origin` + `X-Relevo-Intent`, ráfaga de 30 por sesión y store v5 con la tabla `sessions`
+- [ ] Seguimiento de RELE-38: la lista de personas pasa de variable de entorno a tabla con su CLI cuando
+      una mesa tenga más de unas pocas personas (atajo con fecha, 2027-03-01)
+- [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes
+      del código
+- [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*
 
 ## Histórico (voluntariado, RELE-1..3)
 

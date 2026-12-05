@@ -383,6 +383,8 @@ describe("errors", () => {
       bad_request: 400,
       unauthorized: 401,
       forbidden_scope: 403,
+      forbidden_origin: 403,
+      not_on_desk: 403,
       not_found: 404,
       already_yours: 409,
       join_outdated: 409,

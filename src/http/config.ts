@@ -4,6 +4,8 @@
  * someone put there on purpose.
  */
 
+import { resolveLogin, type LoginConfig } from "./oauth/login-config.js";
+
 export const DEFAULT_PORT = 8787;
 export const DEFAULT_HOST = "127.0.0.1";
 
@@ -12,6 +14,8 @@ export interface DeskConfig {
   port: number;
   host: string;
   joinPath: string;
+  /** Person login (RELE-38); null when it is not configured, and the session routes answer 404. */
+  login: LoginConfig | null;
 }
 
 /**
@@ -32,5 +36,8 @@ export function resolveConfig(env: Record<string, string | undefined>, defaultJo
     return { ok: false, error: "RELEVO_PORT must be a port number" };
   }
   const host = setting(env.RELEVO_HOST) ?? DEFAULT_HOST;
-  return { ok: true, config: { db, port, host, joinPath: setting(env.RELEVO_JOIN_PATH) ?? defaultJoinPath } };
+  const login = resolveLogin(env, setting);
+  if (!login.ok) return login;
+  const joinPath = setting(env.RELEVO_JOIN_PATH) ?? defaultJoinPath;
+  return { ok: true, config: { db, port, host, joinPath, login: login.login } };
 }

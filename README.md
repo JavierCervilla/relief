@@ -28,9 +28,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 4 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 3 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
-  de repros y los tokens, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
+- **El store SQLite** (`store/`), en la versión 5 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 4 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+  de repros, los tokens y las sesiones de personas, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
@@ -78,6 +78,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
   [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por login en `agent` y `adversary`, por
   token en `reader` y `human`), cuerpos de 64 KiB como mucho y respuestas validadas con el contrato antes de salir.
+- **El login de personas** (`src/http/oauth/`, `src/http/session.ts`), solo si se configura: una persona
+  canjea su token de acceso OAuth (JWT RS256 verificado contra el JWKS del emisor) por una cookie de sesión
+  de 12 h, si su `sub` está en la lista de personas del operador. La cookie autentica como `human` con el
+  handle de esa lista. Ver [Login de personas](#login-de-personas).
 - **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): siete tools, cada una una petición a la
   API sin lógica propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
@@ -114,6 +118,9 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **La interfaz propia de relief**: aprobar o rechazar unidades, resolver disputas, ver el registro de
   decisiones y una página pública que explique Relevo. Llega después de este README, con su lienzo de
   diseño validado antes del código.
+- **La web que hace el login de personas** (RELE-41): el flujo OAuth del navegador (PKCE contra el
+  emisor) y las pantallas. El desk solo canjea el token de acceso por la sesión; nadie lo llama todavía.
+  La lista de personas vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
 - Los seguimientos abiertos de cada trayectoria (globs de `allowed_paths`, J3 contra la base del merge,
@@ -165,6 +172,8 @@ npm run build
 # guarda su sha256.
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <login>
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope adversary --handle <login>
+# Cortar todas las sesiones de una persona (login de personas), sin imprimir ninguna:
+RELEVO_DB=desk.db node scripts/desk-token.mjs --revoke-sessions <handle>
 # Un token de lectura (cualquier cliente que solo lee) o de persona:
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope reader
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope human
@@ -187,13 +196,17 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET
   /desk/v1/join` devuelve en esa misma cabecera), salvo en `join`; `next` y `submit` llevan
   `Idempotency-Key`. El adversario no lleva cabeceras de agente: no sigue `JOIN.md`.
-- El orden de una petición: ruta, token (`401`), rate limit (`429`, con `Retry-After`), scope (`403`),
-  cabeceras de agente (`400`, `409 join_outdated`), cuerpo (`400`), el handler y el esquema de la
-  respuesta (`500` si no cumple). Un store ocupado responde `503` con `Retry-After`.
+- El orden de una petición: ruta, token o cookie de sesión (`401`), rate limit (`429`, con `Retry-After`),
+  scope (`403`), la regla CSRF de una escritura con cookie (`403 forbidden_origin`), cabeceras de agente
+  (`400`, `409 join_outdated`), cuerpo (`400`), el handler y el esquema de la respuesta (`500` si no
+  cumple). Un store ocupado responde `503` con `Retry-After`.
 - `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash.
   `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
   hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens `agent` y `adversary`
-  de ese login. El token nunca se escribe en la línea de comandos. Si un token se pierde no se puede
+  de ese login; `desk-token --revoke-sessions <handle>` revoca todas las sesiones vivas de esa persona
+  y le cierra el login a los tokens de acceso emitidos antes (ver [Login de personas](#login-de-personas));
+  imprime cuántas sesiones cortó y sale con `0` aunque no hubiera ninguna viva. El token nunca se escribe en la línea
+  de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
 
 ### Rutas
@@ -211,6 +224,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
+| `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |
+| `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |
+| `DELETE /desk/v1/session` | human | Revoca la sesión de la cookie y la borra del navegador (solo con cookie). |
 
 - **Envíos**: tres por lease como mucho, sin contar los `FAULT`, y uno por `head_sha`; la misma
   `Idempotency-Key` devuelve el mismo envío. Si el juez no puede leer git o el forge, responde `500`: el envío queda guardado en `judging`
@@ -229,6 +245,63 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   otra vez es `202` y otra distinta `400`; con el veredicto ya dado, cualquiera es `400` (el envío ya no
   espera el pase adversario); un envío propio es `403`; un commit que el clon del desk no tiene, `500` sin
   registrar nada.
+
+### Login de personas
+
+Las tres rutas de `/desk/v1/session` solo existen si se configura el login; sin él responden `404` y el
+desk funciona como siempre. `person` no es un scope de token: es una persona con un token de acceso
+OAuth del emisor configurado.
+
+- `RELEVO_OAUTH_ISSUER` (el emisor, que debe coincidir con el `iss` del token), `RELEVO_RESOURCE_URL` (la
+  audiencia que debe traer el token en `aud`: separa los tokens de este desk de los de otra aplicación de
+  la misma cuenta) y `RELEVO_WEB_ORIGIN` (el origen de la web, sin ruta) van juntos o no va ninguno: uno
+  sin los otros no arranca. `RELEVO_OAUTH_JWKS_URL` cambia dónde se leen las claves (por defecto
+  `<emisor>/oauth2/jwks`). Todas las URLs deben ser `https`; `http` solo se acepta para `localhost`,
+  `127.0.0.1` y `[::1]`, para los tests y el desarrollo local.
+- `RELEVO_PEOPLE="<sub>=<handle>,<sub>=<handle>"` es la lista de personas de la mesa, la pone el operador.
+  El handle es un login de GitHub (se guarda en minúsculas) y es el nombre con el que la persona aparece.
+  Una entrada mal formada o un `sub` repetido no arranca. `RELEVO_PEOPLE` o `RELEVO_OAUTH_JWKS_URL` sin
+  los otros tres tampoco.
+- El token de acceso se verifica con `node:crypto`: solo `RS256` (ni `none` ni HS*), un `kid` del JWKS, la
+  firma, `iss`, `aud`, `exp` y `nbf` (con 30 s de margen), un `sub` y que `sub_profile` no sea
+  `ai_agent`; como mucho 8 KiB. El JWKS se cachea por `kid` y se vuelve a pedir ante un `kid` desconocido
+  como mucho una vez por minuto, con 5 s de timeout y 64 KiB como mucho.
+- `POST /desk/v1/session` lleva el token en `Authorization: Bearer`. Un token que no vale es `401` (sin
+  decir qué comprobación falló); una persona válida que no está en la lista, `403 not_on_desk` con su
+  `sub` en el cuerpo, para que se lo pase al operador; si no, `201` con `{handle, expires_at}` y la cookie
+  `__Host-relevo_session` (`Path=/; Secure; HttpOnly; SameSite=Strict`, 12 h). El store guarda solo el
+  sha256 de la cookie. Si la petición trae `Origin`, debe ser `RELEVO_WEB_ORIGIN`. Todo intento de login,
+  antes de verificar el token, gasta un único presupuesto compartido por el desk (ráfaga de 20 que se
+  recarga a 2 por segundo; después, `429`); un token verificado cuenta además un login cada 2 s por
+  `sub`. Así, quien manda tokens falsos solo puede agotar ese presupuesto compartido (retrasa el login de
+  todos), no gastar el de una persona ni hacer crecer la memoria del desk. No se cuenta por dirección:
+  detrás del proxy todas serían la misma.
+- Una cookie de sesión válida autentica como `human` con su handle, y la lista manda en cada petición, no
+  solo al entrar: el `sub` de la sesión tiene que seguir en la lista actual con el mismo handle con el que
+  se abrió. Si no (la persona salió de la lista, su handle cambió o pasó a otro `sub`), la petición es
+  `401` y esa sesión queda revocada; si cambió el handle, la persona vuelve a entrar y firma con el nuevo.
+  Con el login apagado no se lee ninguna cookie; al encenderlo otra vez, una sesión que no caducó vale
+  solo si la lista de entonces la sigue dando.
+- Las comprobaciones del token de acceso (emisor, `sub_profile`, caducidad) se hacen al entrar, no en cada
+  petición, y el desk no sabe cuándo el emisor desactiva a alguien: una persona desactivada en el emisor
+  conserva su sesión del desk hasta que caduca (12 h), salvo que el operador la corte con
+  `desk-token --revoke-sessions <handle>` o la saque de la lista y reinicie. Las 12 h se mantienen.
+- `desk-token --revoke-sessions <handle>` revoca las sesiones vivas de ese handle y deja apuntada la hora
+  de la revocación en el store (tabla `session_revocations`, que la limpieza de sesiones no borra y que
+  sobrevive a un reinicio). Desde entonces `POST /desk/v1/session` responde `401` a un token de acceso de
+  esa persona cuyo `iat` no sea al menos 30 s posterior a la revocación (el margen cubre la diferencia
+  entre el reloj del emisor y el del desk, y se equivoca hacia rechazar), y a uno sin `iat`. Así el token
+  que la persona ya tenía (los emisores los dan para una hora) no abre otra sesión, y un login que estaba
+  verificándose cuando se revocó tampoco: la revocación se lee en la misma transacción que crea la
+  sesión. Un token emitido después (la persona volvió a entrar en el emisor) sí abre sesión: para dejarla
+  fuera del todo hay que sacarla de `RELEVO_PEOPLE`.
+- Si la petición trae también `Authorization`, manda el token y la cookie se ignora. Dos cookies `__Host-relevo_session` en la misma
+  petición no autentican. Toda petición con cookie que no sea `GET` exige `Origin` igual a
+  `RELEVO_WEB_ORIGIN` y una cabecera `X-Relevo-Intent` no vacía; si no, `403 forbidden_origin`.
+- Una sesión tiene su propio presupuesto: ráfaga de 30 peticiones que se recarga a una por segundo, por
+  handle. Los demás siguen con una cada 2 s. Los limitadores olvidan las entradas que ya no frenan a nadie
+  (plazo cumplido o ráfaga llena otra vez), y abrir una sesión borra del store las caducadas y las
+  revocadas.
 
 ## Tools MCP del desk
 

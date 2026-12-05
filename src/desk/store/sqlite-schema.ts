@@ -120,6 +120,24 @@ CREATE TABLE IF NOT EXISTS repros (
   UNIQUE (submission_id, path)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS repros_by_unit ON repros(unit_id, status);
+-- Person sessions (RELE-38): one row per POST /desk/v1/session. Only the sha256 of the cookie is
+-- kept, never the cookie. handle is the one the operator's people list gave sub at login; revoked_at
+-- is set by DELETE /desk/v1/session, and a row past expires_at no longer authenticates.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY CHECK (length(token_hash) = 64),
+  sub TEXT NOT NULL,
+  handle TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER
+) STRICT;
+-- The operator's revocations (desk-token --revoke-sessions, RELE-38): the last time each handle's
+-- sessions were cut. No access token issued before it opens a session. Never deleted by the login's
+-- cleanup of dead sessions: it is what outlives them.
+CREATE TABLE IF NOT EXISTS session_revocations (
+  handle TEXT PRIMARY KEY,
+  revoked_at INTEGER NOT NULL
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -138,14 +156,16 @@ CREATE VIEW unit_cooldowns AS
  * (RELE-12) adds `submissions.judged_at` (`V2_TO_V3`: a judged row of a version-2 file counts its
  * deadline from its submission) and `rejected` in `unit_cooldowns`. Version 4 (RELE-13) adds
  * `submissions.j6_since`, `repro_deliveries`, `repros` and the `adversary` token scope (`V3_TO_V4`:
- * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). A file
+ * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). Version 5 (RELE-38) adds
+ * `sessions` and `session_revocations`, and nothing else, so a version-4 file is brought up to 5 by
+ * their `CREATE`. A file
  * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 4;
+export const DESK_SCHEMA_VERSION = 5;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 4";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 5";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;

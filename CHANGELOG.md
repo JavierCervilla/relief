@@ -5,6 +5,52 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-38: login de personas y sesiones del desk (2026-12-05)
+
+- **`POST /desk/v1/session`** canjea el token de acceso OAuth de una persona por una sesión: `201` con
+  `{handle, expires_at}` y la cookie `__Host-relevo_session` (`Path=/; Secure; HttpOnly;
+  SameSite=Strict`, 12 h; el store guarda solo su sha256). Una persona válida que no está en la lista
+  recibe `403 not_on_desk` con su `sub`; un token que no vale, `401` sin decir qué falló.
+  **`GET /desk/v1/session`** dice de quién es la sesión y cuándo caduca; **`DELETE /desk/v1/session`** la
+  revoca y borra la cookie.
+- **Verificación del token de acceso** con `node:crypto`, sin dependencias nuevas: solo RS256, `kid` del
+  JWKS, firma, `iss`, `aud` (= `RELEVO_RESOURCE_URL`), `exp`/`nbf` con 30 s de margen, `sub` y nunca
+  `sub_profile: "ai_agent"`; 8 KiB como mucho. El JWKS se cachea por `kid`, se vuelve a pedir ante un
+  `kid` desconocido como mucho una vez por minuto, con 5 s de timeout y 64 KiB como mucho.
+- **Configuración**: `RELEVO_OAUTH_ISSUER`, `RELEVO_RESOURCE_URL` y `RELEVO_WEB_ORIGIN` van juntos o no
+  va ninguno (uno sin los otros no arranca), en `https` salvo `localhost`; `RELEVO_OAUTH_JWKS_URL`
+  opcional; `RELEVO_PEOPLE="<sub>=<handle>,…"` es la lista de personas (mal formada, no arranca). Sin
+  login, las rutas de sesión responden `404` y el desk funciona como antes.
+- **La cookie autentica como `human`** con el handle de la lista. Con `Authorization` presente manda el
+  token y la cookie se ignora; dos cookies de sesión no autentican. Toda escritura con cookie exige
+  `Origin` = `RELEVO_WEB_ORIGIN` y `X-Relevo-Intent`; si no, `403 forbidden_origin` (código nuevo del
+  contrato, como `not_on_desk`, que lleva `sub`; `SessionResponse` entra en el JSON Schema).
+- **Presupuesto por sesión**: ráfaga de 30 peticiones que se recarga a una por segundo, por handle. Todo
+  intento de login, antes de verificar el token, gasta un único presupuesto compartido (ráfaga de 20, 2
+  por segundo); un token verificado cuenta además un login cada 2 s por `sub`. Nada que mande un cliente
+  sin verificar se convierte en clave de un limitador, y los limitadores olvidan las entradas que ya no
+  frenan a nadie (lo encontró el verificador: 180 000 tokens basura dejaban 32,8 MB que nunca se
+  liberaban). Abrir una sesión borra las caducadas y las revocadas. Los demás, igual que antes.
+- **La lista de personas manda en cada petición**, no solo al entrar (lo encontró el pase adversario: quien
+  salía de `RELEVO_PEOPLE` seguía 12 h dentro con su cookie). El `sub` de la sesión tiene que seguir en la
+  lista actual con el mismo handle; si no, `401` y la sesión queda revocada (también si el handle cambió o
+  pasó a otro `sub`). **`desk-token --revoke-sessions <handle>`** corta todas las sesiones vivas de una
+  persona, imprime cuántas y deja apuntada la revocación: desde entonces ningún token de acceso suyo con
+  `iat` anterior a la revocación más 30 s (ni sin `iat`) abre sesión, tampoco un login que se estaba
+  verificando en ese momento (lo encontró el pase adversario: el token de una hora que la persona ya tenía
+  abría otra sesión de 12 h). Sale con `0` aunque no hubiera sesiones vivas. Las comprobaciones del token
+  (emisor, `sub_profile`) siguen siendo solo al entrar: una persona desactivada en el emisor conserva su
+  sesión hasta que caduca, salvo que el operador la corte o la saque de la lista.
+- **Store v5**: tablas `sessions` y `session_revocations`; un fichero v4 se sube al abrirlo.
+- 94 mutaciones nuevas (`RL1`–`RL95`) ven ponerse rojas las comprobaciones del token, el JWKS, la CSRF, la
+  cookie y sus atributos, la sesión revocada o caducada, la lista de personas en cada petición,
+  `--revoke-sessions` y la revocación que deja apuntada, la configuración, los presupuestos del login y
+  el olvido de los limitadores. La batería pasa a 725 mutaciones, 29 por reparto.
+- **La batería no admite patrones perdidos ni repetidos**: `mutate.mjs --self-test` (en `npm run mutate` y
+  en CI) falla, nombrando la mutación, si el `from` de alguna no aparece exactamente una vez en su
+  fichero. Lo destapó RH53, que se quedó sin patrón al reescribir `desk-token` y ponía rojo un reparto;
+  RH82, DK16, RH20, RM9, RM10 y DS82 tenían el suyo repetido y ahora llevan contexto.
+
 ### Corregido — RELE-34: una variable de entorno vacía es una variable sin definir
 
 - **`RELEVO_HOST=""` ya no abre el desk a la red**: `docker compose` interpola `""` para una variable que

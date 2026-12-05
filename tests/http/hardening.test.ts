@@ -26,7 +26,7 @@ describe("configuration", () => {
   it("listens on 127.0.0.1 unless RELEVO_HOST says otherwise", () => {
     expect(resolveConfig({ RELEVO_DB: "d.db" }, "/j.md")).toEqual({
       ok: true,
-      config: { db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md" },
+      config: { db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md", login: null },
     });
     expect(DEFAULT_HOST).toBe("127.0.0.1");
     const custom = resolveConfig({ RELEVO_DB: "d.db", RELEVO_HOST: "0.0.0.0", RELEVO_PORT: "0" }, "/j.md");

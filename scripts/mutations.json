@@ -122,8 +122,8 @@
     "id": "DK16",
     "what": "RELE-5 I10 — a pasted credential passes free text",
     "file": "src/desk/primitives.ts",
-    "from": "!looksLikeCredential(s)",
-    "to": "true || !looksLikeCredential(s)"
+    "from": "const NO_CREDENTIAL = [(s: string) => !looksLikeCredential(s)",
+    "to": "const NO_CREDENTIAL = [(s: string) => true || !looksLikeCredential(s)"
   },
   {
     "id": "DK18",
@@ -1340,8 +1340,8 @@
     "id": "RH20",
     "what": "RELE-9 — an agent token keeps the handle's case, so Alice and alice are two budgets",
     "file": "src/desk/store/token-store.ts",
-    "from": "HandleSchema.parse(handle).toLowerCase()",
-    "to": "HandleSchema.parse(handle)"
+    "from": "const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase()",
+    "to": "const who = handle === undefined ? null : HandleSchema.parse(handle)"
   },
   {
     "id": "RH21",
@@ -1564,7 +1564,7 @@
     "id": "RH53",
     "what": "RELE-9 — desk-token runs with several actions at once",
     "file": "src/http/token-cli.ts",
-    "from": "if (actions.length !== 1) return false;",
+    "from": "if (actions.filter((v) => v !== undefined).length !== 1) return false;",
     "to": "if (false) return false;"
   },
   {
@@ -1765,7 +1765,7 @@
   },
   {
     "id": "RH82",
-    "what": "RELE-9 r4 — --revoke-handle with an invalid login dumps the validation error",
+    "what": "RELE-9 r4 — --revoke-handle (and, since RELE-38, --revoke-sessions) with an invalid login dumps the validation error",
     "file": "src/http/token-cli.ts",
     "from": "if (!HandleSchema.safeParse(handle).success) {",
     "to": "if (false) {"
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 4\"",
-    "to": "\"PRAGMA user_version = 5\""
+    "from": "\"PRAGMA user_version = 5\"",
+    "to": "\"PRAGMA user_version = 6\""
   },
   {
     "id": "RH84",
@@ -1844,15 +1844,15 @@
     "id": "RM9",
     "what": "RELE-10 — next reuses one fixed Idempotency-Key instead of a fresh one per call",
     "file": "src/mcp/tools.ts",
-    "from": "const key = idempotency_key ?? crypto.randomUUID();",
-    "to": "const key = idempotency_key ?? \"fixed-key-0001\";"
+    "from": "const key = idempotency_key ?? crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\"",
+    "to": "const key = idempotency_key ?? \"fixed-key-0001\";\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\""
   },
   {
     "id": "RM10",
     "what": "RELE-10 — next ignores the caller's Idempotency-Key",
     "file": "src/mcp/tools.ts",
-    "from": "const key = idempotency_key ?? crypto.randomUUID();",
-    "to": "const key = crypto.randomUUID();"
+    "from": "const key = idempotency_key ?? crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\"",
+    "to": "const key = crypto.randomUUID();\n      const answer = await desk.call(\"POST\", \"/desk/v1/next\""
   },
   {
     "id": "RM11",
@@ -3083,8 +3083,8 @@
     "id": "DS82",
     "what": "RELE-12 fix 2 — a FAULT charges the lapse deferred while judging",
     "file": "src/desk/store/verdict-rules.ts",
-    "from": "  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
-    "to": "  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
+    "from": "export function settleFault(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, false, now);",
+    "to": "export function settleFault(db: DatabaseSync, row: Judged, now: number): void {\n  settleDeferredLapse(db, row.handle, row.lease_id, true, now);"
   },
   {
     "id": "DS83",
@@ -4415,5 +4415,663 @@
     "file": "src/http/token-cli.ts",
     "from": "const db = setting(values.db ?? io.env.RELEVO_DB);",
     "to": "const db = values.db ?? io.env.RELEVO_DB;"
+  },
+  {
+    "id": "RL1",
+    "what": "RELE-38 — a token whose alg is not RS256 is verified anyway",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (header.alg !== \"RS256\") return \"alg\";",
+    "to": "if (header.alg === \"RS1\") return \"alg\";"
+  },
+  {
+    "id": "RL2",
+    "what": "RELE-38 — the issuer is not checked",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.iss !== options.issuer) return \"iss\";",
+    "to": ""
+  },
+  {
+    "id": "RL3",
+    "what": "RELE-38 — the audience is not checked: another application's token opens a session",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (!audienceMatches(claims.aud, options.audience)) return \"aud\";",
+    "to": ""
+  },
+  {
+    "id": "RL4",
+    "what": "RELE-38 — an expired token is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS > claims.exp + LEEWAY_S",
+    "to": "false"
+  },
+  {
+    "id": "RL6",
+    "what": "RELE-38 — an AI agent's token opens a person session",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.sub_profile === \"ai_agent\") return \"ai_agent\";",
+    "to": ""
+  },
+  {
+    "id": "RL7",
+    "what": "RELE-38 — the signature is not checked",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (!verifySignature(",
+    "to": "if (false && verifySignature("
+  },
+  {
+    "id": "RL8",
+    "what": "RELE-38 — an unknown kid refetches the JWKS on every token",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "this.#options.now() - this.#lastFetch >= REFETCH_MS",
+    "to": "true"
+  },
+  {
+    "id": "RL10",
+    "what": "RELE-38 — a cookie-authenticated write skips the CSRF rule",
+    "file": "src/http/session.ts",
+    "from": "if (who.session === null || method === \"GET\") return null;",
+    "to": "if (true) return null;"
+  },
+  {
+    "id": "RL11",
+    "what": "RELE-38 — a repeated session cookie is trusted (the first wins)",
+    "file": "src/http/auth.ts",
+    "from": "return values.length === 1 ? (values[0] ?? null) : null;",
+    "to": "return values[0] ?? null;"
+  },
+  {
+    "id": "RL12",
+    "what": "RELE-38 — a wrong bearer token falls back to the session cookie",
+    "file": "src/http/auth.ts",
+    "from": "if (headers.authorization === undefined && grant !== null)",
+    "to": "if (grant !== null && sessionCookie(headers) !== null)"
+  },
+  {
+    "id": "RL13",
+    "what": "RELE-38 — a person not on the people list gets a session",
+    "file": "src/http/session.ts",
+    "from": "const handle = login.people.get(verified.sub);",
+    "to": "const handle = login.people.get(verified.sub) ?? \"alice\";"
+  },
+  {
+    "id": "RL14",
+    "what": "RELE-38 — a revoked session keeps authenticating",
+    "file": "src/desk/store/session-store.ts",
+    "from": "FROM sessions WHERE token_hash = ? AND revoked_at IS NULL\")",
+    "to": "FROM sessions WHERE token_hash = ?\")"
+  },
+  {
+    "id": "RL15",
+    "what": "RELE-38 — an expired session keeps authenticating",
+    "file": "src/desk/store/session-store.ts",
+    "from": "row.expires_at <= this.#clock().getTime()",
+    "to": "false"
+  },
+  {
+    "id": "RL16",
+    "what": "RELE-38 — the session cookie loses HttpOnly",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; SameSite=Strict\";"
+  },
+  {
+    "id": "RL17",
+    "what": "RELE-38 — the session routes exist without login configured",
+    "file": "src/http/server.ts",
+    "from": "if (route.sessionOnly === true && deps.login === undefined) return send(res, absent);",
+    "to": ""
+  },
+  {
+    "id": "RL20",
+    "what": "RELE-38 — a login with a foreign Origin is accepted",
+    "file": "src/http/server.ts",
+    "from": "if (loginOriginRefused(req.headersDistinct, login)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RL21",
+    "what": "RELE-38 — one login setting without the others starts the desk",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "if (issuer === undefined || resource === undefined || webOrigin === undefined) {",
+    "to": "if (set === 0) {"
+  },
+  {
+    "id": "RL22",
+    "what": "RELE-38 — plain HTTP is accepted for any host",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "url.protocol === \"http:\" && LOCAL_HOSTS.has(url.hostname)",
+    "to": "url.protocol === \"http:\""
+  },
+  {
+    "id": "RL23",
+    "what": "RELE-38 — a desk-token human token reaches the session routes",
+    "file": "src/http/server.ts",
+    "from": "if (route.sessionOnly === true && who.session === null) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RL5",
+    "what": "RELE-38 — nbf in the future is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS + LEEWAY_S < claims.nbf",
+    "to": "false"
+  },
+  {
+    "id": "RL9",
+    "what": "RELE-38 — the JWKS size cap is gone",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "if (size > MAX_JWKS_BYTES) return null;",
+    "to": ""
+  },
+  {
+    "id": "RL18",
+    "what": "RELE-38 — a session gets no burst: one request at a time like everyone",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const SESSION_BURST = 30;",
+    "to": "export const SESSION_BURST = 1;"
+  },
+  {
+    "id": "RL24",
+    "what": "RELE-38 — a repeated sub in RELEVO_PEOPLE is accepted (the last wins)",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "if (people.has(sub)) return",
+    "to": "if (false) return"
+  },
+  {
+    "id": "RL25",
+    "what": "RELE-38 r1 — unverified logins have no shared budget",
+    "file": "src/http/server.ts",
+    "from": "if (wait !== null) return failure(\"rate_limited\", \"too many logins on this desk\"",
+    "to": "if (false) return failure(\"rate_limited\", \"too many logins on this desk\""
+  },
+  {
+    "id": "RL26",
+    "what": "RELE-38 r1 — a verified person is not held to one login every 2 s",
+    "file": "src/http/session.ts",
+    "from": "if (wait !== null) return failure(\"rate_limited\", \"one login every 2 s per person\"",
+    "to": "if (false) return failure(\"rate_limited\", \"one login every 2 s per person\""
+  },
+  {
+    "id": "RL27",
+    "what": "RELE-38 r1 — the unverified login budget is keyed by the presented token (memory grows per garbage token)",
+    "file": "src/http/server.ts",
+    "from": "limiters.login.take(LOGIN_KEY, now)",
+    "to": "limiters.login.take(token, now)"
+  },
+  {
+    "id": "RL28",
+    "what": "RELE-38 r1 — a person's login budget is keyed by the token, so a second token doubles it",
+    "file": "src/http/server.ts",
+    "from": "limiters.loginBySub.take(sub, now)",
+    "to": "limiters.loginBySub.take(token, now)"
+  },
+  {
+    "id": "RL29",
+    "what": "RELE-38 r1 — RateLimiter never evicts",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (this.#nextAllowed.size >= this.#sweepAt) this.#sweepAt = sweep(",
+    "to": "if (false) this.#sweepAt = sweep("
+  },
+  {
+    "id": "RL30",
+    "what": "RELE-38 r1 — RateLimiter's sweep forgets callers still waiting",
+    "file": "src/http/rate-limit.ts",
+    "from": "(at) => at <= nowMs",
+    "to": "() => true"
+  },
+  {
+    "id": "RL31",
+    "what": "RELE-38 r1 — BurstLimiter never evicts",
+    "file": "src/http/rate-limit.ts",
+    "from": "if (bucket === undefined && this.#buckets.size >= this.#sweepAt) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RL32",
+    "what": "RELE-38 r1 — BurstLimiter's sweep forgets drained buckets",
+    "file": "src/http/rate-limit.ts",
+    "from": "(b) => this.#tokens(b, nowMs) >= this.burst",
+    "to": "() => true"
+  },
+  {
+    "id": "RL33",
+    "what": "RELE-38 r1 — the sweep is never re-armed after the first one",
+    "file": "src/http/rate-limit.ts",
+    "from": "return Math.max(SWEEP_AT, map.size * 2);",
+    "to": "return Infinity;"
+  },
+  {
+    "id": "RL34",
+    "what": "RELE-38 r1 — dead session rows are never deleted",
+    "file": "src/desk/store/session-store.ts",
+    "from": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);",
+    "to": ""
+  },
+  {
+    "id": "RL35",
+    "what": "RELE-38 r1 — only rows both expired and revoked are deleted",
+    "file": "src/desk/store/session-store.ts",
+    "from": "expires_at <= ? OR revoked_at IS NOT NULL",
+    "to": "expires_at <= ? AND revoked_at IS NOT NULL"
+  },
+  {
+    "id": "RL36",
+    "what": "RELE-38 r1 — the shared login burst grows tenfold",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const LOGIN_BURST = 20;",
+    "to": "export const LOGIN_BURST = 200;"
+  },
+  {
+    "id": "RL37",
+    "what": "RELE-38 r1 — the shared login budget refills ten times slower",
+    "file": "src/http/rate-limit.ts",
+    "from": "export const LOGIN_REFILL_MS = 500;",
+    "to": "export const LOGIN_REFILL_MS = 5_000;"
+  },
+  {
+    "id": "RL38",
+    "what": "RELE-38 r1 — every person shares one login budget",
+    "file": "src/http/session.ts",
+    "from": "const wait = limit(verified.sub);",
+    "to": "const wait = limit(\"anyone\");"
+  },
+  {
+    "id": "RL39",
+    "what": "RELE-38 r1 — a login without a bearer token reaches the verifier",
+    "file": "src/http/server.ts",
+    "from": "if (token === undefined) return failure(\"unauthorized\", \"an OAuth access token is required\");",
+    "to": ""
+  },
+  {
+    "id": "RL40",
+    "what": "RELE-38 — the session cookie's Max-Age is in milliseconds",
+    "file": "src/http/session.ts",
+    "from": "Max-Age=${SESSION_TTL_MS / 1000}",
+    "to": "Max-Age=${SESSION_TTL_MS}"
+  },
+  {
+    "id": "RL41",
+    "what": "RELE-38 — the session cookie is SameSite=Lax",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Lax\";"
+  },
+  {
+    "id": "RL42",
+    "what": "RELE-38 — only POST is held to the CSRF rule, DELETE skips it",
+    "file": "src/http/session.ts",
+    "from": "if (who.session === null || method === \"GET\") return null;",
+    "to": "if (who.session === null || method !== \"POST\") return null;"
+  },
+  {
+    "id": "RL43",
+    "what": "RELE-38 — a login with a repeated Origin is accepted",
+    "file": "src/http/session.ts",
+    "from": "return headers.origin !== undefined && single(headers, \"origin\") !== login.webOrigin;",
+    "to": "return single(headers, \"origin\") !== undefined && single(headers, \"origin\") !== login.webOrigin;"
+  },
+  {
+    "id": "RL44",
+    "what": "RELE-38 — a session cookie after another cookie is not found",
+    "file": "src/http/auth.ts",
+    "from": "pair.slice(0, at).trim() === SESSION_COOKIE",
+    "to": "pair.slice(0, at) === SESSION_COOKIE"
+  },
+  {
+    "id": "RL45",
+    "what": "RELE-38 — a sub with spaces or control characters is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const SUB_RE = /^[\\x21-\\x7e]{1,255}$/;",
+    "to": "export const SUB_RE = /^.{1,255}$/;"
+  },
+  {
+    "id": "RL46",
+    "what": "RELE-38 r2 — a session is not checked against the current people list",
+    "file": "src/http/auth.ts",
+    "from": "if (grant.people.get(session.sub) !== session.handle) {",
+    "to": "if (false) {"
+  },
+  {
+    "id": "RL47",
+    "what": "RELE-38 r2 — a session only needs its sub on the list, whatever handle the list gives it now",
+    "file": "src/http/auth.ts",
+    "from": "grant.people.get(session.sub) !== session.handle",
+    "to": "!grant.people.has(session.sub)"
+  },
+  {
+    "id": "RL48",
+    "what": "RELE-38 r2 — a session the list no longer grants is refused but not revoked",
+    "file": "src/http/auth.ts",
+    "from": "    grant.sessions.revoke(session.tokenHash);\n",
+    "to": ""
+  },
+  {
+    "id": "RL49",
+    "what": "RELE-38 r2 — with login on, session cookies are never read",
+    "file": "src/http/server.ts",
+    "from": "const who = caller(req.headersDistinct, deps.tokens, login);",
+    "to": "const who = caller(req.headersDistinct, deps.tokens, null);"
+  },
+  {
+    "id": "RL50",
+    "what": "RELE-38 r2 — the store hands back the handle as the session's sub",
+    "file": "src/desk/store/session-store.ts",
+    "from": "return { sub: row.sub, handle: row.handle,",
+    "to": "return { sub: row.handle, handle: row.handle,"
+  },
+  {
+    "id": "RL51",
+    "what": "RELE-38 r2 — revoking one person's sessions revokes everyone's",
+    "file": "src/desk/store/session-store.ts",
+    "from": "WHERE handle = ? AND revoked_at IS NULL AND expires_at > ?",
+    "to": "WHERE ? IS NOT NULL AND revoked_at IS NULL AND expires_at > ?"
+  },
+  {
+    "id": "RL52",
+    "what": "RELE-38 r2 — --revoke-sessions is case-sensitive",
+    "file": "src/desk/store/session-store.ts",
+    "from": ".run(now, handle.toLowerCase(), now).changes",
+    "to": ".run(now, handle, now).changes"
+  },
+  {
+    "id": "RL53",
+    "what": "RELE-38 r2 — --revoke-sessions counts sessions that had already expired",
+    "file": "src/desk/store/session-store.ts",
+    "from": "AND revoked_at IS NULL AND expires_at > ?\")",
+    "to": "AND revoked_at IS NULL AND ? > 0\")"
+  },
+  {
+    "id": "RL54",
+    "what": "RELE-38 r2 — --revoke-sessions revokes nothing",
+    "file": "src/http/token-cli.ts",
+    "from": "const count = sessions.revokeHandle(handle);",
+    "to": "const count = 0;"
+  },
+  {
+    "id": "RL55",
+    "what": "RELE-38 r2 — --revoke-sessions goes with another action in the same run",
+    "file": "src/http/token-cli.ts",
+    "from": "values[\"revoke-sessions\"], values.scope];",
+    "to": "values.scope];"
+  },
+  {
+    "id": "RL56",
+    "what": "RELE-38 — the session cookie loses its __Host- prefix",
+    "file": "src/http/auth.ts",
+    "from": "export const SESSION_COOKIE = \"__Host-relevo_session\";",
+    "to": "export const SESSION_COOKIE = \"relevo_session\";"
+  },
+  {
+    "id": "RL57",
+    "what": "RELE-38 — the session cookie loses Secure",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Path=/; HttpOnly; SameSite=Strict\";"
+  },
+  {
+    "id": "RL58",
+    "what": "RELE-38 — the session cookie loses Path=/ (which __Host- requires)",
+    "file": "src/http/session.ts",
+    "from": "const COOKIE_ATTRIBUTES = \"Path=/; Secure; HttpOnly; SameSite=Strict\";",
+    "to": "const COOKIE_ATTRIBUTES = \"Secure; HttpOnly; SameSite=Strict\";"
+  },
+  {
+    "id": "RL59",
+    "what": "RELE-38 — logout does not tell the browser to drop the cookie at once",
+    "file": "src/http/session.ts",
+    "from": "${COOKIE_ATTRIBUTES}; Max-Age=0`",
+    "to": "${COOKIE_ATTRIBUTES}; Max-Age=60`"
+  },
+  {
+    "id": "RL60",
+    "what": "RELE-38 — logout does not revoke the session in the store",
+    "file": "src/http/session.ts",
+    "from": "  ctx.login.sessions.revoke(session.tokenHash);\n",
+    "to": ""
+  },
+  {
+    "id": "RL61",
+    "what": "RELE-38 — a session lasts 24 h instead of 12",
+    "file": "src/desk/store/session-store.ts",
+    "from": "export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;",
+    "to": "export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;"
+  },
+  {
+    "id": "RL62",
+    "what": "RELE-38 — the exp leeway is subtracted instead of added",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "nowS > claims.exp + LEEWAY_S",
+    "to": "nowS > claims.exp - LEEWAY_S"
+  },
+  {
+    "id": "RL63",
+    "what": "RELE-38 — the clock leeway grows to 5 min",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const LEEWAY_S = 30;",
+    "to": "export const LEEWAY_S = 300;"
+  },
+  {
+    "id": "RL64",
+    "what": "RELE-38 — the token size cap grows to 64 KiB",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "export const MAX_TOKEN_CHARS = 8 * 1024;",
+    "to": "export const MAX_TOKEN_CHARS = 64 * 1024;"
+  },
+  {
+    "id": "RL65",
+    "what": "RELE-38 — an aud array that holds the desk's resource is refused",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "(Array.isArray(aud) && aud.includes(audience))",
+    "to": "false"
+  },
+  {
+    "id": "RL66",
+    "what": "RELE-38 — RELEVO_WEB_ORIGIN may carry a path",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "origin.href !== `${origin.origin}/`",
+    "to": "false"
+  },
+  {
+    "id": "RL67",
+    "what": "RELE-38 — a handle in RELEVO_PEOPLE keeps its case",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "people.set(sub, handle.data.toLowerCase());",
+    "to": "people.set(sub, handle.data);"
+  },
+  {
+    "id": "RL68",
+    "what": "RELE-38 — the JWKS default path is wrong",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "/oauth2/jwks`;",
+    "to": "/jwks`;"
+  },
+  {
+    "id": "RL69",
+    "what": "RELE-38 — a JWKS key for another algorithm is tried",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "(jwk.alg ?? \"RS256\") !== \"RS256\"",
+    "to": "false"
+  },
+  {
+    "id": "RL70",
+    "what": "RELE-38 — a JWKS key for encryption is tried as a signing key",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "(jwk.use ?? \"sig\") !== \"sig\"",
+    "to": "false"
+  },
+  {
+    "id": "RL71",
+    "what": "RELE-38 r4 — a revocation does not bar access tokens issued before it",
+    "file": "src/desk/store/session-store.ts",
+    "from": "if (revoked !== undefined && (issuedAt === null || issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS)) return null;",
+    "to": "if (false) return null;"
+  },
+  {
+    "id": "RL72",
+    "what": "RELE-38 r4 — after a revocation, a token with no iat opens a session",
+    "file": "src/desk/store/session-store.ts",
+    "from": "(issuedAt === null || issuedAt <=",
+    "to": "(issuedAt !== null && issuedAt <="
+  },
+  {
+    "id": "RL73",
+    "what": "RELE-38 r4 — no clock leeway on the revocation: a token stamped seconds after it passes",
+    "file": "src/desk/store/session-store.ts",
+    "from": "issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS",
+    "to": "issuedAt <= revoked.revoked_at"
+  },
+  {
+    "id": "RL74",
+    "what": "RELE-38 r4 — the revocation leeway goes the accepting way",
+    "file": "src/desk/store/session-store.ts",
+    "from": "issuedAt <= revoked.revoked_at + REVOCATION_LEEWAY_MS",
+    "to": "issuedAt <= revoked.revoked_at - REVOCATION_LEEWAY_MS"
+  },
+  {
+    "id": "RL75",
+    "what": "RELE-38 r4 — --revoke-sessions records no revocation",
+    "file": "src/desk/store/session-store.ts",
+    "from": ".run(handle.toLowerCase(), now);",
+    "to": ".run(\"nobody-recorded\", now);"
+  },
+  {
+    "id": "RL76",
+    "what": "RELE-38 r4 — the revocation leeway is zero",
+    "file": "src/desk/store/session-store.ts",
+    "from": "export const REVOCATION_LEEWAY_MS = 30_000;",
+    "to": "export const REVOCATION_LEEWAY_MS = 0;"
+  },
+  {
+    "id": "RL77",
+    "what": "RELE-38 r4 — the login's cleanup deletes the revocations too",
+    "file": "src/desk/store/session-store.ts",
+    "from": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);",
+    "to": "this.#db.prepare(\"DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL\").run(now);\n    this.#db.exec(\"DELETE FROM session_revocations\");"
+  },
+  {
+    "id": "RL78",
+    "what": "RELE-38 r4 — a refused open() still answers with a session",
+    "file": "src/http/session.ts",
+    "from": "if (opened === null) return failure(",
+    "to": "if (false) return failure("
+  },
+  {
+    "id": "RL79",
+    "what": "RELE-38 r4 — the login hands the store no iat",
+    "file": "src/http/session.ts",
+    "from": "login.sessions.open(verified.sub, handle, verified.issuedAt)",
+    "to": "login.sessions.open(verified.sub, handle, null)"
+  },
+  {
+    "id": "RL80",
+    "what": "RELE-38 r4 — an iat that is not a number is accepted",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (claims.iat !== undefined && typeof claims.iat !== \"number\") return \"iat\";",
+    "to": ""
+  },
+  {
+    "id": "RL81",
+    "what": "RELE-38 r4 — iat is compared in seconds against milliseconds",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "typeof iat === \"number\" ? iat * 1000 : null",
+    "to": "typeof iat === \"number\" ? iat : null"
+  },
+  {
+    "id": "RL82",
+    "what": "RELE-38 r4 — the verifier drops iat",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "issuedAt: typeof iat === \"number\" ? iat * 1000 : null",
+    "to": "issuedAt: null"
+  },
+  {
+    "id": "RL83",
+    "what": "RELE-38 r4 — --revoke-sessions exits 1 when nothing live was cut, though it recorded the revocation",
+    "file": "src/http/token-cli.ts",
+    "from": "    io.out(`revoked ${count}\\n`);\n    return 0;",
+    "to": "    io.out(`revoked ${count}\\n`);\n    return count > 0 ? 0 : 1;"
+  },
+  {
+    "id": "RL84",
+    "what": "RELE-38 — RELEVO_PEOPLE or RELEVO_OAUTH_JWKS_URL alone is ignored instead of refused",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL);",
+    "to": "const extras = undefined;"
+  },
+  {
+    "id": "RL85",
+    "what": "RELE-38 — plain HTTP to 127.0.0.1 is refused for local development",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const LOCAL_HOSTS = new Set([\"localhost\", \"127.0.0.1\", \"[::1]\"]);",
+    "to": "const LOCAL_HOSTS = new Set([\"localhost\"]);"
+  },
+  {
+    "id": "RL86",
+    "what": "RELE-38 — https URLs are refused",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "return url.protocol === \"https:\" || local ? url : null;",
+    "to": "return local ? url : null;"
+  },
+  {
+    "id": "RL87",
+    "what": "RELE-38 — RELEVO_OAUTH_JWKS_URL is ignored",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "const jwksUrl = jwks ?? `",
+    "to": "const jwksUrl = `"
+  },
+  {
+    "id": "RL88",
+    "what": "RELE-38 — RELEVO_PEOPLE takes a sub with spaces",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "at === -1 || !SUB_RE.test(sub) ||",
+    "to": "at === -1 ||"
+  },
+  {
+    "id": "RL89",
+    "what": "RELE-38 — a refetch with no usable key forgets the keys already known",
+    "file": "src/http/oauth/jwks.ts",
+    "from": "if (keys.size > 0) this.#keys = keys;",
+    "to": "this.#keys = keys;"
+  },
+  {
+    "id": "RL90",
+    "what": "RELE-38 — a token of four parts is parsed",
+    "file": "src/http/oauth/access-token.ts",
+    "from": "if (parts.length !== 3 ||",
+    "to": "if (parts.length < 3 ||"
+  },
+  {
+    "id": "RL91",
+    "what": "RELE-38 — a cookie-authenticated write from any Origin passes the CSRF rule",
+    "file": "src/http/session.ts",
+    "from": "if (single(headers, \"origin\") === login.webOrigin && intent",
+    "to": "if (intent"
+  },
+  {
+    "id": "RL92",
+    "what": "RELE-38 — POST /desk/v1/session is served without login configured",
+    "file": "src/http/server.ts",
+    "from": "deps.login === undefined ? absent : await loginGate(",
+    "to": "await loginGate("
+  },
+  {
+    "id": "RL93",
+    "what": "RELE-38 — each session of a person has its own budget",
+    "file": "src/http/auth.ts",
+    "from": "rateKey: `session-human:${session.handle}`",
+    "to": "rateKey: `session-human:${session.tokenHash}`"
+  },
+  {
+    "id": "RL94",
+    "what": "RELE-38 — a session is held to one request every 2 s",
+    "file": "src/http/server.ts",
+    "from": "const wait = who.session === null ? limiters.interval.take(who.rateKey, nowMs) : limiters.burst.take(who.rateKey, nowMs);",
+    "to": "const wait = limiters.interval.take(who.rateKey, nowMs);"
+  },
+  {
+    "id": "RL95",
+    "what": "RELE-38 — a refused login configuration starts the desk anyway",
+    "file": "src/http/config.ts",
+    "from": "if (!login.ok) return login;",
+    "to": ""
   }
 ]
