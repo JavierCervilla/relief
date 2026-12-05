@@ -5041,10 +5041,10 @@
   },
   {
     "id": "RL91",
-    "what": "RELE-38 — a blank X-Relevo-Intent passes the CSRF rule",
+    "what": "RELE-38 — a cookie-authenticated write from any Origin passes the CSRF rule",
     "file": "src/http/session.ts",
-    "from": "intent.trim() !== \"\"",
-    "to": "intent !== \"\""
+    "from": "if (single(headers, \"origin\") === login.webOrigin && intent",
+    "to": "if (intent"
   },
   {
     "id": "RL92",

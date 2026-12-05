@@ -81,6 +81,8 @@ describe("access token verification", () => {
     expect(await why(big, verifier(fetch))).toBe("size");
     expect(fetch.calls).toBe(0);
     for (const bad of ["", "a.b", "a.b.c.d", "a.b.c", "a b.c.d", `${token(KEY)}=`]) expect(await why(bad)).toBe("format");
+    // A valid token with a fourth part is not that token.
+    expect(await why(`${token(KEY)}.extra`)).toBe("format");
   });
 });
 
