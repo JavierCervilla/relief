@@ -9,8 +9,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 - **Registro de decisiones** en el store: tabla `decisions` (store v6; un fichero v5 se sube al abrirlo)
   con id `D-<32 hex>` aleatorio, tipo, unidad, quién decidió (handle y `sub`), nota de la persona (2 KiB
-  como mucho), código de motivo, hash aprobado y hora del desk. Solo admite añadir: dos triggers del
-  esquema rechazan cualquier `UPDATE` o `DELETE`.
+  como mucho), código de motivo, hash aprobado y hora del desk. Solo admite añadir filas nuevas: tres
+  triggers del esquema rechazan cualquier `UPDATE` (también el `DO UPDATE` de un upsert), cualquier
+  `DELETE` y cualquier `INSERT` con un id que ya existe, así que `REPLACE` e `INSERT OR REPLACE` tampoco
+  reescriben una decisión (lo encontró el verificador: `REPLACE` borra sin disparar los triggers de
+  borrado). No protegen contra quien cambie el esquema (`DROP TRIGGER`) o el fichero directamente.
 - **Contrato `relevo.desk.decision/v1`** en el JSON Schema (`Decision` y `DecisionPage`, con ejemplos),
   con los cinco tipos desde ya: `publish`, `reject`, `withdraw`, `sustain` y `dismiss`. Hoy solo se
   escribe `publish`.
@@ -24,8 +27,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **`GET /desk/v1/decisions`** (scopes `reader` y `human`): lo más reciente primero, 50 por página con
   cursor opaco y estable aunque coincida la hora, filtros `?kind=` y `?unit=`; un parámetro desconocido,
   repetido o mal formado es `400`.
-- 25 mutaciones nuevas (`DC1`–`DC25`) ven ponerse rojos la decisión y su transacción, los triggers y los
-  CHECK de la tabla, el orden, el cursor (con empates de hora y con otra grafía), los filtros, los `400`
+- 25 mutaciones nuevas (`DC1`–`DC28`, sin `DC8`, `DC21` ni `DC23`, que cedieron su sitio a las del
+  `REPLACE`) ven ponerse rojos la decisión y su transacción, los triggers, el `INSERT OR REPLACE`, el
+  `rowid` y los CHECK de la tabla, el orden, el cursor (con empates de hora y con otra grafía), los filtros, los `400`
   y los scopes de la ruta. `RI38` y `RI49`, que comprobaban la `decision_ref` reutilizada y la
   aprobación con fecha futura, ahora comprueban que publicar escribe su decisión y que `approved_at` es
   la hora del desk. La batería pasa a 750 mutaciones, 30 por reparto.

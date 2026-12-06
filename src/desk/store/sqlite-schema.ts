@@ -141,8 +141,13 @@ CREATE TABLE IF NOT EXISTS session_revocations (
 ) STRICT;
 -- The desk's decision record (RELE-17): one row per decision a person made, written once. by is the
 -- person's handle (lower case) and sub their id at the issuer; note is their free text; reason a
--- closed code of the kinds that have one; repro_id is set only on a dispute's decision. The two
--- triggers make the table append-only whatever the code does: a decision is history, not state.
+-- closed code of the kinds that have one; repro_id is set only on a dispute's decision. A decision is
+-- history, not state: the three triggers refuse every SQL statement that would change or remove a
+-- row, whatever the code does. UPDATE (an upsert's DO UPDATE too) and DELETE have their own; an
+-- INSERT whose id already exists is refused before its conflict clause runs, because REPLACE deletes
+-- the old row without firing delete triggers unless recursive_triggers is on, a per-connection
+-- pragma. WITHOUT ROWID leaves id the only key, so no INSERT can name an existing row by rowid. What
+-- they cannot stop is a change to the schema itself (DROP TRIGGER, DROP TABLE) or to the file.
 CREATE TABLE IF NOT EXISTS decisions (
   id TEXT PRIMARY KEY CHECK (length(id) = 34 AND id GLOB 'D-*' AND substr(id, 3) NOT GLOB '*[^0-9a-f]*'),
   kind TEXT NOT NULL CHECK (kind IN ('publish', 'reject', 'withdraw', 'sustain', 'dismiss')),
@@ -154,12 +159,15 @@ CREATE TABLE IF NOT EXISTS decisions (
   reason TEXT,
   approved_hash TEXT,
   at INTEGER NOT NULL
-) STRICT;
+) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS decisions_by_at ON decisions(at, id);
 CREATE INDEX IF NOT EXISTS decisions_by_unit ON decisions(unit_id, at, id);
 CREATE TRIGGER IF NOT EXISTS decisions_no_update BEFORE UPDATE ON decisions
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS decisions_no_delete BEFORE DELETE ON decisions
+BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS decisions_no_replace BEFORE INSERT ON decisions
+WHEN EXISTS (SELECT 1 FROM decisions WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped

@@ -129,7 +129,7 @@ tokens de `desk-token`.
 - [ ] Seguimiento de RELE-38: la lista de personas pasa de variable de entorno a tabla con su CLI cuando
       una mesa tenga más de unas pocas personas (atajo con fecha, 2027-03-01)
 - [x] **RELE-17 · Registro de decisiones propio**: tabla `decisions` que solo admite añadir (store v6,
-      triggers que rechazan `UPDATE` y `DELETE`), contrato `relevo.desk.decision/v1` con los cinco tipos,
+      triggers que rechazan `UPDATE`, `DELETE` y un `INSERT` con un id que ya existe), contrato `relevo.desk.decision/v1` con los cinco tipos,
       `store.publish` escribe su decisión `publish` y la aprobación en la misma transacción (fuera la
       `decision_ref` externa y `approval_reused`), y `GET /desk/v1/decisions` para `reader` y `human`
 - [ ] RELE-40 · Publicar, rechazar y retirar desde la API, escribiendo sus decisiones

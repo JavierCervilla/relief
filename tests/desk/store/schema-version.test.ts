@@ -12,7 +12,7 @@ import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
 import { SqliteSessionStore } from "../../../src/desk/store/session-store.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
-import { unitFixture } from "./helpers.js";
+import { expectDecisionsAppendOnly, unitFixture } from "./helpers.js";
 
 let dir = "";
 beforeEach(() => {
@@ -210,9 +210,7 @@ describe("store schema version", () => {
     expect(published).toEqual({ published: true, state: "open" });
     expect(store.decisions({}).decisions.map((d) => d.unit_id)).toEqual([proposed.unit.id]);
     store.close();
-    const check = new DatabaseSync(path);
-    expect(() => check.exec("DELETE FROM decisions")).toThrow(/append-only/);
-    check.close();
+    expectDecisionsAppendOnly(path);
   });
 
   it("a store from a newer desk is refused", () => {

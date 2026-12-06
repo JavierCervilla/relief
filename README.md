@@ -48,7 +48,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **El registro de decisiones** (`store/decision-ops.ts`, contrato `relevo.desk.decision/v1`): cada
   decisión de una persona queda escrita una vez, con su id `D-<32 hex>` aleatorio, su tipo, la unidad,
   quién la tomó (handle y `sub`), su nota (2 KiB como mucho), el hash que vio y la hora del desk. La
-  tabla solo admite añadir: dos triggers del esquema rechazan cualquier `UPDATE` o `DELETE`. El contrato
+  tabla solo admite añadir filas nuevas: tres triggers del esquema rechazan cualquier `UPDATE` (también
+  el `DO UPDATE` de un upsert), cualquier `DELETE` y cualquier `INSERT` con un id que ya existe (así,
+  `REPLACE` e `INSERT OR REPLACE` tampoco reescriben una decisión). No protegen contra quien cambie el
+  esquema (`DROP TRIGGER`, `DROP TABLE`) o el fichero directamente. El contrato
   declara los cinco tipos (`publish`, `reject`, `withdraw`, `sustain`, `dismiss`), pero **hoy solo se
   escribe `publish`**, y solo desde código: `store.publish` recibe quién publica y, en la misma
   transacción, escribe la decisión y la aprobación de la unidad, cuyo `decision_ref` es esa `D-`. No hay

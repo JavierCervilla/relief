@@ -314,7 +314,8 @@ export const DecisionIdSchema = z.string().regex(/^D-[0-9a-f]{32}$/, "D-<32 hex>
 export const ReproIdSchema = z.string().regex(/^R-[0-9a-f]{32}$/, "R-<32 hex>");
 
 /**
- * One decision a person made, as the desk wrote it: never changed afterwards. `repro_id` is set only
+ * One decision a person made, as the desk wrote it: the store refuses any statement that would change
+ * it afterwards (see `sqlite-schema.ts` for what it cannot stop). `repro_id` is set only
  * on a dispute's decision; `reason` is a closed code of the kind that has one, and no kind written
  * today has one, so it is null; `approved_hash` is the unit's hash the person saw.
  */

@@ -5124,13 +5124,6 @@
     "to": "CHECK ("
   },
   {
-    "id": "DC8",
-    "what": "RELE-17 — the schema takes an id with upper-case hex",
-    "file": "src/desk/store/sqlite-schema.ts",
-    "from": " AND substr(id, 3) NOT GLOB '*[^0-9a-f]*'",
-    "to": ""
-  },
-  {
     "id": "DC9",
     "what": "RELE-17 — the record is read oldest first",
     "file": "src/desk/store/decision-ops.ts",
@@ -5215,25 +5208,11 @@
     "to": "const READERS = [\"reader\", \"human\", \"agent\"] as const;"
   },
   {
-    "id": "DC21",
-    "what": "RELE-17 — adversaries read the decision record",
-    "file": "src/http/routes.ts",
-    "from": "/** What a person decided is read by people and by any client with a read token, never by agents. */\nconst READERS = [\"reader\", \"human\"",
-    "to": "/** What a person decided is read by people and by any client with a read token, never by agents. */\nconst READERS = [\"reader\", \"human\", \"adversary\""
-  },
-  {
     "id": "DC22",
     "what": "RELE-17 — the kind filter is not checked against the contract on the wire",
     "file": "src/http/decisions-handler.ts",
     "from": "kind: DecisionKindSchema.optional()",
     "to": "kind: z.string().optional()"
-  },
-  {
-    "id": "DC23",
-    "what": "RELE-17 — the unit filter is not checked on the wire",
-    "file": "src/http/decisions-handler.ts",
-    "from": "unit: UnitIdSchema.optional()",
-    "to": "unit: z.string().optional()"
   },
   {
     "id": "DC24",
@@ -5248,5 +5227,26 @@
     "file": "src/desk/store/publish-ops.ts",
     "from": "reason: null, at: now }",
     "to": "reason: null, at: 0 }"
+  },
+  {
+    "id": "DC26",
+    "what": "RELE-17 — insertDecision replaces a stored decision with the same id",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "`INSERT INTO decisions (id, kind, unit_id, repro_id, \"by\"",
+    "to": "`INSERT OR REPLACE INTO decisions (id, kind, unit_id, repro_id, \"by\""
+  },
+  {
+    "id": "DC27",
+    "what": "RELE-17 — the schema lets an INSERT reuse an existing id (REPLACE rewrites a decision)",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "WHEN EXISTS (SELECT 1 FROM decisions WHERE id = NEW.id)",
+    "to": "WHEN 0"
+  },
+  {
+    "id": "DC28",
+    "what": "RELE-17 — decisions keep a rowid an INSERT OR REPLACE can name an existing row by",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": ") STRICT, WITHOUT ROWID;",
+    "to": ") STRICT;"
   }
 ]

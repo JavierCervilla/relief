@@ -1,7 +1,7 @@
 /**
- * The desk's decision record (RELE-17): what a person decided, written once and never changed. The
- * schema refuses an UPDATE or a DELETE of a row (`sqlite-schema.ts`), so this module only inserts
- * and reads.
+ * The desk's decision record (RELE-17): what a person decided, written once. The schema's triggers
+ * refuse an UPDATE, a DELETE and an INSERT that reuses an existing id (REPLACE, upsert), so this
+ * module only inserts new rows and reads (`sqlite-schema.ts` says what they cannot stop).
  */
 
 import type { DatabaseSync } from "node:sqlite";

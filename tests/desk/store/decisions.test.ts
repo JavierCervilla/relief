@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { approvalHash } from "../../../src/desk/approval-hash.js";
 import { DecisionPageSchema } from "../../../src/desk/protocol.js";
-import { decodeCursor, encodeCursor } from "../../../src/desk/store/decision-ops.js";
+import { decodeCursor, encodeCursor, insertDecision } from "../../../src/desk/store/decision-ops.js";
 import type { DecisionPage, UnitDraft } from "../../../src/desk/store/desk-store.js";
+import { openDeskDb } from "../../../src/desk/store/sqlite-schema.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { UnitSchema, type Unit } from "../../../src/desk/unit.js";
-import { Harness, unitFixture } from "./helpers.js";
+import { expectDecisionsAppendOnly, Harness, unitFixture } from "./helpers.js";
 
 let h: Harness;
 let store: SqliteDeskStore;
@@ -130,14 +131,20 @@ describe("publishing writes its decision", () => {
 });
 
 describe("the decisions table is append-only", () => {
-  it("the schema refuses an UPDATE and a DELETE of a decision", () => {
+  it("the schema refuses UPDATE, DELETE, REPLACE, INSERT OR REPLACE and an upsert of a decision", () => {
     const unit = propose();
     store.publish(unit.id, by(unit));
-    raw((db) => {
-      expect(() => db.exec("UPDATE decisions SET note = 'rewritten'")).toThrow(/append-only/);
-      expect(() => db.exec("DELETE FROM decisions")).toThrow(/append-only/);
-    });
-    expect(page().decisions).toEqual([expect.objectContaining({ note: null, kind: "publish" })]);
+    expectDecisionsAppendOnly(h.path);
+    expect(page().decisions).toEqual([expect.objectContaining({ note: null, kind: "publish", by: "maintainer" })]);
+  });
+
+  it("a new decision still goes in after the refusals", () => {
+    const first = propose();
+    store.publish(first.id, by(first));
+    expectDecisionsAppendOnly(h.path);
+    const second = propose();
+    expect(store.publish(second.id, by(second))).toEqual({ published: true, state: "open" });
+    expect(page().decisions).toHaveLength(2);
   });
 
   it("the schema refuses a kind outside the contract and an id of another shape", () => {
@@ -229,5 +236,33 @@ describe("reading the decisions", () => {
     expect(Buffer.from(other, "base64url")).toEqual(Buffer.from(canonical, "base64url"));
     expect(decodeCursor(canonical)).toEqual({ at: 12, id });
     expect(decodeCursor(other)).toBeNull();
+  });
+});
+
+describe("insertDecision on its own", () => {
+  // The triggers refuse a reused id whatever the statement; this checks the code does not lean on them:
+  // on a table without them, its INSERT still fails on the key instead of replacing the row.
+  it("never replaces a stored decision, even on a table without the triggers", () => {
+    const db = openDeskDb(":memory:", 0, 0);
+    try {
+      db.exec("DROP TRIGGER decisions_no_replace; PRAGMA foreign_keys = OFF");
+      const decision = {
+        id: `D-${"a".repeat(32)}`,
+        kind: "publish" as const,
+        unit_id: "U-relief-0001",
+        repro_id: null,
+        by: "maintainer",
+        sub: "user_01A",
+        note: null,
+        reason: null,
+        approved_hash: null,
+        at: 1,
+      };
+      insertDecision(db, decision);
+      expect(() => insertDecision(db, { ...decision, by: "mallory", note: "rewritten" })).toThrow(/UNIQUE/);
+      expect(db.prepare('SELECT "by", note FROM decisions').all()).toEqual([{ by: "maintainer", note: null }]);
+    } finally {
+      db.close();
+    }
   });
 });
