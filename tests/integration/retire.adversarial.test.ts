@@ -76,7 +76,7 @@ describe("A11 · required_checks pinned to ci.yml under a matrix variation", () 
           // CI variation: the shard leaves the name. GitHub then reports «… roja (1)» … «(25)».
           rewrite(
             join(dir, ".github/workflows/ci.yml"),
-            "name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/25)",
+            "name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/40)",
             "name: Gate · la batería sabe ponerse roja",
           );
           const config = join(dir, "desk.config.json");

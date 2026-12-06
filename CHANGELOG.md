@@ -26,7 +26,7 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Contrato**: `reason` de la decisión pasa a ser un código cerrado (la unión de los dos listados);
   `PublishRequest`, `RejectRequest`, `WithdrawRequest` y `DecidedResponse` en el JSON Schema, con
   ejemplos; tres códigos de error nuevos con su campo (`approval_hash`, `decision_id`, `state`).
-- 25 mutaciones nuevas (`DD1`–`DD25`). La batería pasa a 800 mutaciones, 32 por reparto.
+- 25 mutaciones nuevas (`DD1`–`DD25`). La batería pasa a 800 mutaciones y el CI la reparte en 40 trabajos (20 por reparto): con 25, un reparto llegó al límite de 15 minutos.
 
 ### Añadido — RELE-39: lecturas para personas (2026-12-06)
 
