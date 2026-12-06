@@ -482,7 +482,7 @@ describe("relevo.desk.decision/v1 (RELE-17)", () => {
     expect(valid({ note: "a".repeat(2048) })).toBe(true);
     expect(valid({ note: "a".repeat(2049) })).toBe(false);
     expect(valid({ note: "sk-ant-api03-" + "x".repeat(40) })).toBe(false);
-    expect(valid({ note: "ok‮" })).toBe(false);
+    expect(valid({ note: "ok\u202e" })).toBe(false);
     expect(valid({ note: "" })).toBe(false);
   });
 
