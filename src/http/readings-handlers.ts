@@ -1,0 +1,53 @@
+/**
+ * The reads people need (RELE-39): `GET /desk/v1/units`, `GET /desk/v1/inbox` and
+ * `GET /desk/v1/units/:id/submissions`, for readers and people only. As for the decisions, the
+ * query string is checked whole: an unknown or repeated parameter, a value outside the contract or a
+ * cursor the desk did not give is a 400, never a filter silently dropped.
+ */
+
+import { z } from "zod";
+
+import { RepoSchema, UnitIdSchema } from "../desk/primitives.js";
+import { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../desk/readings.js";
+import { decodeCursor } from "../desk/store/decision-ops.js";
+import { UNIT_ID_PATTERN } from "../desk/store/unit-list-ops.js";
+import { UnitStateSchema } from "../desk/unit.js";
+import { failure, json, type JsonReply } from "./reply.js";
+import type { HandlerContext } from "./route-types.js";
+
+const UnitsQuerySchema = z
+  .object({ state: UnitStateSchema.optional(), repo: RepoSchema.optional(), cursor: z.string().optional() })
+  .strict();
+const NoQuerySchema = z.object({}).strict();
+
+/** The query as `schema` reads it, or the 400 to answer. */
+function readQuery<T>(ctx: HandlerContext, schema: z.ZodType<T>, says: string): { query: T } | { reply: JsonReply } {
+  const keys = [...ctx.query.keys()];
+  if (new Set(keys).size !== keys.length) return { reply: failure("bad_request", "a query parameter is repeated") };
+  const query = schema.safeParse(Object.fromEntries(ctx.query));
+  return query.success ? { query: query.data } : { reply: failure("bad_request", says) };
+}
+
+export function unitsHandler(ctx: HandlerContext): JsonReply {
+  const read = readQuery(ctx, UnitsQuerySchema, "the query does not match: state, repo and cursor only");
+  if ("reply" in read) return read.reply;
+  const { state, repo, cursor } = read.query;
+  const after = cursor === undefined ? undefined : decodeCursor(cursor, UNIT_ID_PATTERN);
+  if (after === null) return failure("bad_request", "not a cursor this desk gave");
+  return json(200, ctx.store.units({ state, repo, cursor: after }), UnitPageSchema);
+}
+
+export function inboxHandler(ctx: HandlerContext): JsonReply {
+  const read = readQuery(ctx, NoQuerySchema, "the inbox takes no query parameter");
+  if ("reply" in read) return read.reply;
+  return json(200, ctx.store.inbox(), InboxSchema);
+}
+
+/** Every submission of the unit, newest first, as JSON: readers and people read it whole. */
+export function unitSubmissionsHandler(ctx: HandlerContext): JsonReply {
+  const id = UnitIdSchema.safeParse(ctx.param);
+  if (!id.success) return failure("bad_request", "not a unit id");
+  const list = ctx.store.unitSubmissions(id.data);
+  if (list === null) return failure("not_found", "no such unit");
+  return json(200, list, UnitSubmissionsSchema);
+}

@@ -9,6 +9,7 @@ import { connect } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ERROR_STATUS, LeasedUnitSchema } from "../../src/desk/protocol.js";
+import { UnitViewSchema } from "../../src/desk/readings.js";
 import { UnitSchema } from "../../src/desk/unit.js";
 import { unitFixture } from "../desk/store/helpers.js";
 import { agentHeaderLines, DeskHttp, JOIN, rawRequest } from "./helpers.js";
@@ -101,7 +102,7 @@ describe("A3/A12 · release text: stored for people, kept from agents until it c
     for (const scope of ["reader", "human"] as const) {
       const read = await desk.call("GET", unitPath, { token: desk.tokens.mint(scope), agent: false });
       const text = { tried: giveup.tried, suspected_cause: giveup.suspected_cause, best_attempt_ref: giveup.best_attempt_ref };
-      expect(UnitSchema.parse(read.body).failed_attempts).toContainEqual(expect.objectContaining(text));
+      expect(UnitViewSchema.parse(read.body).failed_attempts).toContainEqual(expect.objectContaining(text));
     }
   });
 });

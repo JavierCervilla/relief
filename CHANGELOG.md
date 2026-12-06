@@ -5,6 +5,31 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-39: lecturas para personas (2026-12-06)
+
+- **Tiempos de cada unidad** en el store (v7; un fichero v6 o anterior se sube al abrirlo): `proposed_at`
+  (cuándo entró) y `state_since` (cuándo llegó a su estado actual), con un índice `(state, state_since,
+  id)`. `state_since` lo escribe un trigger de la conexión en la misma sentencia que cambia el estado, con
+  la hora de la transacción del desk, así que ningún camino del store que mueva una unidad se lo salta; un
+  latido o una segunda retirada, que no cambian el estado, no lo mueven. Las unidades de un fichero
+  anterior reciben en los dos el instante de la subida.
+- **`GET /desk/v1/units`** (scopes `reader` y `human`): resumen de cada unidad (id, `summary`, repo,
+  nivel, tipo, estado, `proposed_at`, `state_since`), por `state_since` lo más reciente primero, 50 por
+  página con un cursor opaco `(state_since, id)` como el de las decisiones, filtros `?state=` y `?repo=`;
+  un parámetro desconocido, repetido o mal formado (también un cursor de decisiones) es `400`.
+- **`GET /desk/v1/inbox`** (`reader`, `human`): cuántas hay en cada cola (por aprobar, a revisar,
+  disputas y en curso) y las 5 que más llevan esperando de cada una.
+- **`GET /desk/v1/units/:id/submissions`** (`reader`, `human`): los envíos de la unidad, lo más reciente
+  primero, 100 como mucho con `more` si hay más.
+- **`approval_hash` en `GET /desk/v1/units/:id`** para `reader` y `human`: el hash que habría que
+  aprobar hoy. Un agente no lo recibe.
+- **Contrato**: `UnitView`, `UnitPage`, `Inbox` y `UnitSubmissions` en el JSON Schema, con ejemplos. La
+  tool `desk_unit` acepta la unidad con `approval_hash`.
+- 25 mutaciones nuevas (`PR1`–`PR25`) ven ponerse rojos el trigger y su reloj, la subida a v7, la columna
+  NOT NULL y su índice, el orden, el cursor y los filtros de la lista, las colas de la bandeja, los envíos
+  de una unidad, los `400` y que un agente no vea ni la lista ni el hash. `RH83` pasa a la versión 7. La
+  batería pasa a 775 mutaciones, 31 por reparto.
+
 ### Añadido — RELE-17: registro de decisiones propio (2026-12-06)
 
 - **Registro de decisiones** en el store: tabla `decisions` (store v6; un fichero v5 se sube al abrirlo)

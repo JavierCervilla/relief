@@ -2115,6 +2115,991 @@
         "next_cursor"
       ],
       "additionalProperties": false
+    },
+    "UnitView": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "relevo.desk.unit/v1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+        },
+        "repo": {
+          "type": "string",
+          "pattern": "^(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}$"
+        },
+        "base_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "unit_branch": {
+          "type": "string",
+          "pattern": "^relevo\\/units\\/U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+        },
+        "unit_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "red_test": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+            },
+            "test_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "cmd": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,40}$"
+            },
+            "failure_hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "failure_excerpt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "path",
+            "test_id",
+            "cmd",
+            "failure_hash",
+            "failure_excerpt"
+          ],
+          "additionalProperties": false
+        },
+        "spec": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            },
+            "details": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "out_of_scope": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            }
+          },
+          "required": [
+            "summary",
+            "details",
+            "out_of_scope"
+          ],
+          "additionalProperties": false
+        },
+        "allowed_paths": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9._\\-/@+*?{},[\\]]+$"
+          }
+        },
+        "protected_paths": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9._\\-/@+*?{},[\\]]+$"
+          }
+        },
+        "acceptance": {
+          "type": "object",
+          "properties": {
+            "checks": {
+              "minItems": 1,
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "adversarial": {
+              "type": "object",
+              "properties": {
+                "required": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "timebox_min": {
+                  "type": "number",
+                  "const": 30
+                }
+              },
+              "required": [
+                "required",
+                "timebox_min"
+              ],
+              "additionalProperties": false
+            },
+            "diff_budget_lines": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5000
+            }
+          },
+          "required": [
+            "checks",
+            "adversarial",
+            "diff_budget_lines"
+          ],
+          "additionalProperties": false
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "warmup",
+            "solid",
+            "hard"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "fix",
+            "feature"
+          ]
+        },
+        "deps": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+          }
+        },
+        "failed_attempts": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "lease_id": {
+                "type": "string",
+                "pattern": "^L-[0-9A-Za-z]{8,40}$"
+              },
+              "handle": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
+              },
+              "harness": {
+                "type": "string",
+                "maxLength": 100,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "out_of_time",
+                  "too_big",
+                  "test_wrong",
+                  "spec_ambiguous",
+                  "missing_dependency",
+                  "env_broken",
+                  "other",
+                  "expired",
+                  "rejected"
+                ]
+              },
+              "tried": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "suspected_cause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "best_attempt_ref": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^(?!-)[A-Za-z0-9._/-]{1,200}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "lease_id",
+              "handle",
+              "model",
+              "harness",
+              "reason",
+              "tried",
+              "suspected_cause",
+              "best_attempt_ref",
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "roadmap",
+                "issue"
+              ]
+            },
+            "ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "additionalProperties": false
+        },
+        "proposed_by": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
+            },
+            "harness": {
+              "type": "string",
+              "maxLength": 100,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(?:\\/[A-Za-z0-9._-]+)?(?:@[A-Za-z0-9._-]+)?$"
+            }
+          },
+          "required": [
+            "handle",
+            "model",
+            "harness"
+          ],
+          "additionalProperties": false
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "decision_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "approved_by": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "approved_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "approved_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "decision_ref",
+                "approved_by",
+                "approved_at",
+                "approved_hash"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credit_weight": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "approved",
+            "open",
+            "leased",
+            "submitted",
+            "accepted",
+            "merged",
+            "withdrawn",
+            "needs_review"
+          ]
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "schema",
+        "id",
+        "repo",
+        "base_sha",
+        "unit_branch",
+        "unit_commit",
+        "red_test",
+        "spec",
+        "allowed_paths",
+        "protected_paths",
+        "acceptance",
+        "level",
+        "kind",
+        "deps",
+        "failed_attempts",
+        "source",
+        "proposed_by",
+        "approval",
+        "credit_weight",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "UnitPage": {
+      "type": "object",
+      "properties": {
+        "units": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "repo": {
+                "type": "string",
+                "pattern": "^(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}$"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "warmup",
+                  "solid",
+                  "hard"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "fix",
+                  "feature"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "proposed",
+                  "approved",
+                  "open",
+                  "leased",
+                  "submitted",
+                  "accepted",
+                  "merged",
+                  "withdrawn",
+                  "needs_review"
+                ]
+              },
+              "proposed_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "state_since": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "id",
+              "summary",
+              "repo",
+              "level",
+              "kind",
+              "state",
+              "proposed_at",
+              "state_since"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "units",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "Inbox": {
+      "type": "object",
+      "properties": {
+        "proposed": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "oldest": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}$"
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "warmup",
+                      "solid",
+                      "hard"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "fix",
+                      "feature"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "approved",
+                      "open",
+                      "leased",
+                      "submitted",
+                      "accepted",
+                      "merged",
+                      "withdrawn",
+                      "needs_review"
+                    ]
+                  },
+                  "proposed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "state_since": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "id",
+                  "summary",
+                  "repo",
+                  "level",
+                  "kind",
+                  "state",
+                  "proposed_at",
+                  "state_since"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "count",
+            "oldest"
+          ],
+          "additionalProperties": false
+        },
+        "needs_review": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "oldest": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}$"
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "warmup",
+                      "solid",
+                      "hard"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "fix",
+                      "feature"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "approved",
+                      "open",
+                      "leased",
+                      "submitted",
+                      "accepted",
+                      "merged",
+                      "withdrawn",
+                      "needs_review"
+                    ]
+                  },
+                  "proposed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "state_since": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "id",
+                  "summary",
+                  "repo",
+                  "level",
+                  "kind",
+                  "state",
+                  "proposed_at",
+                  "state_since"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "count",
+            "oldest"
+          ],
+          "additionalProperties": false
+        },
+        "disputes": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "oldest": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "repro_id": {
+                    "type": "string",
+                    "pattern": "^R-[0-9a-f]{32}$"
+                  },
+                  "unit_id": {
+                    "type": "string",
+                    "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+                  },
+                  "submission_id": {
+                    "type": "string",
+                    "pattern": "^S-[0-9A-Za-z]{8,40}$"
+                  },
+                  "test_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "class": {
+                    "type": "string",
+                    "enum": [
+                      "crash",
+                      "hang",
+                      "regression",
+                      "security",
+                      "special_case",
+                      "spec"
+                    ]
+                  },
+                  "disputed_at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "repro_id",
+                  "unit_id",
+                  "submission_id",
+                  "test_id",
+                  "class",
+                  "disputed_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "count",
+            "oldest"
+          ],
+          "additionalProperties": false
+        },
+        "in_progress": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "oldest": {
+              "maxItems": 5,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+                  },
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
+                  "repo": {
+                    "type": "string",
+                    "pattern": "^(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}$"
+                  },
+                  "level": {
+                    "type": "string",
+                    "enum": [
+                      "warmup",
+                      "solid",
+                      "hard"
+                    ]
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "fix",
+                      "feature"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "proposed",
+                      "approved",
+                      "open",
+                      "leased",
+                      "submitted",
+                      "accepted",
+                      "merged",
+                      "withdrawn",
+                      "needs_review"
+                    ]
+                  },
+                  "proposed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "state_since": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  }
+                },
+                "required": [
+                  "id",
+                  "summary",
+                  "repo",
+                  "level",
+                  "kind",
+                  "state",
+                  "proposed_at",
+                  "state_since"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "count",
+            "oldest"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "proposed",
+        "needs_review",
+        "disputes",
+        "in_progress"
+      ],
+      "additionalProperties": false
+    },
+    "UnitSubmissions": {
+      "type": "object",
+      "properties": {
+        "unit_id": {
+          "type": "string",
+          "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+        },
+        "submissions": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "verdict": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "ACCEPTED",
+                      "REJECTED",
+                      "FAULT"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "lease_invalid",
+                      "not_descendant",
+                      "scope_violation",
+                      "protected_path",
+                      "red_still_red",
+                      "unstable_green",
+                      "ci_red",
+                      "gate_red",
+                      "adversarial_break",
+                      "base_red",
+                      "runner_lost",
+                      "job_cancelled",
+                      "no_test_report",
+                      "red_not_reproducible"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "steps": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": {
+                      "type": "string",
+                      "enum": [
+                        "J1",
+                        "J2",
+                        "J3",
+                        "J4",
+                        "J5",
+                        "J6"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "fail",
+                        "pending",
+                        "skipped"
+                      ]
+                    },
+                    "detail": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 600
+                    }
+                  },
+                  "required": [
+                    "step",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "head_sha": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^S-[0-9A-Za-z]{8,40}$"
+              },
+              "handle": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+              },
+              "pr_url": {
+                "type": "string",
+                "pattern": "^https:\\/\\/github\\.com\\/(?![-.])[A-Za-z0-9_.-]{1,100}\\/(?![-.])[A-Za-z0-9_.-]{1,100}\\/pull\\/[1-9]\\d{0,9}$"
+              },
+              "submitted_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "verdict",
+              "reason",
+              "steps",
+              "head_sha",
+              "id",
+              "handle",
+              "pr_url",
+              "submitted_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "unit_id",
+        "submissions",
+        "more"
+      ],
+      "additionalProperties": false
     }
   }
 }

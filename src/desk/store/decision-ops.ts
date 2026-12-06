@@ -40,15 +40,18 @@ export function encodeCursor(cursor: DecisionCursor): string {
 }
 
 const CURSOR_TEXT = /^[A-Za-z0-9_-]{1,200}$/;
-const CURSOR_BODY = /^(\d{1,15})\.(D-[0-9a-f]{32})$/;
+const DECISION_ID = /D-[0-9a-f]{32}/;
 
 /**
  * The cursor of `encodeCursor`, or null for any text it could not have made. Re-encoding must give
  * the same text back: base64url decodes loosely, and two spellings of one cursor would not be opaque.
+ * `id` is the shape of the ids it pages over: decisions by default, units for `GET /desk/v1/units`
+ * (RELE-39), so one list's cursor is refused by the other.
  */
-export function decodeCursor(text: string): DecisionCursor | null {
+export function decodeCursor(text: string, id: RegExp = DECISION_ID): DecisionCursor | null {
   if (!CURSOR_TEXT.test(text)) return null;
-  const match = CURSOR_BODY.exec(Buffer.from(text, "base64url").toString("utf8"));
+  const body = new RegExp(`^(\\d{1,15})\\.(${id.source})$`);
+  const match = body.exec(Buffer.from(text, "base64url").toString("utf8"));
   if (match === null) return null;
   const cursor = { at: Number(match[1]), id: match[2] ?? "" };
   return encodeCursor(cursor) === text ? cursor : null;

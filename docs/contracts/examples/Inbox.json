@@ -1,0 +1,38 @@
+{
+  "proposed": {
+    "count": 1,
+    "oldest": [
+      {
+        "id": "U-relief-0008",
+        "summary": "A lease with no beat for 15 minutes returns the unit to open.",
+        "repo": "javiercervilla/relief",
+        "level": "solid",
+        "kind": "fix",
+        "state": "proposed",
+        "proposed_at": "2026-12-06T08:00:00.000Z",
+        "state_since": "2026-12-06T08:00:00.000Z"
+      }
+    ]
+  },
+  "needs_review": {
+    "count": 0,
+    "oldest": []
+  },
+  "disputes": {
+    "count": 1,
+    "oldest": [
+      {
+        "repro_id": "R-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "unit_id": "U-relief-0007",
+        "submission_id": "S-4f1c9a2e7b3d5f8a",
+        "test_id": "lease > expires after 15 minutes",
+        "class": "regression",
+        "disputed_at": "2026-12-06T09:10:00.000Z"
+      }
+    ]
+  },
+  "in_progress": {
+    "count": 0,
+    "oldest": []
+  }
+}

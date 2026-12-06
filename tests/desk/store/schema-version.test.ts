@@ -199,7 +199,7 @@ describe("store schema version", () => {
     raw.exec("DROP TABLE decisions; PRAGMA user_version = 5");
     raw.close();
     const store = new SqliteDeskStore({ path, clock: () => at });
-    expect(versionOf(path)).toBe(6);
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
     expect(store.unit(seeded.id)?.approval).toEqual(seeded.approval);
     expect(store.decisions({})).toEqual({ decisions: [], next_cursor: null });
     const draft: Record<string, unknown> = { ...unitFixture(2), deps: [] };
@@ -211,6 +211,46 @@ describe("store schema version", () => {
     expect(store.decisions({}).decisions.map((d) => d.unit_id)).toEqual([proposed.unit.id]);
     store.close();
     expectDecisionsAppendOnly(path);
+  });
+
+  it("a new file has the unit times as NOT NULL columns with no default, and their index", () => {
+    const path = join(dir, "v7.db");
+    open(path).close();
+    const raw = new DatabaseSync(path);
+    const columns = raw.prepare("SELECT name, \"notnull\" AS nn, dflt_value AS d FROM pragma_table_info('units')").all();
+    const index = raw.prepare("SELECT 1 AS x FROM sqlite_master WHERE name = 'units_by_state_since'").get();
+    raw.close();
+    expect(columns).toEqual(expect.arrayContaining([{ name: "proposed_at", nn: 1, d: null }, { name: "state_since", nn: 1, d: null }]));
+    expect(index).toEqual({ x: 1 });
+  });
+
+  it("a version-6 file (before the unit times) is brought up to version 7: its units get the upgrade's instant in both", () => {
+    const path = join(dir, "v6.db");
+    const before = new SqliteDeskStore({ path, clock: () => new Date("2026-12-01T10:00:00.000Z") });
+    before.seed(unitFixture(1));
+    before.seed(unitFixture(2));
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.exec(`DROP INDEX units_by_state_since; ALTER TABLE units DROP COLUMN proposed_at;
+      ALTER TABLE units DROP COLUMN state_since; PRAGMA user_version = 6`);
+    raw.close();
+    const upgradedAt = new Date("2026-12-06T12:00:00.000Z");
+    const store = new SqliteDeskStore({ path, clock: () => upgradedAt });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    const at = upgradedAt.toISOString();
+    expect(store.units({}).units.map((u) => [u.id, u.proposed_at, u.state_since])).toEqual([
+      ["U-relief-0002", at, at],
+      ["U-relief-0001", at, at],
+    ]);
+    const later = new Date("2026-12-06T12:05:00.000Z");
+    store.close();
+    const moved = new SqliteDeskStore({ path, clock: () => later });
+    expect(moved.withdraw("U-relief-0001")).toBe(true);
+    expect(moved.units({ state: "withdrawn" }).units[0]).toMatchObject({ proposed_at: at, state_since: later.toISOString() });
+    moved.close();
+    const check = new DatabaseSync(path);
+    expect(check.prepare("SELECT 1 AS x FROM sqlite_master WHERE name = 'units_by_state_since'").get()).toEqual({ x: 1 });
+    check.close();
   });
 
   it("a store from a newer desk is refused", () => {

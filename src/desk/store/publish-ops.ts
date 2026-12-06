@@ -23,15 +23,12 @@ export interface CheckedPublisher {
 
 const MAX_SEQ = 999_999;
 
-export function insertUnit(db: DatabaseSync, unit: Unit): void {
-  db.prepare("INSERT INTO units (id, repo, level, kind, state, body) VALUES (?, ?, ?, ?, ?, ?)").run(
-    unit.id,
-    unit.repo,
-    unit.level,
-    unit.kind,
-    unit.state,
-    JSON.stringify(unit),
-  );
+/** A new unit enters at `now` (epoch ms, the store's clock): its `proposed_at` and `state_since`. */
+export function insertUnit(db: DatabaseSync, unit: Unit, now: number): void {
+  db.prepare(
+    `INSERT INTO units (id, repo, level, kind, state, body, proposed_at, state_since)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(unit.id, unit.repo, unit.level, unit.kind, unit.state, JSON.stringify(unit), now, now);
 }
 
 /** I11: units of the repo waiting for a human (repos compare case-insensitively, as on GitHub). */
@@ -66,7 +63,7 @@ function issuePath(error: { issues: Array<{ path: PropertyKey[]; code: string }>
   return issue === undefined ? "unknown" : `${issue.path.map(String).join(".")}: ${issue.code}`;
 }
 
-export function proposeUnit(db: DatabaseSync, draft: UnitDraft, maxPending: number): ProposeResult {
+export function proposeUnit(db: DatabaseSync, draft: UnitDraft, maxPending: number, now: number): ProposeResult {
   if (pendingCount(db, draft.repo) >= maxPending) return { error: "queue_full" };
   const id = nextUnitId(db, draft.repo);
   const parsed = UnitSchema.safeParse({
@@ -80,7 +77,7 @@ export function proposeUnit(db: DatabaseSync, draft: UnitDraft, maxPending: numb
     state: "proposed",
   });
   if (!parsed.success) return { error: "invalid_unit", detail: issuePath(parsed.error) };
-  insertUnit(db, parsed.data);
+  insertUnit(db, parsed.data, now);
   return { unit: parsed.data, approvedHash: approvalHash(parsed.data) };
 }
 

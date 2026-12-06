@@ -23,7 +23,7 @@ import {
   SubmissionResponseSchema,
   SubmitRequestSchema,
 } from "../protocol.js";
-import { UnitSchema, type Unit } from "../unit.js";
+import { UnitSchema, UnitStateSchema, type Unit } from "../unit.js";
 import type {
   AdversarialPending,
   AdversarialTarget,
@@ -34,6 +34,7 @@ import type {
   DeliverInput,
   DeliverResult,
   DeskStore,
+  Inbox,
   Judgement,
   NextInput,
   NextResponse,
@@ -50,6 +51,9 @@ import type {
   SubmitInput,
   SubmitResult,
   UnitDraft,
+  UnitPage,
+  UnitQuery,
+  UnitSubmissions,
 } from "./desk-store.js";
 import {
   adversarialPendingOp,
@@ -64,8 +68,9 @@ import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
-import { openDeskDb } from "./sqlite-schema.js";
+import { openDeskDb, setTxClock } from "./sqlite-schema.js";
 import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
+import { inboxOp, unitsPage, unitSubmissionsOp } from "./unit-list-ops.js";
 import { pendingVerdictsOp, recordVerdictOp } from "./verdict-ops.js";
 
 export interface SqliteDeskStoreOptions {
@@ -82,6 +87,7 @@ const PublisherSchema = DecisionSchema.pick({ by: true, sub: true, note: true })
   .extend({ approved_hash: Sha256Hex, note: DecisionSchema.shape.note.optional() })
   .strict();
 const DecisionCursorSchema = z.object({ at: z.int().min(0), id: DecisionIdSchema }).strict();
+const UnitCursorSchema = z.object({ at: z.int().min(0), id: UnitIdSchema }).strict();
 /** `D-` and 32 lowercase hex: 128 random bits, so two decisions never share an id. */
 const newDecisionId = (): string => `D-${randomBytes(16).toString("hex")}`;
 const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true });
@@ -122,6 +128,7 @@ export class SqliteDeskStore implements DeskStore {
     this.#db.exec("BEGIN IMMEDIATE");
     try {
       const now = this.#clock().getTime();
+      setTxClock(this.#db, now);
       expireLapsed(this.#db, now);
       promoteReady(this.#db);
       const result = fn(now);
@@ -139,8 +146,8 @@ export class SqliteDeskStore implements DeskStore {
 
   seed(input: unknown): Unit {
     const unit = UnitSchema.parse(input);
-    return this.#tx(() => {
-      insertUnit(this.#db, unit);
+    return this.#tx((now) => {
+      insertUnit(this.#db, unit, now);
       return unit;
     });
   }
@@ -152,7 +159,7 @@ export class SqliteDeskStore implements DeskStore {
 
   propose(draft: UnitDraft, maxPending: number): ProposeResult {
     if (!Number.isInteger(maxPending) || maxPending < 1) throw new RangeError("maxPending");
-    return this.#tx(() => proposeUnit(this.#db, draft, maxPending));
+    return this.#tx((now) => proposeUnit(this.#db, draft, maxPending, now));
   }
 
   publish(unitId: string, publisher: Publisher): PublishResult {
@@ -169,6 +176,24 @@ export class SqliteDeskStore implements DeskStore {
       cursor: query.cursor === undefined ? undefined : DecisionCursorSchema.parse(query.cursor),
     };
     return this.#tx(() => decisionsPage(this.#db, checked));
+  }
+
+  units(query: UnitQuery): UnitPage {
+    const checked: UnitQuery = {
+      state: query.state === undefined ? undefined : UnitStateSchema.parse(query.state),
+      repo: query.repo === undefined ? undefined : RepoSchema.parse(query.repo),
+      cursor: query.cursor === undefined ? undefined : UnitCursorSchema.parse(query.cursor),
+    };
+    return this.#tx(() => unitsPage(this.#db, checked));
+  }
+
+  inbox(): Inbox {
+    return this.#tx(() => inboxOp(this.#db));
+  }
+
+  unitSubmissions(unitId: string): UnitSubmissions | null {
+    const id = UnitIdSchema.parse(unitId);
+    return this.#tx(() => unitSubmissionsOp(this.#db, id));
   }
 
   unit(id: string): Unit | null {

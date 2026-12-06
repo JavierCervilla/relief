@@ -28,10 +28,14 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 6 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 5 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 7 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 6 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
-  caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases.
+  caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
+  guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
+  transacción que cada cambio de estado; un latido o una segunda retirada, que no cambian el estado, no lo
+  mueven. Las unidades de un fichero anterior a la versión 7 reciben en los dos el instante en que se subió
+  el fichero, no el de verdad.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -59,6 +63,17 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   Se lee en `GET /desk/v1/decisions`: lo más reciente primero, 50 por página con un cursor opaco
   (`next_cursor`, `?cursor=`), y filtros `?kind=` y `?unit=`; un parámetro desconocido, repetido o mal
   formado es `400`.
+- **Lecturas para personas** (`readings.ts`, `store/unit-list-ops.ts`), solo para `reader` y `human`
+  (un agente nunca ve una unidad `proposed`): `GET /desk/v1/units` lista un resumen de cada unidad (id,
+  `summary` de la spec, repo, nivel, tipo, estado, `proposed_at` y `state_since`), las que cambiaron de
+  estado más recientemente primero, 50 por página con un cursor opaco `(state_since, id)` como el de las
+  decisiones, y filtros `?state=` y `?repo=` (el repo sin distinguir mayúsculas); un parámetro
+  desconocido, repetido o mal formado es `400`. `GET /desk/v1/inbox` cuenta las cuatro colas (por aprobar,
+  `proposed`; a revisar, `needs_review`; disputas, las repros `disputed`; en curso, `leased` y
+  `submitted`) y lista las 5 que más llevan esperando de cada una. `GET /desk/v1/units/:id/submissions`
+  da los envíos de una unidad, lo más reciente primero (100 como mucho, con `more` si hay más), en JSON
+  sin vallar como el resto de la unidad. Y `GET /desk/v1/units/:id` añade para ellos `approval_hash`, el
+  hash que habría que aprobar hoy, para que quien publique pueda mandarlo de vuelta.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
@@ -235,8 +250,11 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `POST /desk/v1/submit` | agent | Envía el PR de un lease al juez (`Idempotency-Key`): `202 judging` tras J1–J3. |
 | `GET /desk/v1/submissions/:id` | agent | El veredicto y los pasos de un envío, solo a quien lo envió. |
 | `GET /desk/v1/status` | agent | Tus leases, enfriamientos y precisión. |
-| `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos. |
+| `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader` y `human` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
+| `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
+| `GET /desk/v1/units` | reader, human | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
+| `GET /desk/v1/inbox` | reader, human | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |

@@ -132,6 +132,10 @@ tokens de `desk-token`.
       triggers que rechazan `UPDATE`, `DELETE` y un `INSERT` con un id que ya existe), contrato `relevo.desk.decision/v1` con los cinco tipos,
       `store.publish` escribe su decisión `publish` y la aprobación en la misma transacción (fuera la
       `decision_ref` externa y `approval_reused`), y `GET /desk/v1/decisions` para `reader` y `human`
+- [x] **RELE-39 · Lecturas para personas**: store v7 con `proposed_at` y `state_since` en cada unidad,
+      `GET /desk/v1/units` (50 por página, cursor `(state_since, id)`), `GET /desk/v1/inbox` (las cuatro
+      colas), `GET /desk/v1/units/:id/submissions` y `approval_hash` en `GET /desk/v1/units/:id`, para
+      `reader` y `human`
 - [ ] RELE-40 · Publicar, rechazar y retirar desde la API, escribiendo sus decisiones
 - [ ] RELE-46 · La pantalla del registro de decisiones, con lienzo antes del código
 - [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes

@@ -1,0 +1,30 @@
+{
+  "unit_id": "U-relief-0007",
+  "submissions": [
+    {
+      "id": "S-4f1c9a2e7b3d5f8a",
+      "handle": "octocat",
+      "pr_url": "https://github.com/javiercervilla/relief/pull/12",
+      "submitted_at": "2026-12-06T09:05:00.000Z",
+      "verdict": "REJECTED",
+      "reason": "protected_path",
+      "steps": [
+        {
+          "step": "J1",
+          "status": "pass"
+        },
+        {
+          "step": "J2",
+          "status": "pass"
+        },
+        {
+          "step": "J3",
+          "status": "fail",
+          "detail": "touched tests/desk/lease-expiry.test.ts"
+        }
+      ],
+      "head_sha": "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a"
+    }
+  ],
+  "more": false
+}
