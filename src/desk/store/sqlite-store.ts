@@ -4,14 +4,17 @@
  * reading an open unit and both leasing it (I3). Lazy expiry (I5) runs first inside each one.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
-import { HandleSchema, RepoSchema, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
+import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
+  DecisionIdSchema,
+  DecisionKindSchema,
+  DecisionSchema,
   JudgeStepSchema,
   LeaseRefSchema,
   NextRequestSchema,
@@ -26,6 +29,8 @@ import type {
   AdversarialTarget,
   AgentIdentity,
   BeatResult,
+  DecisionPage,
+  DecisionQuery,
   DeliverInput,
   DeliverResult,
   DeskStore,
@@ -35,6 +40,7 @@ import type {
   PendingAdversarial,
   PendingVerdict,
   ProposeResult,
+  Publisher,
   PublishResult,
   ReleaseRequest,
   ReleaseResult,
@@ -52,6 +58,7 @@ import {
   pendingAdversarialOp,
   recordAdversarialOp,
 } from "./adversarial-ops.js";
+import { decisionsPage } from "./decision-ops.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
@@ -70,6 +77,13 @@ export interface SqliteDeskStoreOptions {
 }
 
 const IdempotencyKeySchema = z.string().min(1).max(200);
+/** Who publishes, as the decision record will carry it (`DecisionSchema`). */
+const PublisherSchema = DecisionSchema.pick({ by: true, sub: true, note: true })
+  .extend({ approved_hash: Sha256Hex, note: DecisionSchema.shape.note.optional() })
+  .strict();
+const DecisionCursorSchema = z.object({ at: z.int().min(0), id: DecisionIdSchema }).strict();
+/** `D-` and 32 lowercase hex: 128 random bits, so two decisions never share an id. */
+const newDecisionId = (): string => `D-${randomBytes(16).toString("hex")}`;
 const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true });
 const iso = (ms: number): string => new Date(ms).toISOString();
 /** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
@@ -141,9 +155,20 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx(() => proposeUnit(this.#db, draft, maxPending));
   }
 
-  publish(unitId: string, approval: unknown): PublishResult {
+  publish(unitId: string, publisher: Publisher): PublishResult {
     const id = UnitIdSchema.parse(unitId);
-    return this.#tx((now) => publishUnit(this.#db, id, approval, now));
+    const checked = PublisherSchema.parse(publisher);
+    const decision = { ...checked, by: checked.by.toLowerCase(), note: checked.note ?? null, id: newDecisionId() };
+    return this.#tx((now) => publishUnit(this.#db, id, decision, now));
+  }
+
+  decisions(query: DecisionQuery): DecisionPage {
+    const checked: DecisionQuery = {
+      kind: query.kind === undefined ? undefined : DecisionKindSchema.parse(query.kind),
+      unit: query.unit === undefined ? undefined : UnitIdSchema.parse(query.unit),
+      cursor: query.cursor === undefined ? undefined : DecisionCursorSchema.parse(query.cursor),
+    };
+    return this.#tx(() => decisionsPage(this.#db, checked));
   }
 
   unit(id: string): Unit | null {

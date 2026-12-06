@@ -1,15 +1,25 @@
 /**
  * `propose` and `publish` (design doc RELE-4 §2, §5): how a unit enters the desk and how it starts
- * circulating. A unit enters `proposed` and unapproved; only an approval carrying the unit's current
+ * circulating. A unit enters `proposed` and unapproved; only a person who saw the unit's current
  * hash (I2) moves it on, to `approved`, and to `open` once every dep is `merged` (I1).
  */
 
 import type { DatabaseSync } from "node:sqlite";
 
 import { approvalHash } from "../approval-hash.js";
-import { ApprovalSchema, CREDIT_WEIGHT, UnitSchema, type Unit } from "../unit.js";
+import { CREDIT_WEIGHT, UnitSchema, type Unit } from "../unit.js";
+import { insertDecision } from "./decision-ops.js";
 import type { ProposeResult, PublishResult, UnitDraft } from "./desk-store.js";
 import { readUnit, unitState } from "./lease-rows.js";
+
+/** A publisher already checked against the contract, with the id of the decision it will write. */
+export interface CheckedPublisher {
+  id: string;
+  by: string;
+  sub: string;
+  approved_hash: string;
+  note: string | null;
+}
 
 const MAX_SEQ = 999_999;
 
@@ -84,26 +94,22 @@ export function promoteReady(db: DatabaseSync): void {
   ).run();
 }
 
-function decisionUsed(db: DatabaseSync, decisionRef: string): boolean {
-  return db.prepare("SELECT 1 AS x FROM publications WHERE decision_ref = ?").get(decisionRef) !== undefined;
-}
-
-export function publishUnit(db: DatabaseSync, unitId: string, approval: unknown, now: number): PublishResult {
-  const checked = ApprovalSchema.parse(approval);
+/**
+ * Publishes as `publisher`: the `publish` decision first, then the unit's approval pointing at it,
+ * in the caller's transaction, so a failure between them leaves neither. A refused publish writes
+ * nothing. `approved_at` is the store's clock, never a date from outside.
+ */
+export function publishUnit(db: DatabaseSync, unitId: string, publisher: CheckedPublisher, now: number): PublishResult {
   const unit = readUnit(db, unitId);
   if (unit === null) return { error: "not_found" };
   if (unit.state !== "proposed") return { error: "not_proposed" };
-  if (checked.approved_hash !== approvalHash(unit)) return { error: "hash_mismatch" };
-  if (Date.parse(checked.approved_at) > now) return { error: "approval_in_future" };
-  if (decisionUsed(db, checked.decision_ref)) return { error: "approval_reused" };
-  const approved = UnitSchema.parse({ ...unit, approval: checked, state: "approved" });
+  if (publisher.approved_hash !== approvalHash(unit)) return { error: "hash_mismatch" };
+  const { id, by, sub, approved_hash, note } = publisher;
+  const decision = { id, kind: "publish" as const, unit_id: unitId, repro_id: null, reason: null, at: now };
+  insertDecision(db, { ...decision, by, sub, note, approved_hash });
+  const approval = { decision_ref: id, approved_by: by, approved_at: new Date(now).toISOString(), approved_hash };
+  const approved = UnitSchema.parse({ ...unit, approval, state: "approved" });
   db.prepare("UPDATE units SET state = 'approved', body = ? WHERE id = ?").run(JSON.stringify(approved), unitId);
-  db.prepare("INSERT INTO publications (decision_ref, unit_id, approved_hash, at) VALUES (?, ?, ?, ?)").run(
-    checked.decision_ref,
-    unitId,
-    checked.approved_hash,
-    now,
-  );
   promoteReady(db);
   return { published: true, state: unitState(db, unitId) === "open" ? "open" : "approved" };
 }

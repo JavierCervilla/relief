@@ -62,7 +62,7 @@ function overBudget(who: Caller, limiters: DeskLimiters, nowMs: number): Reply |
 }
 
 /** Everything before the body: who is calling, whether they may, and their context headers. */
-function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: DeskHttpDeps, limiters: DeskLimiters): Gate {
+function admit(req: IncomingMessage, route: TokenRoute, target: Target, deps: DeskHttpDeps, limiters: DeskLimiters): Gate {
   const login = deps.login ?? null;
   const who = caller(req.headersDistinct, deps.tokens, login);
   if (who === null) return { ok: false, reply: failure("unauthorized", "a valid bearer token is required") };
@@ -82,7 +82,8 @@ function admit(req: IncomingMessage, route: TokenRoute, param: string, deps: Des
   }
   const judge = deps.judge ?? null;
   const headers = req.headersDistinct;
-  const ctx = { store: deps.store, login, join: deps.join, judge, who, agent, headers, body: undefined, param };
+  const { param, query } = target;
+  const ctx = { store: deps.store, login, join: deps.join, judge, who, agent, headers, body: undefined, param, query };
   return { ok: true, ctx };
 }
 
@@ -114,19 +115,25 @@ async function withBody(req: IncomingMessage, route: TokenRoute, ctx: HandlerCon
   return route.run({ ...ctx, body: body.data });
 }
 
-/** The path of the request target, or null when it does not parse (`//[/x`, `//desk:99999/x`). */
-function pathOf(target: string): string | null {
+/** The `:id` of the route and the query string of the request target. */
+interface Target {
+  param: string;
+  query: URLSearchParams;
+}
+
+/** The request target, or null when it does not parse (`//[/x`, `//desk:99999/x`). */
+function urlOf(target: string): URL | null {
   try {
-    return new URL(target, "http://desk.invalid").pathname;
+    return new URL(target, "http://desk.invalid");
   } catch {
     return null;
   }
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpDeps, limiters: DeskLimiters) {
-  const pathname = pathOf(req.url ?? "/");
-  if (pathname === null) return send(res, failure("bad_request", "malformed request target"));
-  const match = matchRoute(req.method ?? "", pathname);
+  const url = urlOf(req.url ?? "/");
+  if (url === null) return send(res, failure("bad_request", "malformed request target"));
+  const match = matchRoute(req.method ?? "", url.pathname);
   if (match === null) return send(res, failure("not_found", "no such endpoint"));
   const { route } = match;
   // Without login configured, the session routes do not exist (RELE-38).
@@ -135,7 +142,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpD
     return send(res, deps.login === undefined ? absent : await loginGate(req, route, deps.login, deps, limiters));
   }
   if (route.sessionOnly === true && deps.login === undefined) return send(res, absent);
-  const gate = admit(req, route, match.param, deps, limiters);
+  const gate = admit(req, route, { param: match.param, query: url.searchParams }, deps, limiters);
   if (!gate.ok) return send(res, gate.reply);
   return send(res, await withBody(req, route, gate.ctx));
 }

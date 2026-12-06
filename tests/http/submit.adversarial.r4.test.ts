@@ -119,13 +119,8 @@ describe("A9 a judging unit must not reach another agent", () => {
       expect(refused.body.message).toBe("a submission of this lease is being judged: wait for its verdict");
       expect(state()).toBe("submitted");
       const unit = UnitSchema.parse(desk.store.unit(U1));
-      const approval = {
-        decision_ref: "cmx0000000000000000000099",
-        approved_by: "human-session",
-        approved_at: "2026-12-01T09:00:00.000Z",
-        approved_hash: approvalHash(unit),
-      };
-      expect(desk.store.publish(U1, approval)).toEqual({ error: "not_proposed" });
+      const publisher = { by: "maintainer", sub: "user_01A", approved_hash: approvalHash(unit) };
+      expect(desk.store.publish(U1, publisher)).toEqual({ error: "not_proposed" });
       expect(await bobsUnits()).not.toContain(U1);
     },
   );

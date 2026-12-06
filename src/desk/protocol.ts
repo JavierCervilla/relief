@@ -294,6 +294,54 @@ export const ProposalResponseSchema = z
   .object({ id: UnitIdSchema, state: z.literal("proposed"), checks: z.array(untrustedLine(200)).max(30) })
   .strict();
 
+/** A person's `sub` at the OAuth issuer (RELE-38): printable ASCII, no spaces. */
+export const PersonSubSchema = z.string().regex(/^[\x21-\x7e]{1,255}$/);
+
+/** The contract of one entry of the desk's decision record (RELE-17). */
+export const DECISION_SCHEMA = "relevo.desk.decision/v1";
+/** The most decisions one page of `GET /desk/v1/decisions` carries. */
+export const MAX_DECISIONS_PAGE = 50;
+/** The longest note a person can leave on a decision. */
+export const MAX_DECISION_NOTE = 2 * KIB;
+
+/**
+ * Every kind a person can decide, declared whole from v1 so a reader does not break when the next
+ * ones are written: `publish` (today), `reject` and `withdraw` (RELE-40), `sustain` and `dismiss`
+ * of a disputed repro (RELE-30).
+ */
+export const DecisionKindSchema = z.enum(["publish", "reject", "withdraw", "sustain", "dismiss"]);
+export const DecisionIdSchema = z.string().regex(/^D-[0-9a-f]{32}$/, "D-<32 hex>");
+export const ReproIdSchema = z.string().regex(/^R-[0-9a-f]{32}$/, "R-<32 hex>");
+
+/**
+ * One decision a person made, as the desk wrote it: never changed afterwards. `repro_id` is set only
+ * on a dispute's decision; `reason` is a closed code of the kind that has one, and no kind written
+ * today has one, so it is null; `approved_hash` is the unit's hash the person saw.
+ */
+export const DecisionSchema = z
+  .object({
+    schema: z.literal(DECISION_SCHEMA),
+    id: DecisionIdSchema,
+    kind: DecisionKindSchema,
+    unit_id: UnitIdSchema,
+    repro_id: ReproIdSchema.nullable(),
+    by: HandleSchema,
+    sub: PersonSubSchema,
+    note: untrustedBlock(MAX_DECISION_NOTE).nullable(),
+    reason: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "a reason code").nullable(),
+    approved_hash: Sha256Hex.nullable(),
+    at: Timestamp,
+  })
+  .strict();
+
+/** `GET /desk/v1/decisions`: newest first; `next_cursor` reads the next page, null on the last. */
+export const DecisionPageSchema = z
+  .object({
+    decisions: z.array(DecisionSchema).max(MAX_DECISIONS_PAGE),
+    next_cursor: z.string().min(1).max(200).nullable(),
+  })
+  .strict();
+
 export const ErrorCodeSchema = z.enum([
   "bad_request",
   "unauthorized",
@@ -314,7 +362,7 @@ export const ErrorResponseSchema = z
     retry_after_s: z.int().min(0).max(86_400).optional(),
     lease: LeaseSchema.optional(),
     /** The person's `sub`, for them to give to whoever runs the desk (RELE-38). */
-    sub: z.string().regex(/^[\x21-\x7e]{1,255}$/).optional(),
+    sub: PersonSubSchema.optional(),
   })
   .strict()
   .refine((e) => (e.error === "already_yours") === (e.lease !== undefined), {

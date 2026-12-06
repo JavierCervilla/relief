@@ -118,7 +118,10 @@ export const SourceSchema = z
 
 export const ApprovalSchema = z
   .object({
-    /** Id of the `desk_unit_publish` instance in the decision ledger where a person approved the unit. */
+    /**
+     * The `D-` id of the desk's `publish` decision (RELE-17). Left open on purpose: units published
+     * before version 6 of the store carry the id of an outside ledger, and they must still parse.
+     */
     decision_ref: untrustedLine(200),
     approved_by: untrustedLine(100),
     approved_at: Timestamp,

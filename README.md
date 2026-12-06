@@ -28,9 +28,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 5 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 4 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
-  de repros, los tokens y las sesiones de personas, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
+- **El store SQLite** (`store/`), en la versión 6 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 5 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+  de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
@@ -45,6 +45,17 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   `repo` y `base_sha`. Cambiar cualquiera de ellos cambia el hash, y publicar exige el hash actual. Quedan
   fuera `schema`, `state`, `failed_attempts`, `approval`, `source`, `proposed_by`, `unit_branch` y
   `credit_weight`, y también el trinquete de repros: guardar una repro no devuelve la unidad a `proposed`.
+- **El registro de decisiones** (`store/decision-ops.ts`, contrato `relevo.desk.decision/v1`): cada
+  decisión de una persona queda escrita una vez, con su id `D-<32 hex>` aleatorio, su tipo, la unidad,
+  quién la tomó (handle y `sub`), su nota (2 KiB como mucho), el hash que vio y la hora del desk. La
+  tabla solo admite añadir: dos triggers del esquema rechazan cualquier `UPDATE` o `DELETE`. El contrato
+  declara los cinco tipos (`publish`, `reject`, `withdraw`, `sustain`, `dismiss`), pero **hoy solo se
+  escribe `publish`**, y solo desde código: `store.publish` recibe quién publica y, en la misma
+  transacción, escribe la decisión y la aprobación de la unidad, cuyo `decision_ref` es esa `D-`. No hay
+  ruta que publique. Las unidades aprobadas antes de la versión 6 conservan su `decision_ref` antiguo.
+  Se lee en `GET /desk/v1/decisions`: lo más reciente primero, 50 por página con un cursor opaco
+  (`next_cursor`, `?cursor=`), y filtros `?kind=` y `?unit=`; un parámetro desconocido, repetido o mal
+  formado es `400`.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
@@ -112,9 +123,10 @@ no cambia la respuesta: el esquema lo rechaza igual).
   /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`) y las repros guardadas visibles para
   el agente. Hasta entonces una disputa retiene la unidad en `submitted`, y solo la sacan un head nuevo en el PR
   (`REJECTED lease_invalid`) o retirar la unidad desde el store; el scope `human` hoy lee lo mismo que `reader`.
-- **El registro de decisiones y la aprobación por una persona**: publicar al aprobar, registrar el merge
-  al aceptar y comentar el veredicto en el PR (RELE-17). Hoy la aprobación solo existe como dato que el
-  store comprueba.
+- **Publicar, rechazar y retirar unidades desde la API** (RELE-40): hoy una unidad solo se publica por
+  código (`store.publish`, que ya escribe su decisión `publish`), y `reject` y `withdraw` no los escribe
+  nadie. Las decisiones sobre disputas (`sustain` y `dismiss`) llegan con RELE-30, y la pantalla del
+  registro con RELE-46. El comentario del veredicto en el PR tampoco existe.
 - **La interfaz propia de relief**: aprobar o rechazar unidades, resolver disputas, ver el registro de
   decisiones y una página pública que explique Relevo. Llega después de este README, con su lienzo de
   diseño validado antes del código.
@@ -222,6 +234,7 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/status` | agent | Tus leases, enfriamientos y precisión. |
 | `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
+| `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 | `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |

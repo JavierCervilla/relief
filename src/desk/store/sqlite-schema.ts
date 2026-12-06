@@ -55,8 +55,9 @@ CREATE TABLE IF NOT EXISTS handles (
   streak INTEGER NOT NULL,
   cooldown_until INTEGER
 ) STRICT;
--- I1/I2: every ledger decision that published a unit. One decision publishes once: an approval
--- that already served (say, before an I12 release sent the unit back) never publishes again.
+-- I1/I2: every external ledger decision that published a unit, up to version 5. Since version 6
+-- (RELE-17) a publish is a row of decisions and nothing writes here; the table stays for the
+-- publications a version-5 file already holds.
 CREATE TABLE IF NOT EXISTS publications (
   decision_ref TEXT PRIMARY KEY,
   unit_id TEXT NOT NULL REFERENCES units(id),
@@ -138,6 +139,28 @@ CREATE TABLE IF NOT EXISTS session_revocations (
   handle TEXT PRIMARY KEY,
   revoked_at INTEGER NOT NULL
 ) STRICT;
+-- The desk's decision record (RELE-17): one row per decision a person made, written once. by is the
+-- person's handle (lower case) and sub their id at the issuer; note is their free text; reason a
+-- closed code of the kinds that have one; repro_id is set only on a dispute's decision. The two
+-- triggers make the table append-only whatever the code does: a decision is history, not state.
+CREATE TABLE IF NOT EXISTS decisions (
+  id TEXT PRIMARY KEY CHECK (length(id) = 34 AND id GLOB 'D-*' AND substr(id, 3) NOT GLOB '*[^0-9a-f]*'),
+  kind TEXT NOT NULL CHECK (kind IN ('publish', 'reject', 'withdraw', 'sustain', 'dismiss')),
+  unit_id TEXT NOT NULL REFERENCES units(id),
+  repro_id TEXT REFERENCES repros(id),
+  "by" TEXT NOT NULL,
+  sub TEXT NOT NULL,
+  note TEXT,
+  reason TEXT,
+  approved_hash TEXT,
+  at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS decisions_by_at ON decisions(at, id);
+CREATE INDEX IF NOT EXISTS decisions_by_unit ON decisions(unit_id, at, id);
+CREATE TRIGGER IF NOT EXISTS decisions_no_update BEFORE UPDATE ON decisions
+BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS decisions_no_delete BEFORE DELETE ON decisions
+BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -158,14 +181,15 @@ CREATE VIEW unit_cooldowns AS
  * `submissions.j6_since`, `repro_deliveries`, `repros` and the `adversary` token scope (`V3_TO_V4`:
  * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). Version 5 (RELE-38) adds
  * `sessions` and `session_revocations`, and nothing else, so a version-4 file is brought up to 5 by
- * their `CREATE`. A file
+ * their `CREATE`. Version 6 (RELE-17) adds `decisions` and its triggers, and nothing else, so a
+ * version-5 file is brought up to 6 the same way. A file
  * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 5;
+export const DESK_SCHEMA_VERSION = 6;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 5";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 6";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;

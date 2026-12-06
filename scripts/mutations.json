@@ -715,9 +715,9 @@
   },
   {
     "id": "RI19",
-    "what": "I2 — publish does not compare the approval with the current hash",
+    "what": "I2 — publish does not compare the hash the person saw with the current one",
     "file": "src/desk/store/publish-ops.ts",
-    "from": "  if (checked.approved_hash !== approvalHash(unit)) return",
+    "from": "  if (publisher.approved_hash !== approvalHash(unit)) return",
     "to": "  if (false as boolean) return"
   },
   {
@@ -848,10 +848,10 @@
   },
   {
     "id": "RI38",
-    "what": "I1 — a ledger decision that already published may publish again",
+    "what": "RELE-17 — publish writes no decision: the approval points at nothing",
     "file": "src/desk/store/publish-ops.ts",
-    "from": "  if (decisionUsed(db, checked.decision_ref)) return",
-    "to": "  if (false as boolean) return"
+    "from": "  insertDecision(db, { ...decision, by, sub, note, approved_hash });",
+    "to": "  void decision;"
   },
   {
     "id": "RI39",
@@ -925,10 +925,10 @@
   },
   {
     "id": "RI49",
-    "what": "publish — an approval dated after now publishes",
+    "what": "RELE-17 — approved_at is not the store clock",
     "file": "src/desk/store/publish-ops.ts",
-    "from": "  if (Date.parse(checked.approved_at) > now) return",
-    "to": "  if (false as boolean) return"
+    "from": "approved_at: new Date(now).toISOString()",
+    "to": "approved_at: \"2026-01-01T00:00:00.000Z\""
   },
   {
     "id": "RI50",
@@ -1403,8 +1403,8 @@
     "id": "RH29",
     "what": "RELE-9 H1 — a malformed request target is a 500 again",
     "file": "src/http/server.ts",
-    "from": "if (pathname === null) return send(res, failure(\"bad_request\", \"malformed request target\"));",
-    "to": "if (pathname === null) throw new Error(\"malformed request target\");"
+    "from": "if (url === null) return send(res, failure(\"bad_request\", \"malformed request target\"));",
+    "to": "if (url === null) throw new Error(\"malformed request target\");"
   },
   {
     "id": "RH30",
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 5\"",
-    "to": "\"PRAGMA user_version = 6\""
+    "from": "\"PRAGMA user_version = 6\"",
+    "to": "\"PRAGMA user_version = 7\""
   },
   {
     "id": "RH84",
@@ -5073,5 +5073,180 @@
     "file": "src/http/config.ts",
     "from": "if (!login.ok) return login;",
     "to": ""
+  },
+  {
+    "id": "DC1",
+    "what": "RELE-17 — the approval does not point at the decision it wrote",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "decision_ref: id,",
+    "to": "decision_ref: `D-${\"0\".repeat(32)}`,"
+  },
+  {
+    "id": "DC2",
+    "what": "RELE-17 — the decision keeps the handle as typed, not lower case",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "by: checked.by.toLowerCase()",
+    "to": "by: checked.by"
+  },
+  {
+    "id": "DC3",
+    "what": "RELE-17 — the person's note is dropped",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "note: checked.note ?? null",
+    "to": "note: null"
+  },
+  {
+    "id": "DC4",
+    "what": "RELE-17 — the schema lets a decision be updated",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "decisions_no_update BEFORE UPDATE ON decisions",
+    "to": "decisions_no_update BEFORE UPDATE ON decisions WHEN 0"
+  },
+  {
+    "id": "DC5",
+    "what": "RELE-17 — the schema lets a decision be deleted",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "decisions_no_delete BEFORE DELETE ON decisions",
+    "to": "decisions_no_delete BEFORE DELETE ON decisions WHEN 0"
+  },
+  {
+    "id": "DC6",
+    "what": "RELE-17 — the schema takes a kind outside the contract",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "kind TEXT NOT NULL CHECK (kind IN ('publish', 'reject', 'withdraw', 'sustain', 'dismiss')),",
+    "to": "kind TEXT NOT NULL,"
+  },
+  {
+    "id": "DC7",
+    "what": "RELE-17 — the schema takes an id of any length",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "CHECK (length(id) = 34 AND ",
+    "to": "CHECK ("
+  },
+  {
+    "id": "DC8",
+    "what": "RELE-17 — the schema takes an id with upper-case hex",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": " AND substr(id, 3) NOT GLOB '*[^0-9a-f]*'",
+    "to": ""
+  },
+  {
+    "id": "DC9",
+    "what": "RELE-17 — the record is read oldest first",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "ORDER BY at DESC, id DESC",
+    "to": "ORDER BY at ASC, id ASC"
+  },
+  {
+    "id": "DC10",
+    "what": "RELE-17 — the cursor ignores the id: decisions sharing a millisecond are skipped",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "(at, id) < ($at, $id)",
+    "to": "at < $at"
+  },
+  {
+    "id": "DC11",
+    "what": "RELE-17 — the kind filter is ignored",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "($kind IS NULL OR kind = $kind)",
+    "to": "($kind IS NULL OR 1)"
+  },
+  {
+    "id": "DC12",
+    "what": "RELE-17 — the unit filter is ignored",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "($unit IS NULL OR unit_id = $unit)",
+    "to": "($unit IS NULL OR 1)"
+  },
+  {
+    "id": "DC13",
+    "what": "RELE-17 — no row past the page is read: a next page is never announced",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "limit: MAX_DECISIONS_PAGE + 1,",
+    "to": "limit: MAX_DECISIONS_PAGE,"
+  },
+  {
+    "id": "DC14",
+    "what": "RELE-17 — the next cursor starts after the first decision of the page, not the last",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "next_cursor: more ? encodeCursor(last) : null",
+    "to": "next_cursor: more ? encodeCursor(decisions[0] ?? last) : null"
+  },
+  {
+    "id": "DC15",
+    "what": "RELE-17 — a full page of exactly 50 announces an empty next page",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "rows.length > MAX_DECISIONS_PAGE",
+    "to": "rows.length >= MAX_DECISIONS_PAGE"
+  },
+  {
+    "id": "DC16",
+    "what": "RELE-17 — a cursor with another spelling is accepted",
+    "file": "src/desk/store/decision-ops.ts",
+    "from": "return encodeCursor(cursor) === text ? cursor : null;",
+    "to": "return cursor;"
+  },
+  {
+    "id": "DC17",
+    "what": "RELE-17 — an unknown query parameter is ignored, not refused",
+    "file": "src/http/decisions-handler.ts",
+    "from": "cursor: z.string().optional() })\n  .strict();",
+    "to": "cursor: z.string().optional() })\n  .loose();"
+  },
+  {
+    "id": "DC18",
+    "what": "RELE-17 — a repeated query parameter is accepted (the last one wins)",
+    "file": "src/http/decisions-handler.ts",
+    "from": "  if (new Set(keys).size !== keys.length) return",
+    "to": "  if (false as boolean) return"
+  },
+  {
+    "id": "DC19",
+    "what": "RELE-17 — a cursor the desk did not give reaches the store",
+    "file": "src/http/decisions-handler.ts",
+    "from": "  if (after === null) return failure",
+    "to": "  if (false as boolean) return failure"
+  },
+  {
+    "id": "DC20",
+    "what": "RELE-17 — agents read the decision record",
+    "file": "src/http/routes.ts",
+    "from": "const READERS = [\"reader\", \"human\"] as const;",
+    "to": "const READERS = [\"reader\", \"human\", \"agent\"] as const;"
+  },
+  {
+    "id": "DC21",
+    "what": "RELE-17 — adversaries read the decision record",
+    "file": "src/http/routes.ts",
+    "from": "/** What a person decided is read by people and by any client with a read token, never by agents. */\nconst READERS = [\"reader\", \"human\"",
+    "to": "/** What a person decided is read by people and by any client with a read token, never by agents. */\nconst READERS = [\"reader\", \"human\", \"adversary\""
+  },
+  {
+    "id": "DC22",
+    "what": "RELE-17 — the kind filter is not checked against the contract on the wire",
+    "file": "src/http/decisions-handler.ts",
+    "from": "kind: DecisionKindSchema.optional()",
+    "to": "kind: z.string().optional()"
+  },
+  {
+    "id": "DC23",
+    "what": "RELE-17 — the unit filter is not checked on the wire",
+    "file": "src/http/decisions-handler.ts",
+    "from": "unit: UnitIdSchema.optional()",
+    "to": "unit: z.string().optional()"
+  },
+  {
+    "id": "DC24",
+    "what": "RELE-17 — decision ids are not random",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "randomBytes(16).toString(\"hex\")",
+    "to": "\"0\".repeat(32)"
+  },
+  {
+    "id": "DC25",
+    "what": "RELE-17 — the decision is not dated by the store clock",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "reason: null, at: now }",
+    "to": "reason: null, at: 0 }"
   }
 ]

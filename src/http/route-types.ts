@@ -41,6 +41,8 @@ export interface HandlerContext {
   body: unknown;
   /** The `:id` of `/desk/v1/units/:id` or `/desk/v1/submissions/:id`, unchecked; empty elsewhere. */
   param: string;
+  /** The query string, unchecked: only the routes that read one look at it. */
+  query: URLSearchParams;
 }
 
 export interface TokenRoute {

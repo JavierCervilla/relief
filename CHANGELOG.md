@@ -5,6 +5,31 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-17: registro de decisiones propio (2026-12-06)
+
+- **Registro de decisiones** en el store: tabla `decisions` (store v6; un fichero v5 se sube al abrirlo)
+  con id `D-<32 hex>` aleatorio, tipo, unidad, quién decidió (handle y `sub`), nota de la persona (2 KiB
+  como mucho), código de motivo, hash aprobado y hora del desk. Solo admite añadir: dos triggers del
+  esquema rechazan cualquier `UPDATE` o `DELETE`.
+- **Contrato `relevo.desk.decision/v1`** en el JSON Schema (`Decision` y `DecisionPage`, con ejemplos),
+  con los cinco tipos desde ya: `publish`, `reject`, `withdraw`, `sustain` y `dismiss`. Hoy solo se
+  escribe `publish`.
+- **Publicar escribe su decisión**: `store.publish` recibe quién publica (handle, `sub`, el hash que vio
+  y una nota opcional) y, en una sola transacción, escribe la decisión y la aprobación de la unidad, con
+  `decision_ref` = la nueva `D-`, `approved_by` = el handle y `approved_at` = la hora del desk. Un
+  `hash_mismatch`, `not_proposed` o `not_found` no escribe nada. Desaparecen la `decision_ref` que venía
+  de fuera, `approval_reused` (ya no puede pasar) y `approval_in_future` (la hora la pone el desk). Las
+  unidades aprobadas antes conservan su `decision_ref` antiguo, que el contrato de la unidad sigue
+  aceptando. La tabla `publications` deja de escribirse y se conserva con lo que ya tenía.
+- **`GET /desk/v1/decisions`** (scopes `reader` y `human`): lo más reciente primero, 50 por página con
+  cursor opaco y estable aunque coincida la hora, filtros `?kind=` y `?unit=`; un parámetro desconocido,
+  repetido o mal formado es `400`.
+- 25 mutaciones nuevas (`DC1`–`DC25`) ven ponerse rojos la decisión y su transacción, los triggers y los
+  CHECK de la tabla, el orden, el cursor (con empates de hora y con otra grafía), los filtros, los `400`
+  y los scopes de la ruta. `RI38` y `RI49`, que comprobaban la `decision_ref` reutilizada y la
+  aprobación con fecha futura, ahora comprueban que publicar escribe su decisión y que `approved_at` es
+  la hora del desk. La batería pasa a 750 mutaciones, 30 por reparto.
+
 ### Añadido — RELE-38: login de personas y sesiones del desk (2026-12-05)
 
 - **`POST /desk/v1/session`** canjea el token de acceso OAuth de una persona por una sesión: `201` con
