@@ -13,6 +13,7 @@
 import { z } from "zod";
 
 import * as protocol from "./protocol.js";
+import * as readings from "./readings.js";
 import { UnitSchema } from "./unit.js";
 
 export const DEFINITIONS = {
@@ -39,6 +40,10 @@ export const DEFINITIONS = {
   AdversarialPending: protocol.AdversarialPendingSchema,
   Decision: protocol.DecisionSchema,
   DecisionPage: protocol.DecisionPageSchema,
+  UnitView: readings.UnitViewSchema,
+  UnitPage: readings.UnitPageSchema,
+  Inbox: readings.InboxSchema,
+  UnitSubmissions: readings.UnitSubmissionsSchema,
 } as const;
 
 export const SHAPE_ONLY =

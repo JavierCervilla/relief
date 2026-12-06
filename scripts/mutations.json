@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 6\"",
-    "to": "\"PRAGMA user_version = 7\""
+    "from": "\"PRAGMA user_version = 7\"",
+    "to": "\"PRAGMA user_version = 8\""
   },
   {
     "id": "RH84",
@@ -5248,5 +5248,180 @@
     "file": "src/desk/store/sqlite-schema.ts",
     "from": ") STRICT, WITHOUT ROWID;",
     "to": ") STRICT;"
+  },
+  {
+    "id": "PR1",
+    "what": "RELE-39 — a beat (or a second withdraw) resets state_since: the trigger fires on every state write",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "WHEN NEW.state IS NOT OLD.state\n",
+    "to": ""
+  },
+  {
+    "id": "PR2",
+    "what": "RELE-39 — the trigger does not write the transaction's instant",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "SET state_since = (SELECT now FROM tx_clock)",
+    "to": "SET state_since = state_since"
+  },
+  {
+    "id": "PR3",
+    "what": "RELE-39 — the transaction does not set the clock the trigger reads",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "      setTxClock(this.#db, now);\n",
+    "to": ""
+  },
+  {
+    "id": "PR4",
+    "what": "RELE-39 — a connection opens without the state_since trigger",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "    db.exec(CONNECTION_DDL);\n",
+    "to": ""
+  },
+  {
+    "id": "PR5",
+    "what": "RELE-39 — an upgrade leaves the existing units at 0, not at the upgrade's instant",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  db.prepare(\"UPDATE units SET proposed_at = ?, state_since = ?\").run(now, now);\n",
+    "to": ""
+  },
+  {
+    "id": "PR6",
+    "what": "RELE-39 — a v6 file is not given the unit times",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "    if (version >= 1 && version < 7) addUnitTimes(db, now);\n",
+    "to": ""
+  },
+  {
+    "id": "PR7",
+    "what": "RELE-39 — state_since may be NULL in a new file (an unset clock no longer refuses the change)",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  state_since INTEGER NOT NULL\n) STRICT;",
+    "to": "  state_since INTEGER\n) STRICT;"
+  },
+  {
+    "id": "PR8",
+    "what": "RELE-39 — no index on (state, state_since, id)",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "CREATE INDEX IF NOT EXISTS units_by_state_since ON units(state, state_since, id);\n",
+    "to": ""
+  },
+  {
+    "id": "PR9",
+    "what": "RELE-39 — a new unit's proposed_at is not the store's clock",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "JSON.stringify(unit), now, now);",
+    "to": "JSON.stringify(unit), 0, now);"
+  },
+  {
+    "id": "PR10",
+    "what": "RELE-39 — the unit list is oldest first",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "ORDER BY state_since DESC, id DESC",
+    "to": "ORDER BY state_since, id"
+  },
+  {
+    "id": "PR11",
+    "what": "RELE-39 — the unit cursor repeats the last unit of the page",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "(state_since, id) < ($at, $id)",
+    "to": "(state_since, id) <= ($at, $id)"
+  },
+  {
+    "id": "PR12",
+    "what": "RELE-39 — the unit list does not read one row past the page",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "limit: MAX_UNITS_PAGE + 1,",
+    "to": "limit: MAX_UNITS_PAGE,"
+  },
+  {
+    "id": "PR13",
+    "what": "RELE-39 — the state filter is ignored",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "($state IS NULL OR state = $state)",
+    "to": "($state IS NULL OR 1)"
+  },
+  {
+    "id": "PR14",
+    "what": "RELE-39 — the repo filter is case-sensitive",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "($repo IS NULL OR lower(repo) = lower($repo))",
+    "to": "($repo IS NULL OR repo = $repo)"
+  },
+  {
+    "id": "PR15",
+    "what": "RELE-39 — an inbox queue lists the newest, not the longest waiting",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "ORDER BY state_since, id LIMIT $limit",
+    "to": "ORDER BY state_since DESC, id DESC LIMIT $limit"
+  },
+  {
+    "id": "PR16",
+    "what": "RELE-39 — an inbox queue lists six",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": ".all({ list, limit: INBOX_OLDEST })",
+    "to": ".all({ list, limit: INBOX_OLDEST + 1 })"
+  },
+  {
+    "id": "PR17",
+    "what": "RELE-39 — in progress leaves out the submitted units",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "in_progress: unitQueue(db, [\"leased\", \"submitted\"]),",
+    "to": "in_progress: unitQueue(db, [\"leased\"]),"
+  },
+  {
+    "id": "PR18",
+    "what": "RELE-39 — the dispute count counts every repro",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "SELECT COUNT(*) AS n FROM repros WHERE status = 'disputed'",
+    "to": "SELECT COUNT(*) AS n FROM repros"
+  },
+  {
+    "id": "PR19",
+    "what": "RELE-39 — the dispute list lists every repro",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "       WHERE status = 'disputed' ORDER BY decided_at, id LIMIT ?",
+    "to": "       ORDER BY decided_at, id LIMIT ?"
+  },
+  {
+    "id": "PR20",
+    "what": "RELE-39 — a unit's submissions are oldest first",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "ORDER BY s.created_at DESC, s.rowid DESC",
+    "to": "ORDER BY s.created_at, s.rowid"
+  },
+  {
+    "id": "PR21",
+    "what": "RELE-39 — an unknown unit lists no submissions instead of 404",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "  if (db.prepare(\"SELECT 1 AS x FROM units WHERE id = ?\").get(unitId) === undefined) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "PR22",
+    "what": "RELE-39 — a repeated query parameter is read as its last value",
+    "file": "src/http/readings-handlers.ts",
+    "from": "  if (new Set(keys).size !== keys.length) return { reply: failure(\"bad_request\", \"a query parameter is repeated\") };\n",
+    "to": ""
+  },
+  {
+    "id": "PR23",
+    "what": "RELE-39 — the unit cursor is read as a decision cursor",
+    "file": "src/http/readings-handlers.ts",
+    "from": "decodeCursor(cursor, UNIT_ID_PATTERN)",
+    "to": "decodeCursor(cursor)"
+  },
+  {
+    "id": "PR24",
+    "what": "RELE-39 — an agent gets the approval hash",
+    "file": "src/http/routes.ts",
+    "from": "const review = ctx.who.scope === \"agent\" ? {} : { approval_hash: approvalHash(unit) };",
+    "to": "const review = { approval_hash: approvalHash(unit) };"
+  },
+  {
+    "id": "PR25",
+    "what": "RELE-39 — an agent lists the units, proposed ones too (I1)",
+    "file": "src/http/routes.ts",
+    "from": "[\"GET /desk/v1/units\", { scopes: READERS,",
+    "to": "[\"GET /desk/v1/units\", { scopes: ANY_SCOPE,"
   }
 ]

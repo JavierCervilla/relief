@@ -22,6 +22,7 @@ import type {
   SubmissionResponseSchema,
   SubmitRequestSchema,
 } from "../protocol.js";
+import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
 
 export type Lease = z.infer<typeof LeaseSchema>;
@@ -86,6 +87,15 @@ export interface DecisionCursor {
 export interface DecisionQuery {
   kind?: DecisionKind | undefined;
   unit?: string | undefined;
+  cursor?: DecisionCursor | undefined;
+}
+export type UnitPage = z.infer<typeof UnitPageSchema>;
+export type Inbox = z.infer<typeof InboxSchema>;
+export type UnitSubmissions = z.infer<typeof UnitSubmissionsSchema>;
+/** `GET /desk/v1/units` (RELE-39): the cursor's `at` is the last unit's `state_since`. */
+export interface UnitQuery {
+  state?: Unit["state"] | undefined;
+  repo?: string | undefined;
   cursor?: DecisionCursor | undefined;
 }
 /** `judging`: an I12 release while a submission of the unit waits for its verdict (H9). */
@@ -275,6 +285,12 @@ export interface DeskStore {
   publish(unitId: string, publisher: Publisher): PublishResult;
   /** The decision record, newest first, 50 a page (RELE-17). */
   decisions(query: DecisionQuery): DecisionPage;
+  /** Unit summaries, newest `state_since` first, 50 a page (RELE-39). */
+  units(query: UnitQuery): UnitPage;
+  /** The four queues people work through, with their counts and five oldest each (RELE-39). */
+  inbox(): Inbox;
+  /** The unit's submissions, newest first; null if the unit is unknown (RELE-39). */
+  unitSubmissions(unitId: string): UnitSubmissions | null;
   next(input: NextInput): NextResponse;
   beat(handle: string, leaseId: string): BeatResult;
   /**

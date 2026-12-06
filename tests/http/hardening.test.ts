@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { LeasedUnitSchema } from "../../src/desk/protocol.js";
-import { UnitSchema } from "../../src/desk/unit.js";
+import { UnitViewSchema } from "../../src/desk/readings.js";
 import { DEFAULT_HOST, resolveConfig } from "../../src/http/config.js";
 import { unitFixture } from "../desk/store/helpers.js";
 import { agentHeaderLines, DeskHttp, JOIN, rawRequest } from "./helpers.js";
@@ -138,7 +138,7 @@ describe("what a release leaves for the next agent", () => {
     const body = { lease_id: lease, reason: "other", tried: "read the spec twice" };
     expect((await desk.call("POST", "/desk/v1/release", { token, body, headers })).status).toBe(200);
     const read = await desk.call("GET", "/desk/v1/units/U-relief-0001", { token: desk.tokens.mint("reader"), agent: false });
-    const unit = UnitSchema.parse(read.body);
+    const unit = UnitViewSchema.parse(read.body);
     expect(unit.failed_attempts.at(-1)).toMatchObject({
       lease_id: lease,
       model: "release-model",

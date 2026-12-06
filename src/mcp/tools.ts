@@ -25,7 +25,7 @@ import {
   SubmitRequestSchema,
   SubmitResponseSchema,
 } from "../desk/protocol.js";
-import { UnitSchema } from "../desk/unit.js";
+import { UnitViewSchema } from "../desk/readings.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
 import { isFencedAttemptsText } from "./attempts-form.js";
@@ -169,8 +169,8 @@ const registerUnit: Register = (server, desk) =>
         }
         return textResult(`The desk answered HTTP 200 to GET ${path}.\n\n${answer.text}`, false);
       }
-      const split: Split = (body) => unitParts(UnitSchema.parse(body));
-      return fromDesk(answer, `GET ${path}`, attempts === true ? {} : { 200: UnitSchema }, split);
+      const split: Split = (body) => unitParts(UnitViewSchema.parse(body));
+      return fromDesk(answer, `GET ${path}`, attempts === true ? {} : { 200: UnitViewSchema }, split);
     },
   );
 

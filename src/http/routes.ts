@@ -1,5 +1,5 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17) and who may
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39) and who may
  * call each.
  * `POST /units` (needs a real runner) comes later.
  */
@@ -13,11 +13,13 @@ import {
   StatusResponseSchema,
   SubmitRequestSchema,
 } from "../desk/protocol.js";
-import { UnitSchema } from "../desk/unit.js";
+import { approvalHash } from "../desk/approval-hash.js";
+import { UnitViewSchema } from "../desk/readings.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
 import { decisionsHandler } from "./decisions-handler.js";
+import { inboxHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
@@ -35,7 +37,8 @@ const READERS = ["reader", "human"] as const;
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
  * it does not exist yet. A reader (any client with a read token) does. An agent gets the earlier
- * giveups without their free text (`agent-view.ts`).
+ * giveups without their free text (`agent-view.ts`). A reader or a person also gets the hash a publish
+ * would have to carry today (RELE-39).
  */
 function unitHandler(ctx: HandlerContext): Reply {
   const id = UnitIdSchema.safeParse(ctx.param);
@@ -44,7 +47,9 @@ function unitHandler(ctx: HandlerContext): Reply {
   if (unit === null || (ctx.who.scope === "agent" && unit.state === "proposed")) {
     return failure("not_found", "no such unit");
   }
-  return json(200, ctx.who.scope === "agent" ? unitForAgent(unit) : unit, UnitSchema);
+  const shown = ctx.who.scope === "agent" ? unitForAgent(unit) : unit;
+  const review = ctx.who.scope === "agent" ? {} : { approval_hash: approvalHash(unit) };
+  return json(200, { ...shown, ...review }, UnitViewSchema);
 }
 
 function statusHandler(ctx: HandlerContext): Reply {
@@ -75,6 +80,8 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
   ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
   ["GET /desk/v1/decisions", { scopes: READERS, body: null, agentHeaders: false, run: decisionsHandler }],
+  ["GET /desk/v1/units", { scopes: READERS, body: null, agentHeaders: false, run: unitsHandler }],
+  ["GET /desk/v1/inbox", { scopes: READERS, body: null, agentHeaders: false, run: inboxHandler }],
   ["POST /desk/v1/session", { scopes: ["person"], exchange }],
   ["GET /desk/v1/session", session(sessionHandler)],
   ["DELETE /desk/v1/session", session(endSessionHandler)],
@@ -82,17 +89,20 @@ const ROUTES = new Map<string, Route>([
 const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */
 const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
+/** Every submission of a unit (RELE-39), as JSON: readers and people only. */
+const UNIT_SUBMISSIONS_ROUTE: Route = { scopes: READERS, body: null, agentHeaders: false, run: unitSubmissionsHandler };
 /** A submission, to its sender only. */
 const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
 
 /**
  * Every route as «METHOD path», with `:id` where it takes one. It is what `matchRoute` serves and what
  * the README documents (RELE-33). The `:id` routes are tried in this order and the first match wins,
- * so `/units/:id/attempts` goes before `/units/:id`.
+ * so `/units/:id/attempts` and `/units/:id/submissions` go before `/units/:id`.
  */
 export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
   ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
+  ["GET /desk/v1/units/:id/submissions", UNIT_SUBMISSIONS_ROUTE],
   ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
 ]);

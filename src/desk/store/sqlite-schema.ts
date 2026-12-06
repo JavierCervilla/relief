@@ -21,8 +21,12 @@ CREATE TABLE IF NOT EXISTS units (
   level TEXT NOT NULL,
   kind TEXT NOT NULL,
   state TEXT NOT NULL,
-  body TEXT NOT NULL
+  body TEXT NOT NULL,
+  proposed_at INTEGER NOT NULL,
+  state_since INTEGER NOT NULL
 ) STRICT;
+-- The unit list and the inbox (RELE-39) read units by state, longest or shortest waiting first.
+CREATE INDEX IF NOT EXISTS units_by_state_since ON units(state, state_since, id);
 CREATE TABLE IF NOT EXISTS leases (
   id TEXT PRIMARY KEY,
   unit_id TEXT NOT NULL REFERENCES units(id),
@@ -190,14 +194,15 @@ CREATE VIEW unit_cooldowns AS
  * SQLite cannot alter a CHECK, so `tokens` is rebuilt with its rows). Version 5 (RELE-38) adds
  * `sessions` and `session_revocations`, and nothing else, so a version-4 file is brought up to 5 by
  * their `CREATE`. Version 6 (RELE-17) adds `decisions` and its triggers, and nothing else, so a
- * version-5 file is brought up to 6 the same way. A file
- * written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * version-5 file is brought up to 6 the same way. Version 7 (RELE-39) adds `units.proposed_at` and
+ * `units.state_since` (`addUnitTimes`: the units already there get the upgrade's instant in both)
+ * and their index. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 6;
+export const DESK_SCHEMA_VERSION = 7;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 6";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 7";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
@@ -221,6 +226,19 @@ function v3ToV4Submissions(db: DatabaseSync, now: number): void {
   ).run(now);
 }
 
+/**
+ * Versions 1 to 6 have `units` without its times. SQLite adds a NOT NULL column only with a default:
+ * 0, which no insert relies on (`insertUnit` writes both), and every unit already there gets `now`,
+ * the upgrade's instant. A column already present is left as it is.
+ */
+function addUnitTimes(db: DatabaseSync, now: number): void {
+  const columns = db.prepare("SELECT name FROM pragma_table_info('units')").all() as Array<{ name: string }>;
+  const present = new Set(columns.map((c) => c.name));
+  if (!present.has("proposed_at")) db.exec("ALTER TABLE units ADD COLUMN proposed_at INTEGER NOT NULL DEFAULT 0");
+  if (!present.has("state_since")) db.exec("ALTER TABLE units ADD COLUMN state_since INTEGER NOT NULL DEFAULT 0");
+  db.prepare("UPDATE units SET proposed_at = ?, state_since = ?").run(now, now);
+}
+
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
 }
@@ -235,6 +253,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version === 2) db.exec(V2_TO_V3);
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
     if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);
+    if (version >= 1 && version < 7) addUnitTimes(db, now);
     db.exec(DDL);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");
@@ -242,6 +261,27 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/**
+ * Per connection, never in the file: the instant of the transaction in flight, and the trigger that
+ * writes it to `units.state_since` whenever a statement changes a unit's `state` (RELE-39). Every
+ * state change of the store is an UPDATE of `units`, so this one place dates them all, in the same
+ * statement and so the same transaction; an UPDATE that leaves the state as it was (a beat, a second
+ * withdraw) keeps the time it had. `#tx` sets the clock before anything else runs; were it unset, the
+ * trigger would write NULL and the NOT NULL column would refuse the change.
+ */
+const CONNECTION_DDL = `
+CREATE TEMP TABLE IF NOT EXISTS tx_clock (now INTEGER NOT NULL) STRICT;
+CREATE TEMP TRIGGER IF NOT EXISTS units_state_since AFTER UPDATE OF state ON main.units
+WHEN NEW.state IS NOT OLD.state
+BEGIN UPDATE units SET state_since = (SELECT now FROM tx_clock) WHERE seq = NEW.seq; END;
+`;
+
+/** The instant `CONNECTION_DDL`'s trigger writes, for the transaction about to run. */
+export function setTxClock(db: DatabaseSync, now: number): void {
+  db.exec("DELETE FROM temp.tx_clock");
+  db.prepare("INSERT INTO temp.tx_clock (now) VALUES (?)").run(now);
 }
 
 /**
@@ -254,6 +294,7 @@ export function openDeskDb(path: string, busyTimeoutMs: number, now: number): Da
   try {
     db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
     ensureSchema(db, path, now);
+    db.exec(CONNECTION_DDL);
   } catch (error) {
     db.close();
     throw error;

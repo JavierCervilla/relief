@@ -1,0 +1,15 @@
+{
+  "units": [
+    {
+      "id": "U-relief-0007",
+      "summary": "A lease with no beat for 15 minutes returns the unit to open.",
+      "repo": "javiercervilla/relief",
+      "level": "solid",
+      "kind": "fix",
+      "state": "open",
+      "proposed_at": "2026-12-06T09:00:00.000Z",
+      "state_since": "2026-12-06T09:30:00.000Z"
+    }
+  ],
+  "next_cursor": "MTc5NjU0OTQwMDAwMC5VLXJlbGllZi0wMDA3"
+}
