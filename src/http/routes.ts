@@ -1,5 +1,6 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38) and who may call each.
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17) and who may
+ * call each.
  * `POST /units` (needs a real runner) comes later.
  */
 
@@ -16,6 +17,7 @@ import { UnitSchema } from "../desk/unit.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
+import { decisionsHandler } from "./decisions-handler.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
@@ -27,6 +29,8 @@ const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
 const ADVERSARY = ["adversary"] as const;
 const HUMAN = ["human"] as const;
+/** What a person decided is read by people and by any client with a read token, never by agents. */
+const READERS = ["reader", "human"] as const;
 
 /**
  * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
@@ -70,6 +74,7 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
   ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
   ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
+  ["GET /desk/v1/decisions", { scopes: READERS, body: null, agentHeaders: false, run: decisionsHandler }],
   ["POST /desk/v1/session", { scopes: ["person"], exchange }],
   ["GET /desk/v1/session", session(sessionHandler)],
   ["DELETE /desk/v1/session", session(endSessionHandler)],

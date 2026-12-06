@@ -37,6 +37,8 @@ export const DEFINITIONS = {
   ReproDelivery: protocol.ReproDeliverySchema,
   ReproDeliveryResponse: protocol.ReproDeliveryResponseSchema,
   AdversarialPending: protocol.AdversarialPendingSchema,
+  Decision: protocol.DecisionSchema,
+  DecisionPage: protocol.DecisionPageSchema,
 } as const;
 
 export const SHAPE_ONLY =

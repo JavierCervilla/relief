@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { expect } from "vitest";
 
@@ -88,4 +89,45 @@ export function checkedStatus(store: SqliteDeskStore, handle: string) {
   const status = store.status(handle);
   expect(StatusResponseSchema.safeParse(status).error?.issues ?? []).toEqual([]);
   return status;
+}
+
+/**
+ * Every SQL statement that could change or remove a stored decision, tried on the store file with a
+ * plain connection (recursive_triggers off, as any other connection may have it): each must be
+ * refused and every row must stay as it was (RELE-17). The table must hold at least one decision.
+ */
+export function expectDecisionsAppendOnly(path: string): void {
+  const db = new DatabaseSync(path);
+  try {
+    const before = db.prepare("SELECT * FROM decisions ORDER BY id").all();
+    const first = before[0] as { id: string; unit_id: string } | undefined;
+    if (first === undefined) throw new Error("expectDecisionsAppendOnly needs a stored decision");
+    const columns = '(id, kind, unit_id, "by", sub, note, at) VALUES (?, \'publish\', ?, \'mallory\', \'s\', \'rewritten\', 0)';
+    const statements = [
+      "UPDATE decisions SET note = 'rewritten'",
+      "DELETE FROM decisions",
+      `INSERT OR REPLACE INTO decisions ${columns}`,
+      `REPLACE INTO decisions ${columns}`,
+      `INSERT INTO decisions ${columns} ON CONFLICT(id) DO UPDATE SET note = excluded.note, "by" = excluded."by"`,
+      `INSERT OR IGNORE INTO decisions ${columns}`,
+    ];
+    for (const sql of statements) {
+      const params = sql.includes("?") ? [first.id, first.unit_id] : [];
+      let refused = "";
+      try {
+        db.prepare(sql).run(...params);
+      } catch (error) {
+        refused = String(error);
+      }
+      expect({ sql, refused: /append-only/.test(refused) }).toEqual({ sql, refused: true });
+    }
+    // No rowid to name a row by: an INSERT OR REPLACE cannot reach an existing row through it.
+    expect(() =>
+      db.prepare(`INSERT OR REPLACE INTO decisions (rowid, id, kind, unit_id, "by", sub, at) VALUES (1, ?, 'publish', ?, 'm', 's', 0)`)
+        .run(`D-${"f".repeat(32)}`, first.unit_id),
+    ).toThrow(/rowid/);
+    expect(db.prepare("SELECT * FROM decisions ORDER BY id").all()).toEqual(before);
+  } finally {
+    db.close();
+  }
 }

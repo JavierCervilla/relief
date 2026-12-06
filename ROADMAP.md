@@ -97,8 +97,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       un contenedor Docker desechable, sin red y con límites de CPU, memoria y tiempo, con revisión de
       `seguridad` y despliegue con visto bueno de una persona. Los workflows `relevo-judge` y
       `relevo-repro` quedan solo como respaldo
-- [ ] RELE-17 · Integración con el ledger: publicar al aprobar, `desk_merge` al aceptar, el comentario
-      del veredicto en el PR y los `accepted` en `max_in_review` (I11)
+- [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
+      comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
+      del alcance: el merge lo hace una persona en GitHub
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*; el adaptador real del forge y
       de los checks necesita su propio tiempo límite por llamada (el `withLimit` del sondeo deja de
       esperar, pero no cancela la petición) y no debe convertir un 404 en `null` sin más; su
@@ -127,6 +128,12 @@ tokens de `desk-token`.
       `Origin` + `X-Relevo-Intent`, ráfaga de 30 por sesión y store v5 con la tabla `sessions`
 - [ ] Seguimiento de RELE-38: la lista de personas pasa de variable de entorno a tabla con su CLI cuando
       una mesa tenga más de unas pocas personas (atajo con fecha, 2027-03-01)
+- [x] **RELE-17 · Registro de decisiones propio**: tabla `decisions` que solo admite añadir (store v6,
+      triggers que rechazan `UPDATE`, `DELETE` y un `INSERT` con un id que ya existe), contrato `relevo.desk.decision/v1` con los cinco tipos,
+      `store.publish` escribe su decisión `publish` y la aprobación en la misma transacción (fuera la
+      `decision_ref` externa y `approval_reused`), y `GET /desk/v1/decisions` para `reader` y `human`
+- [ ] RELE-40 · Publicar, rechazar y retirar desde la API, escribiendo sus decisiones
+- [ ] RELE-46 · La pantalla del registro de decisiones, con lienzo antes del código
 - [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes
       del código
 - [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*

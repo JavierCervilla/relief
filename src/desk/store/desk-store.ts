@@ -9,6 +9,8 @@ import type { z } from "zod";
 import type {
   AdversarialPendingSchema,
   BeatResponseSchema,
+  DecisionKindSchema,
+  DecisionPageSchema,
   GoneResponseSchema,
   LeaseSchema,
   NextRequestSchema,
@@ -55,13 +57,37 @@ export type ProposeResult =
   | { error: "queue_full" }
   | { error: "invalid_unit"; detail: string };
 /**
- * `hash_mismatch`: the approval is for another version of the unit (I2). `approval_reused`: that
- * ledger decision already published a unit once. Either way nothing is published.
+ * Who publishes a unit (RELE-17): the person's handle and `sub` from their session, the unit hash
+ * they saw, and an optional note. The store writes the decision; nothing outside it names one.
+ */
+export interface Publisher {
+  by: string;
+  sub: string;
+  approved_hash: string;
+  note?: string | null;
+}
+/**
+ * `hash_mismatch`: the person saw another version of the unit (I2). On any error nothing is
+ * published and no decision is written.
  */
 export type PublishResult =
   | { published: true; state: "open" | "approved" }
   | NotFound
-  | { error: "not_proposed" | "hash_mismatch" | "approval_in_future" | "approval_reused" };
+  | { error: "not_proposed" | "hash_mismatch" };
+
+export type DecisionKind = z.infer<typeof DecisionKindSchema>;
+export type DecisionPage = z.infer<typeof DecisionPageSchema>;
+/** Where a page starts: strictly after this decision in the record's order (newest first). */
+export interface DecisionCursor {
+  /** Epoch ms. */
+  at: number;
+  id: string;
+}
+export interface DecisionQuery {
+  kind?: DecisionKind | undefined;
+  unit?: string | undefined;
+  cursor?: DecisionCursor | undefined;
+}
 /** `judging`: an I12 release while a submission of the unit waits for its verdict (H9). */
 export type ReleaseResult = { released: true } | GoneResponse | NotFound | NotSupported | { error: "judging" };
 
@@ -242,8 +268,13 @@ export interface DeskStore {
   pendingProposals(repo: string): number;
   /** A new `proposed` unit, unless the repo already has `maxPending` of them (I11). */
   propose(draft: UnitDraft, maxPending: number): ProposeResult;
-  /** `proposed → approved/open`, only with an approval of the unit's current hash (I1, I2). */
-  publish(unitId: string, approval: unknown): PublishResult;
+  /**
+   * `proposed → approved/open`, only when the person saw the unit's current hash (I1, I2). Writes the
+   * `publish` decision and the unit's approval, which points at it, in one transaction.
+   */
+  publish(unitId: string, publisher: Publisher): PublishResult;
+  /** The decision record, newest first, 50 a page (RELE-17). */
+  decisions(query: DecisionQuery): DecisionPage;
   next(input: NextInput): NextResponse;
   beat(handle: string, leaseId: string): BeatResult;
   /**

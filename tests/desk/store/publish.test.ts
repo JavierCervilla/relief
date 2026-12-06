@@ -30,12 +30,8 @@ function propose(deps: string[] = []): Unit {
   return result.unit;
 }
 
-const approval = (hash: string, decisionRef = "cmx0000000000000000000001") => ({
-  decision_ref: decisionRef,
-  approved_by: "human-session",
-  approved_at: "2026-12-01T09:00:00.000Z",
-  approved_hash: hash,
-});
+/** Who publishes: a person of the desk's people list, with the hash they saw. */
+const approval = (hash: string) => ({ by: "Maintainer", sub: "user_01A", approved_hash: hash });
 
 /** Stands in for the merge step that does not exist yet (RELE-11+): flips a unit to merged. */
 function markMerged(id: string): void {
@@ -85,10 +81,8 @@ describe("publish — I1/I2: only the current hash publishes", () => {
     expect(next(store, "alice").lease?.unit_id).toBe(unit.id);
   });
 
-  it("refuses an approval dated after now, a unit not proposed, an unknown unit", () => {
+  it("refuses a unit not proposed and an unknown unit", () => {
     const unit = propose();
-    const future = { ...approval(approvalHash(unit)), approved_at: "2026-12-01T10:00:01.000Z" };
-    expect(store.publish(unit.id, future)).toEqual({ error: "approval_in_future" });
     store.publish(unit.id, approval(approvalHash(unit)));
     expect(store.publish(unit.id, approval(approvalHash(unit)))).toEqual({ error: "not_proposed" });
     expect(store.publish("U-relief-0999", approval(approvalHash(unit)))).toEqual({ error: "not_found" });
@@ -112,28 +106,22 @@ describe("publish — I1/I2: only the current hash publishes", () => {
     for (const handle of ["alice", "bob"]) expect(whyNone(next(store, handle))).toBe("no_units");
   });
 
-  it("an approval publishes once: after an I12 release the same approval is refused, nothing circulates", () => {
+  it("after an I12 release the unit needs a new decision, with a new id", () => {
     const unit = propose();
-    const signed = approval(approvalHash(unit));
-    expect(store.publish(unit.id, signed)).toEqual({ published: true, state: "open" });
+    expect(store.publish(unit.id, approval(approvalHash(unit)))).toEqual({ published: true, state: "open" });
+    const first = store.unit(unit.id)?.approval?.decision_ref;
     const lease = leaseId(next(store, "alice"));
     expect(store.release("alice", { lease_id: lease, reason: "test_wrong" })).toEqual({ released: true });
-    expect(store.unit(unit.id)?.state).toBe("proposed");
-    expect(store.publish(unit.id, signed)).toEqual({ error: "approval_reused" });
     expect(store.unit(unit.id)).toMatchObject({ state: "proposed", approval: null });
     expect(whyNone(next(store, "bob"))).toBe("no_units");
-    expect(store.publish(unit.id, approval(approvalHash(unit), "cmx0000000000000000000002"))).toEqual({
-      published: true,
-      state: "open",
-    });
+    expect(store.publish(unit.id, approval(approvalHash(unit)))).toEqual({ published: true, state: "open" });
+    expect(store.unit(unit.id)?.approval?.decision_ref).not.toBe(first);
   });
 
-  it("one decision cannot publish two proposals of the same commit (the id is in the hash)", () => {
+  it("one hash cannot publish two proposals of the same commit (the id is in the hash)", () => {
     const first = propose();
     const second = propose();
     expect(approvalHash(second)).not.toBe(approvalHash(first));
     expect(store.publish(second.id, approval(approvalHash(first)))).toEqual({ error: "hash_mismatch" });
-    store.publish(first.id, approval(approvalHash(first)));
-    expect(store.publish(second.id, approval(approvalHash(second)))).toEqual({ error: "approval_reused" });
   });
 });

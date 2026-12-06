@@ -7,11 +7,12 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { UnitDraft } from "../../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
 import { SqliteSessionStore } from "../../../src/desk/store/session-store.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
-import { unitFixture } from "./helpers.js";
+import { expectDecisionsAppendOnly, unitFixture } from "./helpers.js";
 
 let dir = "";
 beforeEach(() => {
@@ -173,7 +174,7 @@ describe("store schema version", () => {
     raw.exec("DROP TABLE sessions; DROP TABLE session_revocations; PRAGMA user_version = 4");
     raw.close();
     const sessions = new SqliteSessionStore({ path, clock: () => at });
-    expect(versionOf(path)).toBe(5);
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
     const token = sessions.open("user_01A", "alice", null)?.token ?? "";
     expect(sessions.find(token)).toMatchObject({ handle: "alice" });
     sessions.revokeHandle("alice");
@@ -185,6 +186,31 @@ describe("store schema version", () => {
     const store = open(path);
     expect(store.unit("U-relief-0001")?.id).toBe("U-relief-0001");
     store.close();
+  });
+
+  it("a version-5 file (before decisions) is brought up to version 6: its approvals keep their old refs, publishing writes decisions", () => {
+    const path = join(dir, "v5.db");
+    const at = new Date("2026-12-06T10:00:00.000Z");
+    const before = new SqliteDeskStore({ path, clock: () => at });
+    const seeded = before.seed(unitFixture(1));
+    before.close();
+    const raw = new DatabaseSync(path);
+    // Dropping the table drops its triggers too: what version 6 added, gone.
+    raw.exec("DROP TABLE decisions; PRAGMA user_version = 5");
+    raw.close();
+    const store = new SqliteDeskStore({ path, clock: () => at });
+    expect(versionOf(path)).toBe(6);
+    expect(store.unit(seeded.id)?.approval).toEqual(seeded.approval);
+    expect(store.decisions({})).toEqual({ decisions: [], next_cursor: null });
+    const draft: Record<string, unknown> = { ...unitFixture(2), deps: [] };
+    for (const key of ["id", "unit_branch", "state", "approval", "failed_attempts", "credit_weight"]) delete draft[key];
+    const proposed = store.propose(draft as UnitDraft, 5);
+    if ("error" in proposed) throw new Error(proposed.error);
+    const published = store.publish(proposed.unit.id, { by: "maintainer", sub: "user_01A", approved_hash: proposed.approvedHash });
+    expect(published).toEqual({ published: true, state: "open" });
+    expect(store.decisions({}).decisions.map((d) => d.unit_id)).toEqual([proposed.unit.id]);
+    store.close();
+    expectDecisionsAppendOnly(path);
   });
 
   it("a store from a newer desk is refused", () => {
