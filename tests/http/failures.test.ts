@@ -21,6 +21,7 @@ function fakeStore(status: () => unknown): DeskStore {
     pendingProposals: refuse,
     propose: refuse,
     publish: refuse,
+    decide: refuse,
     decisions: refuse,
     units: refuse,
     inbox: refuse,

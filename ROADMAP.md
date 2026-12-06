@@ -136,7 +136,12 @@ tokens de `desk-token`.
       `GET /desk/v1/units` (50 por página, cursor `(state_since, id)`), `GET /desk/v1/inbox` (las cuatro
       colas), `GET /desk/v1/units/:id/submissions` y `approval_hash` en `GET /desk/v1/units/:id`, para
       `reader` y `human`
-- [ ] RELE-40 · Publicar, rechazar y retirar desde la API, escribiendo sus decisiones
+- [x] **RELE-40 · Publicar, rechazar y retirar desde la API**: `POST /desk/v1/units/:id/publish`,
+      `/reject` y `/withdraw` para una sesión de persona, cada una con su decisión en la misma
+      transacción, motivos cerrados de rechazo y de retirada, y `409 stale_hash`, `already_decided` y
+      `wrong_state` sin escribir nada
+- [ ] Seguimiento de RELE-40: un token `human` de `desk-token` no puede decidir porque no nombra a nadie;
+      si hiciera falta (scripts del operador), que el token lleve su persona
 - [ ] RELE-46 · La pantalla del registro de decisiones, con lienzo antes del código
 - [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes
       del código

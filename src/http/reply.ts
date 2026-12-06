@@ -42,6 +42,10 @@ export interface ErrorExtras {
   retryAfterS?: number;
   lease?: z.infer<typeof LeaseSchema>;
   sub?: string;
+  /** RELE-40: the unit's current hash, its latest decision, or its state. */
+  approvalHash?: string;
+  decisionId?: string;
+  state?: string;
 }
 
 /** An error of the contract, with the status `ERROR_STATUS` gives its code. */
@@ -50,6 +54,9 @@ export function failure(error: ErrorCode, message: string, extras: ErrorExtras =
   const reply = json(ERROR_STATUS[error], body, ErrorResponseSchema);
   if (extras.lease !== undefined) body.lease = extras.lease;
   if (extras.sub !== undefined) body.sub = extras.sub;
+  if (extras.approvalHash !== undefined) body.approval_hash = extras.approvalHash;
+  if (extras.decisionId !== undefined) body.decision_id = extras.decisionId;
+  if (extras.state !== undefined) body.state = extras.state;
   if (extras.retryAfterS !== undefined) {
     body.retry_after_s = extras.retryAfterS;
     reply.headers = { "Retry-After": String(extras.retryAfterS) };

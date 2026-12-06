@@ -5423,5 +5423,180 @@
     "file": "src/http/routes.ts",
     "from": "[\"GET /desk/v1/units\", { scopes: READERS,",
     "to": "[\"GET /desk/v1/units\", { scopes: ANY_SCOPE,"
+  },
+  {
+    "id": "DD1",
+    "what": "RELE-40 — a proposed unit can be withdrawn instead of rejected",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"approved\", \"open\", \"leased\", \"submitted\", \"needs_review\"]);",
+    "to": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"proposed\", \"approved\", \"open\", \"leased\", \"submitted\", \"needs_review\"]);"
+  },
+  {
+    "id": "DD2",
+    "what": "RELE-40 — an accepted unit can be withdrawn: the done work is taken back",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"approved\", \"open\", \"leased\", \"submitted\", \"needs_review\"]);",
+    "to": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"approved\", \"open\", \"leased\", \"submitted\", \"needs_review\", \"accepted\"]);"
+  },
+  {
+    "id": "DD3",
+    "what": "RELE-40 — a needs_review unit cannot be withdrawn",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"approved\", \"open\", \"leased\", \"submitted\", \"needs_review\"]);",
+    "to": "const CIRCULATING: ReadonlySet<Unit[\"state\"]> = new Set([\"approved\", \"open\", \"leased\", \"submitted\"]);"
+  },
+  {
+    "id": "DD4",
+    "what": "RELE-40 — withdrawing leaves the live lease running",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "  db.prepare(\"UPDATE leases SET status = 'withdrawn', ended_at = ? WHERE unit_id = ? AND status = 'live'\").run(now, unitId);\n",
+    "to": ""
+  },
+  {
+    "id": "DD5",
+    "what": "RELE-40 — already_decided names the oldest decision, not the latest",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "ORDER BY at DESC, id DESC LIMIT 1",
+    "to": "ORDER BY at ASC, id ASC LIMIT 1"
+  },
+  {
+    "id": "DD6",
+    "what": "RELE-40 — an accepted unit with a publish on record is already_decided, not wrong_state",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const decided = last !== null && (kind !== \"withdraw\" || unit.state === \"withdrawn\");",
+    "to": "const decided = last !== null;"
+  },
+  {
+    "id": "DD7",
+    "what": "RELE-40 — a unit a person already decided is wrong_state: the D- is never named",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "return decided ? { error: \"already_decided\", decision_id: last } : { error: \"wrong_state\", state: unit.state };",
+    "to": "return { error: \"wrong_state\", state: unit.state };"
+  },
+  {
+    "id": "DD8",
+    "what": "RELE-40 — the decision drops its reason code",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const reason = d.kind === \"publish\" ? null : d.reason;",
+    "to": "const reason = null;"
+  },
+  {
+    "id": "DD9",
+    "what": "RELE-40 — a reject decision drops the hash the person saw",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const approved_hash = d.kind === \"withdraw\" ? null : d.approved_hash;",
+    "to": "const approved_hash = null;"
+  },
+  {
+    "id": "DD10",
+    "what": "RELE-40 — a publish with a stale hash is answered wrong_state, not stale_hash",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "  if (result.error === \"hash_mismatch\") return { error: \"stale_hash\", approval_hash: approvalHash(unit) };\n",
+    "to": ""
+  },
+  {
+    "id": "DD11",
+    "what": "RELE-40 — publish answers a D- that is not the one the approval points at",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "if (\"published\" in result) return { decided: true, decision_id: d.id, state: result.state };",
+    "to": "if (\"published\" in result) return { decided: true, decision_id: `D-${\"0\".repeat(32)}`, state: result.state };"
+  },
+  {
+    "id": "DD12",
+    "what": "RELE-40 — reject takes a unit in any state",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "const admits = d.kind === \"reject\" ? unit.state === \"proposed\" : CIRCULATING.has(unit.state);",
+    "to": "const admits = d.kind === \"reject\" ? true : CIRCULATING.has(unit.state);"
+  },
+  {
+    "id": "DD13",
+    "what": "RELE-40 — reject does not compare the hash the person saw (I2)",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "if (d.kind === \"reject\" && d.approved_hash !== approvalHash(unit)) {",
+    "to": "if (d.kind === \"reject\" && false) {"
+  },
+  {
+    "id": "DD14",
+    "what": "RELE-40 — reject and withdraw move the unit without writing their decision",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "  record(db, unitId, d, now);\n",
+    "to": ""
+  },
+  {
+    "id": "DD15",
+    "what": "RELE-40 — stale_hash on reject echoes the sent hash, not the current one",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "    return { error: \"stale_hash\", approval_hash: approvalHash(unit) };",
+    "to": "    return { error: \"stale_hash\", approval_hash: d.approved_hash };"
+  },
+  {
+    "id": "DD16",
+    "what": "RELE-40 — the store takes a reject with a withdraw code",
+    "file": "src/desk/store/decide-ops.ts",
+    "from": "approved_hash: hash, reason: RejectReasonSchema }).strict(),",
+    "to": "approved_hash: hash, reason: z.string() }).strict(),"
+  },
+  {
+    "id": "DD17",
+    "what": "RELE-40 — a desk-token human (no person) reaches the store",
+    "file": "src/http/decide-handlers.ts",
+    "from": "  if (session === null) return failure(\"forbidden_scope\", \"deciding needs a person's session: a desk token names nobody\");\n",
+    "to": ""
+  },
+  {
+    "id": "DD18",
+    "what": "RELE-40 — a credential-shaped handle publishes into a 500",
+    "file": "src/http/decide-handlers.ts",
+    "from": "if (by !== undefined && !ApprovalSchema.shape.approved_by.safeParse(by).success) {",
+    "to": "if (by !== undefined && false) {"
+  },
+  {
+    "id": "DD19",
+    "what": "RELE-40 — 409 stale_hash does not carry the current hash",
+    "file": "src/http/decide-handlers.ts",
+    "from": "{ approvalHash: result.approval_hash }",
+    "to": "{}"
+  },
+  {
+    "id": "DD20",
+    "what": "RELE-40 — 409 wrong_state does not carry the unit's state",
+    "file": "src/http/reply.ts",
+    "from": "  if (extras.state !== undefined) body.state = extras.state;\n",
+    "to": ""
+  },
+  {
+    "id": "DD21",
+    "what": "RELE-40 — readers reach the decision routes",
+    "file": "src/http/routes.ts",
+    "from": "=> ({ scopes: HUMAN, body, agentHeaders: false, run });",
+    "to": "=> ({ scopes: READERS, body, agentHeaders: false, run });"
+  },
+  {
+    "id": "DD22",
+    "what": "RELE-40 — withdraw reads a reject body",
+    "file": "src/http/routes.ts",
+    "from": "[\"POST /desk/v1/units/:id/withdraw\", decision(WithdrawRequestSchema, withdrawHandler)],",
+    "to": "[\"POST /desk/v1/units/:id/withdraw\", decision(RejectRequestSchema, withdrawHandler)],"
+  },
+  {
+    "id": "DD23",
+    "what": "RELE-40 — reject reasons widen to any word",
+    "file": "src/desk/protocol.ts",
+    "from": "  \"not_wanted\",\n  \"other\",\n]);",
+    "to": "  \"not_wanted\",\n  \"other\",\n  \"anything\",\n]);"
+  },
+  {
+    "id": "DD24",
+    "what": "RELE-40 — a decision's note loses its 2 KiB cap on the wire",
+    "file": "src/desk/decide-protocol.ts",
+    "from": "const note = untrustedBlock(MAX_DECISION_NOTE).optional();",
+    "to": "const note = untrustedBlock(1_000_000).optional();"
+  },
+  {
+    "id": "DD25",
+    "what": "RELE-40 — a decision's reason is a free string again",
+    "file": "src/desk/protocol.ts",
+    "from": "    reason: DecisionReasonSchema.nullable(),",
+    "to": "    reason: z.string().nullable(),"
   }
 ]

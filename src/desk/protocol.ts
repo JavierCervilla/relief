@@ -313,11 +313,27 @@ export const DecisionKindSchema = z.enum(["publish", "reject", "withdraw", "sust
 export const DecisionIdSchema = z.string().regex(/^D-[0-9a-f]{32}$/, "D-<32 hex>");
 export const ReproIdSchema = z.string().regex(/^R-[0-9a-f]{32}$/, "R-<32 hex>");
 
+/** Why a person rejects a proposal (RELE-40): the codes of the canvas approved in RELE-37. */
+export const RejectReasonSchema = z.enum([
+  "wrong_failure",
+  "ambiguous_spec",
+  "scope_mismatch",
+  "too_big",
+  "duplicate",
+  "not_wanted",
+  "other",
+]);
+/** Why a person withdraws a unit in circulation (RELE-40). */
+export const WithdrawReasonSchema = z.enum(["obsolete", "duplicate", "blocked", "not_wanted", "other"]);
+/** Every reason code a decision can carry: the union of the two lists above. */
+export const DecisionReasonSchema = z.enum([...new Set([...RejectReasonSchema.options, ...WithdrawReasonSchema.options])]);
+
 /**
  * One decision a person made, as the desk wrote it: the store refuses any statement that would change
  * it afterwards (see `sqlite-schema.ts` for what it cannot stop). `repro_id` is set only
- * on a dispute's decision; `reason` is a closed code of the kind that has one, and no kind written
- * today has one, so it is null; `approved_hash` is the unit's hash the person saw.
+ * on a dispute's decision; `reason` is a closed code of the kind that has one (`reject` a
+ * `RejectReasonSchema` code, `withdraw` a `WithdrawReasonSchema` one; `publish` none, so null);
+ * `approved_hash` is the unit's hash the person saw (`publish` and `reject`; null on `withdraw`).
  */
 export const DecisionSchema = z
   .object({
@@ -329,7 +345,7 @@ export const DecisionSchema = z
     by: HandleSchema,
     sub: PersonSubSchema,
     note: untrustedBlock(MAX_DECISION_NOTE).nullable(),
-    reason: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "a reason code").nullable(),
+    reason: DecisionReasonSchema.nullable(),
     approved_hash: Sha256Hex.nullable(),
     at: Timestamp,
   })
@@ -352,6 +368,9 @@ export const ErrorCodeSchema = z.enum([
   "not_found",
   "already_yours",
   "join_outdated",
+  "stale_hash",
+  "already_decided",
+  "wrong_state",
   "rate_limited",
   "unavailable",
   "internal_error",
@@ -364,6 +383,12 @@ export const ErrorResponseSchema = z
     lease: LeaseSchema.optional(),
     /** The person's `sub`, for them to give to whoever runs the desk (RELE-38). */
     sub: PersonSubSchema.optional(),
+    /** The unit's current hash, for the person to read the unit again (RELE-40). */
+    approval_hash: Sha256Hex.optional(),
+    /** The decision that already decided the unit (RELE-40). */
+    decision_id: DecisionIdSchema.optional(),
+    /** The unit's state, when it does not admit the decision (RELE-40). */
+    state: UnitStateSchema.optional(),
   })
   .strict()
   .refine((e) => (e.error === "already_yours") === (e.lease !== undefined), {
@@ -373,6 +398,18 @@ export const ErrorResponseSchema = z
   .refine((e) => (e.error === "not_on_desk") === (e.sub !== undefined), {
     message: "403 not_on_desk returns the sub that is not on the desk's people list, and only it carries one",
     path: ["sub"],
+  })
+  .refine((e) => (e.error === "stale_hash") === (e.approval_hash !== undefined), {
+    message: "409 stale_hash returns the unit's current hash, and only it carries one",
+    path: ["approval_hash"],
+  })
+  .refine((e) => (e.error === "already_decided") === (e.decision_id !== undefined), {
+    message: "409 already_decided returns the decision that decided the unit, and only it carries one",
+    path: ["decision_id"],
+  })
+  .refine((e) => (e.error === "wrong_state") === (e.state !== undefined), {
+    message: "409 wrong_state returns the unit's state, and only it carries one",
+    path: ["state"],
   });
 
 /** A person's session (RELE-38): the handle the desk's people list gives them, and when it ends. */
@@ -390,6 +427,12 @@ export const ERROR_STATUS = {
   not_found: 404,
   already_yours: 409,
   join_outdated: 409,
+  /** The hash a publish or reject carries is not the unit's current one (RELE-40). */
+  stale_hash: 409,
+  /** A person already decided the unit, and its state no longer admits this decision (RELE-40). */
+  already_decided: 409,
+  /** The unit's state does not admit the decision, and no person decided it there (RELE-40). */
+  wrong_state: 409,
   rate_limited: 429,
   unavailable: 503,
   /** Something failed inside the desk; the message never says what. */

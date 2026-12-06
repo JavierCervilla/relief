@@ -17,10 +17,12 @@ import type {
   NextResponseSchema,
   ReleaseRequestSchema,
   ReproClassSchema,
+  RejectReasonSchema,
   ReproDeliverySchema,
   StatusResponseSchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
+  WithdrawReasonSchema,
 } from "../protocol.js";
 import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
@@ -75,6 +77,26 @@ export type PublishResult =
   | { published: true; state: "open" | "approved" }
   | NotFound
   | { error: "not_proposed" | "hash_mismatch" };
+
+/**
+ * A person's decision on a unit (RELE-40), with who decides (handle and `sub` of their session).
+ * `publish` and `reject` carry the hash the person saw; `reject` and `withdraw` a closed reason code.
+ */
+export type DecisionInput =
+  | ({ kind: "publish" } & Publisher)
+  | ({ kind: "reject"; reason: z.infer<typeof RejectReasonSchema> } & Publisher)
+  | { kind: "withdraw"; by: string; sub: string; reason: z.infer<typeof WithdrawReasonSchema>; note?: string | null };
+/**
+ * What a decision did. On any error nothing changed and no decision was written: `stale_hash` carries
+ * the unit's current hash; `already_decided` the latest decision of a unit a person already took out
+ * of the state this decision needs; `wrong_state` the unit's state otherwise.
+ */
+export type DecideResult =
+  | { decided: true; decision_id: string; state: Unit["state"] }
+  | NotFound
+  | { error: "stale_hash"; approval_hash: string }
+  | { error: "already_decided"; decision_id: string }
+  | { error: "wrong_state"; state: Unit["state"] };
 
 export type DecisionKind = z.infer<typeof DecisionKindSchema>;
 export type DecisionPage = z.infer<typeof DecisionPageSchema>;
@@ -283,6 +305,12 @@ export interface DeskStore {
    * `publish` decision and the unit's approval, which points at it, in one transaction.
    */
   publish(unitId: string, publisher: Publisher): PublishResult;
+  /**
+   * A person's decision (RELE-40): `publish` as `publish` does, `reject` takes a `proposed` unit out
+   * (`withdrawn`), `withdraw` takes out one in circulation and ends its live lease. The decision and
+   * the change go in one transaction; a refusal writes nothing.
+   */
+  decide(unitId: string, input: DecisionInput): DecideResult;
   /** The decision record, newest first, 50 a page (RELE-17). */
   decisions(query: DecisionQuery): DecisionPage;
   /** Unit summaries, newest `state_since` first, 50 a page (RELE-39). */

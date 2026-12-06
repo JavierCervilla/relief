@@ -12,6 +12,7 @@
 
 import { z } from "zod";
 
+import * as decide from "./decide-protocol.js";
 import * as protocol from "./protocol.js";
 import * as readings from "./readings.js";
 import { UnitSchema } from "./unit.js";
@@ -40,6 +41,10 @@ export const DEFINITIONS = {
   AdversarialPending: protocol.AdversarialPendingSchema,
   Decision: protocol.DecisionSchema,
   DecisionPage: protocol.DecisionPageSchema,
+  PublishRequest: decide.PublishRequestSchema,
+  RejectRequest: decide.RejectRequestSchema,
+  WithdrawRequest: decide.WithdrawRequestSchema,
+  DecidedResponse: decide.DecidedResponseSchema,
   UnitView: readings.UnitViewSchema,
   UnitPage: readings.UnitPageSchema,
   Inbox: readings.InboxSchema,

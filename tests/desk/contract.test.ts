@@ -388,10 +388,33 @@ describe("errors", () => {
       not_found: 404,
       already_yours: 409,
       join_outdated: 409,
+      stale_hash: 409,
+      already_decided: 409,
+      wrong_state: 409,
       rate_limited: 429,
       unavailable: 503,
       internal_error: 500,
     });
+  });
+
+  it("stale_hash, already_decided and wrong_state each carry their field, and only they do", () => {
+    const base = { message: "m" };
+    const hash = "a".repeat(64);
+    const id = "D-" + "b".repeat(32);
+    expect(parse("ErrorResponse", { ...base, error: "stale_hash" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "already_decided" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "wrong_state" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "not_found", approval_hash: hash }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "not_found", decision_id: id }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "not_found", state: "open" }).success).toBe(false);
+  });
+
+  it("a decision's reason is a closed code: a reject or withdraw one, nothing else", () => {
+    const body = examples.find((e) => e.file === "Decision.reject.json")!.body;
+    for (const reason of ["wrong_failure", "too_big", "obsolete", "blocked", null]) {
+      expect(parse("Decision", { ...body, reason }).success).toBe(true);
+    }
+    expect(parse("Decision", { ...body, reason: "because" }).success).toBe(false);
   });
 
   it("a handle cooldown names no unit", () => {

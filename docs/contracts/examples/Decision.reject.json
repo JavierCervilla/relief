@@ -1,0 +1,13 @@
+{
+  "schema": "relevo.desk.decision/v1",
+  "id": "D-9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d",
+  "kind": "reject",
+  "unit_id": "U-relief-0008",
+  "repro_id": null,
+  "by": "javiercervilla",
+  "sub": "user_01JDESK0PERSON",
+  "note": "Split it: the parser and the CLI are two units.",
+  "reason": "too_big",
+  "approved_hash": "8c2f4a6e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a0c2e4b6d8f0a1c3e5b7d9f1a",
+  "at": "2026-12-06T09:40:00.000Z"
+}

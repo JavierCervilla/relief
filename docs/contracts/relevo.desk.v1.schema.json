@@ -1612,6 +1612,9 @@
             "not_found",
             "already_yours",
             "join_outdated",
+            "stale_hash",
+            "already_decided",
+            "wrong_state",
             "rate_limited",
             "unavailable",
             "internal_error"
@@ -1682,6 +1685,28 @@
         "sub": {
           "type": "string",
           "pattern": "^[\\x21-\\x7e]{1,255}$"
+        },
+        "approval_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^D-[0-9a-f]{32}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "approved",
+            "open",
+            "leased",
+            "submitted",
+            "accepted",
+            "merged",
+            "withdrawn",
+            "needs_review"
+          ]
         }
       },
       "required": [
@@ -1952,7 +1977,17 @@
           "anyOf": [
             {
               "type": "string",
-              "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              "enum": [
+                "wrong_failure",
+                "ambiguous_spec",
+                "scope_mismatch",
+                "too_big",
+                "duplicate",
+                "not_wanted",
+                "other",
+                "obsolete",
+                "blocked"
+              ]
             },
             {
               "type": "null"
@@ -2057,7 +2092,17 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[a-z][a-z0-9_]{0,39}$"
+                    "enum": [
+                      "wrong_failure",
+                      "ambiguous_spec",
+                      "scope_mismatch",
+                      "too_big",
+                      "duplicate",
+                      "not_wanted",
+                      "other",
+                      "obsolete",
+                      "blocked"
+                    ]
                   },
                   {
                     "type": "null"
@@ -2113,6 +2158,112 @@
       "required": [
         "decisions",
         "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "PublishRequest": {
+      "type": "object",
+      "properties": {
+        "approved_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "approved_hash"
+      ],
+      "additionalProperties": false
+    },
+    "RejectRequest": {
+      "type": "object",
+      "properties": {
+        "approved_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "wrong_failure",
+            "ambiguous_spec",
+            "scope_mismatch",
+            "too_big",
+            "duplicate",
+            "not_wanted",
+            "other"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "approved_hash",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "WithdrawRequest": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "enum": [
+            "obsolete",
+            "duplicate",
+            "blocked",
+            "not_wanted",
+            "other"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "DecidedResponse": {
+      "type": "object",
+      "properties": {
+        "unit_id": {
+          "type": "string",
+          "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "proposed",
+            "approved",
+            "open",
+            "leased",
+            "submitted",
+            "accepted",
+            "merged",
+            "withdrawn",
+            "needs_review"
+          ]
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^D-[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "unit_id",
+        "state",
+        "decision_id"
       ],
       "additionalProperties": false
     },
