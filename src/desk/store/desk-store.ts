@@ -255,6 +255,21 @@ export interface PendingAdversarial {
   kept: KeptRepro[];
 }
 
+/**
+ * What a J6 pass read before it judged (RELE-30): J6's clock and the status of each repro of the
+ * delivery. The forge, CI and git are awaited between that read and the record, and a person may
+ * decide a dispute in between; the store writes the judgement only while both still hold.
+ */
+export interface AdversarialReading {
+  j6Since: number;
+  repros: ReadonlyArray<{ id: string; status: ReproStatus }>;
+}
+
+export const readingOf = (p: PendingAdversarial): AdversarialReading => ({
+  j6Since: p.j6Since,
+  repros: (p.delivery?.repros ?? []).map(({ id, status }) => ({ id, status })),
+});
+
 /** What the delivery handler checks a delivery against. */
 export interface AdversarialTarget {
   id: string;
@@ -394,9 +409,10 @@ export interface DeskStore {
    * Records what a pass of J6 decided, only while the submission waits for J6 (two passes that race
    * record once). ACCEPTED, `adversarial_break` and a dispute (no verdict) need a delivery; ACCEPTED
    * and a dispute are refused while a repro of the submission is disputed. Repro decisions apply to
-   * pending repros of the submission only. ACCEPTED ends the lease and accepts the unit.
+   * pending repros of the submission only. ACCEPTED ends the lease and accepts the unit. Nothing is
+   * written when `seen`, what the pass read, no longer holds: the next pass reads again (RELE-30).
    */
-  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[]): void;
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   close(): void;

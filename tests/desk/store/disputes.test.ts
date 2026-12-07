@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DisputePageSchema, MAX_DISPUTES_PAGE } from "../../../src/desk/dispute-protocol.js";
 import { decodeCursor } from "../../../src/desk/store/decision-ops.js";
 import { REPRO_ID_PATTERN } from "../../../src/desk/store/dispute-ops.js";
+import type { Judgement } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { ALICE, disputeOn, GREEN, MOVED, PASSED, RUNS, sha } from "./dispute-fixtures.js";
-import { Harness } from "./helpers.js";
+import { Harness, seen } from "./helpers.js";
 
 const PR_101 = "https://github.com/javiercervilla/relief/pull/101";
 
@@ -173,7 +174,7 @@ describe("disputes: a person decides", () => {
 
   it("a dispute whose submission already ended (a new head, I8) is still decided: on record and in the ratchet", () => {
     const d = disputeOn(store, 1);
-    store.recordAdversarial(d.submission, MOVED, []);
+    store.recordAdversarial(d.submission, MOVED, [], seen(store, d.submission));
     expect(store.submission("agent1", d.submission)?.reason).toBe("lease_invalid");
     const ended = row("SELECT j6_since FROM submissions WHERE id = ?", d.submission);
     h.clock.advance(10);
@@ -187,6 +188,43 @@ describe("disputes: a person decides", () => {
     store.recordJudgement(again.submission.id, PASSED);
     store.recordVerdict(again.submission.id, GREEN);
     expect(store.adversarialTarget(again.submission.id)?.kept.map((k) => k.id)).toEqual([d.repros[0]]);
+  });
+});
+
+describe("a J6 judgement is written only on the reading it was computed from (verificador, round 1)", () => {
+  const LOST: Judgement = {
+    verdict: "FAULT",
+    reason: "runner_lost",
+    steps: [...(["J1", "J2", "J3", "J4", "J5"] as const).map((step) => ({ step, status: "pass" as const })), { step: "J6", status: "fail", detail: "late" }],
+  };
+
+  it("a reading taken before a person decided the last dispute writes nothing; a fresh one does", () => {
+    const d = disputeOn(store, 1);
+    const stale = seen(store, d.submission);
+    h.clock.advance(200);
+    store.decideRepro(d.repros[0] ?? "", { kind: "dismiss", ...ALICE });
+    store.recordAdversarial(d.submission, LOST, [], stale);
+    expect(store.submission("agent1", d.submission)?.verdict).toBeNull();
+    store.recordAdversarial(d.submission, LOST, [], seen(store, d.submission));
+    expect(store.submission("agent1", d.submission)?.verdict).toBe("FAULT");
+  });
+
+  it("the same repro statuses on another J6 clock than read writes nothing", () => {
+    const d = disputeOn(store, 1);
+    const fresh = seen(store, d.submission);
+    store.recordAdversarial(d.submission, MOVED, [], { ...fresh, j6Since: fresh.j6Since - 1 });
+    expect(store.submission("agent1", d.submission)?.verdict).toBeNull();
+    store.recordAdversarial(d.submission, MOVED, [], fresh);
+    expect(store.submission("agent1", d.submission)?.verdict).toBe("REJECTED");
+  });
+
+  it("the same J6 clock with a repro in another status than read writes nothing", () => {
+    const d = disputeOn(store, 1, "agent1", 2);
+    const stale = seen(store, d.submission);
+    store.decideRepro(d.repros[0] ?? "", { kind: "sustain", ...ALICE });
+    expect(seen(store, d.submission).j6Since).toBe(stale.j6Since);
+    store.recordAdversarial(d.submission, MOVED, [], stale);
+    expect(store.submission("agent1", d.submission)?.verdict).toBeNull();
   });
 });
 

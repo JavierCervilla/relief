@@ -221,3 +221,35 @@ describe("after a person decides, J6's next pass emits the verdict", () => {
     expect(verdict(id)).toBe("ACCEPTED");
   });
 });
+
+describe("a decision that lands while a J6 pass is in flight (verificador, round 1)", () => {
+  /** The pass reads the submission with its dispute open; the person decides before it records. */
+  async function racingPass(kind: "sustain" | "dismiss"): Promise<string> {
+    const id = await delivered();
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: RED3 }]));
+    await tick();
+    h.clock.advance(300);
+    const real = forge.pullRequest.bind(forge);
+    let decided = false;
+    forge.pullRequest = async (url: string) => {
+      if (!decided) {
+        decided = true;
+        expect(decide(0, kind)).toMatchObject({ decided: true });
+      }
+      return real(url);
+    };
+    await tick();
+    expect(decided).toBe(true);
+    return id;
+  }
+
+  it.each([
+    ["sustain", "REJECTED adversarial_break"],
+    ["dismiss", "ACCEPTED"],
+  ] as const)("%s past J6's deadline: the stale pass writes nothing, the next one emits %s", async (kind, wanted) => {
+    const id = await racingPass(kind);
+    expect(verdict(id)).toBe("judging");
+    await tick();
+    expect(verdict(id)).toBe(wanted);
+  });
+});

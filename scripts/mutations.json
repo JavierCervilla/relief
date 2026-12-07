@@ -3881,8 +3881,8 @@
     "id": "DS101",
     "what": "RELE-13 — J6 writes on a submission that no longer waits for it",
     "file": "src/desk/store/adversarial-ops.ts",
-    "from": " || waitingRow(db, id) === undefined",
-    "to": ""
+    "from": "  const waiting = waitingRow(db, id);",
+    "to": "  const waiting = db.prepare(`${WAITING_ROWS.replace(\" AND s.verdict IS NULL\", \"\")} AND s.id = ?`).get(id) as WaitingRow | undefined;"
   },
   {
     "id": "DS102",
@@ -5773,5 +5773,33 @@
     "file": ".github/relevo/repro-run.mjs",
     "from": "makeBaseBox: options.makeBaseBox ?? makeBaseBox, detail: true };",
     "to": "makeBaseBox: options.makeBaseBox ?? makeBaseBox, detail: false };"
+  },
+  {
+    "id": "DQ1",
+    "what": "RELE-30 r1 — a J6 judgement is written on a reading taken before J6's clock restarted",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  if (row.j6_since !== seen.j6Since) return false;\n",
+    "to": ""
+  },
+  {
+    "id": "DQ2",
+    "what": "RELE-30 r1 — a J6 judgement is written on a reading whose repros a person decided since",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  return statusKey(now) === statusKey(seen.repros);",
+    "to": "  return statusKey(now) === statusKey(now);"
+  },
+  {
+    "id": "DQ3",
+    "what": "RELE-30 r1 — recordAdversarial does not compare what the pass read",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "waiting === undefined || !unchanged(db, waiting, seen) || !admissible",
+    "to": "waiting === undefined || !admissible"
+  },
+  {
+    "id": "DQ4",
+    "what": "RELE-30 r1 — J6's deadline is recorded against a reading taken at record time, not the pass's",
+    "file": "src/desk/judge/tick.ts",
+    "from": "store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(p));",
+    "to": "store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(store.pendingAdversarial().find((x) => x.id === p.id) ?? p));"
   }
 ]

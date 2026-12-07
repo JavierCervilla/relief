@@ -32,7 +32,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Bandeja**: la cola de disputas de `GET /desk/v1/inbox` lleva el `claim` de cada una.
 - **Contrato**: `DisputePage`, `ReproDecisionRequest` y `ReproDecidedResponse` en el JSON Schema, con
   ejemplos, y una decisión `sustain` de ejemplo.
-- 25 mutaciones nuevas (`DP1`–`DP25`). La batería pasa a 825 mutaciones y el CI la reparte en 50 trabajos
+- **Una pasada de J6 no escribe sobre lo que cambió mientras esperaba**: guarda lo que leyó (el reloj de
+  J6 y el estado de cada repro de la entrega) y el store solo escribe su juicio si sigue igual. Así, una
+  persona que decide la última disputa mientras una pasada fuera de plazo espera al forge ya no acaba en
+  `FAULT runner_lost`: la pasada no escribe nada y la siguiente emite el veredicto.
+- 29 mutaciones nuevas (`DP1`–`DP25`, `DQ1`–`DQ4`). La batería pasa a 829 mutaciones y el CI la reparte en 50 trabajos
   en vez de 40: con 40, el reparto más lento tardó 9 min 59 s de los 15 (66 %).
 
 ### Añadido — RELE-40: publicar, rechazar y retirar desde la API (2026-12-06)

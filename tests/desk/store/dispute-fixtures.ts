@@ -4,7 +4,7 @@ import { expect } from "vitest";
 
 import type { DeliverInput, Judgement, ReproDecision } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { leaseId, next, unitFixture } from "./helpers.js";
+import { leaseId, next, seen, unitFixture } from "./helpers.js";
 
 const EARLY = (["J1", "J2", "J3"] as const).map((step) => ({ step, status: "pass" as const }));
 const FIVE = (["J1", "J2", "J3", "J4", "J5"] as const).map((step) => ({ step, status: "pass" as const }));
@@ -71,7 +71,7 @@ export function disputeOn(store: SqliteDeskStore, n: number, handle = `agent${n}
   };
   expect(store.deliverRepros(delivery)).toBe("recorded");
   const repros = (store.pendingAdversarial().find((p) => p.id === id)?.delivery?.repros ?? []).map((r) => r.id);
-  store.recordAdversarial(id, DISPUTE, repros.map((r) => ({ id: r, status: "disputed" as const, runs: RUNS })));
+  store.recordAdversarial(id, DISPUTE, repros.map((r) => ({ id: r, status: "disputed" as const, runs: RUNS })), seen(store, id));
   return { submission: id, lease, repros };
 }
 

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { DeliverInput, Judgement, ReproDecision } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { checkedStatus, Harness, leaseId, next, unitFixture } from "./helpers.js";
+import { checkedStatus, Harness, leaseId, next, seen, unitFixture } from "./helpers.js";
 
 const PR = "https://github.com/javiercervilla/relief/pull/7";
 const U1 = "U-relief-0001";
@@ -185,22 +185,22 @@ describe("recordAdversarial: ACCEPTED", () => {
   it("an ACCEPTED with a step that is not pass throws", () => {
     const id = waiting(1);
     delivered(id);
-    expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: GREEN.steps }, [])).toThrow();
-    expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: FIVE }, [])).toThrow();
+    expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: GREEN.steps }, [], seen(store, id))).toThrow();
+    expect(() => store.recordAdversarial(id, { ...ACCEPTED, steps: FIVE }, [], seen(store, id))).toThrow();
     expect(verdict(id)).toBeNull();
   });
 
   it("without a delivery, nothing is written", () => {
     const id = waiting(1);
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     expect(verdict(id)).toBeNull();
   });
 
   it("with a dispute open, nothing is written", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }], seen(store, id));
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     expect(verdict(id)).toBeNull();
     expect(state()).toBe("submitted");
   });
@@ -208,7 +208,7 @@ describe("recordAdversarial: ACCEPTED", () => {
   it("accepts the unit, ends the lease with accepted and no cooldown, frees the I4 slot, counts in precision", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, ACCEPTED, [{ id: repro, status: "dropped" }]);
+    store.recordAdversarial(id, ACCEPTED, [{ id: repro, status: "dropped" }], seen(store, id));
     expect(verdict(id)).toBe("ACCEPTED");
     expect(state()).toBe("accepted");
     const status = checkedStatus(store, "alice");
@@ -223,8 +223,10 @@ describe("recordAdversarial: ACCEPTED", () => {
   it("records once: two passes at once", () => {
     const id = waiting(1);
     delivered(id);
-    store.recordAdversarial(id, ACCEPTED, []);
-    store.recordAdversarial(id, BREAK, []);
+    // Both passes read the submission before either recorded.
+    const read = seen(store, id);
+    store.recordAdversarial(id, ACCEPTED, [], read);
+    store.recordAdversarial(id, BREAK, [], read);
     expect(store.submission("alice", id)).toMatchObject({ verdict: "ACCEPTED", reason: null });
   });
 
@@ -232,7 +234,7 @@ describe("recordAdversarial: ACCEPTED", () => {
     const id = waiting(1);
     delivered(id);
     store.withdraw(U1);
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     expect(state()).toBe("withdrawn");
   });
 
@@ -240,7 +242,7 @@ describe("recordAdversarial: ACCEPTED", () => {
     const id = waiting(1);
     delivered(id);
     h.clock.advance(16);
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     expect(state()).toBe("accepted");
     expect(store.unit(U1)?.failed_attempts).toEqual(unitFixture(1).failed_attempts);
     expect(checkedStatus(store, "alice").cooldowns).toEqual([]);
@@ -255,7 +257,7 @@ describe("recordAdversarial: ACCEPTED", () => {
       leaseId(next(store, "alice", { another: true }));
       h.clock.advance(16);
     }
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     store.seed(unitFixture(4));
     leaseId(next(store, "alice"));
     h.clock.advance(16);
@@ -266,14 +268,14 @@ describe("recordAdversarial: ACCEPTED", () => {
 describe("recordAdversarial: adversarial_break and the ratchet", () => {
   it("needs a delivery", () => {
     const id = waiting(1);
-    store.recordAdversarial(id, BREAK, []);
+    store.recordAdversarial(id, BREAK, [], seen(store, id));
     expect(verdict(id)).toBeNull();
   });
 
   it("gives the unit back to the live lease and keeps the repro in the unit's ratchet", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, BREAK, [{ id: repro, status: "kept" }]);
+    store.recordAdversarial(id, BREAK, [{ id: repro, status: "kept" }], seen(store, id));
     expect(store.submission("alice", id)).toMatchObject({ verdict: "REJECTED", reason: "adversarial_break" });
     expect(state()).toBe("leased");
     expect(checkedStatus(store, "alice").precision).toMatchObject({ accepted: 0, rejected: 1 });
@@ -300,14 +302,14 @@ describe("recordAdversarial: adversarial_break and the ratchet", () => {
       { id: repros[1]?.id ?? "", status: "dropped" },
       { id: repros[2]?.id ?? "", status: "disputed" },
     ];
-    store.recordAdversarial(id, BREAK, decisions);
+    store.recordAdversarial(id, BREAK, decisions, seen(store, id));
     expect(store.adversarialTarget(waiting(2))?.kept.map((k) => k.path)).toEqual([REPRO]);
   });
 
   it("the third REJECTED of the lease ends it, as in RELE-12", () => {
     for (const n of [1, 2, 3]) {
       const id = waiting(n);
-      store.recordAdversarial(id, BREAK, [{ id: delivered(id, n), status: "kept" }]);
+      store.recordAdversarial(id, BREAK, [{ id: delivered(id, n), status: "kept" }], seen(store, id));
     }
     expect(state()).toBe("open");
     expect(checkedStatus(store, "alice").leases).toEqual([]);
@@ -319,25 +321,25 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
   it("a dispute writes J6 pending with its detail, keeps the unit submitted, and is written once", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
+    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }], seen(store, id));
     expect(store.submission("alice", id)).toMatchObject({ verdict: null, steps: DISPUTE.steps });
     expect(state()).toBe("submitted");
     expect(store.pendingAdversarial()[0]?.delivery?.repros[0]?.status).toBe("disputed");
-    store.recordAdversarial(id, { ...DISPUTE, steps: GREEN.steps }, []);
+    store.recordAdversarial(id, { ...DISPUTE, steps: GREEN.steps }, [], seen(store, id));
     expect(store.submission("alice", id)?.steps).toEqual(DISPUTE.steps);
     expect(store.release("alice", { lease_id: lease, reason: "test_wrong" })).toEqual({ error: "judging" });
   });
 
   it("a dispute needs a delivery", () => {
     const id = waiting(1);
-    store.recordAdversarial(id, DISPUTE, []);
+    store.recordAdversarial(id, DISPUTE, [], seen(store, id));
     expect(store.submission("alice", id)?.steps).toEqual(GREEN.steps);
   });
 
   it("nothing is recorded over an open dispute: not a deadline, not a break, not ACCEPTED (H3)", () => {
     const id = waiting(1);
-    store.recordAdversarial(id, DISPUTE, [{ id: delivered(id), status: "disputed" }]);
-    for (const judgement of [LOST, BREAK, ACCEPTED]) store.recordAdversarial(id, judgement, []);
+    store.recordAdversarial(id, DISPUTE, [{ id: delivered(id), status: "disputed" }], seen(store, id));
+    for (const judgement of [LOST, BREAK, ACCEPTED]) store.recordAdversarial(id, judgement, [], seen(store, id));
     expect(store.submission("alice", id)).toMatchObject({ verdict: null, steps: DISPUTE.steps });
     expect(state()).toBe("submitted");
   });
@@ -345,22 +347,25 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
   it("a new head during a dispute is REJECTED lease_invalid, the unit back to the lease, the repro still disputed (R2-2)", () => {
     const id = waiting(1);
     const repro = delivered(id);
-    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }]);
-    store.recordAdversarial(id, MOVED, [{ id: repro, status: "kept" }]);
+    store.recordAdversarial(id, DISPUTE, [{ id: repro, status: "disputed" }], seen(store, id));
+    store.recordAdversarial(id, MOVED, [{ id: repro, status: "kept" }], seen(store, id));
     expect(store.submission("alice", id)).toMatchObject({ verdict: "REJECTED", reason: "lease_invalid" });
     expect(state()).toBe("leased");
     const raw = new DatabaseSync(h.path);
     expect(raw.prepare("SELECT status FROM repros WHERE id = ?").get(repro)).toEqual({ status: "disputed" });
     raw.close();
     // Two more REJECTED on the lease: the third ends it, as any REJECTED does.
-    for (const n of [2, 3]) store.recordAdversarial(waiting(n), MOVED, []);
+    for (const n of [2, 3]) {
+      const sub = waiting(n);
+      store.recordAdversarial(sub, MOVED, [], seen(store, sub));
+    }
     expect(state()).toBe("open");
     expect(checkedStatus(store, "alice").leases).toEqual([]);
   });
 
   it("a FAULT with no delivery gives the unit back to the lease and costs nothing", () => {
     const id = waiting(1);
-    store.recordAdversarial(id, LOST, []);
+    store.recordAdversarial(id, LOST, [], seen(store, id));
     expect(store.submission("alice", id)).toMatchObject({ verdict: "FAULT", reason: "runner_lost" });
     expect(state()).toBe("leased");
     expect(checkedStatus(store, "alice").precision).toMatchObject({ accepted: 0, rejected: 0 });
@@ -369,10 +374,10 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
   it("decides only pending repros of the submission itself", () => {
     const first = waiting(1);
     const kept = delivered(first);
-    store.recordAdversarial(first, BREAK, [{ id: kept, status: "kept" }]);
+    store.recordAdversarial(first, BREAK, [{ id: kept, status: "kept" }], seen(store, first));
     const second = waiting(2);
-    store.recordAdversarial(second, LOST, [{ id: kept, status: "dropped" }]);
-    store.recordAdversarial(first, ACCEPTED, [{ id: kept, status: "dropped" }]);
+    store.recordAdversarial(second, LOST, [{ id: kept, status: "dropped" }], seen(store, second));
+    store.recordAdversarial(first, ACCEPTED, [{ id: kept, status: "dropped" }], seen(store, first));
     expect(store.adversarialTarget(waiting(3))?.kept.map((k) => k.id)).toEqual([kept]);
   });
 
@@ -382,7 +387,7 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     // RELE-30 writes `dismissed`; until then, by hand.
     const raw = new DatabaseSync(h.path);
     raw.prepare("UPDATE repros SET status = 'dismissed' WHERE id = ?").run(repro);
-    store.recordAdversarial(id, BREAK, [{ id: repro, status: "kept" }]);
+    store.recordAdversarial(id, BREAK, [{ id: repro, status: "kept" }], seen(store, id));
     const row = raw.prepare("SELECT status FROM repros WHERE id = ?").get(repro);
     raw.close();
     expect(verdict(id)).toBe("REJECTED");
@@ -391,7 +396,7 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
 
   it("a delivery checked against another ratchet than the unit's is refused (H4)", () => {
     const first = waiting(1);
-    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }]);
+    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }], seen(store, first));
     const second = waiting(2);
     const ratchet = store.adversarialTarget(second)?.kept ?? [];
     expect(ratchet).toHaveLength(1);
@@ -405,7 +410,7 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
 
   it("the target carries the unit's ratchet even before the submission waits for J6 (H4)", () => {
     const first = waiting(1);
-    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }]);
+    store.recordAdversarial(first, BREAK, [{ id: delivered(first), status: "kept" }], seen(store, first));
     keys += 1;
     const sent = store.submit({ handle: "alice", idempotencyKey: `adv-${keys}`, request: { lease_id: lease, pr_url: PR, head_sha: sha(2) } });
     if ("error" in sent) throw new Error(sent.error);
@@ -419,7 +424,7 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     store.seed(unitFixture(2));
     const theirs = waiting(2, "bob", leaseId(next(store, "bob")), "https://github.com/javiercervilla/relief/pull/8");
     const their = delivered(theirs, 2);
-    store.recordAdversarial(mine, LOST, [{ id: their, status: "kept" }]);
+    store.recordAdversarial(mine, LOST, [{ id: their, status: "kept" }], seen(store, mine));
     expect(store.pendingAdversarial().find((p) => p.id === theirs)?.delivery?.repros[0]?.status).toBe("pending");
   });
 
@@ -428,7 +433,7 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     const sent = store.submit({ handle: "alice", idempotencyKey: `adv-${keys}`, request: { lease_id: lease, pr_url: PR, head_sha: sha(1) } });
     if ("error" in sent) throw new Error(sent.error);
     store.recordJudgement(sent.submission.id, PASSED);
-    store.recordAdversarial(sent.submission.id, LOST, []);
+    store.recordAdversarial(sent.submission.id, LOST, [], seen(store, sent.submission.id));
     expect(verdict(sent.submission.id)).toBeNull();
   });
 });

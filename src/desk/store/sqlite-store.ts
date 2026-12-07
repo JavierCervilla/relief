@@ -28,6 +28,7 @@ import {
 import { UnitSchema, UnitStateSchema, type Unit } from "../unit.js";
 import type {
   AdversarialPending,
+  AdversarialReading,
   AdversarialTarget,
   AgentIdentity,
   BeatResult,
@@ -335,11 +336,11 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx(() => pendingAdversarialOp(this.#db));
   }
 
-  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[]): void {
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading): void {
     const submissionId = checkedJudgement(id, judgement, true);
     // A dispute's runs are read back by people: never store what the list could not answer.
     for (const r of repros) ReproRunsSchema.parse(r.runs);
-    this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, now));
+    this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, seen, now));
   }
 
   withdraw(unitId: string): boolean {

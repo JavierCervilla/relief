@@ -11,7 +11,7 @@ import {
   NextResponseSchema,
   StatusResponseSchema,
 } from "../../../src/desk/protocol.js";
-import type { NextResponse } from "../../../src/desk/store/desk-store.js";
+import { readingOf, type AdversarialReading, type DeskStore, type NextResponse } from "../../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { CREDIT_WEIGHT, type Level, type Unit } from "../../../src/desk/unit.js";
 
@@ -130,4 +130,13 @@ export function expectDecisionsAppendOnly(path: string): void {
   } finally {
     db.close();
   }
+}
+
+/**
+ * What a J6 pass would read of submission `id` right now (RELE-30): a test that records a judgement
+ * outside a race records it on a fresh reading. A submission that does not wait for J6 has none.
+ */
+export function seen(store: Pick<DeskStore, "pendingAdversarial">, id: string): AdversarialReading {
+  const p = store.pendingAdversarial().find((x) => x.id === id);
+  return p === undefined ? { j6Since: -1, repros: [] } : readingOf(p);
 }

@@ -14,7 +14,7 @@ import type { DeliverInput, Judgement } from "../../../src/desk/store/desk-store
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { UNIT_ID_PATTERN } from "../../../src/desk/store/unit-list-ops.js";
 import type { Unit } from "../../../src/desk/unit.js";
-import { Harness, leaseId, next, unitFixture } from "./helpers.js";
+import { Harness, leaseId, next, seen, unitFixture } from "./helpers.js";
 
 const PR = "https://github.com/javiercervilla/relief/pull/7";
 const sha = (n: number): string => String(n).repeat(40).slice(0, 40);
@@ -137,7 +137,7 @@ function disputed(n: number): void {
   };
   expect(store.deliverRepros(delivery)).toBe("recorded");
   const repro = store.pendingAdversarial().find((p) => p.id === id)?.delivery?.repros[0];
-  store.recordAdversarial(id, DISPUTE, [{ id: repro?.id ?? "", status: "disputed" }]);
+  store.recordAdversarial(id, DISPUTE, [{ id: repro?.id ?? "", status: "disputed" }], seen(store, id));
   h.clock.advance(1);
 }
 

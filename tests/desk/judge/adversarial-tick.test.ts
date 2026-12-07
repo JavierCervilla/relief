@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { REPRO_CHECK } from "../../../src/desk/judge/adversarial-step.js";
 import type { JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { judgeTick } from "../../../src/desk/judge/tick.js";
-import type { Judgement } from "../../../src/desk/store/desk-store.js";
+import type { AdversarialReading, Judgement } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
 import { ancestryGit, BASE, GREEN3, HEAD, RED3, REPRO, REPRO_COMMIT, REPRO_ID, MAIN_SIDE, reproReportOf } from "./repro-fakes.js";
@@ -151,9 +151,9 @@ describe("the J6 round", () => {
     const flaky = new Proxy(store, {
       get: (target, key) =>
         key === "recordAdversarial"
-          ? (id: string, j: Judgement, r: []) => {
+          ? (id: string, j: Judgement, r: [], seen: AdversarialReading) => {
               if (id === bad) throw new Error("bad row");
-              record(id, j, r);
+              record(id, j, r, seen);
             }
           : (Reflect.get(target, key, target) as () => unknown).bind(target),
     });

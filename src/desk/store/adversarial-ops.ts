@@ -12,6 +12,7 @@ import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
   type AdversarialPending,
+  type AdversarialReading,
   type AdversarialTarget,
   type DeliverInput,
   type DeliverResult,
@@ -19,6 +20,7 @@ import {
   type KeptRepro,
   type PendingAdversarial,
   type ReproDecision,
+  type ReproStatus,
   type StoredRepro,
 } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
@@ -184,6 +186,20 @@ function admissible(db: DatabaseSync, id: string, judgement: Judgement): boolean
   return judgement.reason === "lease_invalid" || !hasDispute(db, id);
 }
 
+const statusKey = (repros: AdversarialReading["repros"]): string =>
+  JSON.stringify(repros.map((r) => [r.id, r.status]).sort());
+
+/**
+ * Whether the submission is still as the pass read it: the same J6 clock (a person's decision on the
+ * last dispute restarts it) and every repro of the delivery in the status it had. A judgement
+ * computed on another reading, a deadline counted from an old clock say, is not written (RELE-30).
+ */
+function unchanged(db: DatabaseSync, row: WaitingRow, seen: AdversarialReading): boolean {
+  if (row.j6_since !== seen.j6Since) return false;
+  const now = db.prepare("SELECT id, status FROM repros WHERE submission_id = ?").all(row.id) as Array<{ id: string; status: ReproStatus }>;
+  return statusKey(now) === statusKey(seen.repros);
+}
+
 function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {
   if (judgement.verdict === "ACCEPTED") settleAccepted(db, row, now);
   else if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
@@ -194,16 +210,19 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
  * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
+ * Nothing is written when the submission changed since the pass read it (`unchanged`).
  */
 export function recordAdversarialOp(
   db: DatabaseSync,
   id: string,
   judgement: Judgement,
   repros: readonly ReproDecision[],
+  seen: AdversarialReading,
   now: number,
 ): void {
   const row = rowById(db, id);
-  if (row === undefined || waitingRow(db, id) === undefined || !admissible(db, id, judgement)) return;
+  const waiting = waitingRow(db, id);
+  if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,

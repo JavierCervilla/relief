@@ -14,7 +14,7 @@ import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { ForgePort } from "../../../src/desk/ports.js";
 import type { Judgement } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
+import { Harness, leaseId, next, seen, unitFixture } from "../store/helpers.js";
 import { ancestryGit, BASE, HEAD, kept, REPRO, REPRO_COMMIT, REPRO_ID, reproReportOf, RED3, stored, waitingFor } from "./repro-fakes.js";
 import { FakeForge, FakeJudgeChecks, PR_URL } from "./scenarios.js";
 
@@ -204,13 +204,13 @@ describe("A1 · the store's own guard on ACCEPTED", () => {
   it("ACCEPTED whose steps are not J1-J6 in order is refused by the store", () => {
     const id = delivered();
     const forged: Judgement = { verdict: "ACCEPTED", reason: null, steps: Array.from({ length: 6 }, () => ({ step: "J1" as const, status: "pass" as const })) };
-    expect(() => store.recordAdversarial(id, forged, [])).toThrow();
+    expect(() => store.recordAdversarial(id, forged, [], seen(store, id))).toThrow();
     expect(store.submission("alice", id)?.verdict).toBeNull();
   });
 
   it("probe: ACCEPTED with J6 still pending is refused by the store (held)", () => {
     const id = delivered();
     const fiveThenPass = [...GREEN.steps.slice(0, 5), { step: "J6" as const, status: "pending" as const }];
-    expect(() => store.recordAdversarial(id, { verdict: "ACCEPTED", reason: null, steps: fiveThenPass }, [])).toThrow();
+    expect(() => store.recordAdversarial(id, { verdict: "ACCEPTED", reason: null, steps: fiveThenPass }, [], seen(store, id))).toThrow();
   });
 });
