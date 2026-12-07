@@ -24,6 +24,7 @@ import type {
   SubmitRequestSchema,
   WithdrawReasonSchema,
 } from "../protocol.js";
+import type { DisputePageSchema, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
 import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
 
@@ -283,11 +284,35 @@ export interface DeliverInput {
  */
 export type DeliverResult = "recorded" | "repeated" | { error: "different" | "late" | "not_waiting" | "ratchet_changed" };
 
-/** What J6 decided about one new repro of a delivery. */
+/** What J6 decided about one new repro of a delivery; a disputed one carries the runs J6 read (RELE-30). */
 export interface ReproDecision {
   id: string;
   status: "kept" | "disputed" | "dropped";
+  runs?: Array<z.infer<typeof ReproRunRecordSchema>>;
 }
+
+export type DisputePage = z.infer<typeof DisputePageSchema>;
+/** `GET /desk/v1/repros?status=disputed` (RELE-30): the cursor's `at` is the last dispute's `disputed_at`. */
+export interface DisputeQuery {
+  cursor?: DecisionCursor | undefined;
+}
+/** A person's decision on a disputed repro (RELE-30), with who decides (their session's handle and `sub`). */
+export interface ReproVerdictInput {
+  kind: z.infer<typeof ReproVerdictSchema>;
+  by: string;
+  sub: string;
+  note?: string | null;
+}
+/**
+ * What a decision on a dispute did: `sustain` keeps the repro (the unit's ratchet), `dismiss` takes
+ * it out. On any error nothing changed and no decision was written: `not_found` for an unknown repro
+ * or one no person can decide (J6 never disputed it), `already_decided` with the decision that
+ * already took it out of `disputed`.
+ */
+export type ReproDecideResult =
+  | { decided: true; decision_id: string; status: "kept" | "dismissed" }
+  | NotFound
+  | { error: "already_decided"; decision_id: string };
 
 export interface DeskStore {
   /**
@@ -319,6 +344,14 @@ export interface DeskStore {
   inbox(): Inbox;
   /** The unit's submissions, newest first; null if the unit is unknown (RELE-39). */
   unitSubmissions(unitId: string): UnitSubmissions | null;
+  /** The disputed repros, longest disputed first, 50 a page (RELE-30). */
+  disputes(query: DisputeQuery): DisputePage;
+  /**
+   * A person's decision on a disputed repro (RELE-30): the repro's new status and the decision go in
+   * one transaction, and when the submission has no other dispute left J6's deadlines count again
+   * from now. A refusal writes nothing.
+   */
+  decideRepro(reproId: string, input: ReproVerdictInput): ReproDecideResult;
   next(input: NextInput): NextResponse;
   beat(handle: string, leaseId: string): BeatResult;
   /**

@@ -39,7 +39,7 @@ export interface HandlerContext {
   headers: DistinctHeaders;
   /** Already checked against the route's body schema. */
   body: unknown;
-  /** The `:id` of `/desk/v1/units/:id` or `/desk/v1/submissions/:id`, unchecked; empty elsewhere. */
+  /** The `:id` of `/desk/v1/units/:id`, `/desk/v1/submissions/:id` or `/desk/v1/repros/:id`, unchecked; empty elsewhere. */
   param: string;
   /** The query string, unchecked: only the routes that read one look at it. */
   query: URLSearchParams;

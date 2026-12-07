@@ -42,7 +42,7 @@ jobs:
         run: node scripts/smoke-desk.mjs
 
   mutations:
-    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/40)
+    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/50)
     runs-on: ubuntu-latest
     # Rompe la implementación una vez por mutación y comprueba que los tests lo cazan. Una suite en verde
     # no dice nada por sí sola: este job es lo que convierte "N tests pasan" en "N tests protegen algo".
@@ -62,12 +62,13 @@ jobs:
     # about 9m10s, past 60 %), so N = 24; with N = 24 the 624 mutations filled every shard to 26 and
     # RELE-34 adds 7 (RV1-RV7), so N = 25 kept every shard at 26 or fewer; with N = 25 the 800
     # mutations of RELE-40 (32 a shard) took 14m and one shard hit the 15-minute limit, so N = 40
-    # (20 a shard, about 9m at the observed 27 s a mutation).
+    # (20 a shard, about 9m at the observed 27 s a mutation); with N = 40 the slowest shard took
+    # 9m59s (66 %) on the head of RELE-40 and RELE-30 adds 25 mutations, so N = 50 (17 a shard).
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -80,8 +81,8 @@ jobs:
         # cuente «suite en rojo» como «mutación cazada» es ella misma borrable sin que nada se entere.
         if: matrix.shard == 1
         run: node scripts/mutate.mjs --self-test
-      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 40
-        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/40
+      - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 50
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/50
 
   gates-honestos:
     name: Gate · los gates saben ponerse rojos

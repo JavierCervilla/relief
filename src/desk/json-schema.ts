@@ -13,6 +13,7 @@
 import { z } from "zod";
 
 import * as decide from "./decide-protocol.js";
+import * as dispute from "./dispute-protocol.js";
 import * as protocol from "./protocol.js";
 import * as readings from "./readings.js";
 import { UnitSchema } from "./unit.js";
@@ -49,6 +50,9 @@ export const DEFINITIONS = {
   UnitPage: readings.UnitPageSchema,
   Inbox: readings.InboxSchema,
   UnitSubmissions: readings.UnitSubmissionsSchema,
+  DisputePage: dispute.DisputePageSchema,
+  ReproDecisionRequest: dispute.ReproDecisionRequestSchema,
+  ReproDecidedResponse: dispute.ReproDecidedResponseSchema,
 } as const;
 
 export const SHAPE_ONLY =

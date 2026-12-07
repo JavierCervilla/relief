@@ -12,6 +12,7 @@ import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { DESK_SCHEMA_VERSION, SET_SCHEMA_VERSION } from "../../../src/desk/store/sqlite-schema.js";
 import { SqliteSessionStore } from "../../../src/desk/store/session-store.js";
 import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
+import { disputeOn } from "./dispute-fixtures.js";
 import { expectDecisionsAppendOnly, unitFixture } from "./helpers.js";
 
 let dir = "";
@@ -251,6 +252,26 @@ describe("store schema version", () => {
     const check = new DatabaseSync(path);
     expect(check.prepare("SELECT 1 AS x FROM sqlite_master WHERE name = 'units_by_state_since'").get()).toEqual({ x: 1 });
     check.close();
+  });
+
+  it("a version-7 file (before the runs of a dispute) is brought up to version 8: its disputes have no runs and can be decided", () => {
+    const path = join(dir, "v7r.db");
+    const clock = () => new Date("2026-12-01T10:00:00.000Z");
+    const before = new SqliteDeskStore({ path, clock });
+    const d = disputeOn(before, 1);
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.exec(`DROP INDEX decisions_by_repro; ALTER TABLE repros DROP COLUMN runs; PRAGMA user_version = 7`);
+    raw.close();
+    const store = new SqliteDeskStore({ path, clock });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(store.disputes({}).disputes.map((x) => [x.repro_id, x.runs])).toEqual([[d.repros[0], []]]);
+    expect(store.decideRepro(d.repros[0] ?? "", { kind: "dismiss", by: "alice", sub: "user_01PERSON" })).toMatchObject({ decided: true });
+    store.close();
+    const check = new DatabaseSync(path);
+    expect(check.prepare("SELECT 1 AS x FROM sqlite_master WHERE name = 'decisions_by_repro'").get()).toEqual({ x: 1 });
+    check.close();
+    expectDecisionsAppendOnly(path);
   });
 
   it("a store from a newer desk is refused", () => {

@@ -75,6 +75,7 @@ interface DisputeRow {
   submission_id: string;
   test_id: string;
   class: Inbox["disputes"]["oldest"][number]["class"];
+  claim: string;
   disputed_at: number | null;
 }
 
@@ -82,7 +83,7 @@ function disputeQueue(db: DatabaseSync): Inbox["disputes"] {
   const { n } = db.prepare("SELECT COUNT(*) AS n FROM repros WHERE status = 'disputed'").get() as { n: number };
   const rows = db
     .prepare(
-      `SELECT id AS repro_id, unit_id, submission_id, test_id, class, decided_at AS disputed_at FROM repros
+      `SELECT id AS repro_id, unit_id, submission_id, test_id, class, claim, decided_at AS disputed_at FROM repros
        WHERE status = 'disputed' ORDER BY decided_at, id LIMIT ?`,
     )
     .all(INBOX_OLDEST) as unknown as DisputeRow[];

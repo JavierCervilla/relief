@@ -5,6 +5,9 @@ export interface JudgeCase {
   ancestorTitles: string[];
   title: string;
   status: "passed" | "failed" | "skipped";
+  /** Only in the repro report (RELE-30). */
+  duration_ms?: number;
+  failure?: string;
 }
 export interface JudgeRun {
   load_error: boolean;
@@ -38,6 +41,7 @@ export const MAX_PATH_CHARS: number;
 export const MAX_TITLE_CHARS: number;
 export const MAX_ANCESTOR_TITLES: number;
 export const MAX_CASES: number;
+export const MAX_FAILURE_CHARS: number;
 export const DEADLINE_MS: number;
 export const COMMAND: string;
 export const DEFAULT_TEMPLATE: string[];
@@ -47,7 +51,7 @@ export function testIdPattern(testId: string): string;
 export function resolveCommand(template: readonly string[], path: string, testId: string): string[];
 export function commandTemplate(cwd: string): string[];
 export function casePath(c: Pick<JudgeCase, "ancestorTitles" | "title">): string;
-export function reduceRun(vitestJson: unknown, root: string, files: readonly string[]): JudgeRun;
+export function reduceRun(vitestJson: unknown, root: string, files: readonly string[], detail?: boolean): JudgeRun;
 export function looksLikeCredential(text: string): boolean;
 export function reportablePath(path: string): boolean;
 export function reportable(c: Omit<JudgeCase, "status">): boolean;

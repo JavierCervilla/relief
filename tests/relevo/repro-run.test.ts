@@ -11,9 +11,9 @@ import { dirname, join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { MATCH_NOTHING, MAX_CASES, removeBox, testIdPattern, type Box } from "../../.github/relevo/judge-run.mjs";
+import { MATCH_NOTHING, MAX_CASES, MAX_FAILURE_CHARS, removeBox, testIdPattern, type Box } from "../../.github/relevo/judge-run.mjs";
 import { makeBaseBox, MAX_FILES, reproRun } from "../../.github/relevo/repro-run.mjs";
-import { MAX_LOAD_ERRORS, parseReproReport } from "../../src/desk/judge/repro-report.js";
+import { MAX_CASE_FAILURE_CHARS, MAX_LOAD_ERRORS, parseReproReport } from "../../src/desk/judge/repro-report.js";
 import { TempRepo } from "../desk/judge/scenarios.js";
 
 const R1 = "tests/r1.test.ts";
@@ -95,6 +95,8 @@ interface RunOptions {
   realBase?: boolean;
   /** A report an earlier run left where this one writes. */
   stale?: boolean;
+  /** What vitest adds to each case it ran alone: its duration and its failure messages. */
+  detail?: { duration: unknown; failureMessages: unknown };
 }
 
 /** Boxes that are the checkout itself, marked by side in HOME; every sha a box was asked for. */
@@ -128,7 +130,8 @@ function answer(plan: Planned[], side: Side, argv: string[], options: RunOptions
   const run = calls.get(key) ?? 0;
   calls.set(key, run + 1);
   const status = target[side][run];
-  return status === null || status === undefined ? null : { testResults: [fileResult(file, [assertion(target, status)])] };
+  if (status === null || status === undefined) return null;
+  return { testResults: [fileResult(file, [{ ...assertion(target, status), ...options.detail }])] };
 }
 
 async function run(plan: Planned[], options: RunOptions = {}) {
@@ -230,6 +233,26 @@ describe("the report the desk reads", () => {
     expect(raw).toBeNull();
     // It fails before any process runs: none of the agent's code ran for a report that is not written.
     expect(files).toEqual([]);
+  });
+});
+
+describe("the detail of each case (RELE-30)", () => {
+  it("a case run alone carries its duration and the head of its failure, which the desk parses", async () => {
+    const long = `AssertionError: expected 1 to be 2\n${"x".repeat(2000)}`;
+    const { report } = await run(BOTH, { detail: { duration: 7.5, failureMessages: [long, "second"] } });
+    const [failed, passed] = report?.head_runs[0]?.cases ?? [];
+    expect(failed).toMatchObject({ status: "failed", duration_ms: 7.5, failure: long.slice(0, MAX_FAILURE_CHARS) });
+    expect(passed).toMatchObject({ status: "passed", duration_ms: 7.5 });
+    expect(passed).not.toHaveProperty("failure");
+  });
+
+  it("a duration that is not a number and messages that are not strings are left out", async () => {
+    const { report } = await run(BOTH, { detail: { duration: "7", failureMessages: [42] } });
+    expect(report?.head_runs[0]?.cases[0]).toEqual({ file: R1, ancestorTitles: ["outer"], title: "breaks", status: "failed" });
+  });
+
+  it("the workflow cuts the failure where the desk's schema stops", () => {
+    expect(MAX_FAILURE_CHARS).toBe(MAX_CASE_FAILURE_CHARS);
   });
 });
 

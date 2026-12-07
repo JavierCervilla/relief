@@ -27,6 +27,7 @@
         "submission_id": "S-4f1c9a2e7b3d5f8a",
         "test_id": "lease > expires after 15 minutes",
         "class": "regression",
+        "claim": "a beat sent at 14:59 does not keep the lease alive",
         "disputed_at": "2026-12-06T09:10:00.000Z"
       }
     ]

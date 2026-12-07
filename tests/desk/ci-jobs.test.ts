@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { ciChecks } from "./ci-jobs.js";
@@ -52,5 +54,17 @@ describe("ciChecks — the check-run names ci.yml produces on a push to main", (
     ["a paths filter", HEAD.replace('    branches: ["main"]\n', '    branches: ["main"]\n    paths: ["src/**"]\n')],
   ])("refuses every job when the workflow does not run on every push to main: %s", (_what, head) => {
     expect(refusedOf(head + JOB, "Gate")).not.toBeNull();
+  });
+});
+
+describe("the mutation shards of ci.yml", () => {
+  it("--shard=K/N, the job name and the step name all say the matrix's N (fix-forward H5 of RELE-40)", () => {
+    const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+    const n = /^\s+shard: \[([\d, ]+)\]$/m.exec(ci)?.[1]?.split(",").map((k) => Number(k.trim()));
+    const total = n?.length ?? 0;
+    expect(n).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+    expect([...ci.matchAll(/--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]))).toEqual([total]);
+    expect([...ci.matchAll(/la batería sabe ponerse roja \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/g)].map((m) => Number(m[1]))).toEqual([total]);
+    expect([...ci.matchAll(/reparto \$\{\{ matrix\.shard \}\} de (\d+)/g)].map((m) => Number(m[1]))).toEqual([total]);
   });
 });

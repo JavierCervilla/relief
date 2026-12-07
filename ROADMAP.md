@@ -74,14 +74,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       ejecución en su copia limpia; solo `push` a `relevo/repros/**`, `contents: read`, sin secretos).
       Visto en un push real a `relevo/repros/rele29-probe` (run 46926735157, 27 s, informe aceptado
       por `parseReproReport`)
-- [ ] RELE-30 · Decisiones humanas sobre las repros y trinquete visible: `GET /desk/v1/repros` y
-      `POST /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`), y las repros guardadas
-      visibles para el agente (REST vallado y `desk_unit`). Hasta entonces una disputa retiene la unidad
-      en `submitted` y solo `withdraw` la saca. Al hacerlo: `decide()` de J6 debe saltarse las repros
-      `dismissed` (hoy las volvería a clasificar en la pasada siguiente) y la persona tiene que poder
-      cerrar una disputa, porque desde el arreglo de RELE-13 el store no escribe nada encima de ella.
-      Visto en el pase adversario de RELE-29: un caso del trinquete que vuelve `skipped` en el head se
-      lee como que aguanta (`says` da `mixed`, ni rotura ni FAULT); debería leerse como no leído
+- [ ] Seguimiento de RELE-30: las repros guardadas, visibles para el agente (REST vallado y
+      `desk_unit`). Y lo visto en el pase adversario de RELE-29: un caso del trinquete que vuelve
+      `skipped` en el head se lee como que aguanta (ni rotura ni FAULT); debería leerse como no leído
 - [ ] Seguimiento de RELE-13: un trinquete de más de 50 repros no cabe en el esquema de la cola
       (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`), así que la cola daría
       `500` y ninguna entrega podría llevarlo; y la misma entrega repetida después del veredicto
@@ -142,6 +137,11 @@ tokens de `desk-token`.
       `wrong_state` sin escribir nada
 - [ ] Seguimiento de RELE-40: un token `human` de `desk-token` no puede decidir porque no nombra a nadie;
       si hiciera falta (scripts del operador), que el token lleve su persona
+- [x] **RELE-30 · Disputas: listar y decidir**: J6 guarda las ejecuciones de cada repro en disputa
+      (store v8: resultado, duración y principio del fallo), `GET /desk/v1/repros?status=disputed` para
+      `reader` y `human` (50 por página, cursor `(disputed_at, id)`), `POST /desk/v1/repros/:id/decision`
+      (`sustain`/`dismiss`) para una sesión de persona, con su decisión en la misma transacción, y la
+      siguiente pasada de J6 emite el veredicto; el `claim` del adversario en la bandeja
 - [ ] RELE-46 · La pantalla del registro de decisiones, con lienzo antes del código
 - [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes
       del código

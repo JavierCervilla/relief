@@ -773,8 +773,8 @@
     "id": "RI27",
     "what": "failure excerpt — may exceed 4 KiB",
     "file": "src/desk/failure-output.ts",
-    "from": "    if (bytes + size > EXCERPT_MAX_BYTES) break;",
-    "to": "    if (bytes > EXCERPT_MAX_BYTES) break;"
+    "from": "    if (bytes + size > maxBytes) break;",
+    "to": "    if (bytes > maxBytes) break;"
   },
   {
     "id": "RI28",
@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/40)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/40)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/50)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/50)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]"
   },
   {
     "id": "RC3",
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 7\"",
-    "to": "\"PRAGMA user_version = 8\""
+    "from": "\"PRAGMA user_version = 8\"",
+    "to": "\"PRAGMA user_version = 9\""
   },
   {
     "id": "RH84",
@@ -3517,8 +3517,8 @@
     "id": "JW53",
     "what": "RELE-28 fix 3 H3 — files named relative to the checkout, not the worktree",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "reduceRun(json, realpathSync(box.cwd), files)",
-    "to": "reduceRun(json, ctx.cwd, files)"
+    "from": "reduceRun(json, realpathSync(box.cwd), files, ctx.detail === true)",
+    "to": "reduceRun(json, ctx.cwd, files, ctx.detail === true)"
   },
   {
     "id": "JW54",
@@ -3607,21 +3607,21 @@
   {
     "id": "RJ70",
     "what": "RELE-13 — a repro whose file did not load reads as if it ran",
-    "file": "src/desk/judge/adversarial-step.ts",
+    "file": "src/desk/judge/repro-reading.ts",
     "from": "  if (run.load_errors.includes(r.path)) return \"load\";\n",
     "to": ""
   },
   {
     "id": "RJ71",
     "what": "RELE-13 — a run without the case counts as failed",
-    "file": "src/desk/judge/adversarial-step.ts",
+    "file": "src/desk/judge/repro-reading.ts",
     "from": "  if (cases.length === 0) return \"absent\";\n",
     "to": ""
   },
   {
     "id": "RJ72",
     "what": "RELE-13 — the same case path in another file matches",
-    "file": "src/desk/judge/adversarial-step.ts",
+    "file": "src/desk/judge/repro-reading.ts",
     "from": "run.cases.filter((c) => c.file === r.path && casePath(c) === r.test_id)",
     "to": "run.cases.filter((c) => casePath(c) === r.test_id)"
   },
@@ -3643,15 +3643,15 @@
     "id": "RJ75",
     "what": "RELE-13 — a ratchet repro needs the base green to break",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\")).map",
-    "to": "...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\") && side(report.base_runs, k).clean(\"passed\")).map"
+    "from": "ratchet.filter((k) => side(report.head_runs, k).clean(\"failed\")).map",
+    "to": "ratchet.filter((k) => side(report.head_runs, k).clean(\"failed\") && side(report.base_runs, k).clean(\"passed\")).map"
   },
   {
     "id": "RJ76",
     "what": "RELE-13 — the ratchet is not re-run",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "const broken = [...p.kept.filter((k) => side(report.head_runs, k).clean(\"failed\")).map((k) => k.path), ...keptNew];",
-    "to": "const broken = [...keptNew];"
+    "from": "const broken = [...fromRatchet, ...sustained, ...keptNew];",
+    "to": "const broken = [...sustained, ...keptNew];"
   },
   {
     "id": "RJ77",
@@ -4042,13 +4042,13 @@
     "id": "RC10",
     "what": "RELE-13 — required_checks drops the last shard of the battery",
     "file": "desk.config.json",
-    "from": "    \"Gate · la batería sabe ponerse roja (39/40)\",\n    \"Gate · la batería sabe ponerse roja (40/40)\"",
-    "to": "    \"Gate · la batería sabe ponerse roja (39/40)\""
+    "from": "    \"Gate · la batería sabe ponerse roja (49/50)\",\n    \"Gate · la batería sabe ponerse roja (50/50)\"",
+    "to": "    \"Gate · la batería sabe ponerse roja (49/50)\""
   },
   {
     "id": "RJ101",
     "what": "RELE-13 H1 — a file that does not load voids every repro of the run",
-    "file": "src/desk/judge/adversarial-step.ts",
+    "file": "src/desk/judge/repro-reading.ts",
     "from": "  if (run.load_errors.includes(r.path)) return \"load\";",
     "to": "  if (run.load_errors.length > 0) return \"load\";"
   },
@@ -5598,5 +5598,180 @@
     "file": "src/desk/protocol.ts",
     "from": "    reason: DecisionReasonSchema.nullable(),",
     "to": "    reason: z.string().nullable(),"
+  },
+  {
+    "id": "DP1",
+    "what": "RELE-30 — sustain dismisses the repro and dismiss keeps it",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "const status = d.kind === \"sustain\" ? \"kept\" : \"dismissed\";",
+    "to": "const status = d.kind === \"sustain\" ? \"dismissed\" : \"kept\";"
+  },
+  {
+    "id": "DP2",
+    "what": "RELE-30 — a dispute is decided without writing its decision",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "  insertDecision(db, { id, kind, unit_id: row.unit_id, repro_id: reproId, by, sub, note, reason: null, approved_hash: null, at: now });\n",
+    "to": ""
+  },
+  {
+    "id": "DP3",
+    "what": "RELE-30 — a repro no longer disputed is decided again",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "  if (row.status !== \"disputed\") {",
+    "to": "  if (row.status === \"pending\") {"
+  },
+  {
+    "id": "DP4",
+    "what": "RELE-30 — a decided dispute is 404 instead of 409 already_decided with its D-",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "return last === null ? { error: \"not_found\" } : { error: \"already_decided\", decision_id: last };",
+    "to": "return { error: \"not_found\" };"
+  },
+  {
+    "id": "DP5",
+    "what": "RELE-30 — deciding the last dispute does not restart J6's clock (a late decision ends as FAULT runner_lost)",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "  if (!hasDispute(db, row.submission_id)) {",
+    "to": "  if (row.submission_id === \"\") {"
+  },
+  {
+    "id": "DP6",
+    "what": "RELE-30 — J6's clock restarts with another dispute of the submission still open",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "  if (!hasDispute(db, row.submission_id)) {",
+    "to": "  if (hasDispute(db, row.submission_id) || true) {"
+  },
+  {
+    "id": "DP7",
+    "what": "RELE-30 — deciding a dispute moves the clock of a submission that already ended",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "WHERE id = ? AND verdict IS NULL AND j6_since IS NOT NULL",
+    "to": "WHERE id = ? AND j6_since IS NOT NULL"
+  },
+  {
+    "id": "DP8",
+    "what": "RELE-30 — the person's note is not written with the decision",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "repro_id: reproId, by, sub, note, reason: null",
+    "to": "repro_id: reproId, by, sub, note: null, reason: null"
+  },
+  {
+    "id": "DP9",
+    "what": "RELE-30 — the decision does not name its repro",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "unit_id: row.unit_id, repro_id: reproId,",
+    "to": "unit_id: row.unit_id, repro_id: null,"
+  },
+  {
+    "id": "DP10",
+    "what": "RELE-30 — disputes listed newest first",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "ORDER BY coalesce(decided_at, 0), id LIMIT",
+    "to": "ORDER BY coalesce(decided_at, 0) DESC, id DESC LIMIT"
+  },
+  {
+    "id": "DP11",
+    "what": "RELE-30 — the disputes cursor is ignored",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "         AND ($at IS NULL OR (coalesce(decided_at, 0), id) > ($at, $id))\n",
+    "to": ""
+  },
+  {
+    "id": "DP12",
+    "what": "RELE-30 — the list leaves out the runs J6 kept",
+    "file": "src/desk/store/dispute-ops.ts",
+    "from": "runs: r.runs === null ? [] : (JSON.parse(r.runs) as Dispute[\"runs\"]),",
+    "to": "runs: [],"
+  },
+  {
+    "id": "DP13",
+    "what": "RELE-30 — the store drops the runs of a disputed repro",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "r.runs === undefined ? null : JSON.stringify(r.runs)",
+    "to": "null"
+  },
+  {
+    "id": "DP14",
+    "what": "RELE-30 — J6 keeps no runs for a disputed repro",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "return status === \"disputed\" ? { id: r.id, status, runs: runsOf(report, r) } : { id: r.id, status };",
+    "to": "return { id: r.id, status };"
+  },
+  {
+    "id": "DP15",
+    "what": "RELE-30 — J6 classifies again the repros a person already decided",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "const fresh = delivery.repros.filter((r) => r.status === \"pending\");",
+    "to": "const fresh = delivery.repros;"
+  },
+  {
+    "id": "DP16",
+    "what": "RELE-30 — a sustained repro is not a break",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "const sustained = delivery.repros.filter((r) => r.status === \"kept\").map((r) => r.path);",
+    "to": "const sustained: string[] = [];"
+  },
+  {
+    "id": "DP17",
+    "what": "RELE-30 — the submission's own sustained repro is also read as the unit's ratchet",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "const ratchet = p.kept.filter((k) => k.submission_id !== p.id);",
+    "to": "const ratchet = p.kept;"
+  },
+  {
+    "id": "DP18",
+    "what": "RELE-30 — a run's duration is kept unrounded",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "Math.min(Math.round(total), MAX_RUN_DURATION_MS)",
+    "to": "Math.min(total, MAX_RUN_DURATION_MS)"
+  },
+  {
+    "id": "DP19",
+    "what": "RELE-30 — a failure output that looks like a credential is kept",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "return looksLikeCredential(text) ? WITHHELD : text;",
+    "to": "return text;"
+  },
+  {
+    "id": "DP20",
+    "what": "RELE-30 — a run whose file did not load reads as not run",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "  load: \"load_error\",",
+    "to": "  load: \"not_run\","
+  },
+  {
+    "id": "DP21",
+    "what": "RELE-30 — a desk-token human decides a dispute in nobody's name",
+    "file": "src/http/dispute-handlers.ts",
+    "from": "  if (session === null) return failure(\"forbidden_scope\", \"deciding needs a person's session: a desk token names nobody\");\n  const body",
+    "to": "  const body"
+  },
+  {
+    "id": "DP22",
+    "what": "RELE-30 — the repros list without status=disputed is answered",
+    "file": "src/http/dispute-handlers.ts",
+    "from": "z.object({ status: z.literal(\"disputed\"), cursor",
+    "to": "z.object({ status: z.literal(\"disputed\").optional(), cursor"
+  },
+  {
+    "id": "DP23",
+    "what": "RELE-30 — the repros list reads its cursor as a decisions cursor",
+    "file": "src/http/dispute-handlers.ts",
+    "from": "decodeCursor(cursor, REPRO_ID_PATTERN)",
+    "to": "decodeCursor(cursor)"
+  },
+  {
+    "id": "DP24",
+    "what": "RELE-30 — a version-7 file is not given repros.runs",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "    if (version >= 4 && version < 8) addReproRuns(db);\n",
+    "to": ""
+  },
+  {
+    "id": "DP25",
+    "what": "RELE-30 — the repro report carries no duration nor failure of its cases",
+    "file": ".github/relevo/repro-run.mjs",
+    "from": "makeBaseBox: options.makeBaseBox ?? makeBaseBox, detail: true };",
+    "to": "makeBaseBox: options.makeBaseBox ?? makeBaseBox, detail: false };"
   }
 ]

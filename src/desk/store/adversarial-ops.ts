@@ -168,7 +168,7 @@ export function pendingAdversarialOp(db: DatabaseSync): PendingAdversarial[] {
   });
 }
 
-const hasDispute = (db: DatabaseSync, id: string): boolean =>
+export const hasDispute = (db: DatabaseSync, id: string): boolean =>
   db.prepare("SELECT 1 AS x FROM repros WHERE submission_id = ? AND status = 'disputed'").get(id) !== undefined;
 
 /**
@@ -193,7 +193,7 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
 /**
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
- * `adversarial_break` joins the unit's ratchet here.
+ * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
  */
 export function recordAdversarialOp(
   db: DatabaseSync,
@@ -211,9 +211,9 @@ export function recordAdversarialOp(
     id,
   );
   const decide = db.prepare(
-    "UPDATE repros SET status = ?, decided_at = ? WHERE id = ? AND submission_id = ? AND status = 'pending'",
+    "UPDATE repros SET status = ?, decided_at = ?, runs = ? WHERE id = ? AND submission_id = ? AND status = 'pending'",
   );
-  for (const r of repros) decide.run(r.status, now, r.id, id);
+  for (const r of repros) decide.run(r.status, now, r.runs === undefined ? null : JSON.stringify(r.runs), r.id, id);
   settle(db, row, judgement, now);
   reopenOrphans(db);
 }

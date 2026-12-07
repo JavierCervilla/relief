@@ -2986,6 +2986,11 @@
                       "spec"
                     ]
                   },
+                  "claim": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 600
+                  },
                   "disputed_at": {
                     "anyOf": [
                       {
@@ -3005,6 +3010,7 @@
                   "submission_id",
                   "test_id",
                   "class",
+                  "claim",
                   "disputed_at"
                 ],
                 "additionalProperties": false
@@ -3249,6 +3255,204 @@
         "unit_id",
         "submissions",
         "more"
+      ],
+      "additionalProperties": false
+    },
+    "DisputePage": {
+      "type": "object",
+      "properties": {
+        "disputes": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "repro_id": {
+                "type": "string",
+                "pattern": "^R-[0-9a-f]{32}$"
+              },
+              "unit_id": {
+                "type": "string",
+                "pattern": "^U-[a-z0-9][a-z0-9-]{0,60}-\\d{4,6}$"
+              },
+              "submission_id": {
+                "type": "string",
+                "pattern": "^S-[0-9A-Za-z]{8,40}$"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+              },
+              "test_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "class": {
+                "type": "string",
+                "enum": [
+                  "crash",
+                  "hang",
+                  "regression",
+                  "security",
+                  "special_case",
+                  "spec"
+                ]
+              },
+              "claim": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              },
+              "runs": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "side": {
+                      "type": "string",
+                      "enum": [
+                        "head",
+                        "base"
+                      ]
+                    },
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "failed",
+                        "passed",
+                        "skipped",
+                        "mixed",
+                        "not_run",
+                        "load_error"
+                      ]
+                    },
+                    "duration_ms": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3600000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failure": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1024
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "side",
+                    "result",
+                    "duration_ms",
+                    "failure"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "disputed_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "repro_id",
+              "unit_id",
+              "submission_id",
+              "path",
+              "test_id",
+              "class",
+              "claim",
+              "runs",
+              "disputed_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "disputes",
+        "next_cursor"
+      ],
+      "additionalProperties": false
+    },
+    "ReproDecisionRequest": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "sustain",
+            "dismiss"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "ReproDecidedResponse": {
+      "type": "object",
+      "properties": {
+        "repro_id": {
+          "type": "string",
+          "pattern": "^R-[0-9a-f]{32}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "kept",
+            "dismissed"
+          ]
+        },
+        "decision_id": {
+          "type": "string",
+          "pattern": "^D-[0-9a-f]{32}$"
+        }
+      },
+      "required": [
+        "repro_id",
+        "status",
+        "decision_id"
       ],
       "additionalProperties": false
     }

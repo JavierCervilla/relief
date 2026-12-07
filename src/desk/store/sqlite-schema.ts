@@ -105,6 +105,8 @@ CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
 -- decides) or dismissed (a person took it out). blob_id is the repro's file in its repro_commit: a
 -- ratchet repro must come back with the same content. Kept apart from the unit's acceptance, which
 -- the approval hashes: a repro only adds a test, it must not send the unit back to a person (I2).
+-- runs (RELE-30, version 8) is the JSON of the runs J6 read for a disputed repro, for the person who
+-- decides it: 6 records of result, duration and a failure excerpt of at most 1 KiB; null otherwise.
 CREATE TABLE IF NOT EXISTS repro_deliveries (
   submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
   adversary TEXT NOT NULL,
@@ -122,6 +124,7 @@ CREATE TABLE IF NOT EXISTS repros (
   blob_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending', 'dropped', 'kept', 'disputed', 'dismissed')),
   decided_at INTEGER,
+  runs TEXT,
   UNIQUE (submission_id, path)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS repros_by_unit ON repros(unit_id, status);
@@ -166,6 +169,7 @@ CREATE TABLE IF NOT EXISTS decisions (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS decisions_by_at ON decisions(at, id);
 CREATE INDEX IF NOT EXISTS decisions_by_unit ON decisions(unit_id, at, id);
+CREATE INDEX IF NOT EXISTS decisions_by_repro ON decisions(repro_id, at, id) WHERE repro_id IS NOT NULL;
 CREATE TRIGGER IF NOT EXISTS decisions_no_update BEFORE UPDATE ON decisions
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS decisions_no_delete BEFORE DELETE ON decisions
@@ -196,13 +200,14 @@ CREATE VIEW unit_cooldowns AS
  * their `CREATE`. Version 6 (RELE-17) adds `decisions` and its triggers, and nothing else, so a
  * version-5 file is brought up to 6 the same way. Version 7 (RELE-39) adds `units.proposed_at` and
  * `units.state_since` (`addUnitTimes`: the units already there get the upgrade's instant in both)
- * and their index. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * and their index. Version 8 (RELE-30) adds `repros.runs` (`addReproRuns`: the repros already there
+ * keep none) and `decisions_by_repro`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 7;
+export const DESK_SCHEMA_VERSION = 8;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 7";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 8";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
@@ -239,6 +244,12 @@ function addUnitTimes(db: DatabaseSync, now: number): void {
   db.prepare("UPDATE units SET proposed_at = ?, state_since = ?").run(now, now);
 }
 
+/** Versions 4 to 7 have `repros` without `runs`: their disputes keep no runs. */
+function addReproRuns(db: DatabaseSync): void {
+  const columns = db.prepare("SELECT name FROM pragma_table_info('repros')").all() as Array<{ name: string }>;
+  if (!columns.some((c) => c.name === "runs")) db.exec("ALTER TABLE repros ADD COLUMN runs TEXT");
+}
+
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'units'").get() !== undefined;
 }
@@ -254,6 +265,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
     if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);
     if (version >= 1 && version < 7) addUnitTimes(db, now);
+    if (version >= 4 && version < 8) addReproRuns(db);
     db.exec(DDL);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");

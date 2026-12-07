@@ -150,9 +150,10 @@ describe("F2 · A12 · nonexistent routes the drift test cannot see", () => {
 
 // ---------------------------------------------------------------------------------------------------
 // F3 · HARDENING · A12 · what «Qué no hay todavía» names is never checked to be absent, and a table row
-// anywhere counts as documented. When RELE-30 adds `GET /desk/v1/repros` with its row, the bullet that
-// says it does not exist yet (README:107) can stay, and the test stays green: the README then says a
-// served route does not exist (and that `human` reads the same as `reader`).
+// anywhere counts as documented. Found when RELE-30 was planned: a route that lands with its row while
+// a bullet of «Qué no hay todavía» still says it does not exist keeps the test green, and the README
+// then says a served route does not exist. RELE-30 removed its own bullet by hand; the probe now plants
+// a route of its own (`GET /desk/v1/disputes`) with both the row and the stale bullet.
 // ---------------------------------------------------------------------------------------------------
 
 describe("F3 · A12 · a served route the README still lists as not there yet", () => {
@@ -160,16 +161,16 @@ describe("F3 · A12 · a served route the README still lists as not there yet", 
     const routes = (text: string): string =>
       text.replace(
         '  ["GET /desk/v1/join", {',
-        '  ["GET /desk/v1/repros", { scopes: ["human"], body: null, agentHeaders: false, run: joinHandler }],\n  ["GET /desk/v1/join", {',
+        '  ["GET /desk/v1/disputes", { scopes: ["human"], body: null, agentHeaders: false, run: joinHandler }],\n  ["GET /desk/v1/join", {',
       );
-    const row = "| `GET /desk/v1/repros` | human | Las repros en disputa. |";
+    const row = "| `GET /desk/v1/disputes` | human | Las disputas. |";
+    const stale = "- **Disputas**: `GET /desk/v1/disputes` no existe todavía.";
     const readme = (text: string): string => {
       const at = "| `POST /desk/v1/adversarial/repros` |";
       const line = text.split("\n").find((l) => l.startsWith(at));
-      if (line === undefined) throw new Error("anchor gone");
-      return text.replace(line, `${line}\n${row}`);
+      if (line === undefined || !text.includes("## Qué no hay todavía\n")) throw new Error("anchor gone");
+      return text.replace(line, `${line}\n${row}`).replace("## Qué no hay todavía\n", `## Qué no hay todavía\n\n${stale}\n`);
     };
-    expect(README).toContain("`GET /desk/v1/repros`");
     expect(driftOn({ routes, readme })).not.toBe(0);
   }, 60_000);
 });

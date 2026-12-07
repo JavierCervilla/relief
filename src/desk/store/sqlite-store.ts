@@ -9,6 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
+import { MAX_REPRO_RUNS, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
 import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
@@ -20,6 +21,7 @@ import {
   NextRequestSchema,
   ReleaseRequestSchema,
   ReproDeliverySchema,
+  ReproIdSchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
 } from "../protocol.js";
@@ -36,6 +38,8 @@ import type {
   DeliverInput,
   DeliverResult,
   DeskStore,
+  DisputePage,
+  DisputeQuery,
   Inbox,
   Judgement,
   NextInput,
@@ -47,7 +51,9 @@ import type {
   PublishResult,
   ReleaseRequest,
   ReleaseResult,
+  ReproDecideResult,
   ReproDecision,
+  ReproVerdictInput,
   StatusResponse,
   SubmissionResponse,
   SubmitInput,
@@ -66,6 +72,7 @@ import {
 } from "./adversarial-ops.js";
 import { decideOp, DecisionInputSchema, withdrawRows } from "./decide-ops.js";
 import { decisionsPage } from "./decision-ops.js";
+import { decideReproOp, disputesPage } from "./dispute-ops.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
@@ -91,6 +98,13 @@ const PublisherSchema = DecisionSchema.pick({ by: true, sub: true, note: true })
   .strict();
 const DecisionCursorSchema = z.object({ at: z.int().min(0), id: DecisionIdSchema }).strict();
 const UnitCursorSchema = z.object({ at: z.int().min(0), id: UnitIdSchema }).strict();
+const DisputeCursorSchema = z.object({ at: z.int().min(0), id: ReproIdSchema }).strict();
+/** Who decides a dispute, as the decision record will carry it (`DecisionSchema`). */
+const ReproVerdictInputSchema = DecisionSchema.pick({ by: true, sub: true })
+  .extend({ kind: ReproVerdictSchema, note: DecisionSchema.shape.note.optional() })
+  .strict();
+/** The runs a disputed repro keeps: what `GET /desk/v1/repros` must be able to answer. */
+const ReproRunsSchema = z.array(ReproRunRecordSchema).max(MAX_REPRO_RUNS).optional();
 /** `D-` and 32 lowercase hex: 128 random bits, so two decisions never share an id. */
 const newDecisionId = (): string => `D-${randomBytes(16).toString("hex")}`;
 const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true });
@@ -206,6 +220,18 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx(() => unitSubmissionsOp(this.#db, id));
   }
 
+  disputes(query: DisputeQuery): DisputePage {
+    const cursor = query.cursor === undefined ? undefined : DisputeCursorSchema.parse(query.cursor);
+    return this.#tx(() => disputesPage(this.#db, { cursor }));
+  }
+
+  decideRepro(reproId: string, input: ReproVerdictInput): ReproDecideResult {
+    const id = ReproIdSchema.parse(reproId);
+    const parsed = ReproVerdictInputSchema.parse(input);
+    const decided = { ...parsed, id: newDecisionId(), by: parsed.by.toLowerCase(), note: parsed.note ?? null };
+    return this.#tx((now) => decideReproOp(this.#db, id, decided, now));
+  }
+
   unit(id: string): Unit | null {
     const unitId = UnitIdSchema.parse(id);
     return this.#tx(() => readUnit(this.#db, unitId));
@@ -311,6 +337,8 @@ export class SqliteDeskStore implements DeskStore {
 
   recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[]): void {
     const submissionId = checkedJudgement(id, judgement, true);
+    // A dispute's runs are read back by people: never store what the list could not answer.
+    for (const r of repros) ReproRunsSchema.parse(r.runs);
     this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, now));
   }
 

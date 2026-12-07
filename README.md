@@ -28,14 +28,15 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 7 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 6 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 8 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 7 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
   guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
   transacción que cada cambio de estado; un latido o una segunda retirada, que no cambian el estado, no lo
   mueven. Las unidades de un fichero anterior a la versión 7 reciben en los dos el instante en que se subió
-  el fichero, no el de verdad.
+  el fichero, no el de verdad. Una repro en disputa guarda las ejecuciones que leyó J6 (versión 8); las
+  disputas de un fichero anterior no tienen ninguna.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -73,7 +74,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   decisiones, y filtros `?state=` y `?repo=` (el repo sin distinguir mayúsculas); un parámetro
   desconocido, repetido o mal formado es `400`. `GET /desk/v1/inbox` cuenta las cuatro colas (por aprobar,
   `proposed`; a revisar, `needs_review`; disputas, las repros `disputed`; en curso, `leased` y
-  `submitted`) y lista las 5 que más llevan esperando de cada una. `GET /desk/v1/units/:id/submissions`
+  `submitted`) y lista las 5 que más llevan esperando de cada una (en las disputas, con el `claim` del
+  adversario, texto no confiable). `GET /desk/v1/units/:id/submissions`
   da los envíos de una unidad, lo más reciente primero (100 como mucho, con `more` si hay más), en JSON
   sin vallar como el resto de la unidad. Y `GET /desk/v1/units/:id` añade para ellos `approval_hash`, el
   hash que habría que aprobar hoy, para que quien publique pueda mandarlo de vuelta.
@@ -88,8 +90,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     en el informe `relevo.repro-report/v1`. Rotura (`REJECTED adversarial_break`, y la repro pasa al
     trinquete de la unidad) solo con la repro 3 de 3 en verde en la base y 3 de 3 en rojo en el head, o
     con una repro del trinquete que vuelve a fallar. Lo que reproduce sin base verde queda en
-    **disputa**: J6 sigue `pending`, sin plazo, esperando a una persona. Plazos: 45 min para entregar y
-    90 min para el informe, contados desde J4–J5 en verde.
+    **disputa**: J6 sigue `pending`, sin plazo, esperando a una persona (ver
+    [Disputas](#disputas)). Plazos: 45 min para entregar y 90 min para el informe, contados desde J4–J5
+    en verde, o desde que una persona decide la última disputa abierta del envío.
   - `ACCEPTED` solo sale de J6, con J1–J6 en `pass` sobre el mismo head, una entrega registrada y ninguna
     disputa abierta. `ACCEPTED` no es un merge: el merge lo hace una persona.
   - `FAULT` (`base_red`, `runner_lost`, `job_cancelled`, `no_test_report`, `red_not_reproducible`) no
@@ -140,14 +143,12 @@ no cambia la respuesta: el esquema lo rechaza igual).
   de unidades contra un repo de verdad.
 - **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
   runner). Hoy una unidad solo entra por código (el store).
-- **Decisiones humanas sobre las disputas** (RELE-30): `GET /desk/v1/repros`, `POST
-  /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`) y las repros guardadas visibles para
-  el agente. Hasta entonces una disputa retiene la unidad en `submitted`, y solo la sacan un head nuevo en el PR
-  (`REJECTED lease_invalid`) o retirar la unidad (`POST /desk/v1/units/:id/withdraw`). Las decisiones
-  sobre disputas (`sustain` y `dismiss`) llegan con RELE-30, y la pantalla del registro con RELE-46. El
+- **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su
+  unidad por la API. La pantalla de disputas y la del registro (RELE-46) son de la interfaz. El
   comentario del veredicto en el PR tampoco existe.
-- **Las decisiones de personas por MCP**: publicar, rechazar y retirar solo se hacen por HTTP con una
-  sesión de persona; no hay tool MCP para personas.
+- **Otros estados en `GET /desk/v1/repros`**: solo admite `status=disputed`.
+- **Las decisiones de personas por MCP**: publicar, rechazar, retirar y decidir una disputa solo se hacen
+  por HTTP con una sesión de persona; no hay tool MCP para personas.
 - **La interfaz propia de relief**: aprobar o rechazar unidades, resolver disputas, ver el registro de
   decisiones y una página pública que explique Relevo. Llega después de este README, con su lienzo de
   diseño validado antes del código.
@@ -195,7 +196,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 40 jobs paralelos.
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 50 jobs paralelos.
 
 ## Servidor HTTP del desk
 
@@ -261,6 +262,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `POST /desk/v1/units/:id/withdraw` | human | Retira una unidad en circulación con un motivo y termina su lease vivo (solo una sesión de persona). |
 | `GET /desk/v1/units` | reader, human | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
 | `GET /desk/v1/inbox` | reader, human | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
+| `GET /desk/v1/repros` | reader, human | Las repros en disputa, las más antiguas primero, 50 por página (`?status=disputed`, obligatorio, y `?cursor=`). |
+| `POST /desk/v1/repros/:id/decision` | human | Decide una disputa: `sustain` la mantiene en el trinquete, `dismiss` la descarta (solo una sesión de persona). |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
@@ -372,6 +375,36 @@ ningún error escribe decisión.
   `409 already_decided` con la última `D-` de la unidad en `decision_id`; si no, `409 wrong_state` con su
   estado en `state`. Una unidad que no existe es `404`; un id mal formado, un campo desconocido, un motivo
   fuera de la lista o un cuerpo que no es JSON, `400`.
+
+### Disputas
+
+Una repro del adversario queda en disputa cuando J6 la ve en rojo en el head pero no rompe sola: la base
+no estaba en verde, o el test es rojo en el head sin cargar limpio. La entrega espera, sin plazo, a que
+una persona la decida.
+
+- **`GET /desk/v1/repros`** con `?status=disputed` (`reader`, `human`): las disputas, las más antiguas primero,
+  50 por página con un cursor opaco `(disputed_at, id)` (`next_cursor`, `?cursor=`). Cada una lleva su
+  repro, unidad, envío, ruta y `test_id`, la clase y el `claim` que declaró el adversario, `disputed_at`
+  y sus seis ejecuciones (tres en el head y tres en la base): el resultado, la duración y el principio del
+  fallo (1 KiB como mucho; los códigos invisibles se sustituyen, y uno con forma de credencial no se
+  guarda). La clase, el `claim` y el fallo son texto del adversario o de su código: se enseñan, el desk
+  nunca los lee para decidir. Duración y fallo son `null` si el informe no los traía. `status` es
+  obligatorio y solo admite `disputed`; un parámetro desconocido, repetido o mal formado es `400`.
+- **`POST /desk/v1/repros/:id/decision` `{decision, note?}`** (`human`, solo una sesión de persona, con el
+  CSRF y el presupuesto de cualquier escritura con cookie, como en [Decisiones de
+  personas](#decisiones-de-personas)). `sustain` pasa la repro a `kept`: entra en el trinquete de la
+  unidad, y la siguiente pasada de J6 rechaza el envío con `adversarial_break`. `dismiss` la pasa a
+  `dismissed`: J6 ya no la cuenta, y si al envío no le queda otra disputa su siguiente pasada lo resuelve
+  como siempre (`ACCEPTED` si nada más lo rompe). La decisión (`sustain` o `dismiss`) se escribe en la
+  misma transacción, con `repro_id`, la unidad de la repro, `reason` y `approved_hash` a `null`. El
+  veredicto lo emite J6, no la petición. La respuesta es `200` con `{repro_id, status, decision_id}`.
+- **Un envío que ya terminó** (un head nuevo en el PR, `REJECTED lease_invalid`) deja sus disputas
+  abiertas, y se pueden seguir decidiendo: la decisión queda en el registro y, con `sustain`, la repro
+  entra en el trinquete de la unidad; el veredicto del envío no cambia.
+- **Errores**: una repro que ya no está en disputa porque una persona la decidió, `409 already_decided` con
+  esa `D-` en `decision_id`; una repro que no existe o que J6 nunca dejó en disputa, `404`; un id mal
+  formado, un campo desconocido, una decisión fuera de las dos o un cuerpo que no es JSON, `400`. Ningún
+  error escribe decisión.
 
 ## Tools MCP del desk
 

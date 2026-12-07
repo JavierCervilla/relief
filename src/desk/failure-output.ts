@@ -98,16 +98,16 @@ export function failureHash(normalized: string): string {
 
 /**
  * What the human reads: the head of the run's own output (steps 1–3 and the trim only, times and
- * durations as printed), at most EXCERPT_MAX_BYTES of UTF-8, with every hidden or bidi codepoint
- * replaced by U+FFFD so the excerpt fits the untrusted-text contract (I9).
+ * durations as printed), at most `maxBytes` (EXCERPT_MAX_BYTES by default) of UTF-8, with every
+ * hidden or bidi codepoint replaced by U+FFFD so the excerpt fits the untrusted-text contract (I9).
  */
-export function failureExcerpt(output: string, root?: string): string {
+export function failureExcerpt(output: string, root?: string, maxBytes: number = EXCERPT_MAX_BYTES): string {
   let excerpt = "";
   let bytes = 0;
   for (const ch of trimLines(cleaned(output, root))) {
     const visible = hasHiddenCodepoint(ch) ? "\ufffd" : ch;
     const size = Buffer.byteLength(visible, "utf8");
-    if (bytes + size > EXCERPT_MAX_BYTES) break;
+    if (bytes + size > maxBytes) break;
     excerpt += visible;
     bytes += size;
   }
