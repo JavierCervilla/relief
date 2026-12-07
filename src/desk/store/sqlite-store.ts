@@ -29,6 +29,8 @@ import type {
   AdversarialTarget,
   AgentIdentity,
   BeatResult,
+  DecideResult,
+  DecisionInput,
   DecisionPage,
   DecisionQuery,
   DeliverInput,
@@ -62,6 +64,7 @@ import {
   pendingAdversarialOp,
   recordAdversarialOp,
 } from "./adversarial-ops.js";
+import { decideOp, DecisionInputSchema, withdrawRows } from "./decide-ops.js";
 import { decisionsPage } from "./decision-ops.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
@@ -167,6 +170,13 @@ export class SqliteDeskStore implements DeskStore {
     const checked = PublisherSchema.parse(publisher);
     const decision = { ...checked, by: checked.by.toLowerCase(), note: checked.note ?? null, id: newDecisionId() };
     return this.#tx((now) => publishUnit(this.#db, id, decision, now));
+  }
+
+  decide(unitId: string, input: DecisionInput): DecideResult {
+    const id = UnitIdSchema.parse(unitId);
+    const parsed = DecisionInputSchema.parse(input);
+    const decided = { ...parsed, id: newDecisionId(), by: parsed.by.toLowerCase(), note: parsed.note ?? null };
+    return this.#tx((now) => decideOp(this.#db, id, decided, now));
   }
 
   decisions(query: DecisionQuery): DecisionPage {
@@ -306,15 +316,7 @@ export class SqliteDeskStore implements DeskStore {
 
   withdraw(unitId: string): boolean {
     const id = UnitIdSchema.parse(unitId);
-    return this.#tx((now) => {
-      const changed = this.#db
-        .prepare("UPDATE units SET state = 'withdrawn', body = json_set(body, '$.state', 'withdrawn') WHERE id = ?")
-        .run(id).changes;
-      this.#db
-        .prepare("UPDATE leases SET status = 'withdrawn', ended_at = ? WHERE unit_id = ? AND status = 'live'")
-        .run(now, id);
-      return changed > 0;
-    });
+    return this.#tx((now) => withdrawRows(this.#db, id, now));
   }
 
   close(): void {

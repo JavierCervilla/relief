@@ -83,7 +83,7 @@ export const SpecSchema = z
 
 export const AcceptanceSchema = z
   .object({
-    checks: z.array(untrustedLine(200)).min(1).max(30),
+    checks: z.array(untrustedLine(200)).min(1).max(60),
     /** Fixed in the MVP (§9 P5): every unit gets the adversarial pass, 30 minutes. */
     adversarial: z.object({ required: z.literal(true), timebox_min: z.literal(30) }).strict(),
     diff_budget_lines: z.int().min(1).max(5000),

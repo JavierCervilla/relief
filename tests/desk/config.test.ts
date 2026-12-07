@@ -33,6 +33,7 @@ describe("desk.config.json", () => {
     ["no commands", { commands: {} }],
     ["no test globs", { test_globs: [] }],
     ["too many protected globs for a unit", { protected_paths: Array.from({ length: 45 }, (_, i) => `p${i}/**`) }],
+    ["more than 60 required checks", { required_checks: Array.from({ length: 61 }, (_, i) => `check ${i}`) }],
   ])("refuses %s", (_what, patch) => {
     expect(DeskConfigSchema.safeParse({ ...base(), ...patch }).success).toBe(false);
   });

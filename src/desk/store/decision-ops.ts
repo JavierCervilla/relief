@@ -8,7 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { z } from "zod";
 
-import { DECISION_SCHEMA, MAX_DECISIONS_PAGE, type DecisionSchema } from "../protocol.js";
+import { DECISION_SCHEMA, MAX_DECISIONS_PAGE, type DecisionReasonSchema, type DecisionSchema } from "../protocol.js";
 import type { DecisionCursor, DecisionKind, DecisionPage, DecisionQuery } from "./desk-store.js";
 
 type Decision = z.infer<typeof DecisionSchema>;
@@ -21,7 +21,7 @@ export interface NewDecision {
   by: string;
   sub: string;
   note: string | null;
-  reason: string | null;
+  reason: z.infer<typeof DecisionReasonSchema> | null;
   approved_hash: string | null;
   /** Epoch ms, the store's clock. */
   at: number;

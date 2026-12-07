@@ -1,5 +1,5 @@
 /**
- * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39) and who may
+ * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39, RELE-40) and who may
  * call each.
  * `POST /units` (needs a real runner) comes later.
  */
@@ -14,10 +14,12 @@ import {
   SubmitRequestSchema,
 } from "../desk/protocol.js";
 import { approvalHash } from "../desk/approval-hash.js";
+import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { UnitViewSchema } from "../desk/readings.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
+import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
 import { decisionsHandler } from "./decisions-handler.js";
 import { inboxHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
@@ -91,18 +93,26 @@ const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, r
 const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
 /** Every submission of a unit (RELE-39), as JSON: readers and people only. */
 const UNIT_SUBMISSIONS_ROUTE: Route = { scopes: READERS, body: null, agentHeaders: false, run: unitSubmissionsHandler };
+/**
+ * A person's decision on a unit (RELE-40): people only, a session that names them (the handler
+ * refuses a `desk-token` human token, which names nobody).
+ */
+const decision = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: HUMAN, body, agentHeaders: false, run });
 /** A submission, to its sender only. */
 const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
 
 /**
  * Every route as «METHOD path», with `:id` where it takes one. It is what `matchRoute` serves and what
  * the README documents (RELE-33). The `:id` routes are tried in this order and the first match wins,
- * so `/units/:id/attempts` and `/units/:id/submissions` go before `/units/:id`.
+ * so `/units/:id/attempts`, `/units/:id/submissions` and the decisions of RELE-40 go before `/units/:id`.
  */
 export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
   ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
   ["GET /desk/v1/units/:id/submissions", UNIT_SUBMISSIONS_ROUTE],
+  ["POST /desk/v1/units/:id/publish", decision(PublishRequestSchema, publishHandler)],
+  ["POST /desk/v1/units/:id/reject", decision(RejectRequestSchema, rejectHandler)],
+  ["POST /desk/v1/units/:id/withdraw", decision(WithdrawRequestSchema, withdrawHandler)],
   ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
 ]);

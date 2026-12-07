@@ -5,6 +5,29 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-40: publicar, rechazar y retirar desde la API (2026-12-06)
+
+- **`POST /desk/v1/units/:id/publish`** `{approved_hash, note?}` (scope `human`, solo una sesión de
+  persona): publica una unidad `proposed` como `store.publish`, firmada con el handle y el `sub` de la
+  sesión.
+- **`POST /desk/v1/units/:id/reject`** `{approved_hash, reason, note?}`: solo sobre una `proposed`, que
+  pasa a `withdrawn` con una decisión `reject`. Motivos: `wrong_failure`, `ambiguous_spec`,
+  `scope_mismatch`, `too_big`, `duplicate`, `not_wanted`, `other`.
+- **`POST /desk/v1/units/:id/withdraw`** `{reason, note?}`: sobre una unidad `approved`, `open`, `leased`,
+  `submitted` o `needs_review`, que pasa a `withdrawn`; su lease vivo termina como `withdrawn` y la
+  decisión es `withdraw`. Motivos: `obsolete`, `duplicate`, `blocked`, `not_wanted`, `other`. `accepted` y
+  `merged` no se retiran.
+- Cada decisión se escribe en la misma transacción que el cambio de estado (`store.decide`), y ningún
+  error escribe decisión: `409 stale_hash` con el hash vigente, `409 already_decided` con la `D-` que la
+  decidió, `409 wrong_state` con el estado actual, `404` y `400`. CSRF (`Origin` + `X-Relevo-Intent`) y
+  presupuesto de la sesión como el resto de escrituras con cookie.
+- Un token `human` de `desk-token` no nombra a ninguna persona y recibe `403 forbidden_scope`; una
+  persona con un handle con forma de credencial tampoco puede publicar (`403`, nunca un `500`).
+- **Contrato**: `reason` de la decisión pasa a ser un código cerrado (la unión de los dos listados);
+  `PublishRequest`, `RejectRequest`, `WithdrawRequest` y `DecidedResponse` en el JSON Schema, con
+  ejemplos; tres códigos de error nuevos con su campo (`approval_hash`, `decision_id`, `state`).
+- 25 mutaciones nuevas (`DD1`–`DD25`). La batería pasa a 800 mutaciones y el CI la reparte en 40 trabajos (20 por reparto): con 25, un reparto llegó al límite de 15 minutos.
+
 ### Añadido — RELE-39: lecturas para personas (2026-12-06)
 
 - **Tiempos de cada unidad** en el store (v7; un fichero v6 o anterior se sube al abrirlo): `proposed_at`

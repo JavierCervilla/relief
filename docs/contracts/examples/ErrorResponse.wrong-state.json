@@ -1,0 +1,5 @@
+{
+  "error": "wrong_state",
+  "message": "the unit's state does not admit this decision",
+  "state": "accepted"
+}

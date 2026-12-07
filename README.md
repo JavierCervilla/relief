@@ -56,10 +56,13 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   el `DO UPDATE` de un upsert), cualquier `DELETE` y cualquier `INSERT` con un id que ya existe (así,
   `REPLACE` e `INSERT OR REPLACE` tampoco reescriben una decisión). No protegen contra quien cambie el
   esquema (`DROP TRIGGER`, `DROP TABLE`) o el fichero directamente. El contrato
-  declara los cinco tipos (`publish`, `reject`, `withdraw`, `sustain`, `dismiss`), pero **hoy solo se
-  escribe `publish`**, y solo desde código: `store.publish` recibe quién publica y, en la misma
-  transacción, escribe la decisión y la aprobación de la unidad, cuyo `decision_ref` es esa `D-`. No hay
-  ruta que publique. Las unidades aprobadas antes de la versión 6 conservan su `decision_ref` antiguo.
+  declara los cinco tipos (`publish`, `reject`, `withdraw`, `sustain`, `dismiss`); **hoy se escriben
+  `publish`, `reject` y `withdraw`**, desde las rutas de [Decisiones de
+  personas](#decisiones-de-personas). Publicar escribe, en la misma transacción, la decisión y la
+  aprobación de la unidad, cuyo `decision_ref` es esa `D-`; rechazar y retirar escriben la decisión en la
+  misma transacción que sacan la unidad. `reason` es un código cerrado: los de rechazo en un `reject`, los
+  de retirada en un `withdraw`, `null` en un `publish`. Las unidades aprobadas antes de la versión 6
+  conservan su `decision_ref` antiguo.
   Se lee en `GET /desk/v1/decisions`: lo más reciente primero, 50 por página con un cursor opaco
   (`next_cursor`, `?cursor=`), y filtros `?kind=` y `?unit=`; un parámetro desconocido, repetido o mal
   formado es `400`.
@@ -140,11 +143,11 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **Decisiones humanas sobre las disputas** (RELE-30): `GET /desk/v1/repros`, `POST
   /desk/v1/repros/:id/decision` (`sustain`/`dismiss`, scope `human`) y las repros guardadas visibles para
   el agente. Hasta entonces una disputa retiene la unidad en `submitted`, y solo la sacan un head nuevo en el PR
-  (`REJECTED lease_invalid`) o retirar la unidad desde el store; el scope `human` hoy lee lo mismo que `reader`.
-- **Publicar, rechazar y retirar unidades desde la API** (RELE-40): hoy una unidad solo se publica por
-  código (`store.publish`, que ya escribe su decisión `publish`), y `reject` y `withdraw` no los escribe
-  nadie. Las decisiones sobre disputas (`sustain` y `dismiss`) llegan con RELE-30, y la pantalla del
-  registro con RELE-46. El comentario del veredicto en el PR tampoco existe.
+  (`REJECTED lease_invalid`) o retirar la unidad (`POST /desk/v1/units/:id/withdraw`). Las decisiones
+  sobre disputas (`sustain` y `dismiss`) llegan con RELE-30, y la pantalla del registro con RELE-46. El
+  comentario del veredicto en el PR tampoco existe.
+- **Las decisiones de personas por MCP**: publicar, rechazar y retirar solo se hacen por HTTP con una
+  sesión de persona; no hay tool MCP para personas.
 - **La interfaz propia de relief**: aprobar o rechazar unidades, resolver disputas, ver el registro de
   decisiones y una página pública que explique Relevo. Llega después de este README, con su lienzo de
   diseño validado antes del código.
@@ -192,7 +195,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 25 jobs paralelos.
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 40 jobs paralelos.
 
 ## Servidor HTTP del desk
 
@@ -253,6 +256,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader` y `human` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
 | `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
+| `POST /desk/v1/units/:id/publish` | human | Publica una `proposed` con el `approved_hash` que se leyó: pasa a `approved`/`open` (solo una sesión de persona). |
+| `POST /desk/v1/units/:id/reject` | human | Rechaza una `proposed` con su `approved_hash` y un motivo: pasa a `withdrawn` (solo una sesión de persona). |
+| `POST /desk/v1/units/:id/withdraw` | human | Retira una unidad en circulación con un motivo y termina su lease vivo (solo una sesión de persona). |
 | `GET /desk/v1/units` | reader, human | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
 | `GET /desk/v1/inbox` | reader, human | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
@@ -336,6 +342,36 @@ OAuth del emisor configurado.
   handle. Los demás siguen con una cada 2 s. Los limitadores olvidan las entradas que ya no frenan a nadie
   (plazo cumplido o ráfaga llena otra vez), y abrir una sesión borra del store las caducadas y las
   revocadas.
+
+### Decisiones de personas
+
+`POST /desk/v1/units/:id/publish`, `/reject` y `/withdraw` son las tres decisiones de una persona sobre
+una unidad. Cada una escribe su decisión en el registro en la misma transacción que mueve la unidad, y
+ningún error escribe decisión.
+
+- **Quién decide** es la persona de la sesión: su handle y su `sub`, nunca un campo del cuerpo. Un token
+  `human` de `desk-token` no nombra a nadie, así que no puede decidir: `403 forbidden_scope`. Un token
+  `reader`, `agent` o `adversary` también es `403`. Una persona cuyo handle tiene forma de credencial
+  (como `glpat-dev`) no puede firmar una aprobación: publicar es `403 forbidden_scope`, y el
+  operador debe corregir su entrada de `RELEVO_PEOPLE`.
+- **CSRF y límites**, como cualquier escritura con cookie: `Origin` igual a `RELEVO_WEB_ORIGIN` y
+  `X-Relevo-Intent` no vacía (si no, `403 forbidden_origin`), y el presupuesto de la sesión.
+- **Publicar** `{approved_hash, note?}`: solo una `proposed`, que pasa a `approved` (u `open` si sus deps
+  ya están `merged`).
+- **Rechazar** `{approved_hash, reason, note?}`: solo una `proposed`, que pasa a `withdrawn` (no hay estado
+  `rejected`: el porqué queda en la decisión `reject`). `reason` es uno de `wrong_failure`,
+  `ambiguous_spec`, `scope_mismatch`, `too_big`, `duplicate`, `not_wanted` y `other`.
+- **Retirar** `{reason, note?}`: una unidad `approved`, `open`, `leased`, `submitted` o `needs_review`
+  pasa a `withdrawn`, y su lease vivo termina como `withdrawn` (el agente recibe `410 unit_withdrawn`).
+  `reason` es uno de `obsolete`, `duplicate`, `blocked`, `not_wanted` y `other`. Una `accepted` o `merged`
+  no se retira: el trabajo ya está hecho.
+- La nota tiene 2 KiB como mucho. La respuesta es `200` con `{unit_id, state, decision_id}`.
+- **Errores**: un `approved_hash` que no es el actual, `409 stale_hash` con el hash vigente en
+  `approval_hash`; una unidad cuyo estado ya no admite la decisión porque una persona la decidió antes
+  (cualquier decisión suya, para publicar y rechazar; una unidad `withdrawn`, para retirar),
+  `409 already_decided` con la última `D-` de la unidad en `decision_id`; si no, `409 wrong_state` con su
+  estado en `state`. Una unidad que no existe es `404`; un id mal formado, un campo desconocido, un motivo
+  fuera de la lista o un cuerpo que no es JSON, `400`.
 
 ## Tools MCP del desk
 
