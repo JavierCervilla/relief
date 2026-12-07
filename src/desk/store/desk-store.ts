@@ -252,6 +252,7 @@ export interface PendingAdversarial {
   j6Since: number;
   /** null until the adversary delivers. */
   delivery: { adversary: string; repro_commit: string | null; repros: StoredRepro[] } | null;
+  /** The unit's ratchet; once delivered, the one the delivery was checked against (RELE-30). */
   kept: KeptRepro[];
 }
 

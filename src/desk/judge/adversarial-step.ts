@@ -18,8 +18,9 @@
  *   dispute keeps J6 pending, with no deadline; else J6 passes and the submission is ACCEPTED.
  * - A disputed repro keeps the runs J6 read (RELE-30), for the person who decides it. Once they do,
  *   the next pass reads only the repros still `pending`: one they sustained (`kept`) is a break
- *   whatever its runs say, one they dismissed counts no more, and the unit's ratchet is the kept
- *   repros of the other submissions.
+ *   whatever its runs say, and one they dismissed counts no more.
+ * - The ratchet is the one the delivery was checked against (`p.kept`, the store's snapshot): a
+ *   repro kept after the delivery binds later deliveries, never this one (RELE-30).
  * The class the adversary declares is kept and shown, never read here: no verdict comes from a
  * model's label.
  */
@@ -79,7 +80,7 @@ function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery):
   const keptNew = fresh.filter((_, i) => repros[i]?.status === "kept").map((r) => r.path);
   // A repro of this delivery still waiting for J6 and already kept: a person sustained it (RELE-30).
   const sustained = delivery.repros.filter((r) => r.status === "kept").map((r) => r.path);
-  const ratchet = p.kept.filter((k) => k.submission_id !== p.id);
+  const ratchet = p.kept;
   const fromRatchet = ratchet.filter((k) => side(report.head_runs, k).clean("failed")).map((k) => k.path);
   const broken = [...fromRatchet, ...sustained, ...keptNew];
   if (broken.length > 0) {

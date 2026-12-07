@@ -228,6 +228,36 @@ describe("a J6 judgement is written only on the reading it was computed from (ve
   });
 });
 
+describe("a sustain binds the deliveries after it, never one already checked (RELE-30, A3)", () => {
+  it("a delivery made before the sustain keeps its ratchet; one made after must carry the sustained repro", () => {
+    const d = disputeOn(store, 1);
+    store.recordAdversarial(d.submission, MOVED, [], seen(store, d.submission));
+    const second = store.submit({ handle: "agent1", idempotencyKey: "a3-second", request: { lease_id: d.lease, pr_url: PR_101, head_sha: sha(2) } });
+    if ("error" in second) throw new Error(second.error);
+    store.recordJudgement(second.submission.id, PASSED);
+    store.recordVerdict(second.submission.id, GREEN);
+    const deliver = (id: string, n: number, kept: ReturnType<typeof store.adversarialTarget>) =>
+      store.deliverRepros({
+        adversary: "eve",
+        delivery: { schema: "relevo.desk.repros/v1", submission_id: id, head_sha: sha(n), repro_commit: "e".repeat(40), repros: [] },
+        blobs: {},
+        kept: kept?.kept ?? [],
+      });
+    expect(deliver(second.submission.id, 2, store.adversarialTarget(second.submission.id))).toBe("recorded");
+    store.decideRepro(d.repros[0] ?? "", { kind: "sustain", ...ALICE });
+    expect(store.pendingAdversarial().find((p) => p.id === second.submission.id)?.kept).toEqual([]);
+    const third = store.submit({ handle: "agent1", idempotencyKey: "a3-third", request: { lease_id: d.lease, pr_url: PR_101, head_sha: sha(3) } });
+    if ("error" in third) throw new Error(third.error);
+    store.recordJudgement(third.submission.id, PASSED);
+    store.recordVerdict(third.submission.id, GREEN);
+    const target = store.adversarialTarget(third.submission.id);
+    expect(target?.kept.map((k) => k.id)).toEqual([d.repros[0]]);
+    expect(deliver(third.submission.id, 3, null)).toEqual({ error: "ratchet_changed" });
+    expect(deliver(third.submission.id, 3, target)).toBe("recorded");
+    expect(store.pendingAdversarial().find((p) => p.id === third.submission.id)?.kept.map((k) => k.id)).toEqual([d.repros[0]]);
+  });
+});
+
 describe("the inbox's disputes carry the claim", () => {
   it("as the adversary wrote it", () => {
     disputeOn(store, 1);

@@ -36,7 +36,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   J6 y el estado de cada repro de la entrega) y el store solo escribe su juicio si sigue igual. Así, una
   persona que decide la última disputa mientras una pasada fuera de plazo espera al forge ya no acaba en
   `FAULT runner_lost`: la pasada no escribe nada y la siguiente emite el veredicto.
-- 29 mutaciones nuevas (`DP1`–`DP25`, `DQ1`–`DQ4`). La batería pasa a 829 mutaciones y el CI la reparte en 50 trabajos
+- **Cada entrega se juzga contra el trinquete con el que se comprobó** (se guarda con la entrega, store
+  v8): una repro mantenida por una persona, o guardada por la rotura de otro envío de la unidad, después
+  de una entrega obliga a las siguientes y ya no deja en `FAULT no_test_report` a un envío cuya entrega
+  no la llevaba. Las entregas anteriores a v8 se juzgan contra el trinquete de la unidad tal como esté.
+- **El fallo guardado se revisa entero antes de cortarlo**: si la salida (sin códigos ANSI) tiene algo
+  con forma de credencial no se guarda, y un corte no deja la cabeza de un token partido.
+- 36 mutaciones nuevas (`DP1`–`DP25` salvo `DP17`, `DQ1`–`DQ4`, `DR1`–`DR8`). La batería pasa a 836 mutaciones y el CI la reparte en 50 trabajos
   en vez de 40: con 40, el reparto más lento tardó 9 min 59 s de los 15 (66 %).
 
 ### Añadido — RELE-40: publicar, rechazar y retirar desde la API (2026-12-06)

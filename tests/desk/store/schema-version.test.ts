@@ -261,12 +261,15 @@ describe("store schema version", () => {
     const d = disputeOn(before, 1);
     before.close();
     const raw = new DatabaseSync(path);
-    raw.exec(`DROP INDEX decisions_by_repro; ALTER TABLE repros DROP COLUMN runs; PRAGMA user_version = 7`);
+    raw.exec(`DROP INDEX decisions_by_repro; ALTER TABLE repros DROP COLUMN runs;
+      ALTER TABLE repro_deliveries DROP COLUMN ratchet; PRAGMA user_version = 7`);
     raw.close();
     const store = new SqliteDeskStore({ path, clock });
     expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
     expect(store.disputes({}).disputes.map((x) => [x.repro_id, x.runs])).toEqual([[d.repros[0], []]]);
-    expect(store.decideRepro(d.repros[0] ?? "", { kind: "dismiss", by: "alice", sub: "user_01PERSON" })).toMatchObject({ decided: true });
+    expect(store.decideRepro(d.repros[0] ?? "", { kind: "sustain", by: "alice", sub: "user_01PERSON" })).toMatchObject({ decided: true });
+    // Its delivery recorded no ratchet: J6 reads the unit's ratchet as it is, the sustained repro too.
+    expect(store.pendingAdversarial()[0]?.kept.map((k) => k.id)).toEqual([d.repros[0]]);
     store.close();
     const check = new DatabaseSync(path);
     expect(check.prepare("SELECT 1 AS x FROM sqlite_master WHERE name = 'decisions_by_repro'").get()).toEqual({ x: 1 });

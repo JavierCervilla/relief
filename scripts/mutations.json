@@ -4091,7 +4091,7 @@
     "id": "DS118",
     "what": "RELE-13 H4 — the store records a delivery checked against another ratchet",
     "file": "src/desk/store/adversarial-ops.ts",
-    "from": "  if (ratchetKey(keptOf(db, row.unit_id)) !== ratchetKey(input.kept ?? [])) return { error: \"ratchet_changed\" };\n",
+    "from": "  if (ratchetKey(ratchet) !== ratchetKey(input.kept ?? [])) return { error: \"ratchet_changed\" };\n",
     "to": ""
   },
   {
@@ -5712,13 +5712,6 @@
     "to": "const sustained: string[] = [];"
   },
   {
-    "id": "DP17",
-    "what": "RELE-30 — the submission's own sustained repro is also read as the unit's ratchet",
-    "file": "src/desk/judge/adversarial-step.ts",
-    "from": "const ratchet = p.kept.filter((k) => k.submission_id !== p.id);",
-    "to": "const ratchet = p.kept;"
-  },
-  {
     "id": "DP18",
     "what": "RELE-30 — a run's duration is kept unrounded",
     "file": "src/desk/judge/repro-reading.ts",
@@ -5729,8 +5722,8 @@
     "id": "DP19",
     "what": "RELE-30 — a failure output that looks like a credential is kept",
     "file": "src/desk/judge/repro-reading.ts",
-    "from": "return looksLikeCredential(text) ? WITHHELD : text;",
-    "to": "return text;"
+    "from": "  if (looksLikeCredential(whole)) return WITHHELD;\n",
+    "to": ""
   },
   {
     "id": "DP20",
@@ -5764,7 +5757,7 @@
     "id": "DP24",
     "what": "RELE-30 — a version-7 file is not given repros.runs",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "    if (version >= 4 && version < 8) addReproRuns(db);\n",
+    "from": "    if (version >= 4 && version < 8) addV8Columns(db);\n",
     "to": ""
   },
   {
@@ -5801,5 +5794,61 @@
     "file": "src/desk/judge/tick.ts",
     "from": "store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(p));",
     "to": "store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(store.pendingAdversarial().find((x) => x.id === p.id) ?? p));"
+  },
+  {
+    "id": "DR1",
+    "what": "RELE-30 r2 — a delivery records no snapshot of the ratchet it was checked against",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "JSON.stringify(ratchet.map((k) => k.id))",
+    "to": "null"
+  },
+  {
+    "id": "DR2",
+    "what": "RELE-30 r2 — a delivery is judged against the unit's ratchet as it is now, not the one it was checked against",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  return kept.filter((k) => checked.has(k.id));",
+    "to": "  return kept;"
+  },
+  {
+    "id": "DR3",
+    "what": "RELE-30 r2 — a delivery older than v8 is judged against no ratchet at all",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  if (row?.ratchet === null || row?.ratchet === undefined) return kept;",
+    "to": "  if (row?.ratchet === null || row?.ratchet === undefined) return [];"
+  },
+  {
+    "id": "DR4",
+    "what": "RELE-30 r2 — J6's pending list hands the live ratchet to a delivered submission",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "kept: ratchetOf(db, r.unit_id, r.id) }];",
+    "to": "kept: keptOf(db, r.unit_id) }];"
+  },
+  {
+    "id": "DR5",
+    "what": "RELE-30 r2 — a version-7 file is not given repro_deliveries.ratchet",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "  if (!hasColumn(db, \"repro_deliveries\", \"ratchet\")) db.exec(\"ALTER TABLE repro_deliveries ADD COLUMN ratchet TEXT\");\n",
+    "to": ""
+  },
+  {
+    "id": "DR6",
+    "what": "RELE-30 r2 — the credential check reads the raw output: an ANSI escape inside a token hides it",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "  if (looksLikeCredential(whole)) return WITHHELD;",
+    "to": "  if (looksLikeCredential(output)) return WITHHELD;"
+  },
+  {
+    "id": "DR7",
+    "what": "RELE-30 r2 — a cut excerpt keeps the head of the token it split",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "  return text !== whole || output.length >= MAX_CASE_FAILURE_CHARS ? dropTrailingToken(text) : text;",
+    "to": "  return text;"
+  },
+  {
+    "id": "DR8",
+    "what": "RELE-30 r2 — a failure the report cut at its cap keeps its last, maybe split, token",
+    "file": "src/desk/judge/repro-reading.ts",
+    "from": "text !== whole || output.length >= MAX_CASE_FAILURE_CHARS",
+    "to": "text !== whole"
   }
 ]

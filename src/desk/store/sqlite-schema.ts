@@ -107,11 +107,15 @@ CREATE INDEX IF NOT EXISTS submissions_by_pr ON submissions(lower(pr_url));
 -- the approval hashes: a repro only adds a test, it must not send the unit back to a person (I2).
 -- runs (RELE-30, version 8) is the JSON of the runs J6 read for a disputed repro, for the person who
 -- decides it: 6 records of result, duration and a failure excerpt of at most 1 KiB; null otherwise.
+-- ratchet (RELE-30, version 8) is the JSON list of the kept repro ids the delivery was checked
+-- against: J6 judges the delivery against that ratchet, not one a later decision grew. Null on a
+-- delivery older than version 8, which is judged against the unit's ratchet as it is.
 CREATE TABLE IF NOT EXISTS repro_deliveries (
   submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
   adversary TEXT NOT NULL,
   repro_commit TEXT,
-  delivered_at INTEGER NOT NULL
+  delivered_at INTEGER NOT NULL,
+  ratchet TEXT
 ) STRICT;
 CREATE TABLE IF NOT EXISTS repros (
   id TEXT PRIMARY KEY,
@@ -200,8 +204,8 @@ CREATE VIEW unit_cooldowns AS
  * their `CREATE`. Version 6 (RELE-17) adds `decisions` and its triggers, and nothing else, so a
  * version-5 file is brought up to 6 the same way. Version 7 (RELE-39) adds `units.proposed_at` and
  * `units.state_since` (`addUnitTimes`: the units already there get the upgrade's instant in both)
- * and their index. Version 8 (RELE-30) adds `repros.runs` (`addReproRuns`: the repros already there
- * keep none) and `decisions_by_repro`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * and their index. Version 8 (RELE-30) adds `repros.runs` and `repro_deliveries.ratchet` (`addV8Columns`:
+ * the rows already there keep none) and `decisions_by_repro`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
@@ -244,10 +248,16 @@ function addUnitTimes(db: DatabaseSync, now: number): void {
   db.prepare("UPDATE units SET proposed_at = ?, state_since = ?").run(now, now);
 }
 
-/** Versions 4 to 7 have `repros` without `runs`: their disputes keep no runs. */
-function addReproRuns(db: DatabaseSync): void {
-  const columns = db.prepare("SELECT name FROM pragma_table_info('repros')").all() as Array<{ name: string }>;
-  if (!columns.some((c) => c.name === "runs")) db.exec("ALTER TABLE repros ADD COLUMN runs TEXT");
+const hasColumn = (db: DatabaseSync, table: "repros" | "repro_deliveries", name: string): boolean =>
+  (db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{ name: string }>).some((c) => c.name === name);
+
+/**
+ * Versions 4 to 7 have `repros` without `runs` and `repro_deliveries` without `ratchet`: their
+ * disputes keep no runs, and their deliveries are judged against the unit's ratchet as it is.
+ */
+function addV8Columns(db: DatabaseSync): void {
+  if (!hasColumn(db, "repros", "runs")) db.exec("ALTER TABLE repros ADD COLUMN runs TEXT");
+  if (!hasColumn(db, "repro_deliveries", "ratchet")) db.exec("ALTER TABLE repro_deliveries ADD COLUMN ratchet TEXT");
 }
 
 function hasTables(db: DatabaseSync): boolean {
@@ -265,7 +275,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
     if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);
     if (version >= 1 && version < 7) addUnitTimes(db, now);
-    if (version >= 4 && version < 8) addReproRuns(db);
+    if (version >= 4 && version < 8) addV8Columns(db);
     db.exec(DDL);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");

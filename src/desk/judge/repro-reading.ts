@@ -10,7 +10,7 @@ import { MAX_RUN_DURATION_MS, MAX_RUN_FAILURE_BYTES, type ReproRunRecordSchema }
 import { failureExcerpt } from "../failure-output.js";
 import { casePath } from "../ports.js";
 import { looksLikeCredential } from "../primitives.js";
-import type { ReproCase, ReproReport, ReproRun } from "./repro-report.js";
+import { MAX_CASE_FAILURE_CHARS, type ReproCase, type ReproReport, type ReproRun } from "./repro-report.js";
 
 export type ReproRunRecord = z.infer<typeof ReproRunRecordSchema>;
 
@@ -47,10 +47,28 @@ const RESULT: Record<RunSays, ReproRunRecord["result"]> = {
   mixed: "mixed",
 };
 
-/** The head of a failure output as a person may read it: cleaned, cut, and no credential. */
+/** Characters a token is made of: what a cut may leave the head of. */
+const isTokenChar = (code: number): boolean =>
+  (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 45;
+
+/** `text` without the run of token characters it ends with: what a cut may have split. */
+function dropTrailingToken(text: string): string {
+  let end = text.length;
+  while (end > 0 && isTokenChar(text.charCodeAt(end - 1))) end--;
+  return end === 0 ? "(cut)" : text.slice(0, end);
+}
+
+/**
+ * The head of a failure output as a person may read it: cleaned, cut, and no credential. The whole
+ * cleaned output is checked before the cut, and a cut never ends on part of a word: a token split by the
+ * 1 KiB cut (or by the report's own, at MAX_CASE_FAILURE_CHARS) would no longer look like one.
+ */
 function excerpt(output: string): string {
+  // Cleaned (ANSI gone, hidden codepoints replaced) but whole: what a cut would show part of.
+  const whole = failureExcerpt(output, undefined, Number.POSITIVE_INFINITY);
+  if (looksLikeCredential(whole)) return WITHHELD;
   const text = failureExcerpt(output, undefined, MAX_RUN_FAILURE_BYTES);
-  return looksLikeCredential(text) ? WITHHELD : text;
+  return text !== whole || output.length >= MAX_CASE_FAILURE_CHARS ? dropTrailingToken(text) : text;
 }
 
 function runRecord(side: ReproRunRecord["side"], run: ReproRun, r: Repro): ReproRunRecord {

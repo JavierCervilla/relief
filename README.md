@@ -386,8 +386,8 @@ una persona la decida.
   50 por página con un cursor opaco `(disputed_at, id)` (`next_cursor`, `?cursor=`). Cada una lleva su
   repro, unidad, envío, ruta y `test_id`, la clase y el `claim` que declaró el adversario, `disputed_at`
   y sus seis ejecuciones (tres en el head y tres en la base): el resultado, la duración y el principio del
-  fallo (1 KiB como mucho; los códigos invisibles se sustituyen, y uno con forma de credencial no se
-  guarda). La clase, el `claim` y el fallo son texto del adversario o de su código: se enseñan, el desk
+  fallo (1 KiB como mucho, sin cortar una palabra por la mitad; los códigos invisibles se sustituyen, y si
+  la salida entera tiene algo con forma de credencial, el fallo no se guarda). La clase, el `claim` y el fallo son texto del adversario o de su código: se enseñan, el desk
   nunca los lee para decidir. Duración y fallo son `null` si el informe no los traía. `status` es
   obligatorio y solo admite `disputed`; un parámetro desconocido, repetido o mal formado es `400`.
 - **`POST /desk/v1/repros/:id/decision` `{decision, note?}`** (`human`, solo una sesión de persona, con el
@@ -401,6 +401,9 @@ una persona la decida.
 - **Un envío que ya terminó** (un head nuevo en el PR, `REJECTED lease_invalid`) deja sus disputas
   abiertas, y se pueden seguir decidiendo: la decisión queda en el registro y, con `sustain`, la repro
   entra en el trinquete de la unidad; el veredicto del envío no cambia.
+- **El trinquete de cada entrega es el que se comprobó al entregarla**: una repro que entra en el
+  trinquete después (por un `sustain` o por la rotura de otro envío de la unidad) obliga a las entregas
+  siguientes, que deben traerla, y no cuenta para una entrega ya registrada.
 - **Errores**: una repro que ya no está en disputa porque una persona la decidió, `409 already_decided` con
   esa `D-` en `decision_id`; una repro que no existe o que J6 nunca dejó en disputa, `404`; un id mal
   formado, un campo desconocido, una decisión fuera de las dos o un cuerpo que no es JSON, `400`. Ningún

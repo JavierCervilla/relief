@@ -134,7 +134,7 @@ describe("A8 · «uno con forma de credencial no se guarda», checked after the 
     expect(runsWith(`expected ghp_${"A".repeat(36)} to be revoked`)[0]?.failure).toBe(WITHHELD);
   });
 
-  it.fails("fix-forward: a token the 1 KiB cut splits keeps 39 of its 43 secret characters", () => {
+  it("fixed in RELE-30: a token the 1 KiB cut would split is withheld, not kept in part", () => {
     // 980 bytes of «é», then a desk token: the cut at 1024 bytes leaves `rlv_` + 39 characters.
     const token = `rlv_${"Ab3_".repeat(10)}xyz`;
     const failure = runsWith(`${"é".repeat(490)} ${token}`)[0]?.failure ?? "";

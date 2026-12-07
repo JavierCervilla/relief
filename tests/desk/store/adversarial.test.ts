@@ -418,6 +418,23 @@ describe("recordAdversarial: a dispute, FAULT and I8", () => {
     expect(store.adversarialTarget(sent.submission.id)?.kept.map((k) => k.path)).toEqual([REPRO]);
   });
 
+  it("a delivery is judged against the ratchet it was checked against: another submission's later break binds only later deliveries (RELE-30)", () => {
+    const first = waiting(1);
+    const second = waiting(2);
+    const firstRepro = delivered(first, 1);
+    const two = delivery(second, 2, { repros: [{ path: "tests/desk/two.test.ts", test_id: "a > b", class: "crash", claim: "x" }] });
+    expect(store.deliverRepros({ ...two, blobs: { "tests/desk/two.test.ts": BLOB }, kept: [] })).toBe("recorded");
+    store.recordAdversarial(first, BREAK, [{ id: firstRepro, status: "kept" }], seen(store, first));
+    expect(store.pendingAdversarial().find((p) => p.id === second)?.kept).toEqual([]);
+    const third = waiting(3);
+    expect(store.adversarialTarget(third)?.kept.map((k) => k.id)).toEqual([firstRepro]);
+    expect(store.adversarialPending("eve").pending.find((p) => p.submission_id === third)?.kept.map((k) => k.path)).toEqual([REPRO]);
+    expect(store.deliverRepros({ ...delivery(third, 3, { repros: [] }), blobs: {}, kept: [] })).toEqual({ error: "ratchet_changed" });
+    const ratchet = store.adversarialTarget(third)?.kept ?? [];
+    expect(store.deliverRepros({ ...delivery(third, 3, { repros: [] }), blobs: {}, kept: ratchet })).toBe("recorded");
+    expect(store.pendingAdversarial().find((p) => p.id === third)?.kept.map((k) => k.id)).toEqual([firstRepro]);
+  });
+
   it("never decides a pending repro of another submission", () => {
     const mine = waiting(1);
     delivered(mine);

@@ -51,6 +51,22 @@ function keptOf(db: DatabaseSync, unitId: string): KeptRepro[] {
     .all(unitId) as unknown as KeptRepro[];
 }
 
+/**
+ * The ratchet a delivered submission is judged against: the kept repros its delivery was checked
+ * against (RELE-30). A repro kept after the delivery (a person's sustain, another submission's
+ * break) binds the deliveries that come after it, never one already checked without it. A delivery
+ * older than store v8 recorded none: the unit's ratchet as it is.
+ */
+function ratchetOf(db: DatabaseSync, unitId: string, submissionId: string): KeptRepro[] {
+  const row = db.prepare("SELECT ratchet FROM repro_deliveries WHERE submission_id = ?").get(submissionId) as
+    | { ratchet: string | null }
+    | undefined;
+  const kept = keptOf(db, unitId);
+  if (row?.ratchet === null || row?.ratchet === undefined) return kept;
+  const checked = new Set(JSON.parse(row.ratchet) as string[]);
+  return kept.filter((k) => checked.has(k.id));
+}
+
 function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
   return db.prepare(`${WAITING_ROWS} AND s.id = ?`).get(id) as WaitingRow | undefined;
 }
@@ -133,13 +149,11 @@ export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, ne
   if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };
   // The handler checked repro_commit against the ratchet it read; it may have grown since (H4).
-  if (ratchetKey(keptOf(db, row.unit_id)) !== ratchetKey(input.kept ?? [])) return { error: "ratchet_changed" };
-  db.prepare("INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at) VALUES (?, ?, ?, ?)").run(
-    row.id,
-    input.adversary,
-    delivery.repro_commit,
-    now,
-  );
+  const ratchet = keptOf(db, row.unit_id);
+  if (ratchetKey(ratchet) !== ratchetKey(input.kept ?? [])) return { error: "ratchet_changed" };
+  db.prepare(
+    "INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at, ratchet) VALUES (?, ?, ?, ?, ?)",
+  ).run(row.id, input.adversary, delivery.repro_commit, now, JSON.stringify(ratchet.map((k) => k.id)));
   const insert = db.prepare(
     `INSERT INTO repros (id, unit_id, submission_id, path, test_id, class, claim, blob_id, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
@@ -166,7 +180,7 @@ export function pendingAdversarialOp(db: DatabaseSync): PendingAdversarial[] {
     const stored = deliveryOf(db, r.id);
     const delivery = stored === undefined ? null : { ...stored, repros: reprosOf(db, r.id) };
     const { id, handle, pr_url, head_sha } = r;
-    return [{ id, handle, pr_url, head_sha, unit, j6Since: r.j6_since, delivery, kept: keptOf(db, r.unit_id) }];
+    return [{ id, handle, pr_url, head_sha, unit, j6Since: r.j6_since, delivery, kept: ratchetOf(db, r.unit_id, r.id) }];
   });
 }
 
