@@ -1,5 +1,5 @@
 {
-  "canvas": "",
+  "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
   "ui": [
     "web/index.html",
     "web/src/**",
@@ -8,5 +8,10 @@
     ".living-canvas/screens.mjs",
     "scripts/demo-desk.mjs"
   ],
-  "exclude": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/e2e/**"]
+  "exclude": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/__tests__/**",
+    "**/e2e/**"
+  ]
 }

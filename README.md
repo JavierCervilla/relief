@@ -409,8 +409,9 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
 con datos de prueba (skill `living-canvas` de AgenticFramework): «Sign in» en cada estado (inicio, sin
 login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
-not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto y
-el error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
+not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger y el error al
+salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación. El menú ⌘K abierto no está:
+es un `<dialog>` modal, y el lienzo no sabe pintar la capa superior del navegador.
 
 - `.living-canvas/screens.mjs` declara esas pantallas. Al cargarse arranca `scripts/demo-desk.mjs` (con el
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son
