@@ -158,8 +158,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
   por HTTP con una sesión de persona; no hay tool MCP para personas.
 - **Las pantallas de la web** (épica RELE-36): las colas, la revisión y la firma de una unidad, las
   disputas, el registro de decisiones y una página pública que explique Relevo. La web solo trae hoy
-  «Sign in» y el armazón, con las secciones vacías. Tampoco hay lienzo vivo de la web ni modo de tema
-  aparte del del sistema.
+  «Sign in» y el armazón, con las secciones vacías. Tampoco hay modo de tema aparte del del sistema.
 - **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
@@ -204,7 +203,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 50 jobs paralelos.
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos.
 
 ## Servidor HTTP del desk
 
@@ -404,6 +403,25 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   emisor de mentira en el puerto siguiente, con el que se ven todos los estados de «Sign in» sin poder
   entrar; para ver el armazón abre una sesión directamente en el store y deja su cookie en un fichero del
   directorio temporal (nunca la imprime).
+
+#### El lienzo vivo
+
+Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
+con datos de prueba (skill `living-canvas` de AgenticFramework): «Sign in» en cada estado (inicio, sin
+login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
+not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto y
+el error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
+
+- `.living-canvas/screens.mjs` declara esas pantallas. Al cargarse arranca `scripts/demo-desk.mjs` (con el
+  desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son
+  `page.route`, como en los recorridos de navegador. Nunca datos reales.
+- `.living-canvas/config.json` dice qué ficheros pintan la web (`web/src/**`, `web/index.html`,
+  `web/package.json` con las fuentes, `web/vite.config.ts`, la mesa de ejemplo y `screens.mjs`, sin tests) y
+  la dirección del lienzo; `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo.
+- El gate «Living canvas» (`.github/workflows/living-canvas.yml`, en cada PR y en `main`) corre
+  `node .living-canvas/lock.mjs check`, sin dependencias ni red, y se pone rojo cuando esos ficheros
+  cambiaron desde el último sello: un PR que cambia lo que se ve regenera el lienzo y su `lock.json` en el
+  mismo PR.
 
 ### Decisiones de personas
 

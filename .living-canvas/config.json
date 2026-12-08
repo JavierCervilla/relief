@@ -1,0 +1,12 @@
+{
+  "canvas": "",
+  "ui": [
+    "web/index.html",
+    "web/src/**",
+    "web/package.json",
+    "web/vite.config.ts",
+    ".living-canvas/screens.mjs",
+    "scripts/demo-desk.mjs"
+  ],
+  "exclude": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/e2e/**"]
+}
