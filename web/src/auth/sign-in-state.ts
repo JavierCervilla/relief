@@ -14,7 +14,7 @@ export type SignInState =
   | { kind: "not-on-desk"; sub: string }
   | { kind: "failed"; next: string }
   | { kind: "unavailable" }
-  | { kind: "offline" };
+  | { kind: "offline"; next: string };
 
 /** Where the screen opens, from its query and whether a login is in flight. */
 export function initialSignIn(

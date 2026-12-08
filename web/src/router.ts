@@ -38,6 +38,15 @@ export function plainClick(e: Pick<MouseEvent,
   return e.button === 0 && !modified;
 }
 
+/** «Sign in», keeping the section to come back to. */
+export function signInPath(from: string, expired = false): string {
+  const params = new URLSearchParams();
+  if (expired) params.set("expired", "1");
+  if (from !== "/" && from !== "/sign-in") params.set("next", from);
+  const query = params.toString();
+  return query === "" ? "/sign-in" : `/sign-in?${query}`;
+}
+
 /** A path of this web to return to, never another origin. */
 export function safeNext(raw: string | null): string {
   const local = raw !== null && raw.startsWith("/") && !raw.startsWith("//");

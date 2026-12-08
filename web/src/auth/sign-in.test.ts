@@ -59,10 +59,10 @@ function deps(routes: Record<string, Answer> = BASE) {
 
 async function started(routes: Record<string, Answer> = BASE) {
   const run = deps(routes);
-  const location = await startSignIn(run.deps, "/disputes");
+  const start = await startSignIn(run.deps, "/disputes");
   const pending = peekPending(run.store);
-  if (location === null || pending === null) throw new Error("no start");
-  return { ...run, url: new URL(location), pending };
+  if (start.kind !== "go" || pending === null) throw new Error("no start");
+  return { ...run, url: new URL(start.url), pending };
 }
 
 describe("startSignIn", () => {
@@ -81,13 +81,24 @@ describe("startSignIn", () => {
 
   it("starts nothing when the desk has no web login", async () => {
     const run = deps({ ...BASE, "/desk/v1/login": [404, {}] });
-    expect(await startSignIn(run.deps, "/")).toBeNull();
+    expect(await startSignIn(run.deps, "/")).toEqual({ kind: "unavailable" });
+  });
+
+  it("tells a failed connection apart from a desk without login", async () => {
+    const run = deps();
+    const down = (() => Promise.reject(new Error("down"))) as typeof fetch;
+    const offline = { ...run.deps, fetch: down };
+    expect(await startSignIn(offline, "/")).toEqual({ kind: "offline" });
+    const busy = deps({ ...BASE, "/desk/v1/login": [503, {}] });
+    expect(await startSignIn(busy.deps, "/")).toEqual({ kind: "offline" });
+    const issuerDown = deps({ ...BASE, [WELL_KNOWN]: [502, {}] });
+    expect(await startSignIn(issuerDown.deps, "/")).toEqual({ kind: "offline" });
   });
 
   it("refuses endpoints on another origin than the issuer", async () => {
     const meta = { ...META, token_endpoint: "https://evil.test/token" };
     const run = deps({ ...BASE, [WELL_KNOWN]: [200, meta] });
-    expect(await startSignIn(run.deps, "/")).toBeNull();
+    expect(await startSignIn(run.deps, "/")).toEqual({ kind: "offline" });
     expect(run.store.getItem(PENDING_KEY)).toBeNull();
   });
 });
@@ -124,6 +135,38 @@ describe("finishSignIn", () => {
     expect(await finishSignIn(run.deps, q)).toEqual({
       kind: "not-on-desk",
       sub: "user_01X",
+    });
+  });
+
+  it("waits out the desk's Retry-After once, then signs in", async () => {
+    const run = await started();
+    const slow = { error: "rate_limited", message: "m", retry_after_s: 2 };
+    let posts = 0;
+    const waited: number[] = [];
+    const fetchFn = ((url: string, init?: RequestInit) => {
+      const first = url === "/desk/v1/session" && init?.method === "POST" &&
+        ++posts === 1;
+      return first
+        ? Promise.resolve(new Response(JSON.stringify(slow), { status: 429 }))
+        : run.deps.fetch(url, init);
+    }) as typeof fetch;
+    const wait = (ms: number) => {
+      waited.push(ms);
+      return Promise.resolve();
+    };
+    const q = new URLSearchParams({ code: "c1", state: run.pending.state });
+    const result = await finishSignIn({ ...run.deps, fetch: fetchFn, wait }, q);
+    expect(result).toEqual({ kind: "signed-in", next: "/disputes" });
+    expect({ posts, waited }).toEqual({ posts: 2, waited: [2000] });
+  });
+
+  it("does not wait out a long Retry-After", async () => {
+    const slow = { error: "rate_limited", message: "m", retry_after_s: 60 };
+    const run = await started({ ...BASE, "/desk/v1/session": [429, slow] });
+    const q = new URLSearchParams({ code: "c1", state: run.pending.state });
+    const wait = () => Promise.reject(new Error("must not wait"));
+    expect(await finishSignIn({ ...run.deps, wait }, q)).toEqual({
+      kind: "failed",
     });
   });
 

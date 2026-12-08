@@ -28,6 +28,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   fuera de su directorio. Sin web, esas rutas responden `404` como antes.
 - **Gates de la web desde el primer commit**: ESLint con el preset anti-slop y los límites Clean Code,
   `dangerouslySetInnerHTML` prohibido, el linter anti-slop de UI, sus tests y su build en el job «Gate» de CI.
+- **Entrar y salir leen al desk**: la web entra en la sección solo cuando el desk confirma la sesión
+  nueva, espera una vez un `429` del login, conserva la sección de un enlace abierto sin sesión, distingue
+  «sin conexión» de «este desk no deja entrar», y «Sign out» solo saca a la persona cuando el desk revocó
+  la sesión; si no, lo dice (inglés y español).
+- **Servir la web, endurecido**: un enlace simbólico no sirve nada fuera del directorio y la caché de un
+  año solo se aplica al `assets/` propio de la web.
 - **Diagrama de arquitectura al día** (`docs/diagrams/relevo.architecture.{json,html}`): la web, el login
   con AuthKit, el agente, el adversario, el store y el juez.
 - **`scripts/demo-desk.mjs`**: mesa de ejemplo con unidades en cada cola y un emisor de mentira para ver

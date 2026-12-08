@@ -69,8 +69,18 @@ function NotOnDesk(props: { sub: string; restart: () => void }) {
   );
 }
 
-function Message(props: { text: string }) {
-  return <p class="signin__lead" role="status">{props.text}</p>;
+function Message(props: { text: string; retry?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <p class="signin__lead" role="status">{props.text}</p>
+      {props.retry !== undefined && (
+        <button type="button" class={PRIMARY} onClick={props.retry}>
+          {t("signin.retry")}
+        </button>
+      )}
+    </>
+  );
 }
 
 export function CardBody({ state, actions }: {
@@ -84,7 +94,9 @@ export function CardBody({ state, actions }: {
   }
   if (state.kind === "finishing") return <Message text={t("signin.busy")} />;
   if (state.kind === "unavailable") return <Message text={t("signin.unavailable")} />;
-  if (state.kind === "offline") return <Message text={t("conn.offline")} />;
+  if (state.kind === "offline") {
+    return <Message text={t("conn.offline")} retry={actions.start} />;
+  }
   const expired = state.kind === "start" && state.expired ? state.next : null;
   const failed = state.kind === "failed";
   return <StartCard expired={expired} failed={failed} start={actions.start} />;

@@ -6,8 +6,7 @@
  * Needs the built desk and web and Playwright's library (no browser harness in this repo):
  *   npm run build && npm --prefix web run build
  *   PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node --test tests/e2e/journeys/adversarial/
- * A plain `test` asserts the promise and is red while its finding is open; `assert.rejects(…, "fix-forward…")`
- * holds the promise of a hardening and turns red the day it is fixed.
+ * Each `test` asserts a promise: H1 and H3 were open findings, fixed, and stay as permanent gates.
  */
 
 import assert from "node:assert/strict";
@@ -54,17 +53,15 @@ test("H1 BLOQUEANTE (A8), sibling: «Session expired» brings the person back to
 });
 
 test("H3 ENDURECIMIENTO (A8): a signed-out link to a section keeps the section through «Sign in»", async () => {
-  await assert.rejects(async () => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    try {
-      // A shared link, or yesterday's tab after the 12 h session ran out: no cookie, so the web asks to sign in.
-      await page.goto(`${desk.origin}/disputes`);
-      await page.waitForURL(/\/sign-in/);
-      const next = new URL(page.url()).searchParams.get("next");
-      assert.equal(next, "/disputes", "the way back to the section survives the redirect to «Sign in»");
-    } finally {
-      await context.close();
-    }
-  }, "fix-forward H3: the web drops the section when it sends a signed-out link to «Sign in» (app.tsx, useWho)");
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    // A shared link, or yesterday's tab after the 12 h session ran out: no cookie, so the web asks to sign in.
+    await page.goto(`${desk.origin}/disputes`);
+    await page.waitForURL(/\/sign-in/);
+    const next = new URL(page.url()).searchParams.get("next");
+    assert.equal(next, "/disputes", "the way back to the section survives the redirect to «Sign in»");
+  } finally {
+    await context.close();
+  }
 });

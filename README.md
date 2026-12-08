@@ -386,8 +386,15 @@ node scripts/demo-desk.mjs       # mesa de ejemplo con la web en http://localhos
   `/.well-known/oauth-authorization-server` (los dos deben estar en el origen del emisor), guarda el
   verificador PKCE y el `state` en el `sessionStorage` de la pestaña y manda al navegador al emisor, con
   vuelta a `/sign-in`. Al volver comprueba el `state` (una vez), cambia el código por el token y llama a
-  `POST /desk/v1/session`. Un `403 not_on_desk` enseña el `sub` para dárselo al operador. Una sesión que
-  caduca devuelve a «Sign in» y, al entrar, a la sección donde estaba.
+  `POST /desk/v1/session`. Un `403 not_on_desk` enseña el `sub` para dárselo al operador. Un `429` del desk se
+  espera una vez (su `Retry-After`, hasta 10 s). La web solo entra en la sección cuando el desk confirma la
+  sesión nueva. Una sesión que caduca, o un enlace a una sección abierto sin sesión, lleva a «Sign in» y, al
+  entrar, a esa sección. Si el desk no responde, «Sign in» lo dice y deja reintentar; «This desk does not
+  sign people in» solo sale con el `404` de `GET /desk/v1/login`.
+- «Sign out» solo enseña la sesión cerrada cuando el desk la revocó (o ya no existía, `401`); si la petición
+  no llega o el desk la rechaza, la persona sigue dentro y la web dice que no se pudo cerrar.
+- Un enlace simbólico dentro del directorio de la web no sirve nada de fuera (se compara la ruta real), y
+  solo los ficheros del `assets/` propio de la web se cachean para siempre.
 - `scripts/demo-desk.mjs` arranca el desk construido sobre un store temporal con unidades de ejemplo y un
   emisor de mentira en el puerto siguiente, con el que se ven todos los estados de «Sign in» sin poder
   entrar; para ver el armazón abre una sesión directamente en el store y deja su cookie en un fichero del

@@ -27,6 +27,8 @@ export const en = {
   "signin.unavailable":
     "This desk does not sign people in from the web yet.",
   "session.signOut": "Sign out",
+  "session.signOutFailed": "Could not sign out. Try again.",
+  "signin.retry": "Try again",
   "session.as": "Signed in as {handle}",
   "conn.online": "Connected to the desk",
   "conn.retrying": "Reconnecting to the desk",

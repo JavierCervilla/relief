@@ -7,9 +7,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
-import { extname, resolve, sep } from "node:path";
+import { extname, relative, resolve, sep } from "node:path";
 
 import { setting } from "./config.js";
 import { failure, send, type JsonReply } from "./reply.js";
@@ -61,8 +61,21 @@ function inside(dir: string, pathname: string): string | null {
   return file === dir || file.startsWith(`${dir}${sep}`) ? file : null;
 }
 
-async function isFile(file: string): Promise<boolean> {
-  return stat(file).then((s) => s.isFile(), () => false);
+/**
+ * Whether `file` is a regular file whose real path, links resolved, is still inside the real `dir`: a
+ * symbolic link in the web's directory never serves a file from outside it.
+ */
+async function isFile(dir: string, file: string): Promise<boolean> {
+  const real = await realpath(file).catch(() => null);
+  if (real === null) return false;
+  const realDir = await realpath(dir);
+  if (!real.startsWith(`${realDir}${sep}`)) return false;
+  return stat(real).then((s) => s.isFile(), () => false);
+}
+
+/** Only the web directory's own `assets/` hold content-named files; the path above the directory does not count. */
+function isAsset(dir: string, file: string): boolean {
+  return relative(dir, file).split(sep)[0] === "assets";
 }
 
 /** The headers of every answer on a web path, a page or a refusal: `issuer` feeds the CSP. */
@@ -82,7 +95,7 @@ async function locate(request: { method: string; pathname: string }, web: WebAss
   }
   const named = inside(web.dir, decoded);
   if (named === null) return absent;
-  const found = await isFile(named);
+  const found = await isFile(web.dir, named);
   if (!found && extname(named) !== "") return absent;
   return found ? named : resolve(web.dir, "index.html");
 }
@@ -95,7 +108,7 @@ export async function serveWeb(res: ServerResponse, request: { method: string; p
   res.writeHead(200, {
     "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
     "Content-Length": body.length,
-    "Cache-Control": file.includes(`${sep}assets${sep}`) ? IMMUTABLE : "no-cache",
+    "Cache-Control": isAsset(web.dir, file) ? IMMUTABLE : "no-cache",
     ...pageHeaders(issuer),
   });
   res.end(request.method === "HEAD" ? undefined : body);

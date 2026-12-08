@@ -5899,5 +5899,19 @@
     "file": "src/http/web.ts",
     "from": "send(res, { ...file, headers: { ...file.headers, ...pageHeaders(issuer) } })",
     "to": "send(res, file)"
+  },
+  {
+    "id": "WEB9",
+    "what": "RELE-41 r3 — a symbolic link in the web directory serves a file from outside it",
+    "file": "src/http/web.ts",
+    "from": "if (!real.startsWith(`${realDir}${sep}`)) return false;",
+    "to": ""
+  },
+  {
+    "id": "WEB10",
+    "what": "RELE-41 r3 — a web directory under an /assets/ path caches index.html for good",
+    "file": "src/http/web.ts",
+    "from": "return relative(dir, file).split(sep)[0] === \"assets\";",
+    "to": "return file.includes(`${sep}assets${sep}`);"
   }
 ]

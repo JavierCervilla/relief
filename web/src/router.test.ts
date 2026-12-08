@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { plainClick, safeNext } from "./router.js";
+import { plainClick, safeNext, signInPath } from "./router.js";
 
 const click = { button: 0, metaKey: false, ctrlKey: false };
 const plain = { ...click, shiftKey: false, altKey: false };
@@ -31,5 +31,19 @@ describe("safeNext", () => {
       expect(safeNext(raw)).toBe("/inbox");
     }
     expect(safeNext(null)).toBe("/inbox");
+  });
+});
+
+describe("signInPath", () => {
+  it("keeps the section to come back to", () => {
+    expect(signInPath("/disputes")).toBe("/sign-in?next=%2Fdisputes");
+    expect(signInPath("/ledger", true)).toBe(
+      "/sign-in?expired=1&next=%2Fledger",
+    );
+  });
+
+  it("adds nothing for the default section or the sign-in itself", () => {
+    expect(signInPath("/")).toBe("/sign-in");
+    expect(signInPath("/sign-in")).toBe("/sign-in");
   });
 });

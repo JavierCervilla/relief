@@ -29,6 +29,8 @@ export const es: Readonly<Record<MessageKey, string>> = {
   "signin.unavailable":
     "Esta mesa todavía no deja entrar a personas desde la web.",
   "session.signOut": "Salir",
+  "session.signOutFailed": "No se pudo cerrar la sesión. Inténtalo de nuevo.",
+  "signin.retry": "Reintentar",
   "session.as": "Has entrado como {handle}",
   "conn.online": "Conectado con la mesa",
   "conn.retrying": "Reconectando con la mesa",

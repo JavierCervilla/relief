@@ -2,7 +2,7 @@
  * Adversarial pass on the web the desk serves (RELE-41). The README promises: a file that exists is
  * served with its type (the ones in `assets/` carry their hash and are cached for good), a path with
  * no extension gets `index.html`, and nothing outside the directory nor any dotfile is served.
- * `it.fails` is an open finding (its body asserts the promise); `it` is a probe the desk held.
+ * «fixed» cases were open findings (H4, H5), now permanent gates; «probe held» is a probe the desk held.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ async function serve(dir: string): Promise<string> {
 }
 
 describe("adversarial · the web's static serving (RELE-41)", () => {
-  it.fails("fix-forward H4: a symlink inside the web directory does not serve a file outside it", async () => {
+  it("fixed H4: a symlink inside the web directory does not serve a file outside it", async () => {
     const dir = join(root, "dist");
     buildWeb(dir);
     writeFileSync(join(root, "outside.txt"), OUTSIDE);
@@ -62,7 +62,7 @@ describe("adversarial · the web's static serving (RELE-41)", () => {
     expect(answer.status).toBe(404);
   });
 
-  it.fails("fix-forward H5: index.html is never cached for good, wherever the operator puts the web", async () => {
+  it("fixed H5: index.html is never cached for good, wherever the operator puts the web", async () => {
     // RELEVO_WEB_DIR=/srv/assets/relevo: the word `assets` is in the operator's path, not in the web's.
     const dir = join(root, "assets", "relevo");
     buildWeb(dir);
