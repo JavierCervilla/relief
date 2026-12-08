@@ -29,6 +29,11 @@ paths = [
   # por línea es imposible por definición. Mismo criterio que node_modules/.next/dist: generado, no fuente.
   '''(^|/)__pycache__/''',
   '''(^|/).*\.pyc$''',
+  # RELE-42: the living canvas's lock is written by `lock.mjs stamp` and holds only file paths, the
+  # sha256 of each file and the canvas's uploaded-asset paths. A path such as src/http/auth.ts next to
+  # 64 hex characters matches generic-api-key, and JSON has no comment for a per-line `gitleaks:allow`.
+  # Generated, not source, like dist/. The fix belongs in the framework's skill too (follow-up).
+  '''(^|/)\.living-canvas/lock\.json$''',
 ]
 # NOTA (T-160): el patrón `.test.py` de arriba cubre la convención JS (`foo.test.py`) pero NO la de
 # pytest (`test_foo.py`), que es la que usa `guardrails/tests/`. No se amplía a propósito: esos cuatro
