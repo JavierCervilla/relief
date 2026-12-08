@@ -539,3 +539,21 @@ require("node:fs").writeFileSync("pids", process.pid + " " + c.pid); ${then}`;
     expect(() => script.removeBox(repo.dir, box)).not.toThrow();
   });
 });
+
+describe("the judge report carries no case detail (RELE-30)", () => {
+  it("reduceRun leaves out duration and failure unless asked, as the repro report does", () => {
+    const json = {
+      testResults: [
+        {
+          name: "/box/tests/a.test.ts",
+          status: "failed",
+          message: "",
+          assertionResults: [{ ancestorTitles: [], title: "t", status: "failed", duration: 3, failureMessages: ["boom"] }],
+        },
+      ],
+    };
+    const plain = { file: "tests/a.test.ts", ancestorTitles: [], title: "t", status: "failed" };
+    expect(script.reduceRun(json, "/box", ["tests/a.test.ts"]).cases).toEqual([plain]);
+    expect(script.reduceRun(json, "/box", ["tests/a.test.ts"], true).cases).toEqual([{ ...plain, duration_ms: 3, failure: "boom" }]);
+  });
+});

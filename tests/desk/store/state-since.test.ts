@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Judgement, UnitDraft } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { Harness, leaseId, next, unitFixture } from "./helpers.js";
+import { Harness, leaseId, next, seen, unitFixture } from "./helpers.js";
 
 const PR = "https://github.com/javiercervilla/relief/pull/7";
 const U1 = "U-relief-0001";
@@ -171,7 +171,7 @@ describe("state_since — submissions and verdicts", () => {
     const delivery = { schema: "relevo.desk.repros/v1" as const, submission_id: id, head_sha: sha(1), repro_commit: null, repros: [] };
     expect(store.deliverRepros({ adversary: "eve", delivery, blobs: {}, kept: [] })).toBe("recorded");
     h.clock.advance(1);
-    store.recordAdversarial(id, ACCEPTED, []);
+    store.recordAdversarial(id, ACCEPTED, [], seen(store, id));
     expect(times()).toMatchObject({ state: "accepted", state_since: now() });
   });
 

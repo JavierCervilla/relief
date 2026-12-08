@@ -13,7 +13,7 @@ import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import type { GitPort } from "../../src/desk/ports.js";
 import type { Judgement } from "../../src/desk/store/desk-store.js";
 import { FakeForge, FakeJudgeChecks, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
-import { unitFixture } from "../desk/store/helpers.js";
+import { seen, unitFixture } from "../desk/store/helpers.js";
 import { DeskHttp } from "./helpers.js";
 
 const FIVE = (["J1", "J2", "J3", "J4", "J5"] as const).map((step) => ({ step, status: "pass" as const }));
@@ -113,7 +113,7 @@ describe("A5/A3 · a delivery checked against the ratchet of a submission that d
     const ratchetDelivery = { schema: "relevo.desk.repros/v1" as const, submission_id: s1.submission.id, head_sha: first, repro_commit: ratchetOnly, repros: [repro(RATCHET)] as never };
     expect(desk.store.deliverRepros({ adversary: "eve", delivery: ratchetDelivery, blobs: { [RATCHET]: repo.git("rev-parse", `${ratchetOnly}:${RATCHET}`) } })).toBe("recorded");
     const keptId = desk.store.pendingAdversarial()[0]?.delivery?.repros[0]?.id ?? "";
-    desk.store.recordAdversarial(s1.submission.id, BREAK, [{ id: keptId, status: "kept" }]);
+    desk.store.recordAdversarial(s1.submission.id, BREAK, [{ id: keptId, status: "kept" }], seen(desk.store, s1.submission.id));
 
     const s2 = desk.store.submit({ handle: "alice", idempotencyKey: "s-2", request: { lease_id: lease.lease.id, pr_url: PR_URL, head_sha: other } });
     if ("error" in s2) throw new Error(s2.error);

@@ -5,6 +5,46 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-30: disputas, listar y decidir (2026-12-07)
+
+- **Las ejecuciones de una disputa se guardan** (store v8; un fichero v7 o anterior se sube al abrirlo y
+  sus disputas quedan sin ejecuciones): cuando J6 deja una repro en `disputed`, guarda sus seis
+  ejecuciones del informe (tres en el head y tres en la base) con el resultado, la duración y el principio
+  del fallo (1 KiB como mucho, códigos invisibles sustituidos, y nada si tiene forma de credencial).
+- **El informe `relevo.repro-report/v1` admite en cada caso `duration_ms` y `failure`** (opcionales: un
+  informe sin ellos sigue valiendo), y `repro-run.mjs` los escribe desde el JSON de vitest, con el fallo
+  cortado a 1000 caracteres. El informe del juez no cambia.
+- **`GET /desk/v1/repros?status=disputed`** (`reader`, `human`): las disputas, las más antiguas primero, 50
+  por página con cursor opaco `(disputed_at, id)`, con unidad, envío, ruta, `test_id`, clase, el `claim`
+  del adversario (texto no confiable), las ejecuciones y `disputed_at`. `status` es obligatorio y por
+  ahora solo admite `disputed`; un parámetro desconocido, repetido o mal formado es `400`.
+- **`POST /desk/v1/repros/:id/decision`** `{decision: sustain|dismiss, note?}` (solo una sesión de
+  persona): `sustain` pasa la repro a `kept` (entra en el trinquete de la unidad) y la siguiente pasada de
+  J6 rechaza el envío con `adversarial_break`; `dismiss` la pasa a `dismissed` y, sin otra disputa abierta
+  en el envío, J6 lo resuelve como siempre. La decisión se escribe en la misma transacción, con
+  `repro_id` y `reason` y `approved_hash` a `null`. `409 already_decided` con la `D-`, `404` y `400` no
+  escriben nada. Al decidir la última disputa de un envío, sus plazos de J6 vuelven a contar desde ese
+  momento, para que una pasada que no alcanza a CI no lo cierre como `FAULT runner_lost`.
+- **Una disputa de un envío que ya terminó** (head nuevo, `REJECTED lease_invalid`) se puede seguir
+  decidiendo: queda en el registro y, con `sustain`, en el trinquete; el veredicto del envío no cambia.
+- **J6 lee solo las repros pendientes** de la entrega: las que ya tienen decisión (descartadas por J6, o
+  mantenidas o descartadas por una persona) no vuelven a clasificarse.
+- **Bandeja**: la cola de disputas de `GET /desk/v1/inbox` lleva el `claim` de cada una.
+- **Contrato**: `DisputePage`, `ReproDecisionRequest` y `ReproDecidedResponse` en el JSON Schema, con
+  ejemplos, y una decisión `sustain` de ejemplo.
+- **Una pasada de J6 no escribe sobre lo que cambió mientras esperaba**: guarda lo que leyó (el reloj de
+  J6 y el estado de cada repro de la entrega) y el store solo escribe su juicio si sigue igual. Así, una
+  persona que decide la última disputa mientras una pasada fuera de plazo espera al forge ya no acaba en
+  `FAULT runner_lost`: la pasada no escribe nada y la siguiente emite el veredicto.
+- **Cada entrega se juzga contra el trinquete con el que se comprobó** (se guarda con la entrega, store
+  v8): una repro mantenida por una persona, o guardada por la rotura de otro envío de la unidad, después
+  de una entrega obliga a las siguientes y ya no deja en `FAULT no_test_report` a un envío cuya entrega
+  no la llevaba. Las entregas anteriores a v8 se juzgan contra el trinquete de la unidad tal como esté.
+- **El fallo guardado se revisa entero antes de cortarlo**: si la salida (sin códigos ANSI) tiene algo
+  con forma de credencial no se guarda, y un corte no deja la cabeza de un token partido.
+- 36 mutaciones nuevas (`DP1`–`DP25` salvo `DP17`, `DQ1`–`DQ4`, `DR1`–`DR8`). La batería pasa a 836 mutaciones y el CI la reparte en 50 trabajos
+  en vez de 40: con 40, el reparto más lento tardó 9 min 59 s de los 15 (66 %).
+
 ### Añadido — RELE-40: publicar, rechazar y retirar desde la API (2026-12-06)
 
 - **`POST /desk/v1/units/:id/publish`** `{approved_hash, note?}` (scope `human`, solo una sesión de

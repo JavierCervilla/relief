@@ -1,0 +1,53 @@
+{
+  "disputes": [
+    {
+      "repro_id": "R-0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "unit_id": "U-relief-0007",
+      "submission_id": "S-4f1c9a2e7b3d5f8a",
+      "path": "tests/desk/lease.adversarial.test.ts",
+      "test_id": "lease > expires after 15 minutes",
+      "class": "regression",
+      "claim": "a beat sent at 14:59 does not keep the lease alive",
+      "runs": [
+        {
+          "side": "head",
+          "result": "failed",
+          "duration_ms": 41,
+          "failure": "AssertionError: expected 'expired' to be 'live'\n    at <root>/tests/desk/lease.adversarial.test.ts:18:27"
+        },
+        {
+          "side": "head",
+          "result": "failed",
+          "duration_ms": 38,
+          "failure": "AssertionError: expected 'expired' to be 'live'\n    at <root>/tests/desk/lease.adversarial.test.ts:18:27"
+        },
+        {
+          "side": "head",
+          "result": "failed",
+          "duration_ms": 40,
+          "failure": "AssertionError: expected 'expired' to be 'live'\n    at <root>/tests/desk/lease.adversarial.test.ts:18:27"
+        },
+        {
+          "side": "base",
+          "result": "failed",
+          "duration_ms": 39,
+          "failure": "AssertionError: expected 'expired' to be 'live'\n    at <root>/tests/desk/lease.adversarial.test.ts:18:27"
+        },
+        {
+          "side": "base",
+          "result": "failed",
+          "duration_ms": 37,
+          "failure": "AssertionError: expected 'expired' to be 'live'\n    at <root>/tests/desk/lease.adversarial.test.ts:18:27"
+        },
+        {
+          "side": "base",
+          "result": "load_error",
+          "duration_ms": null,
+          "failure": null
+        }
+      ],
+      "disputed_at": "2026-12-06T09:10:00.000Z"
+    }
+  ],
+  "next_cursor": null
+}

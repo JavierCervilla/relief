@@ -12,6 +12,7 @@ import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
   type AdversarialPending,
+  type AdversarialReading,
   type AdversarialTarget,
   type DeliverInput,
   type DeliverResult,
@@ -19,6 +20,7 @@ import {
   type KeptRepro,
   type PendingAdversarial,
   type ReproDecision,
+  type ReproStatus,
   type StoredRepro,
 } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
@@ -47,6 +49,22 @@ function keptOf(db: DatabaseSync, unitId: string): KeptRepro[] {
   return db
     .prepare("SELECT id, path, test_id, blob_id, submission_id FROM repros WHERE unit_id = ? AND status = 'kept' ORDER BY rowid")
     .all(unitId) as unknown as KeptRepro[];
+}
+
+/**
+ * The ratchet a delivered submission is judged against: the kept repros its delivery was checked
+ * against (RELE-30). A repro kept after the delivery (a person's sustain, another submission's
+ * break) binds the deliveries that come after it, never one already checked without it. A delivery
+ * older than store v8 recorded none: the unit's ratchet as it is.
+ */
+function ratchetOf(db: DatabaseSync, unitId: string, submissionId: string): KeptRepro[] {
+  const row = db.prepare("SELECT ratchet FROM repro_deliveries WHERE submission_id = ?").get(submissionId) as
+    | { ratchet: string | null }
+    | undefined;
+  const kept = keptOf(db, unitId);
+  if (row?.ratchet === null || row?.ratchet === undefined) return kept;
+  const checked = new Set(JSON.parse(row.ratchet) as string[]);
+  return kept.filter((k) => checked.has(k.id));
 }
 
 function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
@@ -131,13 +149,11 @@ export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, ne
   if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };
   // The handler checked repro_commit against the ratchet it read; it may have grown since (H4).
-  if (ratchetKey(keptOf(db, row.unit_id)) !== ratchetKey(input.kept ?? [])) return { error: "ratchet_changed" };
-  db.prepare("INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at) VALUES (?, ?, ?, ?)").run(
-    row.id,
-    input.adversary,
-    delivery.repro_commit,
-    now,
-  );
+  const ratchet = keptOf(db, row.unit_id);
+  if (ratchetKey(ratchet) !== ratchetKey(input.kept ?? [])) return { error: "ratchet_changed" };
+  db.prepare(
+    "INSERT INTO repro_deliveries (submission_id, adversary, repro_commit, delivered_at, ratchet) VALUES (?, ?, ?, ?, ?)",
+  ).run(row.id, input.adversary, delivery.repro_commit, now, JSON.stringify(ratchet.map((k) => k.id)));
   const insert = db.prepare(
     `INSERT INTO repros (id, unit_id, submission_id, path, test_id, class, claim, blob_id, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
@@ -164,11 +180,11 @@ export function pendingAdversarialOp(db: DatabaseSync): PendingAdversarial[] {
     const stored = deliveryOf(db, r.id);
     const delivery = stored === undefined ? null : { ...stored, repros: reprosOf(db, r.id) };
     const { id, handle, pr_url, head_sha } = r;
-    return [{ id, handle, pr_url, head_sha, unit, j6Since: r.j6_since, delivery, kept: keptOf(db, r.unit_id) }];
+    return [{ id, handle, pr_url, head_sha, unit, j6Since: r.j6_since, delivery, kept: ratchetOf(db, r.unit_id, r.id) }];
   });
 }
 
-const hasDispute = (db: DatabaseSync, id: string): boolean =>
+export const hasDispute = (db: DatabaseSync, id: string): boolean =>
   db.prepare("SELECT 1 AS x FROM repros WHERE submission_id = ? AND status = 'disputed'").get(id) !== undefined;
 
 /**
@@ -184,6 +200,20 @@ function admissible(db: DatabaseSync, id: string, judgement: Judgement): boolean
   return judgement.reason === "lease_invalid" || !hasDispute(db, id);
 }
 
+const statusKey = (repros: AdversarialReading["repros"]): string =>
+  JSON.stringify(repros.map((r) => [r.id, r.status]).sort());
+
+/**
+ * Whether the submission is still as the pass read it: the same J6 clock (a person's decision on the
+ * last dispute restarts it) and every repro of the delivery in the status it had. A judgement
+ * computed on another reading, a deadline counted from an old clock say, is not written (RELE-30).
+ */
+function unchanged(db: DatabaseSync, row: WaitingRow, seen: AdversarialReading): boolean {
+  if (row.j6_since !== seen.j6Since) return false;
+  const now = db.prepare("SELECT id, status FROM repros WHERE submission_id = ?").all(row.id) as Array<{ id: string; status: ReproStatus }>;
+  return statusKey(now) === statusKey(seen.repros);
+}
+
 function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {
   if (judgement.verdict === "ACCEPTED") settleAccepted(db, row, now);
   else if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
@@ -193,17 +223,20 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
 /**
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
- * `adversarial_break` joins the unit's ratchet here.
+ * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
+ * Nothing is written when the submission changed since the pass read it (`unchanged`).
  */
 export function recordAdversarialOp(
   db: DatabaseSync,
   id: string,
   judgement: Judgement,
   repros: readonly ReproDecision[],
+  seen: AdversarialReading,
   now: number,
 ): void {
   const row = rowById(db, id);
-  if (row === undefined || waitingRow(db, id) === undefined || !admissible(db, id, judgement)) return;
+  const waiting = waitingRow(db, id);
+  if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,
@@ -211,9 +244,9 @@ export function recordAdversarialOp(
     id,
   );
   const decide = db.prepare(
-    "UPDATE repros SET status = ?, decided_at = ? WHERE id = ? AND submission_id = ? AND status = 'pending'",
+    "UPDATE repros SET status = ?, decided_at = ?, runs = ? WHERE id = ? AND submission_id = ? AND status = 'pending'",
   );
-  for (const r of repros) decide.run(r.status, now, r.id, id);
+  for (const r of repros) decide.run(r.status, now, r.runs === undefined ? null : JSON.stringify(r.runs), r.id, id);
   settle(db, row, judgement, now);
   reopenOrphans(db);
 }

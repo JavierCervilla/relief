@@ -16,6 +16,8 @@
  * Its residual risk is the same, and so is the accepted risk A2: the code can forge the report.
  *
  * A run names the files that failed to load (`load_errors`), never one flag for the run (H1). Each
+ * case also carries its duration and the head of its failure output when vitest gave them (RELE-30):
+ * the desk keeps them for a disputed repro, for the person who decides it. Each
  * side collects its own cases: a file whose collection pass fails on a side is a load error of every
  * run of that side, and one whose case process leaves no report or selects no case (a hang past
  * the case timeout too) is a load error of that run.
@@ -171,7 +173,8 @@ export async function reproRun({ cwd, repro, mainRef = MAIN_REF, out, write, tok
   rmSync(out, { recursive: true, force: true });
   const base = git(cwd, ["merge-base", repro, mainRef]).trim();
   const files = addedTestFiles(cwd, `${repro}^`, repro).filter(reportablePath);
-  const ctx = { ...context(cwd, repro, { deadlineMs: DEADLINE_MS, ...options }), makeBaseBox: options.makeBaseBox ?? makeBaseBox };
+  // detail: each case also carries its duration and the head of its failure output (RELE-30).
+  const ctx = { ...context(cwd, repro, { deadlineMs: DEADLINE_MS, ...options }), makeBaseBox: options.makeBaseBox ?? makeBaseBox, detail: true };
   let runs = null;
   if (files.length === 0) runs = { head: emptyRuns(), base: emptyRuns() };
   else if (files.length <= MAX_FILES) {

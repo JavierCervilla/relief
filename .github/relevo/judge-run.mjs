@@ -123,18 +123,35 @@ function relativeTo(root, name) {
 /** vitest's `pending`, `todo`, `skipped` and anything new: not run. */
 const statusOf = (status) => (status === "passed" || status === "failed" ? status : "skipped");
 
-const toCase = (file, a) => ({
+/** The head of a failure output a repro report carries (`MAX_CASE_FAILURE_CHARS` of repro-report.ts). */
+export const MAX_FAILURE_CHARS = 1000;
+const MAX_DURATION_MS = 86_400_000;
+
+/** A case's duration and the head of its failure output, when vitest gave them (RELE-30). */
+function detailOf(a) {
+  const detail = {};
+  const ms = a?.duration;
+  if (typeof ms === "number" && ms >= 0 && ms <= MAX_DURATION_MS) detail.duration_ms = ms;
+  const messages = Array.isArray(a?.failureMessages) ? a.failureMessages.filter((m) => typeof m === "string") : [];
+  if (statusOf(a?.status) === "failed" && messages.length > 0) detail.failure = messages.join("\n").slice(0, MAX_FAILURE_CHARS);
+  return detail;
+}
+
+/** A case; with `detail` (the repro report's), also its duration and failure output. */
+const toCase = (file, a, detail = false) => ({
   file,
   ancestorTitles: Array.isArray(a?.ancestorTitles) ? a.ancestorTitles.map(String) : [],
   title: String(a?.title ?? ""),
   status: statusOf(a?.status),
+  ...(detail ? detailOf(a) : {}),
 });
 
 /**
  * The cases of `files` in one vitest JSON report. A file that failed with a message failed outside
- * its cases (it did not load, or a hook threw): a load error. No report at all is one too.
+ * its cases (it did not load, or a hook threw): a load error. No report at all is one too. With
+ * `detail` each case also carries what `detailOf` reads; the judge report never does.
  */
-export function reduceRun(vitestJson, root, files) {
+export function reduceRun(vitestJson, root, files, detail = false) {
   const results = vitestJson?.testResults;
   if (!Array.isArray(results)) return { load_error: true, cases: [] };
   const wanted = new Set(files);
@@ -143,7 +160,7 @@ export function reduceRun(vitestJson, root, files) {
     .filter((r) => wanted.has(r.file));
   return {
     load_error: mine.some((r) => r.status === "failed" && (r.message ?? "") !== ""),
-    cases: mine.flatMap((r) => (Array.isArray(r.assertionResults) ? r.assertionResults : []).map((a) => toCase(r.file, a))),
+    cases: mine.flatMap((r) => (Array.isArray(r.assertionResults) ? r.assertionResults : []).map((a) => toCase(r.file, a, detail))),
   };
 }
 
@@ -332,7 +349,7 @@ export async function sandboxed(ctx, argv, files) {
   try {
     box = ctx.makeBox(ctx.cwd, ctx.head);
     const json = await ctx.exec(box.cwd, argv, ctx.timeout(), box.env);
-    return reduceRun(json, realpathSync(box.cwd), files);
+    return reduceRun(json, realpathSync(box.cwd), files, ctx.detail === true);
   } catch {
     return { load_error: true, cases: [] };
   } finally {

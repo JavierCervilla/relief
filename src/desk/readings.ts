@@ -50,7 +50,10 @@ export const UnitPageSchema = z
   })
   .strict();
 
-/** A disputed repro, waiting for a person to sustain or dismiss it (RELE-30). */
+/**
+ * A disputed repro, waiting for a person to sustain or dismiss it (RELE-30). `claim` is the
+ * adversary's free text, untrusted: shown, never read by the desk.
+ */
 export const DisputeSummarySchema = z
   .object({
     repro_id: ReproIdSchema,
@@ -58,6 +61,7 @@ export const DisputeSummarySchema = z
     submission_id: SubmissionIdSchema,
     test_id: ReproSchema.shape.test_id,
     class: ReproClassSchema,
+    claim: ReproSchema.shape.claim,
     /** When J6 found it disputed; null only if the store never recorded it. */
     disputed_at: Timestamp.nullable(),
   })

@@ -18,7 +18,7 @@ import type { Judgement } from "../../src/desk/store/desk-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
 import { runTokenCli } from "../../src/http/token-cli.js";
 import { FakeForge, FakeJudgeChecks, LATE_NUL, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
-import { unitFixture } from "../desk/store/helpers.js";
+import { seen, unitFixture } from "../desk/store/helpers.js";
 import { DeskHttp } from "./helpers.js";
 
 const FIVE = (["J1", "J2", "J3", "J4", "J5"] as const).map((step) => ({ step, status: "pass" as const }));
@@ -124,7 +124,7 @@ function ratchet(): void {
   const earlier = submission;
   expect(desk.store.deliverRepros({ adversary: "eve", delivery: body({ repro_commit: c.ratchetOnly, repros: [repro(RATCHET)] }) as never, blobs: { [RATCHET]: repo.git("rev-parse", `${c.ratchetOnly}:${RATCHET}`) } })).toBe("recorded");
   const id = desk.store.pendingAdversarial().find((p) => p.id === earlier)?.delivery?.repros[0]?.id ?? "";
-  desk.store.recordAdversarial(earlier, BREAK, [{ id, status: "kept" }]);
+  desk.store.recordAdversarial(earlier, BREAK, [{ id, status: "kept" }], seen(desk.store, earlier));
   keys += 1;
   const lease = desk.store.status("alice").leases[0]?.id ?? "";
   const sent = desk.store.submit({ handle: "alice", idempotencyKey: `adv-sub-${keys}`, request: { lease_id: lease, pr_url: PR_URL, head_sha: other } });
@@ -197,7 +197,7 @@ describe("POST /desk/v1/adversarial/repros", () => {
   it("stores each new repro with its blob id in repro_commit", async () => {
     expect((await deliver(body())).status).toBe(202);
     const id = delivered()?.repros[0]?.id ?? "";
-    desk.store.recordAdversarial(submission, BREAK, [{ id, status: "kept" }]);
+    desk.store.recordAdversarial(submission, BREAK, [{ id, status: "kept" }], seen(desk.store, submission));
     const later = waitingSubmission("bob", 2);
     expect(desk.store.adversarialTarget(later)?.kept).toEqual([]);
     keys += 1;
@@ -287,7 +287,7 @@ describe("a ratchet that grows while git checks a delivery (H4)", () => {
       const ratchetDelivery = { ...body({ submission_id: sibling, head_sha: other, repro_commit: c.ratchetOnly, repros: [repro(RATCHET)] }) };
       expect(desk.store.deliverRepros({ adversary: "eve", delivery: ratchetDelivery as never, blobs: { [RATCHET]: blob } })).toBe("recorded");
       const id = desk.store.pendingAdversarial().find((p) => p.id === sibling)?.delivery?.repros[0]?.id ?? "";
-      desk.store.recordAdversarial(sibling, BREAK, [{ id, status: "kept" }]);
+      desk.store.recordAdversarial(sibling, BREAK, [{ id, status: "kept" }], seen(desk.store, sibling));
       return real(commit);
     };
     const answer = await deliver(body());

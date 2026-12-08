@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { adversarialStep, DISPUTED, REPRO_CHECK, type AdversarialDecision } from "../../../src/desk/judge/adversarial-step.js";
 import { accepted, HEAD_MOVED, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { MAX_REPORT_CHARS } from "../../../src/desk/judge/report.js";
-import { parseReproReport, REPRO_REPORT_SCHEMA } from "../../../src/desk/judge/repro-report.js";
+import { MAX_CASE_FAILURE_CHARS, parseReproReport, REPRO_REPORT_SCHEMA } from "../../../src/desk/judge/repro-report.js";
 import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
 import type { PendingAdversarial } from "../../../src/desk/store/desk-store.js";
 import {
@@ -75,6 +75,20 @@ describe("the repro report relevo.repro-report/v1", () => {
     const padded = `${FIXTURE.trimEnd()}${" ".repeat(MAX_REPORT_CHARS)}`;
     expect(parseReproReport(padded, FIXTURE_COMMIT)).toBeNull();
     expect(parseReproReport(`${FIXTURE.trimEnd()} `, FIXTURE_COMMIT)).not.toBeNull();
+  });
+
+  it("a case may carry its duration and the head of its failure (RELE-30); anything else in a case is no report", () => {
+    const report = JSON.parse(FIXTURE) as { head_runs: Array<{ cases: Array<Record<string, unknown>> }> };
+    const first = report.head_runs[0]?.cases[0] ?? {};
+    Object.assign(first, { duration_ms: 12.5, failure: "AssertionError: expected 1 to be 2" });
+    expect(parseReproReport(JSON.stringify(report), FIXTURE_COMMIT)?.head_runs[0]?.cases[0]).toMatchObject({ duration_ms: 12.5 });
+    for (const bad of [{ duration_ms: -1 }, { duration_ms: 86_400_001 }, { failure: "x".repeat(MAX_CASE_FAILURE_CHARS + 1) }, { stack: "x" }]) {
+      const copy = structuredClone(report);
+      Object.assign(copy.head_runs[0]?.cases[0] ?? {}, bad);
+      expect(parseReproReport(JSON.stringify(copy), FIXTURE_COMMIT)).toBeNull();
+    }
+    Object.assign(first, { failure: "x".repeat(MAX_CASE_FAILURE_CHARS) });
+    expect(parseReproReport(JSON.stringify(report), FIXTURE_COMMIT)).not.toBeNull();
   });
 
   it("names its own schema", () => {

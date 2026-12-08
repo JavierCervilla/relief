@@ -21,7 +21,7 @@ const UnitsQuerySchema = z
 const NoQuerySchema = z.object({}).strict();
 
 /** The query as `schema` reads it, or the 400 to answer. */
-function readQuery<T>(ctx: HandlerContext, schema: z.ZodType<T>, says: string): { query: T } | { reply: JsonReply } {
+export function readQuery<T>(ctx: HandlerContext, schema: z.ZodType<T>, says: string): { query: T } | { reply: JsonReply } {
   const keys = [...ctx.query.keys()];
   if (new Set(keys).size !== keys.length) return { reply: failure("bad_request", "a query parameter is repeated") };
   const query = schema.safeParse(Object.fromEntries(ctx.query));

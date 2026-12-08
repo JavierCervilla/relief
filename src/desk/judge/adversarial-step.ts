@@ -16,15 +16,20 @@
  *   decides: the plan's rule, only base green + head red rejects on its own). Anything else is dropped.
  * - Any break is REJECTED adversarial_break; else a ratchet that cannot be read is FAULT; else any
  *   dispute keeps J6 pending, with no deadline; else J6 passes and the submission is ACCEPTED.
+ * - A disputed repro keeps the runs J6 read (RELE-30), for the person who decides it. Once they do,
+ *   the next pass reads only the repros still `pending`: one they sustained (`kept`) is a break
+ *   whatever its runs say, and one they dismissed counts no more.
+ * - The ratchet is the one the delivery was checked against (`p.kept`, the store's snapshot): a
+ *   repro kept after the delivery binds later deliveries, never this one (RELE-30).
  * The class the adversary declares is kept and shown, never read here: no verdict comes from a
  * model's label.
  */
 
-import { casePath } from "../ports.js";
 import { reproBranch, type Judgement, type PendingAdversarial, type ReproDecision } from "../store/desk-store.js";
 import { accepted, movedHead, rejected, type JudgeDeps } from "./judge.js";
 import { fault, type Fault } from "./red.js";
 import { CANCELLED, WAITING } from "./red-step.js";
+import { runsOf, says, type Repro, type RunSays } from "./repro-reading.js";
 import { parseReproReport, type ReproReport, type ReproRun } from "./repro-report.js";
 
 /** The check run J6 reads on `repro_commit`. A constant, as `JUDGE_CHECK`: the desk's job, not the repo's. */
@@ -46,22 +51,6 @@ const passedBefore = (): Judgement["steps"] => BEFORE_J6.map((step) => ({ step, 
 const record = (judgement: Judgement, repros: ReproDecision[] = []): AdversarialDecision => ({ judgement, repros });
 const faultAt = (f: Fault): AdversarialDecision => record(rejected(BEFORE_J6, "J6", f));
 
-interface Repro {
-  path: string;
-  test_id: string;
-}
-
-/** What one run says of one repro: its file did not load, its cases are missing, or how they ended. */
-type RunSays = "load" | "absent" | "failed" | "passed" | "mixed";
-
-function says(run: ReproRun, r: Repro): RunSays {
-  if (run.load_errors.includes(r.path)) return "load";
-  const cases = run.cases.filter((c) => c.file === r.path && casePath(c) === r.test_id);
-  if (cases.length === 0) return "absent";
-  if (cases.every((c) => c.status === "failed")) return "failed";
-  return cases.every((c) => c.status === "passed") ? "passed" : "mixed";
-}
-
 /** How the 3 runs of one side read a repro. */
 function side(runs: readonly ReproRun[], r: Repro) {
   const all = runs.map((run) => says(run, r));
@@ -73,21 +62,32 @@ function side(runs: readonly ReproRun[], r: Repro) {
   };
 }
 
-function decideNew(report: ReproReport, r: Repro): ReproDecision["status"] {
+function statusOf(report: ReproReport, r: Repro): ReproDecision["status"] {
   const head = side(report.head_runs, r);
   if (head.clean("failed")) return side(report.base_runs, r).clean("passed") ? "kept" : "disputed";
   return head.redOrUnloaded ? "disputed" : "dropped";
 }
 
+/** J6's decision on a new repro; a disputed one carries its runs, for the person who decides it. */
+function decideNew(report: ReproReport, r: Repro & { id: string }): ReproDecision {
+  const status = statusOf(report, r);
+  return status === "disputed" ? { id: r.id, status, runs: runsOf(report, r) } : { id: r.id, status };
+}
+
 function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery): AdversarialDecision {
-  const repros = delivery.repros.map((r): ReproDecision => ({ id: r.id, status: decideNew(report, r) }));
-  const keptNew = delivery.repros.filter((_, i) => repros[i]?.status === "kept").map((r) => r.path);
-  const broken = [...p.kept.filter((k) => side(report.head_runs, k).clean("failed")).map((k) => k.path), ...keptNew];
+  const fresh = delivery.repros.filter((r) => r.status === "pending");
+  const repros = fresh.map((r) => decideNew(report, r));
+  const keptNew = fresh.filter((_, i) => repros[i]?.status === "kept").map((r) => r.path);
+  // A repro of this delivery still waiting for J6 and already kept: a person sustained it (RELE-30).
+  const sustained = delivery.repros.filter((r) => r.status === "kept").map((r) => r.path);
+  const ratchet = p.kept;
+  const fromRatchet = ratchet.filter((k) => side(report.head_runs, k).clean("failed")).map((k) => k.path);
+  const broken = [...fromRatchet, ...sustained, ...keptNew];
   if (broken.length > 0) {
     const detail = `adversarial break: fetch ${reproBranch(p.id)}: ${broken.join(", ")}`.slice(0, MAX_DETAIL);
     return record(rejected(BEFORE_J6, "J6", { reason: "adversarial_break", detail }), repros);
   }
-  const unread = p.kept.find((k) => side(report.head_runs, k).unread);
+  const unread = ratchet.find((k) => side(report.head_runs, k).unread);
   if (unread !== undefined) {
     return { ...faultAt(fault("no_test_report", `a ratchet repro did not load or did not run on the head: ${unread.path}`)), repros };
   }
