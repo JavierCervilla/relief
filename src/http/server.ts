@@ -20,6 +20,7 @@ import { failure, send, sendInternalError, type Reply } from "./reply.js";
 import type { HandlerContext, Join, Login, LoginRoute, TokenRoute } from "./route-types.js";
 import { matchRoute } from "./routes.js";
 import { csrfRefusal, loginOriginRefused } from "./session.js";
+import { serveWeb, type WebAssets } from "./web.js";
 
 export interface DeskHttpDeps {
   store: DeskStore;
@@ -36,6 +37,8 @@ export interface DeskHttpDeps {
   login?: Login;
   /** The rate limiters; a test passes its own to read their sizes. */
   limiters?: DeskLimiters;
+  /** The built web (RELE-41), served on every path outside `/desk/`; without it those paths are 404. */
+  web?: WebAssets;
 }
 
 /** A slow client cannot hold a connection open: whole request, and headers, within these. */
@@ -133,11 +136,19 @@ function urlOf(target: string): URL | null {
 async function handle(req: IncomingMessage, res: ServerResponse, deps: DeskHttpDeps, limiters: DeskLimiters) {
   const url = urlOf(req.url ?? "/");
   if (url === null) return send(res, failure("bad_request", "malformed request target"));
+  if (deps.web !== undefined && !url.pathname.startsWith("/desk/")) {
+    const request = { method: req.method ?? "", pathname: url.pathname };
+    return serveWeb(res, request, deps.web, deps.login?.client?.issuer ?? null);
+  }
   const match = matchRoute(req.method ?? "", url.pathname);
   if (match === null) return send(res, failure("not_found", "no such endpoint"));
   const { route } = match;
   // Without login configured, the session routes do not exist (RELE-38).
   const absent = failure("not_found", "no such endpoint");
+  if ("serve" in route) {
+    const client = deps.login?.client;
+    return send(res, client === undefined ? absent : route.serve(client));
+  }
   if ("exchange" in route) {
     return send(res, deps.login === undefined ? absent : await loginGate(req, route, deps.login, deps, limiters));
   }

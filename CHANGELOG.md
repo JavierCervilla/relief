@@ -5,6 +5,42 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-41: esqueleto de la web y armazón (2026-12-08)
+
+- **`web/`**: Vite + Preact + TypeScript, con su `package.json`; `npm --prefix web run build` deja la web
+  en `web/dist`. Tokens del brief de RELE-37 como variables CSS con modo oscuro, Instrument Sans y Martian
+  Mono autoalojadas, la marca redonda en tinta de la persona y las etiquetas cuadradas de la máquina.
+- **«Sign in»**: la web es cliente público del emisor (PKCE S256, sin secreto); el emisor aloja el paso del
+  correo, la web cambia el código por el token y el token por la sesión de `POST /desk/v1/session`. Estados:
+  inicio, «Check your email», «You're not on this desk» (con el `sub` para el operador) y «Session
+  expired», que devuelve a la sección donde se estaba.
+- **Armazón**: Inbox, Needs review, Disputes y Ledger con los contadores de `GET /desk/v1/inbox` (cada
+  30 s con la pestaña visible), quién eres y salir, el estado de la conexión y el menú de órdenes (⌘K o
+  Ctrl K). Las secciones aún no listan nada.
+- **Inglés por defecto con selector EN/ES**, que se recuerda; todos los textos en catálogos.
+- **Cliente tipado** con los esquemas zod de `src/desk/`, sin copiarlos; las escrituras llevan
+  `X-Relevo-Intent`.
+- **`GET /desk/v1/login`** (`public`, sin token): `{issuer, client_id, resource}`, con la nueva variable
+  `RELEVO_OAUTH_CLIENT_ID`; `404` sin ella o sin login.
+- **`relevo-desk` sirve la web** en las rutas fuera de `/desk/` (`RELEVO_WEB_DIR`, o `web/dist` si está
+  construida), con CSP sin scripts ni estilos en línea en toda respuesta (también en sus `404` y
+  `400`), `index.html` para las rutas de la web y nada
+  fuera de su directorio. Sin web, esas rutas responden `404` como antes.
+- **Gates de la web desde el primer commit**: ESLint con el preset anti-slop y los límites Clean Code,
+  `dangerouslySetInnerHTML` prohibido, el linter anti-slop de UI, sus tests y su build en el job «Gate» de CI.
+- **Entrar y salir leen al desk**: la web entra en la sección solo cuando el desk confirma la sesión
+  nueva, espera una vez un `429` del login, conserva la sección de un enlace abierto sin sesión, distingue
+  «sin conexión» de «este desk no deja entrar», y «Sign out» solo saca a la persona cuando el desk revocó
+  la sesión; si no, lo dice (inglés y español).
+- **Recorridos de navegador en CI**: el job «Gate» instala el Chromium del `playwright-core` fijado
+  (1.63.0) y corre `tests/e2e/journeys/adversarial/*.spec.mjs` sobre el desk y la web construidos.
+- **Servir la web, endurecido**: un enlace simbólico no sirve nada fuera del directorio y la caché de un
+  año solo se aplica al `assets/` propio de la web.
+- **Diagrama de arquitectura al día** (`docs/diagrams/relevo.architecture.{json,html}`): la web, el login
+  con AuthKit, el agente, el adversario, el store y el juez.
+- **`scripts/demo-desk.mjs`**: mesa de ejemplo con unidades en cada cola y un emisor de mentira para ver
+  todos los estados de «Sign in».
+
 ### Añadido — RELE-30: disputas, listar y decidir (2026-12-07)
 
 - **Las ejecuciones de una disputa se guardan** (store v8; un fichero v7 o anterior se sube al abrirlo y

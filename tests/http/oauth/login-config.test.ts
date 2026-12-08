@@ -54,6 +54,14 @@ describe("person login configuration", () => {
     expect(error({ RELEVO_OAUTH_JWKS_URL: "https://keys.example.test/jwks" })).toMatch(/go together/);
   });
 
+  it("takes the web's public client id (RELE-41) only with the login, trimmed", () => {
+    const result = resolve({ ...LOGIN, RELEVO_OAUTH_CLIENT_ID: " client_01WEB " });
+    expect(result).toMatchObject({ ok: true, config: { login: { clientId: "client_01WEB" } } });
+    expect(resolve(LOGIN)).toMatchObject({ ok: true, config: { login: expect.not.objectContaining({ clientId: expect.anything() }) } });
+    expect(resolve({ ...LOGIN, RELEVO_OAUTH_CLIENT_ID: " " })).toMatchObject({ ok: true });
+    expect(error({ RELEVO_OAUTH_CLIENT_ID: "client_01WEB" })).toMatch(/go together/);
+  });
+
   it("refuses plain HTTP outside this machine, and allows it for localhost", () => {
     expect(error({ ...LOGIN, RELEVO_OAUTH_ISSUER: "http://auth.example.test" })).toMatch(/issuer must be an https URL/);
     expect(error({ ...LOGIN, RELEVO_RESOURCE_URL: "http://desk.example.test" })).toMatch(/resource must be an https URL/);

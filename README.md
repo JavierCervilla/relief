@@ -117,6 +117,13 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   canjea su token de acceso OAuth (JWT RS256 verificado contra el JWKS del emisor) por una cookie de sesión
   de 12 h, si su `sub` está en la lista de personas del operador. La cookie autentica como `human` con el
   handle de esa lista. Ver [Login de personas](#login-de-personas).
+- **La web de la mesa** (`web/`, RELE-41): Vite + Preact + TypeScript. Hoy trae la pantalla «Sign in»
+  (el login de personas como cliente público OAuth con PKCE S256: el emisor aloja el paso del correo, la
+  web cambia el código por el token de acceso y el token por la sesión de `POST /desk/v1/session`) y el
+  armazón: las secciones Inbox, Needs review, Disputes y Ledger con los contadores de
+  `GET /desk/v1/inbox`, quién eres y salir, el estado de la conexión con la mesa y el menú de órdenes
+  (⌘K o Ctrl K). Inglés por defecto con selector EN/ES que recuerda la elección. Las secciones aún no
+  listan nada. `relevo-desk` sirve la web construida en su mismo origen. Ver [La web](#la-web).
 - **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): siete tools, cada una una petición a la
   API sin lógica propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
@@ -149,12 +156,11 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **Otros estados en `GET /desk/v1/repros`**: solo admite `status=disputed`.
 - **Las decisiones de personas por MCP**: publicar, rechazar, retirar y decidir una disputa solo se hacen
   por HTTP con una sesión de persona; no hay tool MCP para personas.
-- **La interfaz propia de relief**: aprobar o rechazar unidades, resolver disputas, ver el registro de
-  decisiones y una página pública que explique Relevo. Llega después de este README, con su lienzo de
-  diseño validado antes del código.
-- **La web que hace el login de personas** (RELE-41): el flujo OAuth del navegador (PKCE contra el
-  emisor) y las pantallas. El desk solo canjea el token de acceso por la sesión; nadie lo llama todavía.
-  La lista de personas vive en una variable de entorno, y cambiarla exige reiniciar el desk.
+- **Las pantallas de la web** (épica RELE-36): las colas, la revisión y la firma de una unidad, las
+  disputas, el registro de decisiones y una página pública que explique Relevo. La web solo trae hoy
+  «Sign in» y el armazón, con las secciones vacías. Tampoco hay lienzo vivo de la web ni modo de tema
+  aparte del del sistema.
+- **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
 - Los seguimientos abiertos de cada trayectoria (globs de `allowed_paths`, J3 contra la base del merge,
@@ -176,7 +182,9 @@ cliente de lectura ────────────┘             └──
   los checks (interfaces sin implementación real, ver arriba).
 
 El diagrama de [`docs/diagrams/relevo.architecture.html`](docs/diagrams/relevo.architecture.html) (su
-fuente, en el `.json` de al lado) es anterior al juez y al adversario: no los dibuja. El diseño completo
+fuente, en el `.json` de al lado) dibuja el desk de hoy: la persona con la web servida en el mismo origen y
+el login PKCE contra WorkOS AuthKit, el agente por `relevo-mcp`, el adversario, el store y el juez J1–J6
+con sus puertos. El diseño completo
 vive en el vault del framework, en `trayectorias/RELE-4/artifacts/design_desk.md`.
 
 ## Uso
@@ -268,6 +276,7 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 | `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |
+| `GET /desk/v1/login` | public | El emisor, el client id público de la web y el recurso, para que la web empiece el login (sin token). |
 | `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |
 | `DELETE /desk/v1/session` | human | Revoca la sesión de la cookie y la borra del navegador (solo con cookie). |
 
@@ -293,7 +302,11 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 
 Las tres rutas de `/desk/v1/session` solo existen si se configura el login; sin él responden `404` y el
 desk funciona como siempre. `person` no es un scope de token: es una persona con un token de acceso
-OAuth del emisor configurado.
+OAuth del emisor configurado. `public` tampoco: es cualquiera, sin token.
+
+- `RELEVO_OAUTH_CLIENT_ID` es el client id de la web como cliente público del emisor (PKCE, sin
+  secreto). Con él existe `GET /desk/v1/login`, que da `{issuer, client_id, resource}` sin pedir token ni
+  leer el store; sin él, o sin login, esa ruta responde `404`. Solo, sin las otras tres, no arranca.
 
 - `RELEVO_OAUTH_ISSUER` (el emisor, que debe coincidir con el `iss` del token), `RELEVO_RESOURCE_URL` (la
   audiencia que debe traer el token en `aud`: separa los tokens de este desk de los de otra aplicación de
@@ -345,6 +358,52 @@ OAuth del emisor configurado.
   handle. Los demás siguen con una cada 2 s. Los limitadores olvidan las entradas que ya no frenan a nadie
   (plazo cumplido o ráfaga llena otra vez), y abrir una sesión borra del store las caducadas y las
   revocadas.
+
+### La web
+
+```bash
+npm run build                    # el desk
+npm --prefix web ci
+npm --prefix web run build       # deja la web en web/dist
+npm --prefix web run lint        # ESLint (anti-slop + límites Clean Code) y el linter anti-slop de UI
+npm --prefix web test            # cliente, PKCE, login, i18n
+node scripts/demo-desk.mjs       # mesa de ejemplo con la web en http://localhost:8787
+npx playwright-core install chromium                        # una vez
+node --test tests/e2e/journeys/adversarial/*.spec.mjs       # recorridos de navegador (desk y web construidos)
+```
+
+El job «Gate» de CI corre además los recorridos de navegador de la web (entrar, salir, sin conexión) con el
+`playwright-core` fijado en las dependencias de desarrollo y su Chromium.
+
+- `relevo-desk` sirve la web construida en todas las rutas fuera de `/desk/`: `RELEVO_WEB_DIR` si se da,
+  si no `web/dist` del paquete cuando está construida; sin ella, esas rutas responden `404` como antes.
+  Solo `GET` y `HEAD`. Un fichero que existe se sirve con su tipo (los de `assets/` llevan su hash en el
+  nombre y se cachean para siempre); una ruta sin extensión recibe `index.html`, para que un enlace a una
+  sección abra; nada fuera del directorio ni ningún fichero que empiece por punto.
+- Toda respuesta de la web, también sus `404` y `400`, lleva `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer` y una CSP sin scripts ni estilos en línea: `default-src 'self'`,
+  `script-src 'self'`, `style-src 'self'`, `font-src 'self'`, `connect-src 'self'` más el origen del
+  emisor (la web cambia allí el código por el token), `frame-ancestors 'none'`, `base-uri 'none'`.
+  Las fuentes (Instrument Sans y Martian Mono) van dentro de la web, sin CDN.
+- El cliente valida cada respuesta con los mismos esquemas zod con los que responde el desk
+  (`src/desk/`), y toda escritura lleva `X-Relevo-Intent`; el navegador pone el `Origin`.
+- El login: la web pide `GET /desk/v1/login`, lee los endpoints del emisor en su
+  `/.well-known/oauth-authorization-server` (los dos deben estar en el origen del emisor), guarda el
+  verificador PKCE y el `state` en el `sessionStorage` de la pestaña y manda al navegador al emisor, con
+  vuelta a `/sign-in`. Al volver comprueba el `state` (una vez), cambia el código por el token y llama a
+  `POST /desk/v1/session`. Un `403 not_on_desk` enseña el `sub` para dárselo al operador. Un `429` del desk se
+  espera una vez (su `Retry-After`, hasta 10 s). La web solo entra en la sección cuando el desk confirma la
+  sesión nueva. Una sesión que caduca, o un enlace a una sección abierto sin sesión, lleva a «Sign in» y, al
+  entrar, a esa sección. Si el desk no responde, «Sign in» lo dice y deja reintentar; «This desk does not
+  sign people in» solo sale con el `404` de `GET /desk/v1/login`.
+- «Sign out» solo enseña la sesión cerrada cuando el desk la revocó (o ya no existía, `401`); si la petición
+  no llega o el desk la rechaza, la persona sigue dentro y la web dice que no se pudo cerrar.
+- Un enlace simbólico dentro del directorio de la web no sirve nada de fuera (se compara la ruta real), y
+  solo los ficheros del `assets/` propio de la web se cachean para siempre.
+- `scripts/demo-desk.mjs` arranca el desk construido sobre un store temporal con unidades de ejemplo y un
+  emisor de mentira en el puerto siguiente, con el que se ven todos los estados de «Sign in» sin poder
+  entrar; para ver el armazón abre una sesión directamente en el store y deja su cookie en un fichero del
+  directorio temporal (nunca la imprime).
 
 ### Decisiones de personas
 

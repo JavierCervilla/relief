@@ -1,0 +1,22 @@
+import "@fontsource-variable/instrument-sans/wdth.css";
+import "@fontsource-variable/martian-mono/wdth.css";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/shell.css";
+import "./styles/palette.css";
+import "./styles/sign-in.css";
+
+import { render } from "preact";
+
+import { App } from "./app.js";
+import { I18nProvider } from "./i18n/context.js";
+
+const root = document.getElementById("app");
+if (root !== null) {
+  render(
+    <I18nProvider>
+      <App />
+    </I18nProvider>,
+    root,
+  );
+}

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="archify 2.17.0-dev.1">
-  <title>Relevo desk: unidades con test rojo Diagram</title>
+  <title>Relevo desk: personas, agentes y el juez Diagram</title>
   <script>
     // Resolve the theme before first paint so light-preference users don't
     // see a dark flash. The toolbar script below re-applies with UI state.
@@ -4955,11 +4955,11 @@
            data-preset-badge-blueprint="BLUEPRINT / REV 01"
            data-preset-badge-editorial="EDITORIAL / FIELD NOTE">
         <div class="pulse-dot"></div>
-        <h1>Relevo desk: unidades con test rojo</h1>
+        <h1>Relevo desk: personas, agentes y el juez</h1>
       </div>
     </div>
 
-    <script id="archify-guided-views-data" type="application/json">[{"id":"entrada","label":"Como entra una unidad","focus":["proponente","intake","gitport","repo","runner","checks","store"],"note":"La logica de entrada exige tres rojos del puerto de runner y checks verdes; esos dos puertos aun no tienen implementacion."},{"id":"aprobacion","label":"Quien la publica","focus":["mantenedor","store"],"note":"Solo se publica con el hash que la persona aprobo, y cada aprobacion sirve una vez."},{"id":"api","label":"Como trabaja un agente","focus":["agente","mcp","api","bin","tokens","store","contrato"],"note":"El agente usa las tools MCP, cliente fino de la API: una peticion por tool, sin reintentos; el handle sale del token."},{"id":"valla","label":"Donde esta la valla","focus":["agente","mcp","api","valla"],"note":"El texto de otro agente solo llega vallado: desde GET /units/:id/attempts y en la salida de cada tool, con nonce."},{"id":"pendiente","label":"Lo que falta","focus":["runner","checks"],"note":"El juez llega en RELE-11 a RELE-13, con desk_submit y los puertos de runner y checks."}]</script>
+    <script id="archify-guided-views-data" type="application/json">[{"id":"persona","label":"Como entra una persona","focus":["persona","web","authkit","api","store"],"note":"La web, servida por el desk en su mismo origen, hace PKCE S256 contra AuthKit y cambia el token por la cookie de sesion."},{"id":"agente","label":"Como trabaja un agente","focus":["agente","mcp","api","store"],"note":"Las tools MCP son un cliente fino de la API: una peticion por tool; el handle sale del token."},{"id":"juez","label":"Quien juzga un envio","focus":["juez","puertos","adversario","store"],"note":"J1-J6 leen el PR por sus puertos; el adversario entrega repros y una disputa espera a una persona."}]</script>
 
     <script id="archify-i18n-data" type="application/json">{"locale":"en","messages":{"viewer.kind.frontend":"Frontend","viewer.kind.backend":"Backend","viewer.kind.database":"Database","viewer.kind.cloud":"Cloud","viewer.kind.security":"Security","viewer.kind.messagebus":"Message bus","viewer.kind.external":"External","viewer.kind.neutral":"Neutral","viewer.kind.node":"Node","viewer.kind.start":"Start","viewer.kind.active":"Active","viewer.kind.waiting":"Waiting","viewer.kind.decision":"Decision","viewer.kind.success":"Success","viewer.kind.failure":"Failure","viewer.toolbar.actions":"Diagram actions","viewer.theme.toggle.title":"Toggle theme (T)","viewer.theme.toggle":"Toggle color theme","viewer.theme.dark":"Dark","viewer.theme.light":"Light","viewer.preset.choose.title":"Choose visual style (S cycles)","viewer.preset.choose":"Choose visual style","viewer.preset.style":"Style","viewer.preset.menu":"Visual style","viewer.preset.identity":"Visual identity","viewer.preset.cycles":"S cycles","viewer.preset.classic":"Classic","viewer.preset.classic.short":"Classic","viewer.preset.classic.hint":"Stable technical default","viewer.preset.flow":"Signal Flow","viewer.preset.flow.short":"Flow","viewer.preset.flow.hint":"Motion-forward presentation","viewer.preset.blueprint":"Blueprint","viewer.preset.blueprint.hint":"Engineering review","viewer.preset.editorial":"Editorial","viewer.preset.editorial.hint":"Publication and launch notes","viewer.preset.badge.signalFlow":"SIGNAL FLOW","viewer.preset.badge.blueprint":"BLUEPRINT / REV 01","viewer.preset.badge.editorial":"EDITORIAL / FIELD NOTE","viewer.preset.badge.editorialPlate":"ARCHIFY / PLATE 04","viewer.preset.current":"Visual style: {style}. Choose visual style","viewer.motion.live":"Live","viewer.motion.still":"Still","viewer.motion.pause":"Pause motion","viewer.motion.resume":"Resume motion","viewer.motion.reduced":"Motion paused by reduced-motion preference","viewer.motion.hidden":"Motion paused while this page is hidden","viewer.motion.yielding":"Pause motion; currently yielding to {owner}","viewer.motion.yielding.title":"Live preview enabled · yielding to {owner}","viewer.owner.story":"the guided story","viewer.owner.chapter":"the active chapter","viewer.owner.chapterPreview":"the chapter delta preview","viewer.owner.handoff":"the chapter handoff","viewer.owner.route":"Route Probe","viewer.owner.lens":"Semantic Lens","viewer.owner.relationship":"Relationship Preview","viewer.owner.intent":"Intent Trace","viewer.owner.focus":"semantic focus","viewer.owner.legend":"legend preview","viewer.owner.reader":"reader interaction","viewer.present.enter":"Enter presentation stage","viewer.present.enter.title":"Presentation stage (F)","viewer.present.exit":"Exit presentation stage","viewer.present.exit.title":"Exit presentation stage (F or Escape)","viewer.present.present":"Present","viewer.present.exit.label":"Exit","viewer.export.button":"Export","viewer.export.button.title":"Export diagram (E)","viewer.export.diagram":"Export diagram","viewer.export.menu":"Export","viewer.export.subtitle":"Portable, clean outputs","viewer.export.share":"Share","viewer.export.shareCard":"Share Card","viewer.export.routeShareCard":"Route Share Card","viewer.export.reachShareCard":"Reach Share Card","viewer.export.copyShareCard":"Copy Share Card","viewer.export.copyDiagram":"Copy diagram","viewer.export.clipboardPng":"PNG to clipboard","viewer.export.raster":"Raster images","viewer.export.image":"Image","viewer.export.lossless":"Lossless image","viewer.export.compact":"Compact image","viewer.export.modern":"Modern image","viewer.export.vectorMotion":"Vector and motion","viewer.export.vectorMotion.heading":"Vector \u0026 motion","viewer.export.editable":"Editable vector","viewer.export.motion6s":"6s motion","viewer.export.unsupported":"Not supported by this browser","viewer.export.clipboardUnsupported":"Clipboard image write not supported by this browser","viewer.export.clipboardUnsupported.period":"Clipboard image write not supported by this browser.","viewer.export.clipboardUnsupported.short":"Clipboard image write not supported in this browser.","viewer.export.motionUnavailable":"Motion capture unavailable in this browser","viewer.export.webmUnavailable":"WebM unavailable in this browser","viewer.export.failed":"Export failed: {message}","viewer.export.unknownVariant":"Unknown Share Card variant: {variant}","viewer.export.routeRequired":"Trace a route before exporting a Route Share Card","viewer.export.reachRequired":"Trace authored reach before exporting a Reach Share Card","viewer.export.unknown":"unknown","viewer.export.routeFailed":"Route Share Card export failed: {message}","viewer.export.reachFailed":"Reach Share Card export failed: {message}","viewer.export.copyFailed":"Copy failed: {message}","viewer.export.copiedPng":"Copied PNG to clipboard","viewer.export.copiedShare":"Copied Share Card","viewer.export.downloadedShare":"Downloaded Share Card","viewer.export.downloadedRoute":"Downloaded Route Share Card","viewer.export.downloadedReach":"Downloaded Reach Share Card","viewer.export.downloadedWebm":"Downloaded WebM","viewer.export.recording":"Recording 6 seconds of motion…","viewer.export.card.routeSummary.one":"Route: {source} → {target} · {count} directed hop","viewer.export.card.routeSummary.other":"Route: {source} → {target} · {count} directed hops","viewer.export.card.reachSummary":"Authored {direction} from {origin} · {nodes} · {links} · max {hops}","viewer.export.card.node.one":"{count} node","viewer.export.card.node.other":"{count} nodes","viewer.export.card.link.one":"{count} link","viewer.export.card.link.other":"{count} links","viewer.export.card.hop.one":"{count} hop","viewer.export.card.hop.other":"{count} hops","viewer.export.card.routeBadge":"ARCHIFY · ROUTE · {hops}","viewer.export.card.reachBadge":"ARCHIFY · {direction} REACH","viewer.export.card.defaultBadge":"ARCHIFY · {preset} · {theme}","viewer.export.direction.upstream":"Upstream","viewer.export.direction.downstream":"Downstream","viewer.export.error.canvasUnavailable":"Canvas unavailable for {label}","viewer.export.error.contextUnavailable":"2D canvas context unavailable for {label}","viewer.export.error.toBlobUnavailable":"canvas.toBlob unavailable for {label}","viewer.export.error.toBlobNull":"canvas.toBlob returned no data for {label}","viewer.export.error.variantsCombined":"Share Card variants cannot be combined","viewer.export.error.viewerState":"Share Card export could not remove temporary viewer state","viewer.export.error.routeState":"Route Card export could not preserve the resolved route safely","viewer.export.error.reachState":"Reach Card export could not preserve authored reach safely","viewer.export.error.webmRequirements":"WebM motion export requires a trace animation and browser MediaRecorder support","viewer.export.error.mediaRecorder":"MediaRecorder failed","viewer.export.error.emptyWebm":"MediaRecorder produced an empty WebM","viewer.export.error.webmBackground":"SVG background could not be loaded for WebM export","viewer.guided.region":"Guided diagram views","viewer.guided.previous":"Previous guided view","viewer.guided.previous.title":"Previous guided view ([)","viewer.guided.next":"Next guided view","viewer.guided.next.title":"Next guided view (])","viewer.guided.views":"Guided views","viewer.guided.explore":"Explore this system","viewer.guided.intro":"Step through curated paths without changing the source diagram.","viewer.guided.trail":"Story trail","viewer.guided.beat":"Beat","viewer.guided.nextBeat":"Next","viewer.guided.play":"Play guided story","viewer.guided.play.title":"Play guided story (P)","viewer.guided.pause":"Pause guided story","viewer.guided.pause.title":"Pause guided story (P)","viewer.guided.replay":"Replay guided story","viewer.guided.replay.title":"Replay guided story (P)","viewer.guided.playStory":"Play story","viewer.guided.pauseStory":"Pause","viewer.guided.replayStory":"Replay story","viewer.guided.motionUnavailable":"Story playback unavailable while motion is Still","viewer.guided.enableMotion":"Switch motion to Live to play the guided story","viewer.guided.selectBeatLink":"Select a Story Beat to copy its exact link","viewer.guided.copyMoment":"Copy moment","viewer.guided.momentCopied":"Moment link copied","viewer.guided.momentCopyFailed":"Could not copy story moment link","viewer.guided.copied":"Copied","viewer.guided.copyFailed":"Copy failed","viewer.guided.showAll":"Show all","viewer.guided.showAll.aria":"Show entire diagram","viewer.guided.chapters":"Story chapters","viewer.guided.storyTrail":"Story trail for {label}: {count} beats","viewer.guided.chapter.open":"Open chapter {index} of {total}: {label}, {count} stops","viewer.guided.chapter.current":"Current chapter {index} of {total}: {label}, {count} stops","viewer.guided.chapter.selectedNodes":"{count} selected nodes","viewer.guided.chapter.stops":"{count} stops","viewer.guided.chapter.stop.one":"{count} stop","viewer.guided.chapter.stop.other":"{count} stops","viewer.guided.chapter.current.title":"{label} — current chapter, {count} stops","viewer.guided.chapter.delta.expanded":"{stay} stay, {enter} enter, {leave} leave","viewer.guided.chapter.delta.aria":"Open chapter {index} of {total}: {label}. Chapter focus delta: {delta}","viewer.guided.chapter.delta.title":"{label} — {delta} chapter focus","viewer.guided.handoff":"{from} → {to} · via {label}","viewer.guided.share.chapter":"Chapter {index} / {total}","viewer.guided.share.initial":"Chapter 01 / 01","viewer.guided.share.default":"Guided chapter","viewer.guided.state.ready":"Ready","viewer.guided.state.playing":"Playing","viewer.guided.state.settled":"Settled","viewer.guided.state.paused":"Paused","viewer.guided.state.pinned":"Pinned","viewer.guided.state.still":"Still","viewer.guided.share.step":"Step {index} / {total} · {label}","viewer.guided.share.staticMoment":"{step} · Static moment","viewer.guided.share.complete":"{count} steps complete · {note}","viewer.guided.share.settled":"Path settled for reading.","viewer.guided.share.staticPath":"{count} steps · Static path","viewer.guided.share.ready":"{count} steps · Ready","viewer.guided.share.aria":"{state} chapter {index} of {total}: {label}. {beat}. {route}","viewer.guided.beat.start":"Beat {index} / {total} · {label} · starting point","viewer.guided.beat.forward":"Beat {index} / {total} · {from} → {to}","viewer.guided.beat.reverse":"Beat {index} / {total} · {from} → {to} · reverse authored link","viewer.guided.beat.multiple":"Beat {index} / {total} · {from} ⇄ {to} · {count} authored links","viewer.guided.beat.group":"Beat {index} / {total} · {from} · {to} · grouped · no direct link","viewer.guided.beat.aria.prefix":"Story beat {index} of {total}: {label}. ","viewer.guided.beat.aria.start":"Starting point.","viewer.guided.beat.aria.forward":"From {from} through one authored forward relationship.","viewer.guided.beat.aria.reverse":"From {from}; the authored relationship points from {to} to {from}.","viewer.guided.beat.aria.multiple":"From {from} through {count} authored relationships; shown without arbitrary motion.","viewer.guided.beat.aria.group":"Grouped from {from} with no direct authored relationship.","viewer.guided.caption.start":"Starting point","viewer.guided.caption.grouped":"Grouped transition · no direct authored link","viewer.guided.caption.more":" +{count} more","viewer.guided.caption.reverse":"Reverse authored relationship","viewer.guided.caption.relationships":"{count} authored relationships","viewer.guided.caption.relationship":"Authored relationship","viewer.guided.caption.direction":"authored direction: {from} → {to}","viewer.guided.caption.starting":"Authored starting point","viewer.guided.beatLink":"Copy link to current story moment: Beat {index} of {total}: {label}","viewer.guided.noStory":"This diagram has no authored guided story.","viewer.guide.eyebrow":"Diagram guide","viewer.guide.close":"Close diagram guide","viewer.guide.inspecting":"Inspecting compiled semantics","viewer.guide.actions":"Diagram exploration actions","viewer.guide.find":"Find any node","viewer.guide.find.hint":"Search labels, responsibilities, kinds, and stable IDs.","viewer.guide.route":"Trace a route","viewer.guide.route.aria":"Trace a directed route","viewer.guide.route.hint":"Ask how two semantic nodes connect in authored direction.","viewer.guide.map":"See the whole system","viewer.guide.map.hint":"Open Semantic Radar with a live viewport and stable nodes.","viewer.guide.lens":"Compare semantic kinds","viewer.guide.lens.hint":"Count roles, reveal their traffic, and compare direct authored links.","viewer.guide.story":"Play the guided story","viewer.guide.story.hint":"Walk the authored chapters and real relationships.","viewer.guide.present":"Enter Presentation Stage","viewer.guide.present.hint":"Give the live diagram the viewport without changing export.","viewer.guide.shortcuts":"Additional keyboard shortcuts","viewer.guide.shortcut.export":"Export","viewer.guide.shortcut.theme":"Theme","viewer.guide.shortcut.style":"Style","viewer.guide.shortcut.reset":"Reset","viewer.guide.shortcut.zoomIn":"Zoom in","viewer.guide.shortcut.zoomOut":"Zoom out","viewer.guide.shortcut.close":"Close","viewer.guide.facts":"{nodes} · {relationships} · {views}","viewer.guide.fact.node.one":"{count} semantic node","viewer.guide.fact.node.other":"{count} semantic nodes","viewer.guide.fact.relationship.one":"{count} relationship","viewer.guide.fact.relationship.other":"{count} relationships","viewer.guide.fact.view.one":"{count} guided view","viewer.guide.fact.view.other":"{count} guided views","viewer.guide.story.available.one":"Walk {count} authored chapter and its real relationships.","viewer.guide.story.available.other":"Walk {count} authored chapters and their real relationships.","viewer.guide.story.unavailable":"No authored guided story in this diagram.","viewer.guide.open":"Open diagram guide","viewer.guide.noStory":"This diagram has no authored guided story.","viewer.finder.title":"Find a node","viewer.finder.close":"Close node finder","viewer.finder.placeholder":"Search labels or IDs","viewer.finder.search":"Search diagram nodes","viewer.finder.results":"Diagram nodes","viewer.finder.empty":"No matching nodes","viewer.finder.result.focus":"Focus {label}","viewer.finder.result.routeStart":"Choose {label} as route start","viewer.finder.result.routeTarget":"Choose {label} as route destination, {links}","viewer.finder.status.empty":"No matching nodes","viewer.finder.status.count.one":"{count} matching node","viewer.finder.status.count.other":"{count} matching nodes","viewer.finder.noun.nodes":"nodes","viewer.finder.link.one":"{count} link","viewer.finder.link.other":"{count} links","viewer.finder.result.focus.one":"Focus {label}, {count} related connection","viewer.finder.result.focus.other":"Focus {label}, {count} related connections","viewer.finder.status.filtered":"{visible} of {available} {noun}","viewer.finder.status.all":"{available} {noun}","viewer.passport.eyebrow":"Semantic passport","viewer.passport.metadata":"Node metadata","viewer.passport.evidence":"Verified source evidence","viewer.passport.verified":"Verified source","viewer.passport.reach":"Authored reach","viewer.passport.reach.trace":"Trace authored reachability","viewer.passport.upstream":"Upstream","viewer.passport.downstream":"Downstream","viewer.passport.upstream.trace":"Trace upstream authored reachability","viewer.passport.downstream.trace":"Trace downstream authored reachability","viewer.passport.close":"Close semantic passport","viewer.passport.copy":"Copy link","viewer.passport.copy.focus":"Copy link to focused node","viewer.passport.relations":"Relations","viewer.passport.relations.show":"Show connected relationships","viewer.passport.relations.hide":"Hide connected relationships","viewer.passport.relations.list":"Connected relationships","viewer.passport.copyRelation":"Copy relation","viewer.passport.copyNode":"Copy node","viewer.passport.copyPinned":"Copy link to pinned relationship","viewer.passport.copySource":"Copy link to source node","viewer.passport.copy.focused.success":"Focused node link copied","viewer.passport.copy.pinned.success":"Pinned relationship link copied","viewer.passport.copy.focused.failed":"Could not copy focused node link","viewer.passport.copy.pinned.failed":"Could not copy pinned relationship link","viewer.passport.relationship.none":"No connected relationships","viewer.passport.relationship.count.one":"{count} relation","viewer.passport.relationship.count.other":"{count} relations","viewer.passport.relationship.show.one":"Show {count} connected relationship","viewer.passport.relationship.show.other":"Show {count} connected relationships","viewer.passport.relationship.summary":"{out} outgoing · {in} incoming{loops}","viewer.passport.relationship.loops":" · {count} loop","viewer.passport.relationship.explorer":"Direct relationship explorer","viewer.passport.relationship.help":"Use arrow keys to explore relationships. Press Enter or Space to pin details; Escape clears.","viewer.passport.relationship.loopsBack":"loops back","viewer.passport.relationship.connectsTo":"connects to","viewer.passport.relationship.connectsFrom":"connects from","viewer.passport.relationship.pinned":"Pinned relationship · {from} → {to} · {label}","viewer.passport.relationship.inspect":"Inspect relationship {index} of {total}: {from} to {to}, {label}. Press Enter for details.","viewer.passport.relationship.group.out":"Outgoing","viewer.passport.relationship.group.in":"Incoming","viewer.passport.relationship.group.loop":"Self loops","viewer.passport.relationship.row":"{group}: {relationship}, {neighbor}","viewer.passport.relationship.direction.out":"OUT →","viewer.passport.relationship.direction.in":"← IN","viewer.passport.relationship.direction.loop":"LOOP","viewer.passport.sourceCount.one":"{count} verified source reference","viewer.passport.sourceCount.other":"{count} verified source references","viewer.passport.sourceMarker":"SRC","viewer.passport.beacon.one":"{count} verified source; focus this node to inspect","viewer.passport.beacon.other":"{count} verified sources; focus this node to inspect","viewer.passport.repository.open":"Open verified repository revision {revision}","viewer.passport.source.open":"Open verified source {path} at revision {revision}","viewer.passport.source.openLink":"Open ↗","viewer.passport.reach.upstream.one":"Trace {count} upstream authored node","viewer.passport.reach.upstream.other":"Trace {count} upstream authored nodes","viewer.passport.reach.downstream.one":"Trace {count} downstream authored node","viewer.passport.reach.downstream.other":"Trace {count} downstream authored nodes","viewer.passport.reach.noUpstream":"No upstream authored nodes","viewer.passport.reach.noDownstream":"No downstream authored nodes","viewer.passport.reach.status":"{direction} · {nodes} nodes · {links} links · max {hops} hops","viewer.route.eyebrow":"Route probe","viewer.route.start":"Choose a start node","viewer.route.start.find":"Find start","viewer.route.start.find.aria":"Find a route start","viewer.route.copy":"Copy link","viewer.route.copy.aria":"Copy link to traced route","viewer.route.clear":"Clear","viewer.route.clear.aria":"Clear route probe","viewer.route.traced":"Traced route","viewer.route.pickTwo":"Pick two semantic nodes on the diagram","viewer.route.pickOne":"Pick a semantic node on the diagram","viewer.route.controls":"Route journey controls","viewer.route.previous":"Previous route position","viewer.route.play":"Play route journey","viewer.route.pause":"Pause route journey","viewer.route.replay":"Replay route journey","viewer.route.next":"Next route position","viewer.route.journey":"Journey","viewer.route.pause.label":"Pause","viewer.route.replay.label":"Replay","viewer.route.overview":"Overview","viewer.route.overview.aria":"Show complete route overview","viewer.route.instructions":"Choose the source, then the destination. Direction matters.","viewer.route.destination":"Choose a destination from {label}","viewer.route.destination.find":"Find target","viewer.route.destination.find.aria":"Find a reachable route destination","viewer.route.differentDestination":"Choose a different destination","viewer.route.distinct":"A route needs two distinct semantic nodes.","viewer.route.unreachable":"No directed route to {label}","viewer.route.unreachable.detail":"{target} is not reachable from {source}. Pick a highlighted destination.","viewer.route.start.instructions":"Select the source. The next step will reveal only directed destinations.","viewer.route.copy.success":"Traced route link copied","viewer.route.copy.failed":"Could not copy traced route link","viewer.route.position":"Route position {index} of {total}: {label}","viewer.route.step":"Step {index} of {total} · {phase} · {label}","viewer.route.motionRequired":"Automatic journey requires Live motion","viewer.route.trigger.clear":"Clear traced route","viewer.route.overview.status":"{nodes} · {hops} · shortest authored route","viewer.route.overview.node.one":"{count} node","viewer.route.overview.node.other":"{count} nodes","viewer.route.overview.hop.one":"{count} directed hop","viewer.route.overview.hop.other":"{count} directed hops","viewer.route.phase.playing":"Playing","viewer.route.phase.complete":"Complete","viewer.route.phase.inspecting":"Inspecting","viewer.route.destination.count.one":"{count} directed destination available. Pick a highlighted node.","viewer.route.destination.count.other":"{count} directed destinations available. Pick a highlighted node.","viewer.route.noOutgoing":"No outgoing route starts here. Clear and choose another source.","viewer.route.result.title":"{source} to {target}","viewer.route.finder.source.title":"Choose route start","viewer.route.finder.source.placeholder":"Search route sources","viewer.route.finder.source.empty":"No matching route sources","viewer.route.finder.source.results":"Nodes that can start a route","viewer.route.finder.source.noun":"route sources","viewer.route.finder.source.badge":"start","viewer.route.finder.target.title":"Destination from {label}","viewer.route.finder.target.placeholder":"Search reachable destinations","viewer.route.finder.target.empty":"No matching reachable destinations","viewer.route.finder.target.results":"Reachable route destinations","viewer.route.finder.target.noun":"reachable destinations","viewer.route.hop.one":"{count} hop","viewer.route.hop.other":"{count} hops","viewer.lens.eyebrow":"Semantic lens","viewer.lens.title":"Compare system roles","viewer.lens.close":"Close semantic lens","viewer.lens.instruction":"Choose up to two semantic kinds. One reveals its real traffic; two compare only direct authored relationships.","viewer.lens.kinds":"Semantic kinds","viewer.lens.choose":"Choose a kind to inspect its nodes and touching relationships.","viewer.lens.copy":"Copy link to semantic lens","viewer.lens.clear":"Clear semantic lens","viewer.lens.open":"Open semantic lens","viewer.lens.openActive":"Open active semantic lens","viewer.lens.legend":"Semantic legend","viewer.lens.legend.inspect.one":"Inspect {label}, {count} node","viewer.lens.legend.inspect.other":"Inspect {label}, {count} nodes","viewer.lens.kind.count.one":"{label}, {count} node","viewer.lens.kind.count.other":"{label}, {count} nodes","viewer.lens.compare.one":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationship","viewer.lens.compare.other":"{first} → {second}: {forward} · {second} → {first}: {reverse} · {count} direct relationships","viewer.lens.single":"{nodes} · {relationships} · connected peers remain visible","viewer.lens.node.one":"{count} {label} node","viewer.lens.node.other":"{count} {label} nodes","viewer.lens.relationship.one":"{count} touching relationship","viewer.lens.relationship.other":"{count} touching relationships","viewer.radar.title":"Semantic radar","viewer.radar.building":"Building overview","viewer.radar.openFull":"Open full semantic radar","viewer.radar.open":"Open radar","viewer.radar.close":"Close semantic radar","viewer.radar.surface":"Diagram overview. Click a node to focus it, or use arrow keys to pan.","viewer.radar.click":"Click node","viewer.radar.drag":"Drag to pan","viewer.radar.space":"Semantic radar needs more MAP space.","viewer.radar.nodes":"Semantic diagram radar nodes","viewer.radar.focus":"Focus {label} from Semantic Radar","viewer.radar.status":"{count} nodes · {viewport}","viewer.radar.fullMap":"{count} nodes · full map","viewer.radar.compacted":"Radar compacted to avoid covering the Semantic Passport or MAP controls.","viewer.radar.cancelWaiting":"Cancel semantic radar waiting for more MAP space","viewer.radar.needsSpace":"Semantic radar needs more visible MAP space","viewer.radar.viewport.full":"full map","viewer.radar.viewport.width":"{percent}% width","viewer.radar.viewport.scale":"{percent}% viewport","viewer.nav.controls":"Diagram view controls","viewer.nav.route":"Trace a directed route","viewer.nav.route.title":"Trace route (R)","viewer.nav.route.short":"PATH","viewer.nav.radar":"Open semantic radar","viewer.nav.radar.title":"Semantic radar (M)","viewer.nav.radar.short":"MAP","viewer.nav.lens":"Open semantic lens","viewer.nav.lens.title":"Semantic lens (L)","viewer.nav.lens.short":"LENS","viewer.nav.find":"Find a node","viewer.nav.find.title":"Find a node (/)","viewer.nav.guide":"Open diagram guide","viewer.nav.guide.title":"Diagram guide (?)","viewer.nav.zoomOut":"Zoom out","viewer.nav.zoomOut.title":"Zoom out (-)","viewer.nav.reset":"Reset diagram view","viewer.nav.reset.title":"Reset view (0)","viewer.nav.read":"READ","viewer.nav.zoomIn":"Zoom in","viewer.nav.zoomIn.title":"Zoom in (+)","viewer.nav.camera":"{hint}. Reset diagram view","viewer.nav.camera.title":"{semantic}{hint} · reset view (0)","viewer.nav.camera.semantic":"Semantic camera active · ","viewer.nav.level.map":"MAP","viewer.nav.level.read":"READ","viewer.nav.level.full":"FULL","viewer.nav.level.auto":"AUTO","viewer.nav.detail.map":"Zoom in to reveal relationship labels and node context","viewer.nav.detail.read":"Zoom in again to reveal tags and annotations","viewer.nav.detail.full":"Full diagram detail","viewer.intent.summary":"{label}. {out} outgoing, {in} incoming{loops}. {total} connections. Press Enter for details.","viewer.intent.loops":", {count} self loop","viewer.common.copied":"Copied","viewer.common.copyFailed":"Copy failed","viewer.common.copyLink":"Copy link","viewer.common.clear":"Clear","viewer.common.close":"Close"}}</script>
     <div class="guided-views no-print" id="guided-views" hidden aria-label="Guided diagram views">
@@ -5004,8 +5004,8 @@
     <!-- Main Diagram -->
     <div class="diagram-container" data-detail-level="read"
          data-preset-badge-editorial-plate="ARCHIFY / PLATE 04">
-      <svg viewBox="0 0 1260 680" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase">
-        <title id="archify-diagram-title">Relevo desk: unidades con test rojo</title>
+      <svg viewBox="0 0 1150 620" role="img" lang="en" aria-labelledby="archify-diagram-title archify-diagram-description" data-preset="classic" data-quality-profile="showcase">
+        <title id="archify-diagram-title">Relevo desk: personas, agentes y el juez</title>
         <desc id="archify-diagram-description">An architecture diagram generated by Archify.</desc>
         <!-- Definitions -->
         <defs>
@@ -5030,271 +5030,198 @@
         <rect width="100%" height="100%" fill="url(#grid)" />
 
         <!-- Boundaries (behind everything) -->
-        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="src/desk" x="10" y="390" width="1040" height="275" rx="12" class="c-region" stroke-width="1"/>
+        <rect data-graph-role="structural-frame" data-composition-frame-kind="region" data-composition-frame-id="0" data-composition-frame-label="relevo-desk" x="450" y="270" width="430" height="300" rx="12" class="c-region" stroke-width="1"/>
 
         <!-- Connection paths (before components for correct z-order) -->
-        <path data-edge-from="proponente" data-edge-to="intake" data-edge-label="propuesta" data-edge-key="0" data-edge-id="proponente-intake" data-composition-points="320,150;320,420" d="M 320 150 L 320 420" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="intake" data-edge-to="gitport" data-edge-label="diff" data-edge-key="1" data-edge-id="intake-gitport" data-composition-points="250,450;180,450" d="M 250 450 L 180 450" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="gitport" data-edge-to="repo" data-edge-label="git" data-edge-key="2" data-edge-id="gitport-repo" data-composition-points="110,420;110,150" d="M 110 420 L 110 150" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="intake" data-edge-to="runner" data-edge-label="3 rojos" data-edge-key="3" data-edge-id="intake-runner" data-composition-points="320,480;320,585" d="M 320 480 L 320 585" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="intake" data-edge-to="checks" data-edge-label="checks" data-edge-key="4" data-edge-id="intake-checks" data-composition-points="390,457;425,457;425,615;460,615" d="M 390 457 L 417 457 Q 425 457 425 465 L 425 607 Q 425 615 433 615 L 460 615" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
-        <path data-edge-from="intake" data-edge-to="store" data-edge-label="propone" data-edge-key="5" data-edge-id="intake-store" data-composition-points="390,443;460,443" d="M 390 443 L 460 443" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="mantenedor" data-edge-to="store" data-edge-label="publica" data-edge-key="6" data-edge-id="mantenedor-store" data-composition-points="530,150;530,420" d="M 530 150 L 530 420" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="contrato" data-edge-to="store" data-edge-label="tipos" data-edge-key="7" data-edge-id="contrato-store" data-composition-points="740,585;740,520;530,520;530,480" d="M 740 585 L 740 528 Q 740 520 732 520 L 538 520 Q 530 520 530 512 L 530 480" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="agente" data-edge-to="api" data-edge-label="Bearer" data-edge-key="8" data-edge-id="agente-api" data-composition-points="1090,278;1020,278" d="M 1090 278 L 1020 278" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="bin" data-edge-to="api" data-edge-label="arranca" data-edge-key="9" data-edge-id="bin-api" data-composition-points="950,150;950,255" d="M 950 150 L 950 255" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="api" data-edge-to="store" data-edge-label="leases" data-edge-key="10" data-edge-id="api-store" data-composition-points="880,285;740,285;740,457;600,457" d="M 880 285 L 748 285 Q 740 285 740 293 L 740 449 Q 740 457 732 457 L 600 457" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="tokens" data-edge-to="store" data-edge-label="sha256" data-edge-key="11" data-edge-id="tokens-store" data-composition-points="670,120;635,120;635,443;600,443" d="M 670 120 L 643 120 Q 635 120 635 128 L 635 435 Q 635 443 627 443 L 600 443" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="agente" data-edge-to="mcp" data-edge-label="stdio" data-edge-key="12" data-edge-id="agente-mcp" data-composition-points="1160,315;1160,420" d="M 1160 315 L 1160 420" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="mcp" data-edge-to="valla" data-edge-label="salida vallada" data-edge-key="13" data-edge-id="mcp-valla" data-composition-points="1090,457;1055,457;1055,615;1020,615" d="M 1090 457 L 1063 457 Q 1055 457 1055 465 L 1055 607 Q 1055 615 1047 615 L 1020 615" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <path data-edge-from="mcp" data-edge-to="api" data-edge-label="1 peticion por tool" data-edge-key="14" data-edge-id="mcp-api" data-composition-points="1090,443;1055,443;1055,292;1020,292" d="M 1090 443 L 1063 443 Q 1055 443 1055 435 L 1055 300 Q 1055 292 1047 292 L 1020 292" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
-        <path data-edge-from="api" data-edge-to="valla" data-edge-label="attempts" data-edge-key="15" data-edge-id="api-valla" data-composition-points="950,315;950,585" d="M 950 315 L 950 585" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="persona" data-edge-to="web" data-edge-label="abre" data-edge-key="0" data-edge-id="persona-web" data-composition-points="115,170;115,300" d="M 115 170 L 115 300" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="web" data-edge-to="api" data-edge-label="cookie + CSRF" data-edge-key="1" data-edge-id="web-api" data-composition-points="190,330;480,330" d="M 190 330 L 480 330" class="a-emphasis" stroke-width="1.8" marker-end="url(#arrowhead-emphasis)"/>
+        <path data-edge-from="web" data-edge-to="authkit" data-edge-label="PKCE S256" data-edge-key="2" data-edge-id="web-authkit" data-composition-points="115,360;115,490" d="M 115 360 L 115 490" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="agente" data-edge-to="mcp" data-edge-label="stdio" data-edge-key="3" data-edge-id="agente-mcp" data-composition-points="920,140;850,140" d="M 920 140 L 850 140" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="mcp" data-edge-to="api" data-edge-label="Bearer" data-edge-key="4" data-edge-id="mcp-api" data-composition-points="700,140;665,140;665,323;630,323" d="M 700 140 L 673 140 Q 665 140 665 148 L 665 315 Q 665 323 657 323 L 630 323" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="adversario" data-edge-to="api" data-edge-label="repros" data-edge-key="5" data-edge-id="adversario-api" data-composition-points="920,337;630,337" d="M 920 337 L 630 337" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="api" data-edge-to="store" data-edge-label="SQL" data-edge-key="6" data-edge-id="api-store" data-composition-points="555,360;555,490" d="M 555 360 L 555 490" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="juez" data-edge-to="store" data-edge-label="veredictos" data-edge-key="7" data-edge-id="juez-store" data-composition-points="700,520;630,520" d="M 700 520 L 630 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <path data-edge-from="juez" data-edge-to="puertos" data-edge-label="lee el PR" data-edge-key="8" data-edge-id="juez-puertos" data-composition-points="850,520;920,520" d="M 850 520 L 920 520" class="a-dashed" stroke-width="1.5" marker-end="url(#arrowhead-dashed)"/>
+        <path data-edge-from="tokens" data-edge-to="store" data-edge-label="sha256" data-edge-key="9" data-edge-id="tokens-store" data-composition-points="410,520;480,520" d="M 410 520 L 480 520" class="a-default" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
         <!-- Components -->
-        <g id="node-repo" data-node-id="repo" data-node-label="Repo git" tabindex="0" role="button" aria-label="Focus Repo git, base y commit de unidad, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="base y commit de unidad" data-node-context="Architecture component">
-          <title>Repo git · base y commit de unidad · Architecture component</title>
-          <rect x="40" y="90" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="40" y="90" width="140" height="60" rx="6" class="c-external" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 96) scale(0.6875)">
+        <g id="node-persona" data-node-id="persona" data-node-label="Persona" tabindex="0" role="button" aria-label="Focus Persona, en su navegador, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="en su navegador" data-node-context="Architecture component">
+          <title>Persona · en su navegador · Architecture component</title>
+          <rect x="40" y="110" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="110" width="150" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 116) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="110" y="118" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Repo git</text>
-        <text data-detail="context" x="110" y="134" class="t-muted" font-size="9" text-anchor="middle">base y commit de unidad</text>
+          <text data-node-label="" data-detail-anchor="" x="115" y="138" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Persona</text>
+        <text data-detail="context" x="115" y="154" class="t-muted" font-size="9" text-anchor="middle">en su navegador</text>
         </g>
 
-        <g id="node-proponente" data-node-id="proponente" data-node-label="Proponente" tabindex="0" role="button" aria-label="Focus Proponente, commit con el test rojo, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="commit con el test rojo" data-node-context="Architecture component">
-          <title>Proponente · commit con el test rojo · Architecture component</title>
-          <rect x="250" y="90" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="250" y="90" width="140" height="60" rx="6" class="c-external" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(256 96) scale(0.6875)">
+        <g id="node-mcp" data-node-id="mcp" data-node-label="relevo-mcp" tabindex="0" role="button" aria-label="Focus relevo-mcp, 7 tools, stdio, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="7 tools, stdio" data-node-context="Architecture component">
+          <title>relevo-mcp · 7 tools, stdio · Architecture component</title>
+          <rect x="700" y="110" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="700" y="110" width="150" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(706 116) scale(0.6875)">
+            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="775" y="138" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">relevo-mcp</text>
+        <text data-detail="context" x="775" y="154" class="t-muted" font-size="9" text-anchor="middle">7 tools, stdio</text>
+        </g>
+
+        <g id="node-agente" data-node-id="agente" data-node-label="Agente" tabindex="0" role="button" aria-label="Focus Agente, token agent, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="token agent" data-node-context="Architecture component">
+          <title>Agente · token agent · Architecture component</title>
+          <rect x="920" y="110" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="920" y="110" width="150" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(926 116) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="320" y="118" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Proponente</text>
-        <text data-detail="context" x="320" y="134" class="t-muted" font-size="9" text-anchor="middle">commit con el test rojo</text>
+          <text data-node-label="" data-detail-anchor="" x="995" y="138" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Agente</text>
+        <text data-detail="context" x="995" y="154" class="t-muted" font-size="9" text-anchor="middle">token agent</text>
         </g>
 
-        <g id="node-mantenedor" data-node-id="mantenedor" data-node-label="Mantenedor" tabindex="0" role="button" aria-label="Focus Mantenedor, aprueba el hash, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="aprueba el hash" data-node-context="Architecture component">
-          <title>Mantenedor · aprueba el hash · Architecture component</title>
-          <rect x="460" y="90" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="460" y="90" width="140" height="60" rx="6" class="c-external" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(466 96) scale(0.6875)">
-            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
-            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+        <g id="node-web" data-node-id="web" data-node-label="Web" tabindex="0" role="button" aria-label="Focus Web, web/dist, CSP estricta, Architecture component" aria-pressed="false" data-node-kind="frontend" data-node-sublabel="web/dist, CSP estricta" data-node-context="Architecture component">
+          <title>Web · web/dist, CSP estricta · Architecture component</title>
+          <rect x="40" y="300" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="300" width="150" height="60" rx="6" class="c-frontend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="frontend" class="semantic-sigil s-frontend" transform="translate(46 306) scale(0.6875)">
+            <rect x="2" y="3" width="12" height="10" rx="2"/>
+            <path d="M2 6.5h12"/>
+            <circle cx="4.1" cy="4.8" r=".7" class="sigil-fill"/>
+            <circle cx="6.3" cy="4.8" r=".7" class="sigil-fill"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="530" y="118" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Mantenedor</text>
-        <text data-detail="context" x="530" y="134" class="t-muted" font-size="9" text-anchor="middle">aprueba el hash</text>
+          <text data-node-label="" data-detail-anchor="" x="115" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Web</text>
+        <text data-detail="context" x="115" y="344" class="t-muted" font-size="9" text-anchor="middle">web/dist, CSP estricta</text>
         </g>
 
-        <g id="node-tokens" data-node-id="tokens" data-node-label="desk-token" tabindex="0" role="button" aria-label="Focus desk-token, CLI, guarda el sha256, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="CLI, guarda el sha256" data-node-context="Architecture component">
-          <title>desk-token · CLI, guarda el sha256 · Architecture component</title>
-          <rect x="670" y="90" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="670" y="90" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(676 96) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="740" y="118" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">desk-token</text>
-        <text data-detail="context" x="740" y="134" class="t-muted" font-size="9" text-anchor="middle">CLI, guarda el sha256</text>
-        </g>
-
-        <g id="node-bin" data-node-id="bin" data-node-label="relevo-desk" tabindex="0" role="button" aria-label="Focus relevo-desk, bin, src/http/main.ts, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="bin, src/http/main.ts" data-node-context="Architecture component">
-          <title>relevo-desk · bin, src/http/main.ts · Architecture component</title>
-          <rect x="880" y="90" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="880" y="90" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(886 96) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="950" y="118" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">relevo-desk</text>
-        <text data-detail="context" x="950" y="134" class="t-muted" font-size="9" text-anchor="middle">bin, src/http/main.ts</text>
-        </g>
-
-        <g id="node-mcp" data-node-id="mcp" data-node-label="Servidor MCP" tabindex="0" role="button" aria-label="Focus Servidor MCP, relevo-mcp, 6 tools, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="relevo-mcp, 6 tools" data-node-context="Architecture component">
-          <title>Servidor MCP · relevo-mcp, 6 tools · Architecture component</title>
-          <rect x="1090" y="420" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="1090" y="420" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(1096 426) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="1160" y="448" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Servidor MCP</text>
-        <text data-detail="context" x="1160" y="464" class="t-muted" font-size="9" text-anchor="middle">relevo-mcp, 6 tools</text>
-        </g>
-
-        <g id="node-api" data-node-id="api" data-node-label="API HTTP" tabindex="0" role="button" aria-label="Focus API HTTP, node:http, valida I/O, Architecture component" aria-pressed="false" data-node-kind="security" data-node-sublabel="node:http, valida I/O" data-node-context="Architecture component">
-          <title>API HTTP · node:http, valida I/O · Architecture component</title>
-          <rect x="880" y="255" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="880" y="255" width="140" height="60" rx="6" class="c-security" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(886 261) scale(0.6875)">
+        <g id="node-api" data-node-id="api" data-node-label="API /desk/v1" tabindex="0" role="button" aria-label="Focus API /desk/v1, scopes, sesion, CSRF, relevo-desk" aria-pressed="false" data-node-kind="security" data-node-sublabel="scopes, sesion, CSRF" data-node-context="relevo-desk">
+          <title>API /desk/v1 · scopes, sesion, CSRF · relevo-desk</title>
+          <rect x="480" y="300" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="480" y="300" width="150" height="60" rx="6" class="c-security" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(486 306) scale(0.6875)">
             <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
             <path d="m5.8 8 1.5 1.5 3-3"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="950" y="283" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">API HTTP</text>
-        <text data-detail="context" x="950" y="299" class="t-muted" font-size="9" text-anchor="middle">node:http, valida I/O</text>
+          <text data-node-label="" data-detail-anchor="" x="555" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">API /desk/v1</text>
+        <text data-detail="context" x="555" y="344" class="t-muted" font-size="9" text-anchor="middle">scopes, sesion, CSRF</text>
         </g>
 
-        <g id="node-agente" data-node-id="agente" data-node-label="Agente" tabindex="0" role="button" aria-label="Focus Agente, token de scope agent, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="token de scope agent" data-node-context="Architecture component">
-          <title>Agente · token de scope agent · Architecture component</title>
-          <rect x="1090" y="255" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="1090" y="255" width="140" height="60" rx="6" class="c-external" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(1096 261) scale(0.6875)">
+        <g id="node-adversario" data-node-id="adversario" data-node-label="Adversario" tabindex="0" role="button" aria-label="Focus Adversario, token adversary, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="token adversary" data-node-context="Architecture component">
+          <title>Adversario · token adversary · Architecture component</title>
+          <rect x="920" y="300" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="920" y="300" width="150" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(926 306) scale(0.6875)">
             <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
             <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="1160" y="283" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Agente</text>
-        <text data-detail="context" x="1160" y="299" class="t-muted" font-size="9" text-anchor="middle">token de scope agent</text>
+          <text data-node-label="" data-detail-anchor="" x="995" y="328" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Adversario</text>
+        <text data-detail="context" x="995" y="344" class="t-muted" font-size="9" text-anchor="middle">token adversary</text>
         </g>
 
-        <g id="node-gitport" data-node-id="gitport" data-node-label="GitPort" tabindex="0" role="button" aria-label="Focus GitPort, ExecGitPort sobre git, src/desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="ExecGitPort sobre git" data-node-context="src/desk">
-          <title>GitPort · ExecGitPort sobre git · src/desk</title>
-          <rect x="40" y="420" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="40" y="420" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(46 426) scale(0.6875)">
+        <g id="node-authkit" data-node-id="authkit" data-node-label="WorkOS AuthKit" tabindex="0" role="button" aria-label="Focus WorkOS AuthKit, emisor OAuth, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="emisor OAuth" data-node-context="Architecture component">
+          <title>WorkOS AuthKit · emisor OAuth · Architecture component</title>
+          <rect x="40" y="490" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="40" y="490" width="150" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(46 496) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
+          </g>
+          <text data-node-label="" data-detail-anchor="" x="115" y="518" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">WorkOS AuthKit</text>
+        <text data-detail="context" x="115" y="534" class="t-muted" font-size="9" text-anchor="middle">emisor OAuth</text>
+        </g>
+
+        <g id="node-tokens" data-node-id="tokens" data-node-label="desk-token" tabindex="0" role="button" aria-label="Focus desk-token, CLI de tokens, Architecture component" aria-pressed="false" data-node-kind="backend" data-node-sublabel="CLI de tokens" data-node-context="Architecture component">
+          <title>desk-token · CLI de tokens · Architecture component</title>
+          <rect x="260" y="490" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="260" y="490" width="150" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(266 496) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="110" y="448" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">GitPort</text>
-        <text data-detail="context" x="110" y="464" class="t-muted" font-size="9" text-anchor="middle">ExecGitPort sobre git</text>
+          <text data-node-label="" data-detail-anchor="" x="335" y="518" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">desk-token</text>
+        <text data-detail="context" x="335" y="534" class="t-muted" font-size="9" text-anchor="middle">CLI de tokens</text>
         </g>
 
-        <g id="node-intake" data-node-id="intake" data-node-label="Intake" tabindex="0" role="button" aria-label="Focus Intake, chequeos mecanicos, src/desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="chequeos mecanicos" data-node-context="src/desk">
-          <title>Intake · chequeos mecanicos · src/desk</title>
-          <rect x="250" y="420" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="250" y="420" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(256 426) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="320" y="448" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Intake</text>
-        <text data-detail="context" x="320" y="464" class="t-muted" font-size="9" text-anchor="middle">chequeos mecanicos</text>
-        </g>
-
-        <g id="node-store" data-node-id="store" data-node-label="Desk store" tabindex="0" role="button" aria-label="Focus Desk store, SQLite, leases, tokens, src/desk" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite, leases, tokens" data-node-context="src/desk">
-          <title>Desk store · SQLite, leases, tokens · src/desk</title>
-          <rect x="460" y="420" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="460" y="420" width="140" height="60" rx="6" class="c-database" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(466 426) scale(0.6875)">
+        <g id="node-store" data-node-id="store" data-node-label="Desk store" tabindex="0" role="button" aria-label="Focus Desk store, SQLite v8, relevo-desk" aria-pressed="false" data-node-kind="database" data-node-sublabel="SQLite v8" data-node-context="relevo-desk">
+          <title>Desk store · SQLite v8 · relevo-desk</title>
+          <rect x="480" y="490" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="480" y="490" width="150" height="60" rx="6" class="c-database" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(486 496) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="530" y="448" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Desk store</text>
-        <text data-detail="context" x="530" y="464" class="t-muted" font-size="9" text-anchor="middle">SQLite, leases, tokens</text>
+          <text data-node-label="" data-detail-anchor="" x="555" y="518" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Desk store</text>
+        <text data-detail="context" x="555" y="534" class="t-muted" font-size="9" text-anchor="middle">SQLite v8</text>
         </g>
 
-        <g id="node-contrato" data-node-id="contrato" data-node-label="Contrato" tabindex="0" role="button" aria-label="Focus Contrato, relevo.desk/v1, src/desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="relevo.desk/v1" data-node-context="src/desk">
-          <title>Contrato · relevo.desk/v1 · src/desk</title>
-          <rect x="670" y="585" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="670" y="585" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(676 591) scale(0.6875)">
+        <g id="node-juez" data-node-id="juez" data-node-label="Juez J1-J6" tabindex="0" role="button" aria-label="Focus Juez J1-J6, veredicto del envio, relevo-desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="veredicto del envio" data-node-context="relevo-desk">
+          <title>Juez J1-J6 · veredicto del envio · relevo-desk</title>
+          <rect x="700" y="490" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="700" y="490" width="150" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(706 496) scale(0.6875)">
             <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="740" y="613" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Contrato</text>
-        <text data-detail="context" x="740" y="629" class="t-muted" font-size="9" text-anchor="middle">relevo.desk/v1</text>
+          <text data-node-label="" data-detail-anchor="" x="775" y="518" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Juez J1-J6</text>
+        <text data-detail="context" x="775" y="534" class="t-muted" font-size="9" text-anchor="middle">veredicto del envio</text>
         </g>
 
-        <g id="node-valla" data-node-id="valla" data-node-label="Valla con nonce" tabindex="0" role="button" aria-label="Focus Valla con nonce, nonce, API y tools, src/desk" aria-pressed="false" data-node-kind="security" data-node-sublabel="nonce, API y tools" data-node-context="src/desk">
-          <title>Valla con nonce · nonce, API y tools · src/desk</title>
-          <rect x="880" y="585" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="880" y="585" width="140" height="60" rx="6" class="c-security" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="security" class="semantic-sigil s-security" transform="translate(886 591) scale(0.6875)">
-            <path d="M8 2.2 13 4v3.5c0 3.1-1.8 5.4-5 6.5-3.2-1.1-5-3.4-5-6.5V4Z"/>
-            <path d="m5.8 8 1.5 1.5 3-3"/>
+        <g id="node-puertos" data-node-id="puertos" data-node-label="Git, forge, checks" tabindex="0" role="button" aria-label="Focus Git, forge, checks, puertos del juez, Architecture component" aria-pressed="false" data-node-kind="external" data-node-sublabel="puertos del juez" data-node-context="Architecture component">
+          <title>Git, forge, checks · puertos del juez · Architecture component</title>
+          <rect x="920" y="490" width="150" height="60" rx="6" class="c-mask"/>
+          <rect x="920" y="490" width="150" height="60" rx="6" class="c-external" stroke-width="1.5"/>
+          <g aria-hidden="true" data-semantic-sigil="external" class="semantic-sigil s-external" transform="translate(926 496) scale(0.6875)">
+            <rect x="2.5" y="5" width="8.5" height="8" rx="1.5"/>
+            <path d="M8 2.5h5.5V8M13.5 2.5 7.5 8.5"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="950" y="613" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Valla con nonce</text>
-        <text data-detail="context" x="950" y="629" class="t-muted" font-size="9" text-anchor="middle">nonce, API y tools</text>
-        </g>
-
-        <g id="node-runner" data-node-id="runner" data-node-label="RunnerPort" tabindex="0" role="button" aria-label="Focus RunnerPort, solo interfaz, src/desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="solo interfaz" data-node-tag="RELE-11/12" data-node-context="src/desk">
-          <title>RunnerPort · solo interfaz · src/desk · RELE-11/12</title>
-          <rect x="250" y="585" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="250" y="585" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(256 591) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="320" y="613" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">RunnerPort</text>
-        <text data-detail="context" x="320" y="629" class="t-muted" font-size="9" text-anchor="middle">solo interfaz</text>
-        <text data-detail="fine" x="320" y="637" class="t-backend" font-size="7" text-anchor="middle">RELE-11/12</text>
-        </g>
-
-        <g id="node-checks" data-node-id="checks" data-node-label="ChecksPort" tabindex="0" role="button" aria-label="Focus ChecksPort, solo interfaz, src/desk" aria-pressed="false" data-node-kind="backend" data-node-sublabel="solo interfaz" data-node-tag="RELE-11/12" data-node-context="src/desk">
-          <title>ChecksPort · solo interfaz · src/desk · RELE-11/12</title>
-          <rect x="460" y="585" width="140" height="60" rx="6" class="c-mask"/>
-          <rect x="460" y="585" width="140" height="60" rx="6" class="c-backend" stroke-width="1.5"/>
-          <g aria-hidden="true" data-semantic-sigil="backend" class="semantic-sigil s-backend" transform="translate(466 591) scale(0.6875)">
-            <path d="M6 3 3 8l3 5M10 3l3 5-3 5"/>
-          </g>
-          <text data-node-label="" data-detail-anchor="" x="530" y="613" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">ChecksPort</text>
-        <text data-detail="context" x="530" y="629" class="t-muted" font-size="9" text-anchor="middle">solo interfaz</text>
-        <text data-detail="fine" x="530" y="637" class="t-backend" font-size="7" text-anchor="middle">RELE-11/12</text>
+          <text data-node-label="" data-detail-anchor="" x="995" y="518" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">Git, forge, checks</text>
+        <text data-detail="context" x="995" y="534" class="t-muted" font-size="9" text-anchor="middle">puertos del juez</text>
         </g>
 
         <!-- Connection labels -->
-        <g data-detail="context" data-edge-from="proponente" data-edge-to="intake" data-edge-label="propuesta" data-edge-key="0" data-edge-id="proponente-intake">
-          <rect x="293.4" y="154" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
-          <text x="320" y="164" class="t-backend" font-size="8" text-anchor="middle">propuesta</text>
+        <g data-detail="context" data-edge-from="persona" data-edge-to="web" data-edge-label="abre" data-edge-key="0" data-edge-id="persona-web">
+          <rect x="100" y="174" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="115" y="184" class="t-muted" font-size="8" text-anchor="middle">abre</text>
         </g>
-        <g data-detail="context" data-edge-from="intake" data-edge-to="gitport" data-edge-label="diff" data-edge-key="1" data-edge-id="intake-gitport">
-          <rect x="200" y="430" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="215" y="440" class="t-muted" font-size="8" text-anchor="middle">diff</text>
+        <g data-detail="context" data-edge-from="web" data-edge-to="api" data-edge-label="cookie + CSRF" data-edge-key="1" data-edge-id="web-api">
+          <rect x="298.8" y="310" width="72.4" height="14" rx="3" class="c-mask"/>
+          <text x="335" y="320" class="t-backend" font-size="8" text-anchor="middle">cookie + CSRF</text>
         </g>
-        <g data-detail="context" data-edge-from="gitport" data-edge-to="repo" data-edge-label="git" data-edge-key="2" data-edge-id="gitport-repo">
-          <rect x="95" y="400" width="30" height="14" rx="3" class="c-mask"/>
-          <text x="110" y="410" class="t-muted" font-size="8" text-anchor="middle">git</text>
+        <g data-detail="context" data-edge-from="web" data-edge-to="authkit" data-edge-label="PKCE S256" data-edge-key="2" data-edge-id="web-authkit">
+          <rect x="88.4" y="364" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="115" y="374" class="t-muted" font-size="8" text-anchor="middle">PKCE S256</text>
         </g>
-        <g data-detail="context" data-edge-from="intake" data-edge-to="runner" data-edge-label="3 rojos" data-edge-key="3" data-edge-id="intake-runner">
-          <rect x="298.2" y="484" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="320" y="494" class="t-messagebus" font-size="8" text-anchor="middle">3 rojos</text>
+        <g data-detail="context" data-edge-from="agente" data-edge-to="mcp" data-edge-label="stdio" data-edge-key="3" data-edge-id="agente-mcp">
+          <rect x="868" y="120" width="34" height="14" rx="3" class="c-mask"/>
+          <text x="885" y="130" class="t-muted" font-size="8" text-anchor="middle">stdio</text>
         </g>
-        <g data-detail="context" data-edge-from="intake" data-edge-to="checks" data-edge-label="checks" data-edge-key="4" data-edge-id="intake-checks">
-          <rect x="405.6" y="516" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="425" y="526" class="t-messagebus" font-size="8" text-anchor="middle">checks</text>
+        <g data-detail="context" data-edge-from="mcp" data-edge-to="api" data-edge-label="Bearer" data-edge-key="4" data-edge-id="mcp-api">
+          <rect x="645.6" y="211.5" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="665" y="221.5" class="t-muted" font-size="8" text-anchor="middle">Bearer</text>
         </g>
-        <g data-detail="context" data-edge-from="intake" data-edge-to="store" data-edge-label="propone" data-edge-key="5" data-edge-id="intake-store">
-          <rect x="403.2" y="423" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="425" y="433" class="t-muted" font-size="8" text-anchor="middle">propone</text>
+        <g data-detail="context" data-edge-from="adversario" data-edge-to="api" data-edge-label="repros" data-edge-key="5" data-edge-id="adversario-api">
+          <rect x="755.6" y="317" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="775" y="327" class="t-muted" font-size="8" text-anchor="middle">repros</text>
         </g>
-        <g data-detail="context" data-edge-from="mantenedor" data-edge-to="store" data-edge-label="publica" data-edge-key="6" data-edge-id="mantenedor-store">
-          <rect x="508.2" y="154" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="530" y="164" class="t-muted" font-size="8" text-anchor="middle">publica</text>
+        <g data-detail="context" data-edge-from="api" data-edge-to="store" data-edge-label="SQL" data-edge-key="6" data-edge-id="api-store">
+          <rect x="540" y="364" width="30" height="14" rx="3" class="c-mask"/>
+          <text x="555" y="374" class="t-muted" font-size="8" text-anchor="middle">SQL</text>
         </g>
-        <g data-detail="context" data-edge-from="contrato" data-edge-to="store" data-edge-label="tipos" data-edge-key="7" data-edge-id="contrato-store">
-          <rect x="618" y="500" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="635" y="510" class="t-muted" font-size="8" text-anchor="middle">tipos</text>
+        <g data-detail="context" data-edge-from="juez" data-edge-to="store" data-edge-label="veredictos" data-edge-key="7" data-edge-id="juez-store">
+          <rect x="636" y="500" width="58" height="14" rx="3" class="c-mask"/>
+          <text x="665" y="510" class="t-muted" font-size="8" text-anchor="middle">veredictos</text>
         </g>
-        <g data-detail="context" data-edge-from="agente" data-edge-to="api" data-edge-label="Bearer" data-edge-key="8" data-edge-id="agente-api">
-          <rect x="1035.6" y="258" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="1055" y="268" class="t-backend" font-size="8" text-anchor="middle">Bearer</text>
+        <g data-detail="context" data-edge-from="juez" data-edge-to="puertos" data-edge-label="lee el PR" data-edge-key="8" data-edge-id="juez-puertos">
+          <rect x="858.4" y="500" width="53.199999999999996" height="14" rx="3" class="c-mask"/>
+          <text x="885" y="510" class="t-messagebus" font-size="8" text-anchor="middle">lee el PR</text>
         </g>
-        <g data-detail="context" data-edge-from="bin" data-edge-to="api" data-edge-label="arranca" data-edge-key="9" data-edge-id="bin-api">
-          <rect x="928.2" y="154" width="43.6" height="14" rx="3" class="c-mask"/>
-          <text x="950" y="164" class="t-muted" font-size="8" text-anchor="middle">arranca</text>
-        </g>
-        <g data-detail="context" data-edge-from="api" data-edge-to="store" data-edge-label="leases" data-edge-key="10" data-edge-id="api-store">
-          <rect x="720.6" y="351" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="740" y="361" class="t-muted" font-size="8" text-anchor="middle">leases</text>
-        </g>
-        <g data-detail="context" data-edge-from="tokens" data-edge-to="store" data-edge-label="sha256" data-edge-key="11" data-edge-id="tokens-store">
-          <rect x="615.6" y="261.5" width="38.8" height="14" rx="3" class="c-mask"/>
-          <text x="635" y="271.5" class="t-muted" font-size="8" text-anchor="middle">sha256</text>
-        </g>
-        <g data-detail="context" data-edge-from="agente" data-edge-to="mcp" data-edge-label="stdio" data-edge-key="12" data-edge-id="agente-mcp">
-          <rect x="1143" y="319" width="34" height="14" rx="3" class="c-mask"/>
-          <text x="1160" y="329" class="t-muted" font-size="8" text-anchor="middle">stdio</text>
-        </g>
-        <g data-detail="context" data-edge-from="mcp" data-edge-to="valla" data-edge-label="salida vallada" data-edge-key="13" data-edge-id="mcp-valla">
-          <rect x="1016.4" y="516" width="77.2" height="14" rx="3" class="c-mask"/>
-          <text x="1055" y="526" class="t-muted" font-size="8" text-anchor="middle">salida vallada</text>
-        </g>
-        <g data-detail="context" data-edge-from="mcp" data-edge-to="api" data-edge-label="1 peticion por tool" data-edge-key="14" data-edge-id="mcp-api">
-          <rect x="1004.4" y="347.5" width="101.2" height="14" rx="3" class="c-mask"/>
-          <text x="1055" y="357.5" class="t-backend" font-size="8" text-anchor="middle">1 peticion por tool</text>
-        </g>
-        <g data-detail="context" data-edge-from="api" data-edge-to="valla" data-edge-label="attempts" data-edge-key="15" data-edge-id="api-valla">
-          <rect x="960.8" y="440" width="48.4" height="14" rx="3" class="c-mask"/>
-          <text x="985" y="450" class="t-muted" font-size="8" text-anchor="middle">attempts</text>
+        <g data-detail="context" data-edge-from="tokens" data-edge-to="store" data-edge-label="sha256" data-edge-key="9" data-edge-id="tokens-store">
+          <rect x="425.6" y="500" width="38.8" height="14" rx="3" class="c-mask"/>
+          <text x="445" y="510" class="t-muted" font-size="8" text-anchor="middle">sha256</text>
         </g>
 
         <!-- Boundary labels (foreground masks keep routes out of titles) -->
-        <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="region" data-composition-frame-label="src/desk">
-          <rect data-graph-role="structural-frame-label-mask" x="14" y="400" width="53.199999999999996" height="16" rx="3" class="c-mask"/>
-          <text data-boundary-label="" x="18" y="413" class="t-cloud" font-size="9" font-weight="600">src/desk</text>
+        <g data-graph-role="structural-frame-label" data-composition-frame-id="0" data-composition-frame-kind="region" data-composition-frame-label="relevo-desk">
+          <rect data-graph-role="structural-frame-label-mask" x="454" y="280" width="69.4" height="16" rx="3" class="c-mask"/>
+          <text data-boundary-label="" x="458" y="293" class="t-cloud" font-size="9" font-weight="600">relevo-desk</text>
         </g>
 
         <!-- Legend -->
@@ -5491,8 +5418,9 @@
           <h3>Lo que funciona hoy</h3>
         </div>
         <ul>
-          <li>&bull; Store SQLite con leases, intake y hash</li>
-          <li>&bull; API HTTP y 6 tools MCP con la valla</li>
+          <li>&bull; Leases, envios, juez J1-J6 y adversario</li>
+          <li>&bull; Sesiones, lecturas, decisiones y disputas de personas</li>
+          <li>&bull; La web: entrar y el armazon</li>
         </ul>
       </div>
 
@@ -5502,8 +5430,8 @@
           <h3>Lo que aun no</h3>
         </div>
         <ul>
-          <li>&bull; Runner y checks: solo interfaces (RELE-11/12)</li>
-          <li>&bull; Sin desk_submit, juez ni despliegue</li>
+          <li>&bull; Adaptadores reales de forge y checks (RELE-22)</li>
+          <li>&bull; Runner del desk (RELE-31) y pantallas de colas</li>
         </ul>
       </div>
 
@@ -5514,7 +5442,7 @@
         </div>
         <ul>
           <li>&bull; El desk no llama a ningun modelo</li>
-          <li>&bull; No recibe ni enruta credenciales</li>
+          <li>&bull; No recibe ni enruta credenciales de modelos</li>
         </ul>
       </div>
     </div>

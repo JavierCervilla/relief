@@ -1,0 +1,87 @@
+/**
+ * The desk's shell (RELE-41): the sections, the language, who you are and
+ * the link with the desk, the command menu, and the section's screen.
+ */
+
+import type { ComponentChildren } from "preact";
+import { useCallback, useMemo, useState } from "preact/hooks";
+
+import { endSession, type Inbox, type Session } from "../api/client.js";
+import { useI18n } from "../i18n/context.js";
+import { QueueScreen } from "../screens/queue.js";
+import { shellCommands } from "./commands.js";
+import { useConnection } from "./connection.js";
+import { LangSwitch } from "./lang-switch.js";
+import { Brand } from "./logo.js";
+import { Nav } from "./nav.js";
+import { Palette } from "./palette.js";
+import { sectionOf, SECTIONS } from "./sections.js";
+import { SessionBox } from "./session.js";
+import { signOutOutcome } from "./sign-out.js";
+
+interface SidebarProps {
+  path: string;
+  inbox: Inbox | null;
+  foot: ComponentChildren;
+}
+
+function Sidebar({ path, inbox, foot }: SidebarProps) {
+  return (
+    <aside class="sidebar">
+      <Brand class="sidebar__brand" />
+      <Nav path={path} inbox={inbox} />
+      <div class="sidebar__spacer" />
+      <div class="sidebar__foot">{foot}</div>
+    </aside>
+  );
+}
+
+interface Props {
+  path: string;
+  session: Session;
+  /** Called only once the desk confirmed the session is gone. */
+  onSignedOut: () => void;
+  /** The desk answered 401: the session ended on its own. */
+  onExpired: () => void;
+}
+
+type Leave = Pick<Props, "onSignedOut" | "onExpired">;
+
+function useShell({ onSignedOut, onExpired }: Leave) {
+  const i18n = useI18n();
+  const conn = useConnection(onExpired);
+  const [failed, setFailed] = useState(false);
+  const signOut = useCallback(() => {
+    setFailed(false);
+    void endSession(fetch).then((result) => {
+      if (signOutOutcome(result) === "out") onSignedOut();
+      else setFailed(true);
+    });
+  }, [onSignedOut]);
+  const commands = useMemo(() => shellCommands(i18n, signOut), [i18n, signOut]);
+  return { conn, signOut, commands, failed };
+}
+
+export function Shell({ path, session, ...leave }: Props) {
+  const { t } = useI18n();
+  const { conn, signOut, commands, failed } = useShell(leave);
+  const section = sectionOf(path) ?? (SECTIONS[0] as (typeof SECTIONS)[0]);
+  const foot = (
+    <>
+      <Palette commands={commands} />
+      <LangSwitch />
+      <SessionBox session={session} conn={conn.state} onSignOut={signOut} />
+      {failed && <p class="session__error" role="alert">
+        {t("session.signOutFailed")}
+      </p>}
+    </>
+  );
+  return (
+    <div class="shell">
+      <Sidebar path={section.path} inbox={conn.inbox} foot={foot} />
+      <main class="main">
+        <QueueScreen section={section} inbox={conn.inbox} />
+      </main>
+    </div>
+  );
+}

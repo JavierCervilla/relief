@@ -415,6 +415,14 @@ export const ErrorResponseSchema = z
 /** A person's session (RELE-38): the handle the desk's people list gives them, and when it ends. */
 export const SessionResponseSchema = z.object({ handle: HandleSchema, expires_at: Timestamp }).strict();
 
+/**
+ * Where the web signs a person in (RELE-41): the issuer it sends the browser to, its own public client
+ * id at that issuer (PKCE, no secret), and the resource its access token must name.
+ */
+export const LoginClientResponseSchema = z
+  .object({ issuer: z.url(), client_id: z.string().min(1).max(256), resource: z.url() })
+  .strict();
+
 /** The HTTP status each error code travels with (design §3). */
 export const ERROR_STATUS = {
   bad_request: 400,

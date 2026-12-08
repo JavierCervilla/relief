@@ -24,6 +24,15 @@ export interface Login {
   people: ReadonlyMap<string, string>;
   /** The only `Origin` a cookie-authenticated write (and a login that sends one) may carry. */
   webOrigin: string;
+  /** The web's public OAuth client (RELE-41); without it `GET /desk/v1/login` answers 404. */
+  client?: LoginClient;
+}
+
+/** What the web needs to start a login: the issuer, its public client id there, and the resource. */
+export interface LoginClient {
+  issuer: string;
+  clientId: string;
+  resource: string;
 }
 
 export interface HandlerContext {
@@ -67,4 +76,10 @@ export interface LoginRoute {
   exchange(login: Login, accessToken: string, limit: (sub: string) => number | null): Promise<Reply>;
 }
 
-export type Route = TokenRoute | LoginRoute;
+/** `GET /desk/v1/login` (RELE-41): public, no caller at all; it reads only the desk's configuration. */
+export interface PublicRoute {
+  scopes: readonly ["public"];
+  serve(client: LoginClient): Reply;
+}
+
+export type Route = TokenRoute | LoginRoute | PublicRoute;

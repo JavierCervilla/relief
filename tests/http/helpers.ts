@@ -11,6 +11,7 @@ import { loadJoin } from "../../src/http/join.js";
 import { deskLimiters, RATE_INTERVAL_MS } from "../../src/http/rate-limit.js";
 import type { Join, Login } from "../../src/http/route-types.js";
 import { createDeskHttpServer } from "../../src/http/server.js";
+import type { WebAssets } from "../../src/http/web.js";
 import { Clock } from "../desk/store/helpers.js";
 
 export const JOIN = loadJoin("JOIN.md");
@@ -52,12 +53,20 @@ export class DeskHttp {
   /**
    * The JOIN.md the server serves; a test may change it in place to make a client's copy outdated.
    * Without `judge`, the desk has none and `submit` answers 503. `login` builds the person login
-   * (RELE-38) on this desk's rate clock; without it the session routes answer 404.
+   * (RELE-38) on this desk's rate clock; without it the session routes answer 404. `web` serves a built
+   * web (RELE-41); without it the desk answers only its API.
    */
-  constructor(store?: DeskStore, readonly join: Join = { ...JOIN }, judge?: JudgeDeps, login?: (desk: DeskHttp) => Login) {
+  constructor(
+    store?: DeskStore,
+    readonly join: Join = { ...JOIN },
+    judge?: JudgeDeps,
+    login?: (desk: DeskHttp) => Login,
+    web?: WebAssets,
+  ) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
     const base = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms), limiters: this.limiters };
-    const deps = login === undefined ? base : { ...base, login: login(this) };
+    const withWeb = web === undefined ? base : { ...base, web };
+    const deps = login === undefined ? withWeb : { ...withWeb, login: login(this) };
     this.server = createDeskHttpServer(judge === undefined ? deps : { ...deps, judge });
   }
 
