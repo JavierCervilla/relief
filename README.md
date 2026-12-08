@@ -409,16 +409,20 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
 con datos de prueba (skill `living-canvas` de AgenticFramework): «Sign in» en cada estado (inicio, sin
 login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
-not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger y el error al
-salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación. El menú ⌘K abierto no está:
-es un `<dialog>` modal, y el lienzo no sabe pintar la capa superior del navegador.
+not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto y
+el error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
 
 - `.living-canvas/screens.mjs` declara esas pantallas. Al cargarse arranca `scripts/demo-desk.mjs` (con el
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son
   `page.route`, como en los recorridos de navegador. Nunca datos reales.
-- `.living-canvas/config.json` dice qué ficheros pintan la web (`web/src/**`, `web/index.html`,
-  `web/package.json` con las fuentes, `web/vite.config.ts`, la mesa de ejemplo y `screens.mjs`, sin tests) y
-  la dirección del lienzo; `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo.
+- `.living-canvas/config.json` dice qué ficheros hacen la web (sin tests) y la dirección del lienzo: los de
+  `web/` que la construyen (`src/**`, `index.html`, `package.json` con las fuentes, `package-lock.json`,
+  `tsconfig.json`, `vite.config.ts`), `src/desk/**` y `src/http/**` (la web importa los esquemas zod del
+  desk, y la mesa de ejemplo corre el desk que sirve la web y le contesta), el `package.json` y el
+  `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.
+  `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo, y
+  `tests/docs/living-canvas.coverage.test.ts` recorre los imports desde `web/src` y la mesa de ejemplo y
+  falla si alguno queda fuera.
 - El gate «Living canvas» (`.github/workflows/living-canvas.yml`, en cada PR y en `main`) corre
   `node .living-canvas/lock.mjs check`, sin dependencias ni red, y se pone rojo cuando esos ficheros
   cambiaron desde el último sello: un PR que cambia lo que se ve regenera el lienzo y su `lock.json` en el

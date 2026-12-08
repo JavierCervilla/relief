@@ -10,11 +10,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Lienzo vivo** (skill `living-canvas`): todas las pantallas de la web en un lienzo de Design generado
   desde la web en marcha con la mesa de ejemplo, nunca con datos reales. «Sign in» en sus siete estados
   (inicio, sin login web, sin conexión con «Try again», sesión caducada, «Check your email», entrando, «You're
-  not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger y error al salir),
-  en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación: 28 pantallas. El menú ⌘K abierto no
-  está: es un `<dialog>` modal y el lienzo no sabe pintar esa capa (queda apuntado).
+  not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, menú ⌘K abierto,
+  error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación: 32 pantallas.
 - **`.living-canvas/`**: `screens.mjs` (arranca y para `scripts/demo-desk.mjs` solo), `config.json` con los
-  ficheros que pintan la web, y `lock.mjs`, el gate vendorizado.
+  ficheros que hacen la web (también `src/desk/**`, `src/http/**` y los `package-lock.json`, porque la web
+  importa los esquemas del desk), y `lock.mjs`, el gate vendorizado. Un test recorre los imports desde
+  `web/src` y la mesa de ejemplo y falla si un fichero alcanzado queda fuera de `ui`.
 - **Gate «Living canvas»** en CI (`.github/workflows/living-canvas.yml`, en cada PR y en `main`): rojo
   cuando la web cambió y el lienzo no se regeneró en el mismo PR.
 

@@ -173,9 +173,13 @@ function shellScreen(id, path, title, lang, { width = 1440, setup, ready } = {})
   };
 }
 
-// The Cmd/Ctrl-K palette is not on the canvas: it is a modal <dialog> in the browser's
-// top layer, and a board cannot draw the top layer (verify showed it out of place and
-// without its backdrop). Follow-up in RELE-49 and the living-canvas skill.
+// The open palette keeps its field focused; a board cannot show focus (the skill's verify counts
+// it as a difference), so the field is blurred once open: the board lacks only its focus line.
+const openPalette = async (page) => {
+  await page.keyboard.press("Control+K");
+  await page.locator("dialog.palette[open]").waitFor();
+  await page.locator(".palette__input").blur();
+};
 
 const signOutRefused = (lang) => async (page) => {
   await page.getByRole("button", { name: TEXT[lang].signOut, exact: true }).click();
@@ -186,6 +190,7 @@ function forLang(lang) {
   return [
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
     ...Object.entries(SECTIONS).map(([id, s]) => shellScreen(id, s.path, s.title, lang)),
+    shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { ready: openPalette }),
     shellScreen("Salir-error", "/inbox", "Error al cerrar sesión", lang, {
       setup: (page) => page.route("**/desk/v1/session", SIGN_OUT_REFUSED),
       ready: signOutRefused(lang),
@@ -197,6 +202,7 @@ function phoneFor(lang) {
   return [
     signInScreen("start", lang, 390),
     shellScreen("Inbox", "/inbox", "Inbox, con contadores", lang, { width: 390 }),
+    shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { width: 390, ready: openPalette }),
   ];
 }
 

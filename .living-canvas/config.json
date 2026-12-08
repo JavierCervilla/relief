@@ -4,9 +4,16 @@
     "web/index.html",
     "web/src/**",
     "web/package.json",
+    "web/package-lock.json",
+    "web/tsconfig.json",
     "web/vite.config.ts",
+    "package.json",
+    "package-lock.json",
+    "src/desk/**",
+    "src/http/**",
     ".living-canvas/screens.mjs",
-    "scripts/demo-desk.mjs"
+    "scripts/demo-desk.mjs",
+    "docs/contracts/examples/Unit.approved.json"
   ],
   "exclude": [
     "**/*.test.*",
