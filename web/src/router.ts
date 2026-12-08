@@ -28,6 +28,16 @@ export function usePath(): string {
   return path;
 }
 
+/**
+ * Whether the web should handle a click on one of its links itself: only a
+ * plain left click. A modified or middle click opens a tab, as a link does.
+ */
+export function plainClick(e: Pick<MouseEvent,
+  "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): boolean {
+  const modified = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
+  return e.button === 0 && !modified;
+}
+
 /** A path of this web to return to, never another origin. */
 export function safeNext(raw: string | null): string {
   const local = raw !== null && raw.startsWith("/") && !raw.startsWith("//");

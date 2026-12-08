@@ -130,6 +130,27 @@ describe("the web on the desk's origin", () => {
     expect(head.status).toBe(200);
   });
 
+  it("a refusal of a web path carries the same CSP and headers as a page", async () => {
+    desk = await start();
+    const pinned = (head: string) => {
+      const lower = head.toLowerCase();
+      expect(lower).toContain(`content-security-policy: ${webCsp(ISSUER).toLowerCase()}`);
+      expect(lower).toContain("x-content-type-options: nosniff");
+      expect(lower).toContain("referrer-policy: no-referrer");
+    };
+    const cases: [string, number][] = [
+      ["GET /assets/nope.js", 404],
+      ["GET /.env", 404],
+      ["POST /inbox", 404],
+      ["GET /%E0%A4%A", 400],
+    ];
+    for (const [line, status] of cases) {
+      const answer = await rawRequest(running().port, `${line} HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n`);
+      expect({ line, status: answer.status }).toEqual({ line, status });
+      pinned(answer.head);
+    }
+  });
+
   it("every /desk/ path is still the API's", async () => {
     desk = await start();
     const answer = await get("/desk/v1/nope");

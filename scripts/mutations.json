@@ -5869,7 +5869,7 @@
     "id": "WEB4",
     "what": "RELE-41 — the web answers POST",
     "file": "src/http/web.ts",
-    "from": "if (request.method !== \"GET\" && request.method !== \"HEAD\") return send(res, absent);",
+    "from": "if (request.method !== \"GET\" && request.method !== \"HEAD\") return absent;",
     "to": ""
   },
   {
@@ -5892,5 +5892,12 @@
     "file": "src/http/oauth/login-config.ts",
     "from": "?? setting(env.RELEVO_OAUTH_JWKS_URL) ?? clientId;",
     "to": "?? setting(env.RELEVO_OAUTH_JWKS_URL);"
+  },
+  {
+    "id": "WEB8",
+    "what": "RELE-41 r1 — a refusal on a web path goes out without the CSP, nosniff and Referrer-Policy",
+    "file": "src/http/web.ts",
+    "from": "send(res, { ...file, headers: { ...file.headers, ...pageHeaders(issuer) } })",
+    "to": "send(res, file)"
   }
 ]

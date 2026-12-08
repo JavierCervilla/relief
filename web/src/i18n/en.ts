@@ -33,6 +33,7 @@ export const en = {
   "conn.offline": "No connection to the desk",
   "palette.label": "Command menu",
   "palette.placeholder": "Type a command",
+  "palette.input": "Command",
   "palette.empty": "Nothing matches.",
   "palette.go": "Go to {name}",
   "palette.lang": "Switch to Spanish",

@@ -12,7 +12,7 @@ import type { ServerResponse } from "node:http";
 import { extname, resolve, sep } from "node:path";
 
 import { setting } from "./config.js";
-import { failure, send } from "./reply.js";
+import { failure, send, type JsonReply } from "./reply.js";
 
 /** Where the built web is (`web/dist` by default). */
 export interface WebAssets {
@@ -65,29 +65,38 @@ async function isFile(file: string): Promise<boolean> {
   return stat(file).then((s) => s.isFile(), () => false);
 }
 
-/** Answers a web path; `issuer` feeds the CSP. */
-export async function serveWeb(res: ServerResponse, request: { method: string; pathname: string }, web: WebAssets, issuer: string | null) {
+/** The headers of every answer on a web path, a page or a refusal: `issuer` feeds the CSP. */
+function pageHeaders(issuer: string | null): Record<string, string> {
+  return { "Content-Security-Policy": webCsp(issuer), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+}
+
+/** The file to answer `request` with, or the refusal. */
+async function locate(request: { method: string; pathname: string }, web: WebAssets): Promise<string | JsonReply> {
   const absent = failure("not_found", "no such file");
-  if (request.method !== "GET" && request.method !== "HEAD") return send(res, absent);
+  if (request.method !== "GET" && request.method !== "HEAD") return absent;
   let decoded: string;
   try {
     decoded = decodeURIComponent(request.pathname);
   } catch {
-    return send(res, failure("bad_request", "malformed request target"));
+    return failure("bad_request", "malformed request target");
   }
   const named = inside(web.dir, decoded);
-  if (named === null) return send(res, absent);
+  if (named === null) return absent;
   const found = await isFile(named);
-  if (!found && extname(named) !== "") return send(res, absent);
-  const file = found ? named : resolve(web.dir, "index.html");
+  if (!found && extname(named) !== "") return absent;
+  return found ? named : resolve(web.dir, "index.html");
+}
+
+/** Answers a web path; `issuer` feeds the CSP, which every answer carries, refusals included. */
+export async function serveWeb(res: ServerResponse, request: { method: string; pathname: string }, web: WebAssets, issuer: string | null) {
+  const file = await locate(request, web);
+  if (typeof file !== "string") return send(res, { ...file, headers: { ...file.headers, ...pageHeaders(issuer) } });
   const body = await readFile(file);
   res.writeHead(200, {
     "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
     "Content-Length": body.length,
     "Cache-Control": file.includes(`${sep}assets${sep}`) ? IMMUTABLE : "no-cache",
-    "Content-Security-Policy": webCsp(issuer),
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    ...pageHeaders(issuer),
   });
   res.end(request.method === "HEAD" ? undefined : body);
 }

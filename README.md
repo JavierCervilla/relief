@@ -182,7 +182,9 @@ cliente de lectura ────────────┘             └──
   los checks (interfaces sin implementación real, ver arriba).
 
 El diagrama de [`docs/diagrams/relevo.architecture.html`](docs/diagrams/relevo.architecture.html) (su
-fuente, en el `.json` de al lado) es anterior al juez y al adversario: no los dibuja. El diseño completo
+fuente, en el `.json` de al lado) dibuja el desk de hoy: la persona con la web servida en el mismo origen y
+el login PKCE contra WorkOS AuthKit, el agente por `relevo-mcp`, el adversario, el store y el juez J1–J6
+con sus puertos. El diseño completo
 vive en el vault del framework, en `trayectorias/RELE-4/artifacts/design_desk.md`.
 
 ## Uso
@@ -373,7 +375,8 @@ node scripts/demo-desk.mjs       # mesa de ejemplo con la web en http://localhos
   Solo `GET` y `HEAD`. Un fichero que existe se sirve con su tipo (los de `assets/` llevan su hash en el
   nombre y se cachean para siempre); una ruta sin extensión recibe `index.html`, para que un enlace a una
   sección abra; nada fuera del directorio ni ningún fichero que empiece por punto.
-- Toda respuesta de la web lleva una CSP sin scripts ni estilos en línea: `default-src 'self'`,
+- Toda respuesta de la web, también sus `404` y `400`, lleva `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer` y una CSP sin scripts ni estilos en línea: `default-src 'self'`,
   `script-src 'self'`, `style-src 'self'`, `font-src 'self'`, `connect-src 'self'` más el origen del
   emisor (la web cambia allí el código por el token), `frame-ancestors 'none'`, `base-uri 'none'`.
   Las fuentes (Instrument Sans y Martian Mono) van dentro de la web, sin CDN.

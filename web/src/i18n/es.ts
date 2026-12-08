@@ -35,6 +35,7 @@ export const es: Readonly<Record<MessageKey, string>> = {
   "conn.offline": "Sin conexión con la mesa",
   "palette.label": "Menú de órdenes",
   "palette.placeholder": "Escribe una orden",
+  "palette.input": "Orden",
   "palette.empty": "Nada coincide.",
   "palette.go": "Ir a {name}",
   "palette.lang": "Cambiar a inglés",

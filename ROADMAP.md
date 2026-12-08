@@ -146,9 +146,10 @@ tokens de `desk-token`.
 - [x] **RELE-41 · Esqueleto de `web/` y armazón**: Vite + Preact + TypeScript con tokens y fuentes
       autoalojadas, «Sign in» con PKCE S256 contra el emisor y sus cuatro estados, armazón (secciones con
       contadores, sesión, conexión, menú ⌘K), EN/ES, cliente con los esquemas del desk,
-      `GET /desk/v1/login`, el desk sirve la web con CSP estricta y `scripts/demo-desk.mjs`
+      `GET /desk/v1/login`, el desk sirve la web con CSP estricta, `scripts/demo-desk.mjs` y el diagrama
+      de arquitectura al día
 - [ ] Seguimiento de RELE-41: el lienzo vivo de la web (B2), las pantallas de colas, revisión, disputas y
-      registro (B3–B7) y el selector de tema; el diagrama de arquitectura aún no dibuja la web
+      registro (B3–B7) y el selector de tema
 - [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*
 
 ## Histórico (voluntariado, RELE-1..3)

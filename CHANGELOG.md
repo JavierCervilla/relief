@@ -23,10 +23,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **`GET /desk/v1/login`** (`public`, sin token): `{issuer, client_id, resource}`, con la nueva variable
   `RELEVO_OAUTH_CLIENT_ID`; `404` sin ella o sin login.
 - **`relevo-desk` sirve la web** en las rutas fuera de `/desk/` (`RELEVO_WEB_DIR`, o `web/dist` si está
-  construida), con CSP sin scripts ni estilos en línea, `index.html` para las rutas de la web y nada
+  construida), con CSP sin scripts ni estilos en línea en toda respuesta (también en sus `404` y
+  `400`), `index.html` para las rutas de la web y nada
   fuera de su directorio. Sin web, esas rutas responden `404` como antes.
 - **Gates de la web desde el primer commit**: ESLint con el preset anti-slop y los límites Clean Code,
   `dangerouslySetInnerHTML` prohibido, el linter anti-slop de UI, sus tests y su build en el job «Gate» de CI.
+- **Diagrama de arquitectura al día** (`docs/diagrams/relevo.architecture.{json,html}`): la web, el login
+  con AuthKit, el agente, el adversario, el store y el juez.
 - **`scripts/demo-desk.mjs`**: mesa de ejemplo con unidades en cada cola y un emisor de mentira para ver
   todos los estados de «Sign in».
 

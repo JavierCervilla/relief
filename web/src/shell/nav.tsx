@@ -1,6 +1,6 @@
 import type { Inbox } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
-import { navigate } from "../router.js";
+import { navigate, plainClick } from "../router.js";
 import { SECTIONS, type Section } from "./sections.js";
 
 interface ItemProps {
@@ -13,6 +13,7 @@ function NavItem({ section, current, inbox }: ItemProps) {
   const { t } = useI18n();
   const count = inbox === null ? null : section.count(inbox);
   const go = (event: MouseEvent) => {
+    if (!plainClick(event)) return;
     event.preventDefault();
     navigate(section.path);
   };

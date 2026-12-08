@@ -95,6 +95,7 @@ export function Palette(props: { commands: Command[] }) {
         <input
           class="palette__input"
           role="combobox"
+          aria-label={t("palette.input")}
           aria-expanded="true"
           aria-controls="palette-list"
           aria-activedescendant={current && `cmd-${current.id}`}
