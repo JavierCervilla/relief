@@ -368,7 +368,12 @@ npm --prefix web run build       # deja la web en web/dist
 npm --prefix web run lint        # ESLint (anti-slop + límites Clean Code) y el linter anti-slop de UI
 npm --prefix web test            # cliente, PKCE, login, i18n
 node scripts/demo-desk.mjs       # mesa de ejemplo con la web en http://localhost:8787
+npx playwright-core install chromium                        # una vez
+node --test tests/e2e/journeys/adversarial/*.spec.mjs       # recorridos de navegador (desk y web construidos)
 ```
+
+El job «Gate» de CI corre además los recorridos de navegador de la web (entrar, salir, sin conexión) con el
+`playwright-core` fijado en las dependencias de desarrollo y su Chromium.
 
 - `relevo-desk` sirve la web construida en todas las rutas fuera de `/desk/`: `RELEVO_WEB_DIR` si se da,
   si no `web/dist` del paquete cuando está construida; sin ella, esas rutas responden `404` como antes.

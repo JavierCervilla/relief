@@ -6,31 +6,21 @@
  * just signed in back to «Sign in».
  */
 
-import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 
 import { getSession, type Session } from "./api/client.js";
 import { CALLBACK_PATH } from "./auth/sign-in.js";
 import { navigate, signInPath, usePath } from "./router.js";
 import { SignIn } from "./screens/sign-in.js";
 import { Shell } from "./shell/shell.js";
+import { turnGuard } from "./turns.js";
 
 type Who = { kind: "asking" } | { kind: "none" } | { kind: "in"; s: Session };
 
-/**
- * `who`, where only the latest word counts: the boot's «no session», asked
- * before the sign-in set the cookie, may arrive after the desk confirmed
- * the new one, and must not undo it.
- */
+/** `who`, where only the latest word counts (see `turnGuard`). */
 function useLatestWho() {
   const [who, set] = useState<Who>({ kind: "asking" });
-  const turn = useRef(0);
-  const claim = useCallback(() => {
-    turn.current += 1;
-    const mine = turn.current;
-    return (next: Who) => {
-      if (mine === turn.current) set(next);
-    };
-  }, []);
+  const claim = useMemo(() => turnGuard(set), []);
   return { who, claim };
 }
 

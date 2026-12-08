@@ -3,9 +3,13 @@
  * web trades the code for the token and the token for the session, and that a session that expires
  * returns to «Sign in» and, once in, to the section where the person was.
  *
- * Needs the built desk and web and Playwright's library (no browser harness in this repo):
+ * Needs the built desk and web, and Chromium for the pinned playwright-core (a root devDependency).
+ * CI («Gate» job) runs them as:
  *   npm run build && npm --prefix web run build
- *   PLAYWRIGHT_CORE=/path/to/playwright-core/index.mjs node --test tests/e2e/journeys/adversarial/
+ *   npx playwright-core install --with-deps chromium
+ *   node --test tests/e2e/journeys/adversarial/*.spec.mjs
+ * With another playwright-core whose browser is already installed, point PLAYWRIGHT_CORE at its
+ * `index.mjs`. Node 22 does not take a directory here: list the files, or let the shell's glob do it.
  * Each `test` asserts a promise: H1 and H3 were open findings, fixed, and stay as permanent gates.
  */
 

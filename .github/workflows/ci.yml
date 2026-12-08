@@ -16,7 +16,9 @@ jobs:
   gate:
     name: Gate · typecheck + lint + tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15, not 10: the browser journeys install Chromium and its system
+    # libraries (about two minutes) on top of the gate.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -51,6 +53,14 @@ jobs:
         run: npm --prefix web test
       - name: Web · typecheck + build
         run: npm --prefix web run build
+      # The browser journeys of the web (RELE-41, qa-adversario): sign-in lands
+      # in the shell, sign-out reads the desk, offline is not «no login». They
+      # run the built desk and web above in Chromium, through the
+      # playwright-core pinned in the root's devDependencies.
+      - name: Web · Chromium for the browser journeys
+        run: npx playwright-core install --with-deps chromium
+      - name: Web · browser journeys (A3, A8, A9)
+        run: node --test tests/e2e/journeys/adversarial/*.spec.mjs
 
   mutations:
     name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/50)

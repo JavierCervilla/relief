@@ -32,6 +32,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   nueva, espera una vez un `429` del login, conserva la sección de un enlace abierto sin sesión, distingue
   «sin conexión» de «este desk no deja entrar», y «Sign out» solo saca a la persona cuando el desk revocó
   la sesión; si no, lo dice (inglés y español).
+- **Recorridos de navegador en CI**: el job «Gate» instala el Chromium del `playwright-core` fijado
+  (1.63.0) y corre `tests/e2e/journeys/adversarial/*.spec.mjs` sobre el desk y la web construidos.
 - **Servir la web, endurecido**: un enlace simbólico no sirve nada fuera del directorio y la caché de un
   año solo se aplica al `assets/` propio de la web.
 - **Diagrama de arquitectura al día** (`docs/diagrams/relevo.architecture.{json,html}`): la web, el login
