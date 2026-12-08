@@ -122,7 +122,7 @@
           "properties": {
             "checks": {
               "minItems": 1,
-              "maxItems": 60,
+              "maxItems": 80,
               "type": "array",
               "items": {
                 "type": "string",
@@ -686,7 +686,7 @@
                   "properties": {
                     "checks": {
                       "minItems": 1,
-                      "maxItems": 60,
+                      "maxItems": 80,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -1582,7 +1582,7 @@
           "const": "proposed"
         },
         "checks": {
-          "maxItems": 60,
+          "maxItems": 80,
           "type": "array",
           "items": {
             "type": "string",
@@ -2385,7 +2385,7 @@
           "properties": {
             "checks": {
               "minItems": 1,
-              "maxItems": 60,
+              "maxItems": 80,
               "type": "array",
               "items": {
                 "type": "string",
