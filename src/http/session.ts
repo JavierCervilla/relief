@@ -7,11 +7,11 @@
  * `Origin` and an `X-Relevo-Intent` header, which a cross-site form cannot set.
  */
 
-import { SessionResponseSchema } from "../desk/protocol.js";
+import { LoginClientResponseSchema, SessionResponseSchema } from "../desk/protocol.js";
 import { SESSION_TTL_MS } from "../desk/store/session-store.js";
 import { SESSION_COOKIE, single, type Caller, type DistinctHeaders } from "./auth.js";
 import { failure, json, type JsonReply, type Reply } from "./reply.js";
-import type { HandlerContext, Login } from "./route-types.js";
+import type { HandlerContext, Login, LoginClient } from "./route-types.js";
 
 const COOKIE_ATTRIBUTES = "Path=/; Secure; HttpOnly; SameSite=Strict";
 
@@ -74,4 +74,10 @@ export function csrfRefusal(method: string, headers: DistinctHeaders, who: Calle
  */
 export function loginOriginRefused(headers: DistinctHeaders, login: Login): boolean {
   return headers.origin !== undefined && single(headers, "origin") !== login.webOrigin;
+}
+
+/** `GET /desk/v1/login` (RELE-41): where the web sends a person to sign in. Nothing secret is in it. */
+export function loginClientHandler(client: LoginClient): Reply {
+  const body = { issuer: client.issuer, client_id: client.clientId, resource: client.resource };
+  return json(200, body, LoginClientResponseSchema);
 }

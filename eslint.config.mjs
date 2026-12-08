@@ -25,6 +25,9 @@ export default [
       "node_modules/**",
       "coverage/**",
       ".claude/**",
+      // The web has its own config (`web/eslint.config.mjs`), with the Clean
+      // Code limits and JSX; it is linted from there.
+      "web/**",
       "**/*.json",
     ],
   },

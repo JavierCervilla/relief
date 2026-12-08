@@ -143,8 +143,12 @@ tokens de `desk-token`.
       (`sustain`/`dismiss`) para una sesión de persona, con su decisión en la misma transacción, y la
       siguiente pasada de J6 emite el veredicto; el `claim` del adversario en la bandeja
 - [ ] RELE-46 · La pantalla del registro de decisiones, con lienzo antes del código
-- [ ] RELE-41 · La web: flujo OAuth del navegador (PKCE contra el emisor) y sus pantallas, con lienzo antes
-      del código
+- [x] **RELE-41 · Esqueleto de `web/` y armazón**: Vite + Preact + TypeScript con tokens y fuentes
+      autoalojadas, «Sign in» con PKCE S256 contra el emisor y sus cuatro estados, armazón (secciones con
+      contadores, sesión, conexión, menú ⌘K), EN/ES, cliente con los esquemas del desk,
+      `GET /desk/v1/login`, el desk sirve la web con CSP estricta y `scripts/demo-desk.mjs`
+- [ ] Seguimiento de RELE-41: el lienzo vivo de la web (B2), las pantallas de colas, revisión, disputas y
+      registro (B3–B7) y el selector de tema; el diagrama de arquitectura aún no dibuja la web
 - [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*
 
 ## Histórico (voluntariado, RELE-1..3)

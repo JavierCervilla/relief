@@ -16,6 +16,8 @@ export interface LoginConfig {
   jwksUrl: string;
   /** `sub` to the handle the person signs with, lower case. */
   people: ReadonlyMap<string, string>;
+  /** The web's public client id at the issuer (RELE-41); absent when the web does not sign people in. */
+  clientId?: string;
 }
 
 export type LoginResult = { ok: true; login: LoginConfig | null } | { ok: false; error: string };
@@ -25,7 +27,7 @@ type Setting = (raw: string | undefined) => string | undefined;
 
 const LOGIN_TOGETHER =
   "RELEVO_OAUTH_ISSUER, RELEVO_RESOURCE_URL and RELEVO_WEB_ORIGIN go together or not at all, " +
-  "and RELEVO_PEOPLE and RELEVO_OAUTH_JWKS_URL need them";
+  "and RELEVO_PEOPLE, RELEVO_OAUTH_JWKS_URL and RELEVO_OAUTH_CLIENT_ID need them";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -80,7 +82,8 @@ export function resolveLogin(env: Env, setting: Setting): LoginResult {
   const resource = setting(env.RELEVO_RESOURCE_URL);
   const webOrigin = setting(env.RELEVO_WEB_ORIGIN);
   const set = [issuer, resource, webOrigin].filter((v) => v !== undefined).length;
-  const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL);
+  const clientId = setting(env.RELEVO_OAUTH_CLIENT_ID)?.trim();
+  const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL) ?? clientId;
   if (set === 0 && extras === undefined) return { ok: true, login: null };
   if (issuer === undefined || resource === undefined || webOrigin === undefined) {
     return { ok: false, error: LOGIN_TOGETHER };
@@ -91,5 +94,6 @@ export function resolveLogin(env: Env, setting: Setting): LoginResult {
   // change it; move to a table with a CLI when a desk has more than a few people
   const people = parsePeople(setting(env.RELEVO_PEOPLE));
   if (typeof people === "string") return { ok: false, error: people };
-  return { ok: true, login: { issuer, resource, ...checked, people } };
+  const client = clientId === undefined ? {} : { clientId };
+  return { ok: true, login: { issuer, resource, ...checked, people, ...client } };
 }

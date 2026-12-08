@@ -4994,7 +4994,7 @@
     "id": "RL84",
     "what": "RELE-38 — RELEVO_PEOPLE or RELEVO_OAUTH_JWKS_URL alone is ignored instead of refused",
     "file": "src/http/oauth/login-config.ts",
-    "from": "const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL);",
+    "from": "const extras = setting(env.RELEVO_PEOPLE) ?? setting(env.RELEVO_OAUTH_JWKS_URL) ?? clientId;",
     "to": "const extras = undefined;"
   },
   {
@@ -5850,5 +5850,47 @@
     "file": "src/desk/judge/repro-reading.ts",
     "from": "text !== whole || output.length >= MAX_CASE_FAILURE_CHARS",
     "to": "text !== whole"
+  },
+  {
+    "id": "WEB2",
+    "what": "RELE-41 — a dotfile of the web's directory is served",
+    "file": "src/http/web.ts",
+    "from": "if (pathname.split(\"/\").some((segment) => segment.startsWith(\".\"))) return null;",
+    "to": ""
+  },
+  {
+    "id": "WEB3",
+    "what": "RELE-41 — the CSP allows inline scripts",
+    "file": "src/http/web.ts",
+    "from": "script-src 'self';",
+    "to": "script-src 'self' 'unsafe-inline';"
+  },
+  {
+    "id": "WEB4",
+    "what": "RELE-41 — the web answers POST",
+    "file": "src/http/web.ts",
+    "from": "if (request.method !== \"GET\" && request.method !== \"HEAD\") return send(res, absent);",
+    "to": ""
+  },
+  {
+    "id": "WEB5",
+    "what": "RELE-41 — GET /desk/v1/login exists without a public client",
+    "file": "src/http/server.ts",
+    "from": "return send(res, client === undefined ? absent : route.serve(client));",
+    "to": "return send(res, route.serve(client ?? { issuer: \"https://x.test\", clientId: \"c\", resource: \"https://x.test\" }));"
+  },
+  {
+    "id": "WEB6",
+    "what": "RELE-41 — a web path is served even under /desk/",
+    "file": "src/http/server.ts",
+    "from": "if (deps.web !== undefined && !url.pathname.startsWith(\"/desk/\")) {",
+    "to": "if (deps.web !== undefined) {"
+  },
+  {
+    "id": "WEB7",
+    "what": "RELE-41 — RELEVO_OAUTH_CLIENT_ID alone starts a desk with no login",
+    "file": "src/http/oauth/login-config.ts",
+    "from": "?? setting(env.RELEVO_OAUTH_JWKS_URL) ?? clientId;",
+    "to": "?? setting(env.RELEVO_OAUTH_JWKS_URL);"
   }
 ]

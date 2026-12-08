@@ -1,0 +1,35 @@
+/**
+ * The web's routes are plain paths on the desk's origin; the desk answers
+ * each with the index, so a shared link opens where it points.
+ */
+
+import { useEffect, useState } from "preact/hooks";
+
+const CHANGE = "relevo:navigate";
+
+export function navigate(path: string, replace = false): void {
+  if (replace) history.replaceState(null, "", path);
+  else history.pushState(null, "", path);
+  window.dispatchEvent(new Event(CHANGE));
+}
+
+/** The current path, kept in sync with the history. */
+export function usePath(): string {
+  const [path, setPath] = useState(location.pathname);
+  useEffect(() => {
+    const sync = () => setPath(location.pathname);
+    window.addEventListener("popstate", sync);
+    window.addEventListener(CHANGE, sync);
+    return () => {
+      window.removeEventListener("popstate", sync);
+      window.removeEventListener(CHANGE, sync);
+    };
+  }, []);
+  return path;
+}
+
+/** A path of this web to return to, never another origin. */
+export function safeNext(raw: string | null): string {
+  const local = raw !== null && raw.startsWith("/") && !raw.startsWith("//");
+  return local && !raw.includes("\\") ? raw : "/inbox";
+}

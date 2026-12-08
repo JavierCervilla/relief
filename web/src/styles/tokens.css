@@ -1,0 +1,80 @@
+/*
+ * Design tokens of the brief (RELE-37 §7-§10): a warm paper in light, a
+ * cool graphite in dark. Ink (cobalt, and red to reject) is a person's;
+ * the desk's verdicts use the status colors and never ink.
+ */
+:root {
+  color-scheme: light dark;
+  --color-bg: oklch(0.975 0.006 85);
+  --color-surface: oklch(0.995 0.003 85);
+  --color-raised: oklch(1 0 0);
+  --color-line: oklch(0.9 0.006 85);
+  --color-line-strong: oklch(0.8 0.008 85);
+  --color-fg: oklch(0.22 0.012 265);
+  --color-fg-muted: oklch(0.46 0.012 265);
+  --color-fg-subtle: oklch(0.53 0.01 265);
+  --color-ink: oklch(0.48 0.2 262);
+  --color-ink-strong: oklch(0.4 0.19 262);
+  --color-ink-wash: oklch(0.94 0.025 262);
+  --color-on-ink: oklch(1 0 0);
+  --color-ink-red: oklch(0.5 0.2 18);
+  --color-ink-red-wash: oklch(0.95 0.025 18);
+  --color-pass: oklch(0.52 0.13 150);
+  --color-fail: oklch(0.52 0.16 42);
+  --color-pending: oklch(0.55 0.12 70);
+  --color-fault: oklch(0.52 0.03 250);
+  --color-dispute: oklch(0.52 0.17 330);
+  --elev-1: 0 1px 2px oklch(0.2 0.01 265 / 0.06);
+  --elev-2: 0 1px 2px oklch(0.2 0.01 265 / 0.06),
+    0 8px 24px oklch(0.2 0.01 265 / 0.1);
+  --elev-3: 0 2px 4px oklch(0.2 0.01 265 / 0.08),
+    0 24px 64px oklch(0.2 0.01 265 / 0.16);
+
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, sans-serif;
+  --font-mono: "Martian Mono Variable", ui-monospace, monospace;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --motion-press: 100ms ease-out;
+  --motion-fade: 160ms ease-out;
+  --motion-state: 240ms cubic-bezier(0.2, 0, 0, 1);
+  --sidebar: 232px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: oklch(0.165 0.01 265);
+    --color-surface: oklch(0.205 0.011 265);
+    --color-raised: oklch(0.245 0.012 265);
+    --color-line: oklch(0.3 0.012 265);
+    --color-line-strong: oklch(0.4 0.012 265);
+    --color-fg: oklch(0.95 0.006 85);
+    --color-fg-muted: oklch(0.74 0.01 265);
+    --color-fg-subtle: oklch(0.62 0.01 265);
+    --color-ink: oklch(0.72 0.13 262);
+    --color-ink-strong: oklch(0.82 0.08 262);
+    --color-ink-wash: oklch(0.28 0.06 262);
+    --color-on-ink: oklch(0.165 0.01 265);
+    --color-ink-red: oklch(0.72 0.15 18);
+    --color-ink-red-wash: oklch(0.28 0.06 18);
+    --color-pass: oklch(0.76 0.15 150);
+    --color-fail: oklch(0.74 0.15 48);
+    --color-pending: oklch(0.82 0.14 80);
+    --color-fault: oklch(0.7 0.03 250);
+    --color-dispute: oklch(0.74 0.15 330);
+    --elev-1: inset 0 1px 0 oklch(1 0 0 / 0.06);
+    --elev-2: inset 0 1px 0 oklch(1 0 0 / 0.08), 0 8px 24px oklch(0 0 0 / 0.4);
+    --elev-3: inset 0 1px 0 oklch(1 0 0 / 0.08),
+      0 24px 64px oklch(0 0 0 / 0.55);
+  }
+}

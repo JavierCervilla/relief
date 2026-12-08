@@ -1,6 +1,6 @@
 /**
  * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39, RELE-40,
- * RELE-30) and who may
+ * RELE-30, RELE-41) and who may
  * call each.
  * `POST /units` (needs a real runner) comes later.
  */
@@ -28,7 +28,7 @@ import { inboxHandler, unitsHandler, unitSubmissionsHandler } from "./readings-h
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
-import { endSessionHandler, exchange, sessionHandler } from "./session.js";
+import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
@@ -89,6 +89,7 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/inbox", { scopes: READERS, body: null, agentHeaders: false, run: inboxHandler }],
   ["GET /desk/v1/repros", { scopes: READERS, body: null, agentHeaders: false, run: reprosHandler }],
   ["POST /desk/v1/session", { scopes: ["person"], exchange }],
+  ["GET /desk/v1/login", { scopes: ["public"], serve: loginClientHandler }],
   ["GET /desk/v1/session", session(sessionHandler)],
   ["DELETE /desk/v1/session", session(endSessionHandler)],
 ]);

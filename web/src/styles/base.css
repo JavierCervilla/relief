@@ -1,0 +1,185 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-fg-subtle);
+}
+
+.title-l {
+  font-size: 1.75rem;
+  line-height: 1.15;
+  font-weight: 600;
+  font-stretch: 86%;
+  letter-spacing: -0.02em;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 var(--space-4);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 1px solid var(--color-fg-subtle);
+  background: var(--color-raised);
+}
+
+/* Press feedback only for those who did not ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .btn {
+    transition: transform var(--motion-press), background var(--motion-fade);
+  }
+
+  .btn:active {
+    transform: scale(0.97);
+  }
+}
+
+.btn--primary {
+  background: var(--color-fg);
+  border-color: var(--color-fg);
+  color: var(--color-bg);
+}
+
+.btn--full {
+  width: 100%;
+}
+
+.btn--quiet {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-fg-muted);
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.btn[disabled] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 22px;
+}
+
+.logo span {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--color-fg);
+}
+
+.logo .logo__ink {
+  background: var(--color-ink);
+}
+
+.wordmark {
+  font-size: 1.3rem;
+  font-weight: 640;
+  font-stretch: 78%;
+  letter-spacing: -0.035em;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The mark: five ticks of a fingerprint, the fourth in ink. */
+.logo span:nth-child(1) { height: 12px; }
+.logo span:nth-child(2) { height: 18px; }
+.logo span:nth-child(3) { height: 10px; }
+.logo span:nth-child(4) { height: 20px; }
+.logo span:nth-child(5) { height: 14px; }
+
+/* A person's mark: round, in ink. The desk's tags are square and mono. */
+.human-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
+}
+
+.machine-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: 1px solid currentcolor;
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.machine-tag::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: currentcolor;
+}

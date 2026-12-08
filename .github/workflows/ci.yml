@@ -40,6 +40,17 @@ jobs:
         run: node scripts/smoke.mjs
       - name: Smoke of the desk HTTP API and desk-token (built)
         run: node scripts/smoke-desk.mjs
+      # The web (RELE-41) shares this job: it imports the desk's zod schemas and
+      # runs on the root's eslint, typescript and vitest, so it needs the root's
+      # `npm ci` above. Its own dependencies are only vite and preact.
+      - name: Web · install
+        run: npm --prefix web ci
+      - name: Web · lint (anti-slop + Clean Code limits, and the UI anti-slop linter)
+        run: npm --prefix web run lint
+      - name: Web · tests
+        run: npm --prefix web test
+      - name: Web · typecheck + build
+        run: npm --prefix web run build
 
   mutations:
     name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/50)
