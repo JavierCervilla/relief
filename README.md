@@ -414,7 +414,7 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 #### El lienzo vivo
 
 Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
-con datos de prueba (skill `living-canvas` de AgenticFramework): «Sign in» en cada estado (inicio, el
+con datos de prueba (skill `living-canvas` de AgenticFramework): la página pública, «Sign in» en cada estado (inicio, el
 acceso que no terminó, sin login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
 not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto,
 sin conexión con el desk (reintentando y sin conexión) y el error al
@@ -424,7 +424,7 @@ salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetaci
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son
   `page.route`, como en los recorridos de navegador. Nunca datos reales.
 - `.living-canvas/config.json` dice qué ficheros hacen la web (sin tests) y la dirección del lienzo: los de
-  `web/` que la construyen (`src/**`, `index.html`, `package.json` con las fuentes, `package-lock.json`,
+  `web/` que la construyen (`src/**`, `index.html`, `home.html`, `home.es.html`, `package.json` con las fuentes, `package-lock.json`,
   `tsconfig.json`, `vite.config.ts`), `src/desk/**` y `src/http/**` (la web importa los esquemas zod del
   desk, y la mesa de ejemplo corre el desk que sirve la web y le contesta), el `package.json` y el
   `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.

@@ -11,6 +11,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   al merge, lo que nunca hace, qué se hace público al intentar una unidad, por qué todavía no se puede traer
   un repo, y la lista de «Qué no hay todavía». Es HTML estático sin ningún script: se lee entera sin
   JavaScript, con la misma CSP estricta que el resto de la web.
+- **Lienzo vivo**: la página pública entra en el lienzo, en inglés y en español, a 1440 px y a 390 px (42
+  pantallas en total).
 - **La lista de «Qué no hay todavía» de la página no se separa del README**: un test falla si una entrada
   del README falta en alguna de las dos páginas, o si una página nombra una que el README ya no tiene.
 
