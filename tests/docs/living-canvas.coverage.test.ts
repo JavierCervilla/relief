@@ -105,9 +105,9 @@ describe("the living canvas has a board for every state the web can paint", () =
     expect(kinds.filter((kind) => !keys.has(camel(kind)))).toEqual([]);
   });
 
-  // `offline` needs two missed reads 30 s apart; RELE-49 tracks its board.
-  const CONN_WITHOUT_BOARD = new Set(["online", "offline"]);
-  it("every ConnState but online and offline has a shell board that waits for it", () => {
+  // `online` is every other shell board, which waits for the counters instead of the dot.
+  const CONN_WITHOUT_BOARD = new Set(["online"]);
+  it("every ConnState but online has a shell board that waits for it", () => {
     const conn = readFileSync(join(ROOT, "web/src/shell/connection.ts"), "utf8");
     const states = (conn.match(/export type ConnState = ([^;]+);/)?.[1] ?? "").match(/"([a-z]+)"/g)?.map((s) => s.slice(1, -1)) ?? [];
     expect(states).toContain("retrying");

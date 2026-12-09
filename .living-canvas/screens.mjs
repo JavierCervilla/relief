@@ -52,7 +52,14 @@ async function useLang(page, lang) {
   await page.addInitScript((l) => localStorage.setItem("relevo.lang", l), lang);
 }
 
+// Every shell board signs in as the one sample person, and the desk gives a person a burst of 30 requests,
+// then one a second (SESSION_BURST, src/http/rate-limit.ts). A shell board spends about two (session and
+// inbox), so opening them back to back drained the burst and what opened the shell next got a 429 (RELE-42
+// round 4, H9). A fixed pause before each one lets the real bucket refill, whatever the machine's speed.
+const SHELL_PAUSE_MS = 1000;
+
 async function signedIn(page, context, lang) {
+  await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));
   await useLang(page, lang);
   await context.addCookies([
     { name: "__Host-relevo_session", value: SESSION, url: "https://localhost", secure: true, httpOnly: true, sameSite: "Lax" },
@@ -201,6 +208,16 @@ function forLang(lang) {
     shellScreen("Sin-conexion", "/inbox", "Sin conexión con el desk (reintentando)", lang, {
       setup: (page) => page.route("**/desk/v1/inbox", (route) => route.abort("internetdisconnected")),
       ready: (page) => page.locator('.conn-dot[data-state="retrying"]').waitFor(),
+      counts: false,
+    }),
+    shellScreen("Sin-conexion-total", "/inbox", "Sin conexión con el desk (sin conexión)", lang, {
+      setup: (page) => page.route("**/desk/v1/inbox", (route) => route.abort("internetdisconnected")),
+      // A second missed read is offline; the tab coming back reads again at once (web/src/shell/connection.ts).
+      ready: async (page) => {
+        await page.locator('.conn-dot[data-state="retrying"]').waitFor();
+        await page.evaluate(() => globalThis.document.dispatchEvent(new Event("visibilitychange")));
+        await page.locator('.conn-dot[data-state="offline"]').waitFor();
+      },
       counts: false,
     }),
     shellScreen("Salir-error", "/inbox", "Error al cerrar sesión", lang, {
