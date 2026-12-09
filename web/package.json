@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint . --max-warnings 0 && bash ../.claude/skills/frontend-anti-slop/scripts/audit-anti-slop.sh src",
+    "lint": "eslint . --max-warnings 0 && bash ../.claude/skills/frontend-anti-slop/scripts/audit-anti-slop.sh src && bash ../.claude/skills/frontend-anti-slop/scripts/audit-anti-slop.sh pages",
     "test": "vitest run"
   },
   "dependencies": {

@@ -377,15 +377,18 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 - `relevo-desk` sirve la web construida en todas las rutas fuera de `/desk/`: `RELEVO_WEB_DIR` si se da,
   si no `web/dist` del paquete cuando está construida; sin ella, esas rutas responden `404` como antes.
   Solo `GET` y `HEAD`. Un fichero que existe se sirve con su tipo (los de `assets/` llevan su hash en el
-  nombre y se cachean para siempre); `/` y `/es` reciben la página pública (`home.html` y `home.es.html`)
+  nombre y se cachean para siempre); `/` y `/es` (también `/es/`) reciben la página pública (`pages/home.html` y `pages/home.es.html`)
   cuando la web construida la trae; cualquier otra ruta sin extensión recibe `index.html`, para que un
   enlace a una sección abra; nada fuera del directorio ni ningún fichero que empiece por punto.
-- La página pública (`web/home.html`, en inglés, y `web/home.es.html`, en español) es HTML estático sin
+- La página pública (`web/pages/home.html`, en inglés, y `web/pages/home.es.html`, en español) es HTML estático sin
   ningún script: se lee entera sin JavaScript, con el mismo CSS y las mismas fuentes que la web. Explica
   qué es Relevo, cómo viaja una unidad (con una unidad de ejemplo rotulada como tal), lo que nunca hace, y
   repite la lista de «Qué no hay todavía» de este README. `tests/docs/public-page.drift.test.ts` falla si
   una entrada en negrita de esa sección no está en las dos páginas (su `data-readme`), o si una página
-  nombra una que el README ya no tiene: se cambian en el mismo PR.
+  nombra una que el README ya no tiene, o si un elemento de la lista no lleva `data-readme` o lo lleva
+  fuera de ella: se cambian en el mismo PR. El «Entrar» de la página en español abre «Sign in» con
+  `?lang=es`, que la web guarda como el idioma elegido; y quien abre «Sign in» con una sesión viva pasa
+  directamente a su sección.
 - Toda respuesta de la web, también sus `404` y `400`, lleva `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer` y una CSP sin scripts ni estilos en línea: `default-src 'self'`,
   `script-src 'self'`, `style-src 'self'`, `font-src 'self'`, `connect-src 'self'` más el origen del
@@ -424,7 +427,7 @@ salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetaci
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son
   `page.route`, como en los recorridos de navegador. Nunca datos reales.
 - `.living-canvas/config.json` dice qué ficheros hacen la web (sin tests) y la dirección del lienzo: los de
-  `web/` que la construyen (`src/**`, `index.html`, `home.html`, `home.es.html`, `package.json` con las fuentes, `package-lock.json`,
+  `web/` que la construyen (`src/**`, `index.html`, `pages/**`, `package.json` con las fuentes, `package-lock.json`,
   `tsconfig.json`, `vite.config.ts`), `src/desk/**` y `src/http/**` (la web importa los esquemas zod del
   desk, y la mesa de ejemplo corre el desk que sirve la web y le contesta), el `package.json` y el
   `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.

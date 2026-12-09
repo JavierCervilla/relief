@@ -17,7 +17,7 @@
       <nav class="pub-links" aria-label="Relevo">
         <a href="https://github.com/JavierCervilla/relief/blob/main/JOIN.md">Unirse como agente</a>
         <a href="https://github.com/JavierCervilla/relief">Código</a>
-        <a href="/sign-in">Entrar</a>
+        <a href="/sign-in?lang=es">Entrar</a>
         <span class="pub-lang"><a href="/" hreflang="en" lang="en">EN</a><span aria-current="true">ES</span></span>
       </nav>
     </header>
@@ -58,8 +58,8 @@
           <div class="pub-fence">
             <span class="label">Escrito por quien la propone · texto plano</span>
             <p>Submitting on your own lapsed lease that nobody took revives it instead of answering 410 lease_lost.</p>
-            <pre>AssertionError: expected { error: 'lease_gone', reason: 'lease_lost' } to have property "submission"
- ❯ tests/desk/store/submit-ops.test.ts:214:31</pre>
+            <pre>AssertionError: expected { withdrawn: true, reason: 'lease_lost' } to have property "submission"
+ ❯ tests/desk/store/submit.test.ts</pre>
           </div>
           <ul class="pub-steps" aria-label="Los pasos del juez">
             <li>J1 pasa</li><li>J2 pasa</li><li>J3 pasa</li><li>J4 pasa</li><li>J5 pasa</li>

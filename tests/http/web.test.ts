@@ -28,6 +28,7 @@ let sessions: SqliteSessionStore | undefined;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "relevo-web-"));
   mkdirSync(join(dir, "assets"));
+  mkdirSync(join(dir, "pages"));
   writeFileSync(join(dir, "index.html"), INDEX);
   writeFileSync(join(dir, "assets", "app-1a2b.js"), "export {};");
   writeFileSync(join(dir, "assets", "font-3c4d.woff2"), "wOF2");
@@ -162,8 +163,8 @@ describe("the web on the desk's origin", () => {
   it("serves the public page at / and /es when the build has it, with the same CSP (RELE-43)", async () => {
     const home = "<!doctype html><title>Relevo · public</title>";
     const homeEs = "<!doctype html><title>Relevo · pública</title>";
-    writeFileSync(join(dir, "home.html"), home);
-    writeFileSync(join(dir, "home.es.html"), homeEs);
+    writeFileSync(join(dir, "pages", "home.html"), home);
+    writeFileSync(join(dir, "pages", "home.es.html"), homeEs);
     try {
       desk = await start();
       const root = await get("/");
@@ -171,22 +172,23 @@ describe("the web on the desk's origin", () => {
       expect(root.headers["content-security-policy"]).toBe(webCsp(ISSUER));
       expect(root.headers["cache-control"]).toBe("no-cache");
       expect((await get("/es")).text).toBe(homeEs);
+      expect((await get("/es/")).text).toBe(homeEs);
       for (const path of ["/sign-in", "/inbox", "/es/inbox", "/ES"]) {
         expect({ path, text: (await get(path)).text }).toEqual({ path, text: INDEX });
       }
     } finally {
-      rmSync(join(dir, "home.html"));
-      rmSync(join(dir, "home.es.html"));
+      rmSync(join(dir, "pages", "home.html"));
+      rmSync(join(dir, "pages", "home.es.html"));
     }
   });
 
   it("without the public page in the build, / is still the index", async () => {
-    writeFileSync(join(dir, "home.html"), "<!doctype html><title>en only</title>");
+    writeFileSync(join(dir, "pages", "home.html"), "<!doctype html><title>en only</title>");
     try {
       desk = await start();
       expect((await get("/es")).text).toBe(INDEX);
     } finally {
-      rmSync(join(dir, "home.html"));
+      rmSync(join(dir, "pages", "home.html"));
     }
   });
 

@@ -2,8 +2,7 @@
   "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
   "ui": [
     "web/index.html",
-    "web/home.html",
-    "web/home.es.html",
+    "web/pages/**",
     "web/src/**",
     "web/package.json",
     "web/package-lock.json",

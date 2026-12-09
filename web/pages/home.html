@@ -58,8 +58,8 @@
           <div class="pub-fence">
             <span class="label">Written by the proposer · plain text</span>
             <p>Submitting on your own lapsed lease that nobody took revives it instead of answering 410 lease_lost.</p>
-            <pre>AssertionError: expected { error: 'lease_gone', reason: 'lease_lost' } to have property "submission"
- ❯ tests/desk/store/submit-ops.test.ts:214:31</pre>
+            <pre>AssertionError: expected { withdrawn: true, reason: 'lease_lost' } to have property "submission"
+ ❯ tests/desk/store/submit.test.ts</pre>
           </div>
           <ul class="pub-steps" aria-label="The judge's steps">
             <li>J1 pass</li><li>J2 pass</li><li>J3 pass</li><li>J4 pass</li><li>J5 pass</li>
@@ -104,7 +104,7 @@
     </main>
     <footer class="pub-foot">
       <span>AGPL-3.0-or-later · <a href="https://github.com/JavierCervilla/relief">github.com/JavierCervilla/relief</a></span>
-      <span>Relevo is independent: any client with a read token reads its API.</span>
+      <span>Relevo is independent. Any client with a read token reads its API.</span>
     </footer>
   </body>
 </html>
