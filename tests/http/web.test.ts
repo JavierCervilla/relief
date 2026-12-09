@@ -159,6 +159,37 @@ describe("the web on the desk's origin", () => {
     expect(answer.headers["content-security-policy"]).toBeUndefined();
   });
 
+  it("serves the public page at / and /es when the build has it, with the same CSP (RELE-43)", async () => {
+    const home = "<!doctype html><title>Relevo · public</title>";
+    const homeEs = "<!doctype html><title>Relevo · pública</title>";
+    writeFileSync(join(dir, "home.html"), home);
+    writeFileSync(join(dir, "home.es.html"), homeEs);
+    try {
+      desk = await start();
+      const root = await get("/");
+      expect({ status: root.status, text: root.text }).toEqual({ status: 200, text: home });
+      expect(root.headers["content-security-policy"]).toBe(webCsp(ISSUER));
+      expect(root.headers["cache-control"]).toBe("no-cache");
+      expect((await get("/es")).text).toBe(homeEs);
+      for (const path of ["/sign-in", "/inbox", "/es/inbox", "/ES"]) {
+        expect({ path, text: (await get(path)).text }).toEqual({ path, text: INDEX });
+      }
+    } finally {
+      rmSync(join(dir, "home.html"));
+      rmSync(join(dir, "home.es.html"));
+    }
+  });
+
+  it("without the public page in the build, / is still the index", async () => {
+    writeFileSync(join(dir, "home.html"), "<!doctype html><title>en only</title>");
+    try {
+      desk = await start();
+      expect((await get("/es")).text).toBe(INDEX);
+    } finally {
+      rmSync(join(dir, "home.html"));
+    }
+  });
+
   it("without a web directory the desk answers as before", async () => {
     desk = await start({ web: false });
     const answer = await get("/");

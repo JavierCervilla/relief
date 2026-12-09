@@ -1,0 +1,116 @@
+/*
+ * The public page's parts (RELE-43): the example unit inside the fence,
+ * the judge's square marks, the rules of what Relevo never does, and the
+ * relay as a thin band on a phone.
+ */
+
+.pub-text ol.pub-rules {
+  list-style: none;
+  padding: 0;
+  gap: 0;
+}
+
+.pub-rules li {
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.pub-rules li:last-child {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.pub-example {
+  margin: var(--space-6) 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-fg-muted);
+}
+
+.pub-fence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.pub-fence pre {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pub-text .pub-steps {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.pub-steps li {
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--color-pass);
+  color: var(--color-pass);
+}
+
+.pub-steps .pub-pending {
+  border-color: var(--color-pending);
+  color: var(--color-fg-muted);
+}
+
+.pub-note {
+  margin: calc(-1 * var(--space-4)) 0 var(--space-5);
+  font-size: 0.9375rem;
+  color: var(--color-fg-muted);
+}
+
+.pub-text code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+.pub-foot {
+  border-top: 1px solid var(--color-line);
+  font-size: 0.875rem;
+  color: var(--color-fg-muted);
+}
+
+/* On a phone the relay is a band above the text, not a column beside it. */
+@media (max-width: 40rem) {
+  .pub-top,
+  .pub-main,
+  .pub-foot {
+    padding: var(--space-4);
+  }
+
+  .pub-relay {
+    max-width: none;
+    flex-basis: 100%;
+    position: static;
+  }
+
+  .pub-relay ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    font-size: 0.875rem;
+  }
+
+  .pub-text {
+    gap: var(--space-7);
+  }
+}

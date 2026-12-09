@@ -5,6 +5,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-43: página pública (2026-12-09)
+
+- **Página pública** en `/` (inglés) y `/es` (español): qué es Relevo, cómo viaja una unidad de la propuesta
+  al merge, lo que nunca hace, qué se hace público al intentar una unidad, por qué todavía no se puede traer
+  un repo, y la lista de «Qué no hay todavía». Es HTML estático sin ningún script: se lee entera sin
+  JavaScript, con la misma CSP estricta que el resto de la web.
+- **La lista de «Qué no hay todavía» de la página no se separa del README**: un test falla si una entrada
+  del README falta en alguna de las dos páginas, o si una página nombra una que el README ya no tiene.
+
 ### Añadido — RELE-42: lienzo vivo de la web (2026-12-08)
 
 - **Lienzo vivo** (skill `living-canvas`): todas las pantallas de la web en un lienzo de Design generado
