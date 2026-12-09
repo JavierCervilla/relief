@@ -1,0 +1,29 @@
+# Living canvas gate, installed by AgenticFramework's living-canvas skill (T-393, epic T-392). Every screen of the
+# product lives in a Design canvas generated from the running app; .living-canvas/lock.json records the UI files it was
+# generated from. A PR that changes them must regenerate the canvas and commit the new lock in the same PR. Plain Node,
+# no dependencies, no network.
+name: Living canvas
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  living-canvas:
+    name: Living canvas · the canvas matches the UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          check-latest: true
+          # The gate needs no dependencies: without this, setup-node caches the package manager named in package.json
+          # and fails when that manager isn't installed.
+          package-manager-cache: false
+      - name: Self-test
+        run: node .living-canvas/lock.mjs --self-test
+      - name: The canvas was generated from this UI
+        run: node .living-canvas/lock.mjs check

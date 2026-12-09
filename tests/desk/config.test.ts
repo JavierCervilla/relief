@@ -7,6 +7,8 @@ import {
   resolveCommand,
 } from "../../src/desk/config.js";
 import { RepoGlobSchema } from "../../src/desk/primitives.js";
+import { ProposalResponseSchema } from "../../src/desk/protocol.js";
+import { AcceptanceSchema } from "../../src/desk/unit.js";
 import { DESIGN_PROTECTED_PATHS } from "./intake-fakes.js";
 
 const base = () => ({ ...loadDeskConfig("desk.config.json") });
@@ -33,9 +35,22 @@ describe("desk.config.json", () => {
     ["no commands", { commands: {} }],
     ["no test globs", { test_globs: [] }],
     ["too many protected globs for a unit", { protected_paths: Array.from({ length: 45 }, (_, i) => `p${i}/**`) }],
-    ["more than 60 required checks", { required_checks: Array.from({ length: 61 }, (_, i) => `check ${i}`) }],
+    ["more than 80 required checks", { required_checks: Array.from({ length: 81 }, (_, i) => `check ${i}`) }],
   ])("refuses %s", (_what, patch) => {
     expect(DeskConfigSchema.safeParse({ ...base(), ...patch }).success).toBe(false);
+  });
+
+  // RELE-42: 60 mutation shards and two gates are 62 required checks; the cap is 80 in the config and
+  // in the two lists frozen from it (a unit's acceptance and the proposal's answer).
+  it("takes 80 required checks and the unit's lists take 80 too, but none takes 81", () => {
+    const checks = (n: number) => Array.from({ length: n }, (_, i) => `check ${i}`);
+    expect(DeskConfigSchema.safeParse({ ...base(), required_checks: checks(80) }).success).toBe(true);
+    const acceptance = { adversarial: { required: true, timebox_min: 30 }, diff_budget_lines: 120 };
+    expect(AcceptanceSchema.safeParse({ ...acceptance, checks: checks(80) }).success).toBe(true);
+    expect(AcceptanceSchema.safeParse({ ...acceptance, checks: checks(81) }).success).toBe(false);
+    const proposal = { id: "U-relief-0001", state: "proposed" };
+    expect(ProposalResponseSchema.safeParse({ ...proposal, checks: checks(80) }).success).toBe(true);
+    expect(ProposalResponseSchema.safeParse({ ...proposal, checks: checks(81) }).success).toBe(false);
   });
 
   it("fills <test_id> with the anchored, escaped pattern, without expanding $ patterns", () => {

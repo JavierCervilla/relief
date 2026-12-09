@@ -291,7 +291,7 @@ export const ProposalRequestSchema = z
   })
   .strict();
 export const ProposalResponseSchema = z
-  .object({ id: UnitIdSchema, state: z.literal("proposed"), checks: z.array(untrustedLine(200)).max(60) })
+  .object({ id: UnitIdSchema, state: z.literal("proposed"), checks: z.array(untrustedLine(200)).max(80) })
   .strict();
 
 /** A person's `sub` at the OAuth issuer (RELE-38): printable ASCII, no spaces. */

@@ -8,9 +8,10 @@
  * Person login points at a stand-in issuer on the next port, which serves its metadata, an
  * «authorize» page with one link back, and a token that the demo desk takes for a person who is NOT
  * on its list: every state of «Sign in» can be reached, and none signs anyone in. To see the shell,
- * the script opens a session for `javiercervilla` directly in the store and writes its cookie to
- * `<dir>/session-cookie` (mode 600, never printed): set it as `__Host-relevo_session` for
- * `localhost` in the browser. Never point this at a real store.
+ * the script opens a session for `ada-example` (a fictional sample person, never a real one)
+ * directly in the store and writes its cookie to `<dir>/session-cookie` (mode 600, never
+ * printed): set it as `__Host-relevo_session` for `localhost` in the browser. Never point this
+ * at a real store.
  *
  *   node scripts/demo-desk.mjs [--port=8787]
  */
@@ -51,7 +52,7 @@ for (const n of [9, 7]) store.seed(unit(n, "open"));
 
 const sessions = new SqliteSessionStore({ path: db, clock });
 const SUB = "user_01DEMOPERSON";
-const opened = sessions.open(SUB, "javiercervilla", null);
+const opened = sessions.open(SUB, "ada-example", null);
 writeFileSync(join(dir, "session-cookie"), opened.token, { mode: 0o600 });
 
 const issuer = `http://127.0.0.1:${port + 1}`;
@@ -81,7 +82,7 @@ createServer((req, res) => {
 const login = {
   verifier,
   sessions,
-  people: new Map([[SUB, "javiercervilla"]]),
+  people: new Map([[SUB, "ada-example"]]),
   webOrigin: origin,
   client: { issuer, clientId: "client_demo", resource: origin },
 };

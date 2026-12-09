@@ -5,6 +5,28 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-42: lienzo vivo de la web (2026-12-08)
+
+- **Lienzo vivo** (skill `living-canvas`): todas las pantallas de la web en un lienzo de Design generado
+  desde la web en marcha con la mesa de ejemplo, nunca con datos reales. «Sign in» en sus ocho estados
+  (inicio, el acceso que no terminó, sin login web, sin conexión con «Try again», sesión caducada, «Check your email», entrando, «You're
+  not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, menú ⌘K abierto,
+  sin conexión con el desk (reintentando y sin conexión), error al salir), en inglés y en español, a 1440 px y
+  a 390 px donde cambia la maquetación: 38 pantallas. Un test cruza los estados que la web puede pintar con los tableros del lienzo.
+- **`.living-canvas/`**: `screens.mjs` (arranca y para `scripts/demo-desk.mjs` solo), `config.json` con los
+  ficheros que hacen la web (también `src/desk/**`, `src/http/**` y los `package-lock.json`, porque la web
+  importa los esquemas del desk), y `lock.mjs`, el gate vendorizado. Un test recorre los imports desde
+  `web/src` y la mesa de ejemplo y falla si un fichero alcanzado queda fuera de `ui`.
+- **Gate «Living canvas»** en CI (`.github/workflows/living-canvas.yml`, en cada PR y en `main`): rojo
+  cuando la web cambió y el lienzo no se regeneró en el mismo PR.
+
+### Cambiado — RELE-42: 60 repartos de la batería de mutaciones (2026-12-08)
+
+- El reparto más lento tardó 9m15s tras RELE-41 (62 % del límite de 15 min), así que la batería pasa de
+  50 a 60 jobs en CI y `required_checks` de `desk.config.json` nombra los 60.
+- Con 62 checks obligatorios, el tope de `required_checks`, de `acceptance.checks` de una unidad y de los
+  `checks` de la respuesta a una propuesta sube de 60 a 80, con su test y el contrato regenerado.
+
 ### Añadido — RELE-41: esqueleto de la web y armazón (2026-12-08)
 
 - **`web/`**: Vite + Preact + TypeScript, con su `package.json`; `npm --prefix web run build` deja la web

@@ -148,8 +148,11 @@ tokens de `desk-token`.
       contadores, sesión, conexión, menú ⌘K), EN/ES, cliente con los esquemas del desk,
       `GET /desk/v1/login`, el desk sirve la web con CSP estricta, `scripts/demo-desk.mjs` y el diagrama
       de arquitectura al día
-- [ ] Seguimiento de RELE-41: el lienzo vivo de la web (B2), las pantallas de colas, revisión, disputas y
-      registro (B3–B7) y el selector de tema
+- [x] **RELE-42 · Lienzo vivo de la web**: todas las pantallas de «Sign in» y del armazón en un lienzo de
+      Design generado con la mesa de ejemplo (EN/ES, 1440 y 390), con el gate «Living canvas» en CI; y la
+      batería de mutaciones pasa de 50 a 60 repartos en CI (tope de checks obligatorios a 80)
+- [ ] Seguimiento de RELE-41: las pantallas de colas, revisión, disputas y registro (B3–B7) y el selector
+      de tema
 - [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*
 
 ## Histórico (voluntariado, RELE-1..3)
