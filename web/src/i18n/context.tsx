@@ -4,8 +4,8 @@ import { createContext, type ComponentChildren } from "preact";
 import { useContext, useMemo, useState } from "preact/hooks";
 
 import {
+  chosenLang,
   saveLang,
-  storedLang,
   translate,
   type Lang,
   type MessageKey,
@@ -22,7 +22,9 @@ export interface I18n {
 const I18nContext = createContext<I18n | null>(null);
 
 export function I18nProvider(props: { children: ComponentChildren }) {
-  const [lang, setState] = useState<Lang>(() => storedLang(localStorage));
+  const [lang, setState] = useState<Lang>(() =>
+    chosenLang(location.search, localStorage),
+  );
   const value = useMemo<I18n>(() => {
     document.documentElement.lang = lang;
     const setLang = (next: Lang) => {

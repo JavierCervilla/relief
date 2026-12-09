@@ -151,9 +151,11 @@ tokens de `desk-token`.
 - [x] **RELE-42 · Lienzo vivo de la web**: todas las pantallas de «Sign in» y del armazón en un lienzo de
       Design generado con la mesa de ejemplo (EN/ES, 1440 y 390), con el gate «Living canvas» en CI; y la
       batería de mutaciones pasa de 50 a 60 repartos en CI (tope de checks obligatorios a 80)
-- [ ] Seguimiento de RELE-41: las pantallas de colas, revisión, disputas y registro (B3–B7) y el selector
+- [x] **RELE-43 · Página pública**: `/` (inglés) y `/es` (español), HTML estático sin scripts que explica
+      Relevo y repite «Qué no hay todavía» del README, atada a él por un test de deriva
+- [ ] Seguimiento de RELE-41: las pantallas de colas, revisión, disputas y registro (B4–B7) y el selector
       de tema
-- [ ] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hace Javier)*
+- [x] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hizo Javier, 2026-12-09)*
 
 ## Histórico (voluntariado, RELE-1..3)
 

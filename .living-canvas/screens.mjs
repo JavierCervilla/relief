@@ -200,6 +200,20 @@ const signOutRefused = (lang) => async (page) => {
   await page.locator(".session__error").waitFor();
 };
 
+/** The public page (RELE-43): static, one file per language, `/` and `/es`. */
+function publicScreen(lang, width = 1440) {
+  const phone = width === 390 ? "-movil" : "";
+  return {
+    id: `Publica-${lang}${phone}`,
+    page: "public",
+    title: `Página pública · ${TEXT[lang].lang}${phone ? " · 390" : ""}`,
+    url: `${BASE}${lang === "es" ? "/es" : "/"}`,
+    width,
+    locale: lang === "es" ? "es-ES" : "en-US",
+    ready: (page) => page.locator("h1").waitFor(),
+  };
+}
+
 function forLang(lang) {
   return [
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
@@ -241,6 +255,7 @@ export default {
   title: "Relevo · todas las pantallas",
   fonts: FONTS,
   pages: [
+    { id: "public", name: "Página pública" },
     { id: "signin", name: "Entrar" },
     { id: "desk", name: "Escritorio" },
     { id: "phone", name: "Móvil (390)" },
@@ -253,5 +268,11 @@ export default {
     if (!lang) return null;
     return phone && id !== "Inbox" ? null : `${id}-${lang}${phone ?? ""}`;
   },
-  screens: [...forLang("en"), ...forLang("es"), ...phoneFor("en"), ...phoneFor("es")],
+  screens: [
+    publicScreen("en"), publicScreen("es"), publicScreen("en", 390), publicScreen("es", 390),
+    ...forLang("en"),
+    ...forLang("es"),
+    ...phoneFor("en"),
+    ...phoneFor("es"),
+  ],
 };

@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { en } from "./en.js";
 import { es } from "./es.js";
-import { LANG_KEY, saveLang, storedLang, translate } from "./i18n.js";
+import {
+  chosenLang,
+  LANG_KEY,
+  saveLang,
+  storedLang,
+  translate,
+} from "./i18n.js";
 
 function memory(): Storage {
   const map = new Map<string, string>();
@@ -53,5 +59,15 @@ describe("i18n", () => {
     const storage = memory();
     storage.setItem(LANG_KEY, "fr");
     expect(storedLang(storage)).toBe("en");
+  });
+
+  it("a link's ?lang wins and is remembered; anything else is ignored", () => {
+    const storage = memory();
+    expect(chosenLang("?lang=es", storage)).toBe("es");
+    expect(storage.getItem(LANG_KEY)).toBe("es");
+    expect(chosenLang("", storage)).toBe("es");
+    expect(chosenLang("?lang=en&next=/inbox", storage)).toBe("en");
+    expect(chosenLang("?lang=fr", storage)).toBe("en");
+    expect(storage.getItem(LANG_KEY)).toBe("en");
   });
 });

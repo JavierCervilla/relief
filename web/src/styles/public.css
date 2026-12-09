@@ -1,0 +1,180 @@
+/*
+ * The public page (RELE-43): static HTML with no script. A reading column
+ * beside the relay a unit travels; a person's steps in ink, the machine's
+ * as square marks (RELE-37 brief §5.1). With no script every station is lit.
+ */
+@import "@fontsource-variable/instrument-sans/wdth.css";
+@import "@fontsource-variable/martian-mono/wdth.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./public-parts.css";
+
+.pub {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.pub a {
+  color: inherit;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+.pub a:hover {
+  text-decoration-color: currentcolor;
+}
+
+.pub-top,
+.pub-main,
+.pub-foot {
+  max-width: 70rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-6);
+}
+
+.pub-top,
+.pub-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pub-brand {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.pub-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  align-items: center;
+  font-size: 0.9375rem;
+}
+
+.pub-lang {
+  display: flex;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.pub-lang > * {
+  padding: var(--space-1) var(--space-2);
+  text-decoration: none;
+}
+
+.pub-lang [aria-current] {
+  background: var(--color-fg);
+  color: var(--color-bg);
+}
+
+.pub-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-7) 4.5rem;
+  padding-bottom: 6rem;
+}
+
+.pub-relay {
+  flex: 1 1 15rem;
+  max-width: 17.5rem;
+  align-self: flex-start;
+  position: sticky;
+  top: var(--space-6);
+}
+
+.pub-relay ol {
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.pub-relay li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+}
+
+.pub-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--color-fg);
+}
+
+.pub-mark--person {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-ink);
+}
+
+.pub-text {
+  flex: 999 1 35rem;
+  min-width: 0;
+  max-width: 40rem;
+  display: flex;
+  flex-direction: column;
+  gap: 5.5rem;
+}
+
+.pub-text h1 {
+  font-size: clamp(2.125rem, 5vw, 3.25rem);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.pub-text h2 {
+  margin: 0 0 var(--space-5);
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.pub-lead {
+  margin: var(--space-5) 0 var(--space-6);
+  font-size: 1.25rem;
+  color: var(--color-fg-muted);
+}
+
+.pub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.pub-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pub-actions a:first-child {
+  background: var(--color-fg);
+  border-color: var(--color-fg);
+  color: var(--color-bg);
+}
+
+.pub-text ol,
+.pub-text ul {
+  margin: 0;
+  padding-left: 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

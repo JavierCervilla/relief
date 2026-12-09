@@ -83,6 +83,24 @@ function pageHeaders(issuer: string | null): Record<string, string> {
   return { "Content-Security-Policy": webCsp(issuer), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 }
 
+/**
+ * The public page (RELE-43): static HTML with no script, one file per language. Served at its path when
+ * the build has it; without it `/` falls back to `index.html`, as before.
+ */
+const PUBLIC_PAGES: Readonly<Record<string, string>> = {
+  "/": "pages/home.html",
+  "/es": "pages/home.es.html",
+  "/es/": "pages/home.es.html",
+};
+
+/** The public page `pathname` names, when the built web has it. */
+async function publicPage(dir: string, pathname: string): Promise<string | null> {
+  const page = Object.hasOwn(PUBLIC_PAGES, pathname) ? PUBLIC_PAGES[pathname] : undefined;
+  if (page === undefined) return null;
+  const file = resolve(dir, page);
+  return (await isFile(dir, file)) ? file : null;
+}
+
 /** The file to answer `request` with, or the refusal. */
 async function locate(request: { method: string; pathname: string }, web: WebAssets): Promise<string | JsonReply> {
   const absent = failure("not_found", "no such file");
@@ -93,6 +111,8 @@ async function locate(request: { method: string; pathname: string }, web: WebAss
   } catch {
     return failure("bad_request", "malformed request target");
   }
+  const page = await publicPage(web.dir, decoded);
+  if (page !== null) return page;
   const named = inside(web.dir, decoded);
   if (named === null) return absent;
   const found = await isFile(web.dir, named);

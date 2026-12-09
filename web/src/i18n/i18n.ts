@@ -31,6 +31,20 @@ export function storedLang(storage: Pick<Storage, "getItem">): Lang {
   return value === "es" ? "es" : "en";
 }
 
+/**
+ * The language a link asks for (`?lang=es`, from the Spanish public page),
+ * remembered as the person's choice; else the one stored before.
+ */
+export function chosenLang(
+  search: string,
+  storage: Pick<Storage, "getItem" | "setItem">,
+): Lang {
+  const asked = new URLSearchParams(search).get("lang");
+  if (asked !== "en" && asked !== "es") return storedLang(storage);
+  saveLang(storage, asked);
+  return asked;
+}
+
 export function saveLang(
   storage: Pick<Storage, "setItem">,
   lang: Lang,

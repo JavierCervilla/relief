@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 
 import { getSession, type Session } from "./api/client.js";
+import { alreadyIn } from "./auth/already-in.js";
+import { peekPending } from "./auth/pending.js";
 import { CALLBACK_PATH } from "./auth/sign-in.js";
 import { navigate, signInPath, usePath } from "./router.js";
 import { SignIn } from "./screens/sign-in.js";
@@ -33,13 +35,26 @@ function useSignInRedirect(who: Who, path: string) {
   }, [who, path]);
 }
 
+/**
+ * «Sign in» opened with a live session goes on to the desk (RELE-43). Only
+ * the first answer counts: a session the sign-in itself just opened lands
+ * where the sign-in says.
+ */
+function goOnIfIn(answerOk: boolean): void {
+  if (!answerOk || location.pathname !== CALLBACK_PATH) return;
+  const query = new URLSearchParams(location.search);
+  const next = alreadyIn(query, peekPending(sessionStorage) !== null);
+  if (next !== null) navigate(next, true);
+}
+
 function useWho(path: string) {
   const { who, claim } = useLatestWho();
   useEffect(() => {
     const setWho = claim();
-    void getSession(fetch).then((answer) =>
-      setWho(answer.ok ? { kind: "in", s: answer.data } : { kind: "none" }),
-    );
+    void getSession(fetch).then((answer) => {
+      setWho(answer.ok ? { kind: "in", s: answer.data } : { kind: "none" });
+      goOnIfIn(answer.ok);
+    });
   }, [claim]);
   useSignInRedirect(who, path);
   /** Asks the desk again; true once `who` holds the new session. */
