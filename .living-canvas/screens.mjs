@@ -69,6 +69,12 @@ const SIGN_IN = {
     path: "/sign-in?expired=1&next=%2Freview",
     ready: (page) => page.locator(".signin__notice").waitFor(),
   },
+  failed: {
+    title: "el acceso no terminó",
+    // The issuer sends the person back with ?error= when they cancel there (web/src/auth/sign-in-state.ts).
+    path: "/sign-in?error=access_denied&state=x",
+    ready: (page) => page.locator(".signin__error").waitFor(),
+  },
   unavailable: {
     title: "el desk no tiene login web",
     path: "/sign-in",
@@ -153,7 +159,7 @@ function signInScreen(key, lang, width = 1440) {
   };
 }
 
-function shellScreen(id, path, title, lang, { width = 1440, setup, ready } = {}) {
+function shellScreen(id, path, title, lang, { width = 1440, setup, ready, counts = true } = {}) {
   const phone = width === 390 ? "-movil" : "";
   return {
     id: `${id}-${lang}${phone}`,
@@ -167,7 +173,8 @@ function shellScreen(id, path, title, lang, { width = 1440, setup, ready } = {})
       if (setup) await setup(page);
     },
     ready: async (page) => {
-      await shellReady(page);
+      // Without its link to the desk the shell has no counters to wait for.
+      if (counts) await shellReady(page);
       if (ready) await ready(page);
     },
   };
@@ -191,6 +198,11 @@ function forLang(lang) {
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
     ...Object.entries(SECTIONS).map(([id, s]) => shellScreen(id, s.path, s.title, lang)),
     shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { ready: openPalette }),
+    shellScreen("Sin-conexion", "/inbox", "Sin conexión con el desk (reintentando)", lang, {
+      setup: (page) => page.route("**/desk/v1/inbox", (route) => route.abort("internetdisconnected")),
+      ready: (page) => page.locator('.conn-dot[data-state="retrying"]').waitFor(),
+      counts: false,
+    }),
     shellScreen("Salir-error", "/inbox", "Error al cerrar sesión", lang, {
       setup: (page) => page.route("**/desk/v1/session", SIGN_OUT_REFUSED),
       ready: signOutRefused(lang),

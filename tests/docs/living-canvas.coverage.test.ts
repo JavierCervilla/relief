@@ -87,3 +87,30 @@ describe("the living canvas watches everything the web is made of", () => {
     expect(unwatched).toEqual([]);
   });
 });
+
+/**
+ * RELE-42 round 3 (H4): the canvas's board list is written by hand, so a state the web can paint went missing.
+ * Every kind of SignInState needs a «Sign in» board, and every link state of the shell needs a shell board.
+ */
+describe("the living canvas has a board for every state the web can paint", () => {
+  const screens = readFileSync(join(ROOT, ".living-canvas/screens.mjs"), "utf8");
+  const camel = (kind: string): string => kind.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
+  it("every kind of SignInState is a key of SIGN_IN", () => {
+    const union = readFileSync(join(ROOT, "web/src/auth/sign-in-state.ts"), "utf8");
+    const kinds = [...union.matchAll(/kind: "([a-z-]+)"/g)].map((m) => m[1] as string);
+    const block = screens.slice(screens.indexOf("const SIGN_IN = {"), screens.indexOf("\n};", screens.indexOf("const SIGN_IN = {")));
+    const keys = new Set([...block.matchAll(/^ {2}(\w+): \{/gm)].map((m) => m[1]));
+    expect(kinds.length).toBeGreaterThan(0);
+    expect(kinds.filter((kind) => !keys.has(camel(kind)))).toEqual([]);
+  });
+
+  // `offline` needs two missed reads 30 s apart; RELE-49 tracks its board.
+  const CONN_WITHOUT_BOARD = new Set(["online", "offline"]);
+  it("every ConnState but online and offline has a shell board that waits for it", () => {
+    const conn = readFileSync(join(ROOT, "web/src/shell/connection.ts"), "utf8");
+    const states = (conn.match(/export type ConnState = ([^;]+);/)?.[1] ?? "").match(/"([a-z]+)"/g)?.map((s) => s.slice(1, -1)) ?? [];
+    expect(states).toContain("retrying");
+    expect(states.filter((s) => !CONN_WITHOUT_BOARD.has(s) && !screens.includes(`data-state="${s}"`))).toEqual([]);
+  });
+});
