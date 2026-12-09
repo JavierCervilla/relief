@@ -1,12 +1,12 @@
 {
   "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
-  "canvasVersion": "1796781191-a4e9",
-  "screens": 36,
-  "generatedAt": "2026-12-09T01:53:16.223Z",
-  "sourceCommit": "d18e407375bbaf46b043c8c133d6c44eaa5a16a9",
-  "uiHash": "sha256:66bddd6873894c187be5822305b2e68ebd77040b8e92084422ac4b4ff102a5a7",
+  "canvasVersion": "1796784282-f87e",
+  "screens": 38,
+  "generatedAt": "2026-12-09T02:44:52.312Z",
+  "sourceCommit": "baf035c6685303f664b6274987ab14f06c7094f0",
+  "uiHash": "sha256:301b17118f6827a17b2a24178e3030d97d51c8cef0cbfff6d7071a17fab4b924",
   "files": {
-    ".living-canvas/screens.mjs": "3a5ac8cff49cec7cf8795b2bd77610869049b06a0313f4098b0b1bbfeb6e23df",
+    ".living-canvas/screens.mjs": "b82e17fb193cf185fabb62bea958966cbb02cb6e4c12227958da3a1eedb47f1b",
     "docs/contracts/examples/Unit.approved.json": "733268a3533fb0557b7c0a3a2f26c3e8e3ff9f40887428cc5b3a84cdb9ce2acc",
     "package-lock.json": "ee45fc96c199eef9f807fcaf9696b4d7aecca83c50e7ae42a5e47566454b9289",
     "package.json": "38796d54d6c309e4a4ff939ddae4ccd6099e37a7f14ac21c445407d8a6c0ab10",

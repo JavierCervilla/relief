@@ -410,7 +410,8 @@ Todas las pantallas de la web, tal como son, viven en un lienzo de Design genera
 con datos de prueba (skill `living-canvas` de AgenticFramework): «Sign in» en cada estado (inicio, el
 acceso que no terminó, sin login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
 not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto,
-sin conexión con el desk y el error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
+sin conexión con el desk (reintentando y sin conexión) y el error al
+salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
 
 - `.living-canvas/screens.mjs` declara esas pantallas. Al cargarse arranca `scripts/demo-desk.mjs` (con el
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son

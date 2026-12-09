@@ -11,8 +11,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   desde la web en marcha con la mesa de ejemplo, nunca con datos reales. «Sign in» en sus ocho estados
   (inicio, el acceso que no terminó, sin login web, sin conexión con «Try again», sesión caducada, «Check your email», entrando, «You're
   not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, menú ⌘K abierto,
-  sin conexión con el desk, error al salir), en inglés y en español, a 1440 px y a 390 px donde cambia la
-  maquetación: 36 pantallas. Un test cruza los estados que la web puede pintar con los tableros del lienzo.
+  sin conexión con el desk (reintentando y sin conexión), error al salir), en inglés y en español, a 1440 px y
+  a 390 px donde cambia la maquetación: 38 pantallas. Un test cruza los estados que la web puede pintar con los tableros del lienzo.
 - **`.living-canvas/`**: `screens.mjs` (arranca y para `scripts/demo-desk.mjs` solo), `config.json` con los
   ficheros que hacen la web (también `src/desk/**`, `src/http/**` y los `package-lock.json`, porque la web
   importa los esquemas del desk), y `lock.mjs`, el gate vendorizado. Un test recorre los imports desde
