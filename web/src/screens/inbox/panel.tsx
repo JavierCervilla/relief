@@ -4,12 +4,11 @@
  * last one stays, dimmed (brief RELE-37 §5.3).
  */
 
-import { useState } from "preact/hooks";
-
 import type { UnitView } from "../../api/units.js";
 import { useI18n } from "../../i18n/context.js";
 import type { Change } from "../../inbox/changed.js";
 import type { useDecision } from "../../inbox/use-decision.js";
+import { useReject } from "../../inbox/use-reject.js";
 import type { OpenUnit } from "../../inbox/use-unit.js";
 import { ActionBar } from "./action-bar.js";
 import { Band, Changes } from "./band.js";
@@ -47,20 +46,19 @@ function Body(props: { view: UnitView; changes: Change[]; stale: boolean }) {
 function Decide({ view, decision, ready }: {
   view: UnitView; decision: Decision; ready: boolean;
 }) {
-  const [sheet, setSheet] = useState(false);
+  const reject = useReject(decision.send);
   const hash = view.approval_hash;
   if (view.state !== "proposed" || hash === undefined) return null;
   return (
     <>
       <ActionBar view={view} hash={hash} busy={decision.busy}
-        disabled={!ready} onReject={() => setSheet(true)}
+        disabled={!ready} onReject={() => reject.setOpen(true)}
         onApprove={() => void decision.send({ kind: "publish" })} />
-      {sheet && (
-        <RejectSheet view={view} hash={hash} onClose={() => setSheet(false)}
-          onReject={(reason, note) => {
-            setSheet(false);
-            void decision.send({ kind: "reject", reason, note });
-          }} />
+      {reject.open && (
+        <RejectSheet view={view} hash={hash} draft={reject.draft}
+          onDraft={reject.setDraft} busy={decision.busy} error={reject.error}
+          onClose={() => reject.setOpen(false)}
+          onConfirm={() => void reject.confirm()} />
       )}
     </>
   );

@@ -143,6 +143,7 @@
 }
 
 .main {
+  container: main / inline-size;
   flex: 1;
   min-width: 0;
   padding: var(--space-6) var(--space-7);

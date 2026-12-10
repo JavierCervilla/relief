@@ -76,4 +76,12 @@ describe("the answer to a decision", () => {
     expect(o).toMatchObject({ effect: "stay", tone: "error" });
     expect(said(o)).toContain("forbidden_scope");
   });
+
+  it("a 400 on a decision with a note: the note was refused, in words", () => {
+    const o = outcomeOf("reject", ID, refused(400, body("bad_request")), true);
+    expect(o).toMatchObject({ effect: "stay", tone: "error" });
+    expect(said(o)).toContain("refused the note");
+    const bare = outcomeOf("reject", ID, refused(400, body("bad_request")));
+    expect(said(bare)).toBe("The desk refused it (400 bad_request).");
+  });
 });

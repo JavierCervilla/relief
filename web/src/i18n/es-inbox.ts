@@ -19,6 +19,10 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "inbox.down": "La mesa no respondió ({status}).",
   "inbox.refused": "La mesa lo rechazó ({status} {code}).",
   "inbox.expired": "Tu sesión terminó.",
+  "inbox.noteRefused":
+    "La mesa rechazó la nota: no admite caracteres invisibles (algunos " +
+    "emoji llevan uno) ni nada que parezca una clave o una contraseña. " +
+    "Cambia la nota y envíala otra vez.",
   "inbox.notProposed": "{id} está en {state}: aquí no hay nada que decidir.",
   "age.now": "ahora",
   "age.m": "hace {n} min",
@@ -75,6 +79,15 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "reject.slide": "Desliza para rechazar",
   "reject.slideName": "Desliza para rechazar {id}",
   "reject.pick": "Elige un motivo antes.",
+  "reject.noteHidden":
+    "La mesa no aceptará esta nota: lleva un carácter invisible " +
+    "({codepoint}) en la posición {at}, tras «{before}». Algunos emoji " +
+    "llevan uno. Bórralo para enviar la nota.",
+  "reject.noteCredential":
+    "La mesa no aceptará esta nota: una parte parece una clave, un token " +
+    "o una contraseña. Quítala para enviar la nota.",
+  "reject.noteOther":
+    "La mesa no aceptará esta nota tal como está. Cámbiala para enviarla.",
   "reason.wrong_failure": "El test no falla por el motivo correcto",
   "reason.ambiguous_spec": "La spec es ambigua",
   "reason.scope_mismatch": "Las rutas permitidas no encajan con el arreglo",

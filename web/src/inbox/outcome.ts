@@ -63,11 +63,15 @@ export function failed(failure: Failure): Outcome {
   return { effect: "stay", tone: "error", key: "inbox.refused", vars };
 }
 
-/** The screen's next step after the desk answered `answer` on `id`. */
+/**
+ * The screen's next step after the desk answered `answer` on `id`. With a
+ * note, a `400` is the note: the web builds the rest from the desk's data.
+ */
 export function outcomeOf(
   kind: Kind,
   id: string,
   answer: Result<Decided>,
+  noted = false,
 ): Outcome {
   if (answer.ok) {
     const { state, decision_id: decision } = answer.data;
@@ -76,6 +80,9 @@ export function outcomeOf(
   }
   if (answer.status === 401) {
     return { effect: "expire", tone: "error", key: "inbox.expired", vars: {} };
+  }
+  if (answer.status === 400 && noted) {
+    return { effect: "stay", tone: "error", key: "inbox.noteRefused", vars: {} };
   }
   return conflict(id, answer) ?? failed(answer);
 }

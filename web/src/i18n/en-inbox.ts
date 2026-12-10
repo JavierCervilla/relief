@@ -17,6 +17,10 @@ export const enInbox = {
   "inbox.down": "The desk did not answer ({status}).",
   "inbox.refused": "The desk refused it ({status} {code}).",
   "inbox.expired": "Your session ended.",
+  "inbox.noteRefused":
+    "The desk refused the note: it takes no invisible characters (some " +
+    "emoji carry one) and nothing that looks like a key or a password. " +
+    "Change the note and send it again.",
   "inbox.notProposed": "{id} is {state}: there is nothing to decide here.",
   "age.now": "just now",
   "age.m": "{n} min ago",
@@ -73,6 +77,15 @@ export const enInbox = {
   "reject.slide": "Slide to reject",
   "reject.slideName": "Slide to reject {id}",
   "reject.pick": "Pick a reason first.",
+  "reject.noteHidden":
+    "The desk will not take this note: it has an invisible character " +
+    "({codepoint}) at position {at}, after «{before}». Some emoji carry " +
+    "one. Delete it to send the note.",
+  "reject.noteCredential":
+    "The desk will not take this note: part of it looks like a key, a " +
+    "token or a password. Take it out to send the note.",
+  "reject.noteOther":
+    "The desk will not take this note as it is. Change it to send it.",
   "reason.wrong_failure": "The test does not fail for the right reason",
   "reason.ambiguous_spec": "The spec is ambiguous",
   "reason.scope_mismatch": "The allowed paths do not fit the fix",

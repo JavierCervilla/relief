@@ -69,6 +69,7 @@
   position: sticky;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -92,6 +93,11 @@
   gap: 2px;
 }
 
+/* The slide takes its own row: its track has to fit the screen (H2). */
+.action-bar__decide:has(.slide) {
+  flex: 1 1 100%;
+}
+
 .action-bar__keys {
   font-size: 0.6875rem;
   color: var(--color-fg-subtle);
@@ -106,8 +112,14 @@
   position: relative;
   overflow: hidden;
   height: 40px;
+  /*
+   * Wide enough for «Release to cancel» too: a button that grows under the
+   * pointer wraps its row and the hold is lost. The action bar wraps, so
+   * this width no longer sets the page's (H1).
+   */
   min-width: 200px;
   padding: 0 var(--space-5);
+  white-space: nowrap;
   border: 1px solid var(--tone);
   border-radius: 999px;
   background: var(--color-raised);
@@ -272,6 +284,20 @@
   align-self: flex-end;
   font-size: 0.6875rem;
   color: var(--color-fg-subtle);
+}
+
+.note__problem {
+  font-size: 0.75rem;
+  color: var(--color-fail);
+  overflow-wrap: anywhere;
+}
+
+.note__problem:empty {
+  display: none;
+}
+
+.note textarea[aria-invalid="true"] {
+  border-color: var(--color-fail);
 }
 
 @media (max-width: 767px) {

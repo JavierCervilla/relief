@@ -61,10 +61,10 @@ export function useDecision(args: DecisionArgs) {
   const [live, setLive] = useState<Outcome | null>(null);
   const [changes, setChanges] = useState<About<Change[]> | null>(null);
   const last = useRef<Choice | null>(null);
-  const send = async (choice: Choice) => {
+  const send = async (choice: Choice): Promise<Outcome | null> => {
     const view = args.view;
     const hash = view?.approval_hash;
-    if (view === null || hash === undefined || busy) return;
+    if (view === null || hash === undefined || busy) return null;
     last.current = choice;
     setBusy(true);
     setBand(null);
@@ -72,7 +72,10 @@ export function useDecision(args: DecisionArgs) {
     const answer = await decide(fetch, view.id, bodyOf(choice, hash));
     setBusy(false);
     const ctx = { args, setBand, setLive, setChanges };
-    await apply(ctx, outcomeOf(choice.kind, view.id, answer), view);
+    const noted = choice.kind === "reject" && choice.note.trim() !== "";
+    const outcome = outcomeOf(choice.kind, view.id, answer, noted);
+    await apply(ctx, outcome, view);
+    return outcome;
   };
   const retry = () => void (last.current && send(last.current));
   return { busy, band, live, changes, send, retry };
