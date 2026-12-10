@@ -153,8 +153,13 @@ tokens de `desk-token`.
       batería de mutaciones pasa de 50 a 60 repartos en CI (tope de checks obligatorios a 80)
 - [x] **RELE-43 · Página pública**: `/` (inglés) y `/es` (español), HTML estático sin scripts que explica
       Relevo y repite «Qué no hay todavía» del README, atada a él por un test de deriva
-- [ ] Seguimiento de RELE-41: las pantallas de colas, revisión, disputas y registro (B4–B7) y el selector
-      de tema
+- [x] **RELE-44 · Inbox**: la cola de unidades `proposed`, la revisión con la huella, «Hold to approve» y
+      «Slide to approve», rechazar con motivo obligatorio y el conflicto `stale_hash` con los campos cambiados
+- [ ] *Aparcadas (Javier, 2026-12-10: el camino crítico va antes)*: RELE-45 Disputes, RELE-46 Ledger y
+      RELE-47 la ficha de unidad y «Needs review» en la web, y el selector de tema
+- [ ] **Camino crítico (Javier, 2026-12-10)**, en este orden: RELE-31 el runner (arriba), RELE-52 proponer
+      unidades por la API, y RELE-22 desplegar con el juez conectado (absorbe RELE-48, desplegar la web; el
+      merge espera el OK de Javier)
 - [x] RELE-48 · Crear la aplicación en WorkOS antes del despliegue *(lo hizo Javier, 2026-12-09)*
 
 ## Histórico (voluntariado, RELE-1..3)

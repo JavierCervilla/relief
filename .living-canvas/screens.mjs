@@ -56,7 +56,9 @@ async function useLang(page, lang) {
 // then one a second (SESSION_BURST, src/http/rate-limit.ts). A shell board spends about two (session and
 // inbox), so opening them back to back drained the burst and what opened the shell next got a 429 (RELE-42
 // round 4, H9). A fixed pause before each one lets the real bucket refill, whatever the machine's speed.
-const SHELL_PAUSE_MS = 1000;
+// RELE-44: an Inbox board spends about four (session, inbox, units, unit) and its outcomes a few more, so the
+// pause grew to 3 s.
+const SHELL_PAUSE_MS = 3000;
 
 async function signedIn(page, context, lang) {
   await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));
@@ -137,7 +139,7 @@ const SIGN_IN = {
 };
 
 const SECTIONS = {
-  Inbox: { path: "/inbox", title: "Inbox, con contadores" },
+  Inbox: { path: "/inbox", title: "Inbox, revisando la unidad más antigua" },
   Revision: { path: "/review", title: "Needs review" },
   Disputas: { path: "/disputes", title: "Disputes" },
   Registro: { path: "/ledger", title: "Ledger" },
@@ -214,11 +216,92 @@ function publicScreen(lang, width = 1440) {
   };
 }
 
+// The Inbox (RELE-44). Every outcome of a decision is a `page.route` mock: a board never publishes or rejects in
+// the demo desk, so every board sees the same three proposals.
+const UNIT = "U-relief-0012";
+const json = (status, body) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+const REVIEW_READY = (page) => page.locator(".panel:not(.is-loading) .review").waitFor();
+// Hold and slide both decide when Enter is held (web/src/inbox/hold-keys.ts): one path for every width.
+const APPROVE = { en: /^(Hold|Slide) to approve /, es: /^(Mantén|Desliza) para aprobar / };
+const holdEnter = async (page, lang) => {
+  await page.getByRole("button", { name: APPROVE[lang] }).first().focus();
+  await page.keyboard.down("Enter");
+  await page.waitForTimeout(1300);
+  await page.keyboard.up("Enter");
+  // A board cannot show focus (see openPalette): the control is blurred once it decided.
+  await page.evaluate(() => globalThis.document.activeElement?.blur());
+};
+
+/** The first read of the unit is an older version; publishing it answers 409 stale_hash. */
+async function staleUnit(page) {
+  let first = true;
+  await page.route(`**/desk/v1/units/${UNIT}`, async (route) => {
+    if (!first) return route.continue();
+    first = false;
+    const unit = await (await route.fetch()).json();
+    unit.acceptance.diff_budget_lines = 80;
+    unit.approval_hash = "0".repeat(64);
+    return route.fulfill(json(200, unit));
+  });
+  await page.route("**/publish", (route) => route.fulfill(json(409, { error: "stale_hash", message: "x", approval_hash: "4".repeat(64) })));
+}
+
+const publishAnswers = (status, body) => (page) => page.route("**/publish", (route) => route.fulfill(json(status, body)));
+
+function inboxScreens(lang, width = 1440) {
+  const decideWith = (page) => holdEnter(page, lang);
+  const at = `/inbox/${UNIT}`;
+  const boards = [
+    shellScreen("Inbox-rechazar", at, "Inbox · rechazar con motivo", lang, {
+      width,
+      ready: async (page) => {
+        await REVIEW_READY(page);
+        await page.locator(".action-bar .btn--reject, .action-bar button").filter({ hasText: lang === "es" ? "Rechazar" : "Reject" }).first().click();
+        await page.locator("[role=dialog] input[type=radio]").first().check();
+        await page.locator("[role=dialog] textarea").fill(lang === "es" ? "La aserción comprueba el texto del error, no el rechazo." : "The failing assertion checks the error text, not the refusal.");
+        await page.locator("[role=dialog] textarea").blur();
+      },
+    }),
+    shellScreen("Inbox-cambio", at, "Inbox · la unidad cambió (stale_hash)", lang, {
+      width,
+      setup: staleUnit,
+      ready: async (page) => {
+        await REVIEW_READY(page);
+        await decideWith(page);
+        await page.locator(".band--changed").waitFor();
+        await page.locator(".changes").waitFor();
+      },
+    }),
+    shellScreen("Inbox-ya-decidida", at, "Inbox · ya decidida", lang, {
+      width,
+      setup: publishAnswers(409, { error: "already_decided", message: "x", decision_id: `D-${"a".repeat(32)}` }),
+      ready: async (page) => {
+        await REVIEW_READY(page);
+        await decideWith(page);
+        await page.locator(".band--notice").waitFor();
+      },
+    }),
+    shellScreen("Inbox-error", "/inbox", "Inbox · el desk no responde", lang, {
+      width,
+      setup: (page) => page.route("**/desk/v1/units?state=proposed*", (route) => route.fulfill(json(503, { error: "unavailable", message: "x" }))),
+      ready: (page) => page.locator(".band--error").waitFor(),
+    }),
+    shellScreen("Inbox-vacio", "/inbox", "Inbox · nada por aprobar", lang, {
+      width,
+      setup: (page) => page.route("**/desk/v1/units?state=proposed*", (route) => route.fulfill(json(200, { units: [], next_cursor: null }))),
+      ready: (page) => page.locator(".empty").waitFor(),
+    }),
+  ];
+  return width === 390 ? boards.filter((b) => /rechazar|cambio/.test(b.id)) : boards;
+}
+
 function forLang(lang) {
   return [
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
     ...Object.entries(SECTIONS).map(([id, s]) => shellScreen(id, s.path, s.title, lang)),
-    shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { ready: openPalette }),
+    // On /review: the board cannot rebuild the browser's top layer, and the Inbox's review panel painted over the
+    // open palette (RELE-44).
+    shellScreen("Paleta", "/review", "Paleta ⌘K abierta", lang, { ready: openPalette }),
     shellScreen("Sin-conexion", "/inbox", "Sin conexión con el desk (reintentando)", lang, {
       setup: (page) => page.route("**/desk/v1/inbox", (route) => route.abort("internetdisconnected")),
       ready: (page) => page.locator('.conn-dot[data-state="retrying"]').waitFor(),
@@ -238,6 +321,7 @@ function forLang(lang) {
       setup: (page) => page.route("**/desk/v1/session", SIGN_OUT_REFUSED),
       ready: signOutRefused(lang),
     }),
+    ...inboxScreens(lang),
   ];
 }
 
@@ -246,6 +330,7 @@ function phoneFor(lang) {
     signInScreen("start", lang, 390),
     shellScreen("Inbox", "/inbox", "Inbox, con contadores", lang, { width: 390 }),
     shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { width: 390, ready: openPalette }),
+    ...inboxScreens(lang, 390),
   ];
 }
 

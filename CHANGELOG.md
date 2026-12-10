@@ -5,6 +5,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-44: Inbox, publicar o rechazar una propuesta (2026-12-10)
+
+- **Inbox** en la web: las unidades propuestas, la más antigua primero, y la unidad abierta con su resumen, su
+  detalle, el test que falla y su ficha; todo lo que escribió quien la propuso va vallado y marcado «not verified».
+- **Publicar manteniendo el botón**: «Hold to approve» (también manteniendo Enter o Espacio) publica la versión
+  que estás leyendo; soltar antes cancela. En móvil se desliza. La huella del hash se entinta mientras mantienes.
+- **Rechazar con motivo**: siete motivos cerrados y una nota opcional, confirmado igual, en tinta roja.
+- **Si la unidad cambió mientras la leías**, la web la relee, marca los campos que cambiaron con su antes y
+  después, y te pide firmar otra vez. Si otra persona ya la decidió, lo dice y la quita de la lista.
+- **Lienzo vivo**: «Inbox» en sus estados (revisión, rechazar, la unidad cambió, ya decidida, sin respuesta del
+  desk, nada por aprobar), en inglés y en español, a 1440 px y a 390 px (56 pantallas). La paleta ⌘K se
+  captura ahora sobre «Needs review».
+- **Aparcadas** las pantallas de disputas, registro y ficha de unidad: lo siguiente es el runner, proponer
+  unidades por la API y el despliegue.
+
 ### Añadido — RELE-43: página pública (2026-12-09)
 
 - **Página pública** en `/` (inglés) y `/es` (español): qué es Relevo, cómo viaja una unidad de la propuesta
