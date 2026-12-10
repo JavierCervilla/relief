@@ -82,7 +82,7 @@ test("Inbox: hold to publish, reject with a reason, and sign again after stale_h
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("dialog").count(), 0);
-    assert.equal(await reject.evaluate((el) => el === document.activeElement), true);
+    assert.equal(await reject.evaluate((el) => el === globalThis.document.activeElement), true);
     await reject.click();
     const sheet = page.getByRole("dialog", { name: "Reject U-relief-0013" });
     await sheet.waitFor();
