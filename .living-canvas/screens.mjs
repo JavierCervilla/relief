@@ -322,6 +322,8 @@ function forLang(lang) {
       ready: signOutRefused(lang),
     }),
     ...inboxScreens(lang),
+    // A mid width (RELE-44 round 3, H1): the Inbox stacks the list above the unit below about 1240 px.
+    shellScreen("Inbox-820", "/inbox", "Inbox a 820 px (iPad vertical)", lang, { width: 820, ready: REVIEW_READY }),
   ];
 }
 

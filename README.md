@@ -430,7 +430,7 @@ Todas las pantallas de la web, tal como son, viven en un lienzo de Design genera
 con datos de prueba (skill `living-canvas` de AgenticFramework): la página pública, «Sign in» en cada estado (inicio, el
 acceso que no terminó, sin login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
 not on this desk»), el armazón y «Inbox» (la revisión, rechazar con motivo, la unidad que cambió, ya
-decidida, el desk sin responder y nada por aprobar; Needs review, Disputes, Ledger, Needs review, Disputes, Ledger, el menú ⌘K abierto,
+decidida, el desk sin responder y nada por aprobar, y la revisión también a 820 px; Needs review, Disputes, Ledger, Needs review, Disputes, Ledger, el menú ⌘K abierto,
 sin conexión con el desk (reintentando y sin conexión) y el error al
 salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
 

@@ -15,8 +15,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Si la unidad cambió mientras la leías**, la web la relee, marca los campos que cambiaron con su antes y
   después, y te pide firmar otra vez. Si otra persona ya la decidió, lo dice y la quita de la lista.
 - **Lienzo vivo**: «Inbox» en sus estados (revisión, rechazar, la unidad cambió, ya decidida, sin respuesta del
-  desk, nada por aprobar), en inglés y en español, a 1440 px y a 390 px (56 pantallas). La paleta ⌘K se
+  desk, nada por aprobar), en inglés y en español, a 1440 px y a 390 px, y la revisión a 820 px (58 pantallas). La paleta ⌘K se
   captura ahora sobre «Needs review».
+- **Se adapta al ancho que tiene**: entre el móvil y la pantalla grande (un iPad en vertical, media pantalla) la
+  lista va encima de la unidad y la ficha debajo de la lectura, sin desplazamiento horizontal y con el control de
+  aprobar siempre a la vista; las rutas y los ids largos se parten en lugar de ensanchar la página.
+- **Una nota de rechazo que el desk no admite se avisa antes de enviar** (caracteres invisibles como el que une
+  algunos emojis, o algo con forma de clave): la web lo comprueba con la misma regla del desk y dice qué carácter
+  es; si aun así el desk la rechaza, la hoja sigue abierta con el motivo y la nota.
 - **css-what 8.1.0** en la web (override en `web/package.json`): la 6.2.2 que traía `@preact/preset-vite` tiene
   tres avisos de seguridad nuevos (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff) que ponían rojo
   el peldaño de dependencias del Guardián en todos los PR. Solo se usa al construir; la web construida no cambia.
