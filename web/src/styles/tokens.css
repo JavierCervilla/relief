@@ -24,6 +24,8 @@
   --color-pending: oklch(0.55 0.12 70);
   --color-fault: oklch(0.52 0.03 250);
   --color-dispute: oklch(0.52 0.17 330);
+  --color-fence: oklch(0.955 0.012 85);
+  --color-fence-rule: oklch(0.64 0.1 70);
   --elev-1: 0 1px 2px oklch(0.2 0.01 265 / 0.06);
   --elev-2: 0 1px 2px oklch(0.2 0.01 265 / 0.06),
     0 8px 24px oklch(0.2 0.01 265 / 0.1);
@@ -72,6 +74,8 @@
     --color-pending: oklch(0.82 0.14 80);
     --color-fault: oklch(0.7 0.03 250);
     --color-dispute: oklch(0.74 0.15 330);
+    --color-fence: oklch(0.19 0.012 75);
+    --color-fence-rule: oklch(0.62 0.09 75);
     --elev-1: inset 0 1px 0 oklch(1 0 0 / 0.06);
     --elev-2: inset 0 1px 0 oklch(1 0 0 / 0.08), 0 8px 24px oklch(0 0 0 / 0.4);
     --elev-3: inset 0 1px 0 oklch(1 0 0 / 0.08),

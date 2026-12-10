@@ -17,6 +17,8 @@ export const SECTIONS: readonly Section[] = [
   { path: "/ledger", name: "nav.ledger", count: () => null },
 ];
 
+/** `/inbox/U-…` is still «Inbox»: its open unit (RELE-44). */
 export function sectionOf(path: string): Section | null {
+  if (path.startsWith("/inbox/")) return SECTIONS[0] as Section;
   return SECTIONS.find((s) => path === s.path) ?? null;
 }

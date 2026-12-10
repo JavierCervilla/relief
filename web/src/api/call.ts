@@ -23,12 +23,15 @@ export interface Request {
   method: "GET" | "POST" | "DELETE";
   path: string;
   bearer?: string;
+  /** Sent as JSON; only a write carries one. */
+  body?: unknown;
 }
 
 function headersOf(req: Request): Record<string, string> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (req.method !== "GET") headers["X-Relevo-Intent"] = "1";
   if (req.bearer !== undefined) headers.Authorization = `Bearer ${req.bearer}`;
+  if (req.body !== undefined) headers["Content-Type"] = "application/json";
   return headers;
 }
 
@@ -46,6 +49,7 @@ export async function call<T>(
     method: req.method,
     headers: headersOf(req),
     credentials: "same-origin" as const,
+    ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
   };
   const answer = await fetchFn(req.path, init).catch(() => null);
   if (answer === null) return { ok: false, status: 0, error: null };

@@ -8,6 +8,8 @@ import { useCallback, useMemo, useState } from "preact/hooks";
 
 import { endSession, type Inbox, type Session } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
+import { inboxUnitOf } from "../inbox/route.js";
+import { InboxScreen } from "../screens/inbox/inbox.js";
 import { QueueScreen } from "../screens/queue.js";
 import { shellCommands } from "./commands.js";
 import { useConnection } from "./connection.js";
@@ -15,7 +17,7 @@ import { LangSwitch } from "./lang-switch.js";
 import { Brand } from "./logo.js";
 import { Nav } from "./nav.js";
 import { Palette } from "./palette.js";
-import { sectionOf, SECTIONS } from "./sections.js";
+import { sectionOf, SECTIONS, type Section } from "./sections.js";
 import { SessionBox } from "./session.js";
 import { signOutOutcome } from "./sign-out.js";
 
@@ -62,6 +64,25 @@ function useShell({ onSignedOut, onExpired }: Leave) {
   return { conn, signOut, commands, failed };
 }
 
+interface ScreenProps {
+  path: string;
+  section: Section;
+  conn: ReturnType<typeof useConnection>;
+  onExpired: () => void;
+}
+
+/** «Inbox» has its screen (RELE-44); the other sections, not yet. */
+function Screen({ path, section, conn, onExpired }: ScreenProps) {
+  if (section.path !== "/inbox") {
+    return <QueueScreen section={section} inbox={conn.inbox} />;
+  }
+  const unitId = inboxUnitOf(path);
+  return (
+    <InboxScreen unitId={unitId} onExpired={onExpired}
+      onDecided={conn.refresh} />
+  );
+}
+
 export function Shell({ path, session, ...leave }: Props) {
   const { t } = useI18n();
   const { conn, signOut, commands, failed } = useShell(leave);
@@ -80,7 +101,8 @@ export function Shell({ path, session, ...leave }: Props) {
     <div class="shell">
       <Sidebar path={section.path} inbox={conn.inbox} foot={foot} />
       <main class="main">
-        <QueueScreen section={section} inbox={conn.inbox} />
+        <Screen path={path} section={section} conn={conn}
+          onExpired={leave.onExpired} />
       </main>
     </div>
   );
