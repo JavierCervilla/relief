@@ -65,6 +65,7 @@ export const enInbox = {
   "action.slide": "Slide to approve",
   "action.slideName": "Slide to approve {id}",
   "action.release": "Release to cancel",
+  "action.confirm": "Release to approve",
   "action.keys": "or hold Enter",
   "action.sending": "Sending…",
   "reject.title": "Reject {id}",
@@ -76,6 +77,7 @@ export const enInbox = {
   "reject.holdName": "Hold to reject {id}",
   "reject.slide": "Slide to reject",
   "reject.slideName": "Slide to reject {id}",
+  "reject.confirm": "Release to reject",
   "reject.pick": "Pick a reason first.",
   "reject.noteHidden":
     "The desk will not take this note: it has an invisible character " +

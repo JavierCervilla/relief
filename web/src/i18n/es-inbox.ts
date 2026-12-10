@@ -67,6 +67,7 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "action.slide": "Desliza para aprobar",
   "action.slideName": "Desliza para aprobar {id}",
   "action.release": "Suelta para cancelar",
+  "action.confirm": "Suelta para aprobar",
   "action.keys": "o mantén Intro",
   "action.sending": "Enviando…",
   "reject.title": "Rechazar {id}",
@@ -78,6 +79,7 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "reject.holdName": "Mantén para rechazar {id}",
   "reject.slide": "Desliza para rechazar",
   "reject.slideName": "Desliza para rechazar {id}",
+  "reject.confirm": "Suelta para rechazar",
   "reject.pick": "Elige un motivo antes.",
   "reject.noteHidden":
     "La mesa no aceptará esta nota: lleva un carácter invisible " +

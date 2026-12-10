@@ -39,6 +39,7 @@ export function DecideControl({ verb, id, ...rest }: Props) {
     label: t(label),
     name: t(name, { id }),
     release: t("action.release"),
+    confirm: t(verb === "approve" ? "action.confirm" : "reject.confirm"),
     tone: verb === "approve" ? "ink" : "red",
   };
   return slide ? <SlideControl {...props} /> : <HoldButton {...props} />;
