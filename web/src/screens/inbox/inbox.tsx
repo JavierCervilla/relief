@@ -27,14 +27,15 @@ function useInbox({ unitId, onExpired, onDecided }: Props) {
   const queue = useQueue(onExpired);
   const open = unitId ?? queue.units?.[0]?.id ?? null;
   const unit = useUnit(open, onExpired);
-  const onLeave = (id: string) => {
+  const onLeave = (id: string, here: boolean) => {
     const next = nextAfter(queue.units ?? [], id);
     queue.drop(id);
     onDecided();
-    navigate(inboxPath(next), true);
+    if (here) navigate(inboxPath(next), true);
   };
   const reread = unit.reload;
-  const decision = useDecision({ view: unit.view, reread, onLeave, onExpired });
+  const view = unit.view;
+  const decision = useDecision({ view, open, reread, onLeave, onExpired });
   return { queue, open, unit, decision };
 }
 

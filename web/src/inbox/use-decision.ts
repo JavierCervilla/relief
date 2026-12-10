@@ -1,15 +1,17 @@
 /**
  * Sends a decision on the open unit and applies the desk's answer
  * (`outcome.ts`). The body carries the hash the person read: the desk
- * checks it again, and a retry of the same body is safe.
+ * checks it again, and a retry sends the same body to the same unit.
  */
 
-import { useRef, useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 
 import { decide, type UnitView } from "../api/units.js";
 import type { RejectReason } from "./reasons.js";
-import { changedFields, type Change } from "./changed.js";
+import type { Change } from "./changed.js";
 import { outcomeOf, type Outcome } from "./outcome.js";
+import { changesSince } from "./stale.js";
+import { useLatest } from "./use-latest.js";
 
 export type Choice =
   | { kind: "publish" }
@@ -23,8 +25,11 @@ export interface About<T> {
 
 export interface DecisionArgs {
   view: UnitView | null;
+  /** The unit the person has open now. */
+  open: string | null;
   reread: () => Promise<UnitView | null>;
-  onLeave: (id: string) => void;
+  /** `here`: the unit is still the open one, so the next one may open. */
+  onLeave: (id: string, here: boolean) => void;
   onExpired: () => void;
 }
 
@@ -37,46 +42,73 @@ function bodyOf(choice: Choice, hash: string) {
   return { kind: "reject", approved_hash: hash, reason, ...note } as const;
 }
 
-interface Apply {
-  args: DecisionArgs;
-  setBand: (band: About<Outcome> | null) => void;
-  setLive: (live: Outcome | null) => void;
-  setChanges: (changes: About<Change[]>) => void;
+/** A decision as sent: a retry sends it again, unchanged. */
+interface Sent {
+  view: UnitView;
+  choice: Choice;
+  body: ReturnType<typeof bodyOf>;
 }
 
+interface Apply {
+  now: { readonly current: DecisionArgs };
+  setBusy: (busy: boolean) => void;
+  setBand: (band: About<Outcome> | null) => void;
+  setLive: (live: Outcome | null) => void;
+  setBasis: (basis: UnitView) => void;
+}
+
+/** What only the open unit does (navigate, re-read) waits for it. */
 async function apply(ctx: Apply, outcome: Outcome, view: UnitView) {
-  if (outcome.effect === "expire") return ctx.args.onExpired();
+  const args = ctx.now.current;
+  if (outcome.effect === "expire") return args.onExpired();
   if (outcome.tone === "done") ctx.setLive(outcome);
   else ctx.setBand({ id: view.id, value: outcome });
-  if (outcome.effect === "leave") return ctx.args.onLeave(view.id);
+  const here = args.open === view.id;
+  if (outcome.effect === "leave") return args.onLeave(view.id, here);
   if (outcome.effect !== "reread") return;
-  const fresh = await ctx.args.reread();
-  if (fresh === null) return;
-  ctx.setChanges({ id: view.id, value: changedFields(view, fresh) });
+  ctx.setBasis(view);
+  if (here) await args.reread();
+}
+
+/** What the desk last answered, and the version read before a stale one. */
+function useAnswers() {
+  const [band, setBand] = useState<About<Outcome> | null>(null);
+  const [live, setLive] = useState<Outcome | null>(null);
+  const [basis, setBasis] = useState<UnitView | null>(null);
+  return { band, live, basis, set: { setBand, setLive, setBasis } };
+}
+
+async function exchange(ctx: Apply, sent: Sent): Promise<Outcome> {
+  const { view, choice, body } = sent;
+  const answer = await decide(fetch, view.id, body);
+  ctx.setBusy(false);
+  const noted = choice.kind === "reject" && choice.note.trim() !== "";
+  const outcome = outcomeOf(choice.kind, view.id, answer, noted);
+  await apply(ctx, outcome, view);
+  return outcome;
 }
 
 export function useDecision(args: DecisionArgs) {
   const [busy, setBusy] = useState(false);
-  const [band, setBand] = useState<About<Outcome> | null>(null);
-  const [live, setLive] = useState<Outcome | null>(null);
-  const [changes, setChanges] = useState<About<Change[]> | null>(null);
-  const last = useRef<Choice | null>(null);
-  const send = async (choice: Choice): Promise<Outcome | null> => {
+  const { band, live, basis, set } = useAnswers();
+  const now = useLatest(args);
+  const last = useRef<Sent | null>(null);
+  const run = (sent: Sent): Promise<Outcome | null> => {
+    if (busy) return Promise.resolve(null);
+    last.current = sent;
+    setBusy(true);
+    set.setBand(null);
+    set.setLive(null);
+    return exchange({ now, setBusy, ...set }, sent);
+  };
+  const send = (choice: Choice) => {
     const view = args.view;
     const hash = view?.approval_hash;
-    if (view === null || hash === undefined || busy) return null;
-    last.current = choice;
-    setBusy(true);
-    setBand(null);
-    setLive(null);
-    const answer = await decide(fetch, view.id, bodyOf(choice, hash));
-    setBusy(false);
-    const ctx = { args, setBand, setLive, setChanges };
-    const noted = choice.kind === "reject" && choice.note.trim() !== "";
-    const outcome = outcomeOf(choice.kind, view.id, answer, noted);
-    await apply(ctx, outcome, view);
-    return outcome;
+    if (view === null || hash === undefined) return Promise.resolve(null);
+    return run({ view, choice, body: bodyOf(choice, hash) });
   };
-  const retry = () => void (last.current && send(last.current));
+  const retry = () => void (last.current && run(last.current));
+  const changes: About<Change[]> | null = useMemo(
+    () => changesSince(basis, args.view), [basis, args.view]);
   return { busy, band, live, changes, send, retry };
 }

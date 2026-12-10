@@ -69,7 +69,8 @@ export function Panel({ open, unit, decision }: Props) {
   const loading = unit.loading || (view !== null && view.id !== open);
   const changes = decision.changes;
   const band = decision.band;
-  const stale = band?.id === view?.id && band?.value.effect === "reread";
+  const known = view !== null && changes?.id === view.id;
+  const stale = known && band?.id === view.id && band.value.effect === "reread";
   return (
     <section class={loading ? "panel is-loading" : "panel"}
       aria-busy={loading}>

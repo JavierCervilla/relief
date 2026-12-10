@@ -53,7 +53,8 @@ function Foot(p: Props & { off: boolean }) {
       <Fingerprint hash={p.hash} tone="red"
         inked={p.busy ? TICKS : Math.floor(progress * TICKS)} />
       {p.draft.reason === null && <p class="sheet__hint">{t("reject.pick")}</p>}
-      <DecideControl verb="reject" id={p.view.id} disabled={p.off}
+      <DecideControl key={p.hash} verb="reject" id={p.view.id}
+        disabled={p.off}
         onProgress={setProgress} onConfirm={p.onConfirm} />
     </footer>
   );

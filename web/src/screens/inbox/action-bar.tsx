@@ -38,7 +38,8 @@ export function ActionBar(p: Props) {
         {t("action.reject")}
       </button>
       <span class="action-bar__decide">
-        <DecideControl verb="approve" id={p.view.id} disabled={off}
+        <DecideControl key={p.hash} verb="approve" id={p.view.id}
+          disabled={off}
           onProgress={setProgress} onConfirm={p.onApprove} />
         <span class="action-bar__keys">{t("action.keys")}</span>
       </span>

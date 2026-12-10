@@ -21,13 +21,14 @@ export function useUnit(id: string | null, onExpired: () => void): OpenUnit {
   const [view, setView] = useState<UnitView | null>(null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<Outcome | null>(null);
-  const latest = useRef<string | null>(null);
+  // Each read has its turn: only the last one started may land.
+  const turn = useRef(0);
   const reload = useCallback(async () => {
-    latest.current = id;
+    const mine = (turn.current += 1);
     if (id === null) return null;
     setLoading(true);
     const answer = await getUnit(fetch, id);
-    if (latest.current !== id) return null;
+    if (mine !== turn.current) return null;
     setLoading(false);
     if (answer.status === 401) onExpired();
     setFailure(answer.ok || answer.status === 401 ? null : failed(answer));
