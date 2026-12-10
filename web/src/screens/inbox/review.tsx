@@ -43,7 +43,9 @@ function Failure({ view, changes }: Props) {
   const lines = test.failure_excerpt.split("\n");
   return (
     <Part title={t("review.failure")} on={touched(changes, "red_test")}>
-      <p class="mono part__path">{test.path}</p>
+      <Fence by={view.proposed_by} mono>
+        <p class="mono part__path">{test.path}</p>
+      </Fence>
       <Fence by={view.proposed_by} mono>
         <ol class="excerpt">
           {lines.map((line, i) => <li key={i}>{line}</li>)}

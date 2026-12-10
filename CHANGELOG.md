@@ -28,6 +28,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   el peldaño de dependencias del Guardián en todos los PR. Solo se usa al construir; la web construida no cambia.
 - **La página pública en el móvil y la tablet**: la lista «El relevo» ya no se queda pegada arriba tapando el
   texto al desplazarse. Solo acompaña al texto cuando va al lado; encima de él, se desplaza con la página.
+- **Firmas lo que leíste, también con la red lenta**: «Retry» reenvía la misma petición que falló (la misma
+  unidad y el mismo hash), no la unidad que hay en pantalla; un «Hold to reject» empezado antes de que llegue la
+  relectura se corta si el hash cambia; la respuesta tardía de una unidad que ya dejaste no te lleva a otra ni la
+  pinta encima de la que abriste (sí sale de la lista); y una lectura vieja de una unidad no pisa una más nueva.
+- **Si la relectura falla**, al reintentarla la web marca igual los campos que cambiaron, y ya no dice que «no
+  cambió ningún campo» mientras no lo sabe.
+- **Deslizar en el móvil**: cerca del final dice «Release to approve» (o «to reject»), porque soltar ahí decide;
+  un toque que el sistema cancela no decide nada, y solo el dedo que cogió el control puede confirmarlo.
+- **La lista**: una unidad decidida mientras la lista aún cargaba no vuelve a aparecer, e Inicio y Fin desplazan
+  la página hasta la fila que eligen. La ruta del test que falla también va vallada como el resto de lo que
+  escribió quien propuso la unidad.
 - **Aparcadas** las pantallas de disputas, registro y ficha de unidad: lo siguiente es el runner, proponer
   unidades por la API y el despliegue.
 

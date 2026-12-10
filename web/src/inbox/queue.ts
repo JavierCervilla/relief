@@ -46,3 +46,16 @@ export function nextAfter(
   const index = at < 0 ? 0 : Math.min(at, rest.length - 1);
   return (rest[index] as UnitSummary).id;
 }
+
+/** Where an arrow, Home or End moves the selection in `units`; or null. */
+export function step(
+  units: readonly UnitSummary[],
+  open: string | null,
+  key: string,
+): string | null {
+  const at = units.findIndex((u) => u.id === open);
+  const last = units.length - 1;
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: last }[key];
+  if (to === undefined) return null;
+  return units[Math.min(last, Math.max(0, to))]?.id ?? null;
+}

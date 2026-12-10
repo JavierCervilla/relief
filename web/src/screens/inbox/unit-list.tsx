@@ -8,15 +8,18 @@
 import type { UnitSummary } from "../../api/units.js";
 import { useI18n } from "../../i18n/context.js";
 import { ageOf, utcMinute } from "../../inbox/age.js";
+import { step } from "../../inbox/queue.js";
 
 const SKELETON_ROWS = 6;
 const optionId = (id: string) => `unit-${id}`;
+
+type Open = (id: string, replace: boolean) => void;
 
 interface Props {
   units: UnitSummary[] | null;
   open: string | null;
   loading: boolean;
-  onOpen: (id: string, replace: boolean) => void;
+  onOpen: Open;
 }
 
 function Row(props: { unit: UnitSummary; open: boolean; now: number }) {
@@ -39,12 +42,19 @@ function Row(props: { unit: UnitSummary; open: boolean; now: number }) {
   );
 }
 
-function step(units: UnitSummary[], open: string | null, key: string) {
-  const at = units.findIndex((u) => u.id === open);
-  const last = units.length - 1;
-  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: last }[key];
-  if (to === undefined) return null;
-  return units[Math.min(last, Math.max(0, to))]?.id ?? null;
+/**
+ * The arrows, Home and End move the selection and bring its row into view;
+ * the focus stays on the list.
+ */
+function keyDown(list: UnitSummary[], open: string | null, onOpen: Open) {
+  return (e: KeyboardEvent) => {
+    const next = step(list, open, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    onOpen(next, true);
+    const row = document.getElementById(optionId(next));
+    row?.scrollIntoView({ block: "nearest" });
+  };
 }
 
 function Skeleton() {
@@ -60,12 +70,7 @@ function Skeleton() {
 export function UnitList({ units, open, loading, onOpen }: Props) {
   const { t } = useI18n();
   const list = units ?? [];
-  const onKeyDown = (e: KeyboardEvent) => {
-    const next = step(list, open, e.key);
-    if (next === null) return;
-    e.preventDefault();
-    onOpen(next, true);
-  };
+  const onKeyDown = keyDown(list, open, onOpen);
   const onClick = (e: MouseEvent) => {
     const row = (e.target as Element).closest<HTMLElement>("[data-id]");
     if (row?.dataset.id !== undefined) onOpen(row.dataset.id, false);
