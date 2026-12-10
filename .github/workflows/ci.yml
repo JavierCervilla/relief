@@ -59,8 +59,9 @@ jobs:
       # playwright-core pinned in the root's devDependencies.
       - name: Web · Chromium for the browser journeys
         run: npx playwright-core install --with-deps chromium
-      - name: Web · browser journeys (A3, A8, A9)
-        run: node --test tests/e2e/journeys/adversarial/*.spec.mjs
+      # RELE-44 adds the confirmatory journey of «Inbox» next to them.
+      - name: Web · browser journeys (A3, A8, A9, Inbox)
+        run: node --test tests/e2e/journeys/adversarial/*.spec.mjs tests/e2e/journeys/*.spec.mjs
 
   mutations:
     name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/60)

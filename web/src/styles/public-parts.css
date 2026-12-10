@@ -89,28 +89,36 @@
   color: var(--color-fg-muted);
 }
 
-/* On a phone the relay is a band above the text, not a column beside it. */
+/* On a phone the relay is a band above the text, not a column beside it.
+   `.pub` raises these over public.css, whose rules come after this import. */
 @media (max-width: 40rem) {
-  .pub-top,
-  .pub-main,
-  .pub-foot {
+  .pub .pub-top,
+  .pub .pub-main,
+  .pub .pub-foot {
     padding: var(--space-4);
   }
 
-  .pub-relay {
+  .pub .pub-relay {
     max-width: none;
     flex-basis: 100%;
-    position: static;
   }
 
-  .pub-relay ol {
+  .pub .pub-relay ol {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: var(--space-4);
     font-size: 0.875rem;
   }
 
-  .pub-text {
+  .pub .pub-text {
     gap: var(--space-7);
+  }
+}
+
+/* The relay sticks only beside the text: above it, it would cover it.
+   54.5rem is the relay's basis, the gap and the text's basis. */
+@container pub-main (max-width: 54.49rem) {
+  .pub .pub-relay {
+    position: static;
   }
 }

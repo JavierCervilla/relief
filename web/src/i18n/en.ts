@@ -1,5 +1,8 @@
+import { enInbox } from "./en-inbox.js";
+
 /** The English catalog, the default. Every text a person reads is here. */
 export const en = {
+  ...enInbox,
   "nav.label": "Sections",
   "nav.inbox": "Inbox",
   "nav.review": "Needs review",

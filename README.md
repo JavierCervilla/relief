@@ -122,8 +122,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   web cambia el código por el token de acceso y el token por la sesión de `POST /desk/v1/session`) y el
   armazón: las secciones Inbox, Needs review, Disputes y Ledger con los contadores de
   `GET /desk/v1/inbox`, quién eres y salir, el estado de la conexión con la mesa y el menú de órdenes
-  (⌘K o Ctrl K). Inglés por defecto con selector EN/ES que recuerda la elección. Las secciones aún no
-  listan nada. `relevo-desk` sirve la web construida en su mismo origen. Ver [La web](#la-web).
+  (⌘K o Ctrl K). Inglés por defecto con selector EN/ES que recuerda la elección. «Inbox» (RELE-44) lista
+  las unidades `proposed` y deja publicarlas o rechazarlas con motivo; las otras tres secciones aún no listan
+  nada. `relevo-desk` sirve la web construida en su mismo origen. Ver [La web](#la-web).
 - **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): siete tools, cada una una petición a la
   API sin lógica propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
@@ -156,9 +157,9 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **Otros estados en `GET /desk/v1/repros`**: solo admite `status=disputed`.
 - **Las decisiones de personas por MCP**: publicar, rechazar, retirar y decidir una disputa solo se hacen
   por HTTP con una sesión de persona; no hay tool MCP para personas.
-- **Las pantallas de la web** (épica RELE-36): las colas, la revisión y la firma de una unidad, las
-  disputas y el registro de decisiones. La web trae hoy la página pública, «Sign in» y el armazón, con
-  las secciones vacías. Tampoco hay modo de tema aparte del del sistema.
+- **Las pantallas de la web** (épica RELE-36): las disputas, el registro de decisiones, la ficha de una
+  unidad y «Needs review» (aparcadas: el camino crítico va antes). La web trae hoy la página pública, «Sign
+  in», el armazón e «Inbox». Tampoco hay modo de tema aparte del del sistema.
 - **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
@@ -409,6 +410,15 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   no llega o el desk la rechaza, la persona sigue dentro y la web dice que no se pudo cerrar.
 - Un enlace simbólico dentro del directorio de la web no sirve nada de fuera (se compara la ruta real), y
   solo los ficheros del `assets/` propio de la web se cachean para siempre.
+- «Inbox» (`/inbox`, `/inbox/U-…`): las unidades `proposed` de `GET /desk/v1/units` (hasta 4 páginas, la
+  más antigua primero) y la unidad abierta de `GET /desk/v1/units/:id`, con todo lo que escribió el
+  proponente vallado y «not verified». La huella es el `approval_hash` dibujado en 32 marcas. «Hold to
+  approve» (mantener el botón, o Enter o Espacio, un segundo; soltar cancela) llama a `POST …/publish` con ese
+  hash; en pantallas táctiles estrechas es «Slide to approve». «Reject» pide un motivo de la lista cerrada y una
+  nota opcional y se confirma igual, en tinta roja. Si la unidad cambió (`409 stale_hash`), la web la relee,
+  marca los campos aprobados que cambiaron con su antes y después y pide firmar otra vez; `already_decided` y
+  `wrong_state` lo dicen y la quitan de la lista; sin respuesta o con un `5xx`, «Retry». El desk vuelve a
+  comprobar hash, estado y sesión en cada escritura: la web no decide nada.
 - `scripts/demo-desk.mjs` arranca el desk construido sobre un store temporal con unidades de ejemplo y un
   emisor de mentira en el puerto siguiente, con el que se ven todos los estados de «Sign in» sin poder
   entrar; para ver el armazón abre una sesión directamente en el store y deja su cookie en un fichero del
@@ -419,7 +429,8 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
 con datos de prueba (skill `living-canvas` de AgenticFramework): la página pública, «Sign in» en cada estado (inicio, el
 acceso que no terminó, sin login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
-not on this desk») y el armazón (Inbox con contadores, Needs review, Disputes, Ledger, el menú ⌘K abierto,
+not on this desk»), el armazón y «Inbox» (la revisión, rechazar con motivo, la unidad que cambió, ya
+decidida, el desk sin responder y nada por aprobar, y la revisión también a 820 px; Needs review, Disputes, Ledger, Needs review, Disputes, Ledger, el menú ⌘K abierto,
 sin conexión con el desk (reintentando y sin conexión) y el error al
 salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
 

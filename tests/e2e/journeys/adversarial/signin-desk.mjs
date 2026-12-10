@@ -48,8 +48,8 @@ function standInIssuer(origin, issuerUrl) {
   });
 }
 
-/** Starts the desk and its issuer; resolves to `{ origin, close }`. */
-export async function startSigninDesk() {
+/** Starts the desk and its issuer; resolves to `{ origin, close }`. `proposed`: the units to seed (RELE-44). */
+export async function startSigninDesk({ proposed = [12] } = {}) {
   const { SqliteDeskStore } = await load("desk/store/sqlite-store.js");
   const { SqliteTokenStore } = await load("desk/store/token-store.js");
   const { SqliteSessionStore } = await load("desk/store/session-store.js");
@@ -60,7 +60,10 @@ export async function startSigninDesk() {
   const clock = () => new Date();
   const example = JSON.parse(readFileSync(join(ROOT, "docs/contracts/examples/Unit.approved.json"), "utf8"));
   const store = new SqliteDeskStore({ path: db, clock });
-  store.seed({ ...structuredClone(example), id: "U-relief-0012", unit_branch: "relevo/units/U-relief-0012", state: "proposed", approval: null });
+  for (const n of proposed) {
+    const id = `U-relief-${String(n).padStart(4, "0")}`;
+    store.seed({ ...structuredClone(example), id, unit_branch: `relevo/units/${id}`, state: "proposed", approval: null });
+  }
   let origin = "";
   let issuer = "";
   const issuerServer = standInIssuer(() => origin, () => issuer);

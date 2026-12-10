@@ -3,7 +3,7 @@
  * visible and again when it comes back. A 401 means the session ended.
  */
 
-import { useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 
 import { getInbox, type Inbox } from "../api/client.js";
 
@@ -22,21 +22,22 @@ export function nextState(prev: ConnState, status: number): ConnState {
   return prev === "online" ? "retrying" : "offline";
 }
 
-export function useConnection(onExpired: () => void): Connection {
-  const [conn, setConn] = useState<Connection>({
-    state: "online",
-    inbox: null,
-  });
+/** The link, and `refresh` to read the counts now (after a decision). */
+export type LiveConnection = Connection & { refresh: () => void };
+
+export function useConnection(onExpired: () => void): LiveConnection {
+  const [conn, setConn] =
+    useState<Connection>({ state: "online", inbox: null });
+  const read = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    const answer = await getInbox(fetch);
+    if (answer.status === 401) return onExpired();
+    setConn((c) => ({
+      state: nextState(c.state, answer.status),
+      inbox: answer.ok ? answer.data : c.inbox,
+    }));
+  }, [onExpired]);
   useEffect(() => {
-    const read = async () => {
-      if (document.visibilityState !== "visible") return;
-      const answer = await getInbox(fetch);
-      if (answer.status === 401) return onExpired();
-      setConn((c) => ({
-        state: nextState(c.state, answer.status),
-        inbox: answer.ok ? answer.data : c.inbox,
-      }));
-    };
     void read();
     const timer = setInterval(() => void read(), POLL_MS);
     document.addEventListener("visibilitychange", read);
@@ -44,6 +45,7 @@ export function useConnection(onExpired: () => void): Connection {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [onExpired]);
-  return conn;
+  }, [read]);
+  const refresh = useCallback(() => void read(), [read]);
+  return { ...conn, refresh };
 }

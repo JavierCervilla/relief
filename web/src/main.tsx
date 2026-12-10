@@ -5,6 +5,8 @@ import "./styles/base.css";
 import "./styles/shell.css";
 import "./styles/palette.css";
 import "./styles/sign-in.css";
+import "./styles/inbox.css";
+import "./styles/inbox-decide.css";
 
 import { render } from "preact";
 
