@@ -17,6 +17,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Lienzo vivo**: «Inbox» en sus estados (revisión, rechazar, la unidad cambió, ya decidida, sin respuesta del
   desk, nada por aprobar), en inglés y en español, a 1440 px y a 390 px (56 pantallas). La paleta ⌘K se
   captura ahora sobre «Needs review».
+- **css-what 8.1.0** en la web (override en `web/package.json`): la 6.2.2 que traía `@preact/preset-vite` tiene
+  tres avisos de seguridad nuevos (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff) que ponían rojo
+  el peldaño de dependencias del Guardián en todos los PR. Solo se usa al construir; la web construida no cambia.
 - **Aparcadas** las pantallas de disputas, registro y ficha de unidad: lo siguiente es el runner, proponer
   unidades por la API y el despliegue.
 
