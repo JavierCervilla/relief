@@ -76,6 +76,7 @@
 }
 
 .pub-main {
+  container: pub-main / inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-7) 4.5rem;

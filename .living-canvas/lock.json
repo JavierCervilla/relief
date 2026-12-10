@@ -1,10 +1,10 @@
 {
   "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
-  "canvasVersion": "1796908629-a5c7",
+  "canvasVersion": "1796917506-9108",
   "screens": 58,
-  "generatedAt": "2026-12-10T13:17:20.769Z",
-  "sourceCommit": "ecb1ae4e51168b2e2a9e575b9654aeea4dfe9e0b",
-  "uiHash": "sha256:5b5a5639f42cef41566402add0a4f2e1f1dd792cc331c7801b2e56c3529b6fc1",
+  "generatedAt": "2026-12-10T15:45:09.870Z",
+  "sourceCommit": "3ac1d74511bde7d57ee429bf4718b6b90372f064",
+  "uiHash": "sha256:08d153a10c7edbb967f928e58a1cf999eaff8d68644016c68e717559cb73b208",
   "files": {
     ".living-canvas/screens.mjs": "72b32f1a2f61c07b0e84b4567f6da9ae520bae7ff49d10fe9682ddf013e71097",
     "docs/contracts/examples/Unit.approved.json": "733268a3533fb0557b7c0a3a2f26c3e8e3ff9f40887428cc5b3a84cdb9ce2acc",
@@ -165,8 +165,8 @@
     "web/src/styles/inbox-decide.css": "3374a50d12512a9802b68206c3bdac2fb4d7cd614826c430b0dce9860997d537",
     "web/src/styles/inbox.css": "fbc086dd4abfe84c1fd44d909c0fa04228829ac3341a7a77fce7f2e48e2797e8",
     "web/src/styles/palette.css": "d532e60608386e52f1ac4556fbb0c5e8d26dfd51041337eb6f28bf8b0b02fea1",
-    "web/src/styles/public-parts.css": "1bacecd92a56c5bc8464981015823e0eb5a75e91fe3e6dfd660a67ccc6851786",
-    "web/src/styles/public.css": "d37321a71ad0212c3592f48c69fdcc68408614f061aee8efe83fb59eb0b0e244",
+    "web/src/styles/public-parts.css": "ccf17f613a37d4e3b558d0b3f6c5a15a0d327d6aa1df80ae6ef5bc08d2a233af",
+    "web/src/styles/public.css": "ffef376a36022b5707bf02827236251956236feb47261ae5b66fb1bd7a4c468d",
     "web/src/styles/shell.css": "b5f9a5a964a0971eb6f4804af16d8e6cfc1d3aa1659d7ca967ba13ad6256f9c1",
     "web/src/styles/sign-in.css": "e5caec64287f05bdca5f464e8a6c8d78fc6fa3c268761a0f0d2afbe3f11a819f",
     "web/src/styles/tokens.css": "99ce8365b2ad673f243a94cef585f91cd77b439aa72707e611d61f5dba4695d3",
@@ -180,6 +180,7 @@
     "fcaf3a5d7fb35902.css": "/_blob/f019a3bae6a76e47d9432848f561ca6a",
     "7948211069281b99.css": "/_blob/727cc39bf9976acee877839deb4ba4f3",
     "be3f54a5454cd10a.css": "/_blob/5ffd132749b1f314cc04f3765be674a9",
-    "9a189885aed3a1f4.css": "/_blob/6e818e5df720a95c02696e3574ae97c0"
+    "9a189885aed3a1f4.css": "/_blob/6e818e5df720a95c02696e3574ae97c0",
+    "aceafdd6ee78d70e.css": "/_blob/295e114ea4638be77447da8655d83914"
   }
 }

@@ -26,6 +26,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **css-what 8.1.0** en la web (override en `web/package.json`): la 6.2.2 que traía `@preact/preset-vite` tiene
   tres avisos de seguridad nuevos (GHSA-2xp8-p559-r942, GHSA-4x64-245j-54h4, GHSA-9j36-46c5-8qff) que ponían rojo
   el peldaño de dependencias del Guardián en todos los PR. Solo se usa al construir; la web construida no cambia.
+- **La página pública en el móvil y la tablet**: la lista «El relevo» ya no se queda pegada arriba tapando el
+  texto al desplazarse. Solo acompaña al texto cuando va al lado; encima de él, se desplaza con la página.
 - **Aparcadas** las pantallas de disputas, registro y ficha de unidad: lo siguiente es el runner, proponer
   unidades por la API y el despliegue.
 
