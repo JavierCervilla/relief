@@ -7,7 +7,10 @@
  * its tmpfs, /report included, where the desk reads vitest's JSON report
  * with `docker exec` before removing the container. Nothing the container
  * runs writes the host's disk. It never throws: a failure of its own is a
- * RunResult with `exitCode: null` and `loadError: true`.
+ * RunResult with `exitCode: null` and `loadError: true`. docker exec exits 1
+ * on a daemon error, as vitest does on a red case, so the runner never reads
+ * a fault from that code: the container must still run after the test step,
+ * and the report counts only as its reader framed it.
  */
 
 import { randomUUID } from "node:crypto";
@@ -23,13 +26,16 @@ import { RunnerConfigSchema, type RunnerConfigInput } from "./config.js";
 import { ensureDeps, type DepsContext } from "./deps.js";
 import { inContainer } from "./container.js";
 import {
-  reportArgs, runArgs, testArgs, type RunMounts,
+  reportArgs, runArgs, runningArgs, testArgs, type RunMounts,
 } from "./docker-args.js";
 import { SpawnExecPort, type ExecPort } from "./exec.js";
-import { lost, toResult } from "./result.js";
+import { lost, readReport, toResult, type ReportRead } from "./result.js";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
+/** The reader's frame line, on top of the report's bytes. */
+const FRAME_BYTES = 64;
 const READ_TIMEOUT_MS = 60_000;
+const INSPECT_TIMEOUT_MS = 30_000;
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -93,24 +99,34 @@ export class DockerRunner implements RunnerPort {
         const ran = await exec.exec("docker", testArgs(name, argv), {
           env, timeoutMs, maxOutputBytes,
         });
-        const report = ran.timedOut ? null : await this.#report(name);
-        return toResult(ran, report, { timeoutMs, maxOutputBytes });
+        const read: ReportRead = ran.timedOut || ran.error !== null
+          ? { report: null }
+          : await this.#afterTest(name);
+        return toResult(ran, read, { timeoutMs, maxOutputBytes });
       },
     });
   }
 
-  /** The report's bytes, or null when the reader did not give them all. */
-  async #report(name: string): Promise<Buffer | null> {
-    const r = await this.#ctx.exec.exec(
+  /** The report, once docker says the container outlived the test step. */
+  async #afterTest(name: string): Promise<ReportRead> {
+    const { exec, dockerEnv: env } = this.#ctx;
+    const up = await exec.exec("docker", runningArgs(name), {
+      env, timeoutMs: INSPECT_TIMEOUT_MS, maxOutputBytes: 4096,
+    });
+    if (up.exitCode !== 0 || up.timedOut || up.output.trim() !== "true") {
+      return {
+        fault: "the container is not running after the test step " +
+          `(docker inspect: exit ${String(up.exitCode)})\n${up.output}`,
+      };
+    }
+    return readReport(await exec.exec(
       "docker",
       reportArgs(name, MAX_REPORT_BYTES),
       {
-        env: this.#ctx.dockerEnv,
+        env,
         timeoutMs: READ_TIMEOUT_MS,
-        maxOutputBytes: MAX_REPORT_BYTES,
+        maxOutputBytes: MAX_REPORT_BYTES + FRAME_BYTES,
       },
-    );
-    const whole = r.exitCode === 0 && !r.truncated && !r.timedOut;
-    return whole ? Buffer.from(r.output, "utf8") : null;
+    ));
   }
 }

@@ -30,19 +30,40 @@ const NOBODY = "65534:65534";
  */
 export const MODULE_CACHE_DIRS = [".vite", ".vite-temp", ".vitest-cache"];
 
+/** The first line of every answer of REPORT_READER. */
+export const REPORT_FRAME = "relevo-report:";
+
 /**
  * Reads the report in the container: never through a symlink, never a FIFO,
- * only a regular file of at most argv[2] bytes, to stdout. Exits non-zero
- * otherwise.
+ * only a regular UTF-8 file of at most argv[2] bytes. It always answers in a
+ * frame, `relevo-report:ok:<bytes>` and the bytes, `relevo-report:missing`
+ * or `relevo-report:invalid`, and exits 0. An error it cannot tell apart is
+ * thrown, with no frame: the runner's fault, never the agent's.
  */
 export const REPORT_READER = [
   "const fs = require('node:fs');",
+  "const { isUtf8 } = require('node:buffer');",
   "const [path, max] = process.argv.slice(1);",
   "const c = fs.constants;",
-  "const fd = fs.openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);",
-  "const st = fs.fstatSync(fd);",
-  "if (!st.isFile() || st.size > Number(max)) process.exit(3);",
-  "process.stdout.write(fs.readFileSync(fd));",
+  "const theirs = ['ELOOP', 'EACCES', 'ENXIO', 'EISDIR'];",
+  "function read() {",
+  "  let fd;",
+  "  try {",
+  "    fd = fs.openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);",
+  "  } catch (e) {",
+  "    if (e.code === 'ENOENT') return ['missing'];",
+  "    if (theirs.includes(e.code)) return ['invalid'];",
+  "    throw e;",
+  "  }",
+  "  const st = fs.fstatSync(fd);",
+  "  if (!st.isFile() || st.size > Number(max)) return ['invalid'];",
+  "  const b = fs.readFileSync(fd);",
+  "  if (b.length > Number(max) || !isUtf8(b)) return ['invalid'];",
+  "  return ['ok:' + b.length, b];",
+  "}",
+  "const [status, body] = read();",
+  `process.stdout.write('${REPORT_FRAME}' + status + '\\n');`,
+  "if (body !== undefined) process.stdout.write(body);",
 ].join("\n");
 
 /**
@@ -90,9 +111,20 @@ function hardening(
   ];
 }
 
-/** The container's PID 1: it only idles until the runner removes it. */
-const idle = (image: string): string[] => [
-  "--entrypoint=node", image, "-e", "setInterval(() => {}, 2 ** 30)",
+/**
+ * Past its phase's timeout, what the runner still does in a container (read
+ * the report, check it runs, kill it) takes at most this long.
+ */
+const IDLE_MARGIN_MS = 5 * 60_000;
+
+/**
+ * The container's PID 1: it only idles until the runner removes it, and
+ * ends on its own past the phase's time, so a container the runner lost
+ * track of (a start that timed out, then created) does not idle forever.
+ */
+const idle = (image: string, phaseMs: number): string[] => [
+  "--entrypoint=node", image,
+  "-e", `setTimeout(() => {}, ${phaseMs + IDLE_MARGIN_MS})`,
 ];
 
 /** The test container: no network, checkout and modules read-only. */
@@ -113,7 +145,7 @@ export function runArgs(
     ...bind(mounts.checkout, WORK_DIR, true),
     ...bind(mounts.modules, MODULES, true),
     "--workdir", WORK_DIR,
-    ...idle(config.image),
+    ...idle(config.image, config.timeoutMs),
   ];
 }
 
@@ -134,6 +166,13 @@ export function testArgs(name: string, argv: readonly string[]): string[] {
 export function reportArgs(name: string, maxBytes: number): string[] {
   return [
     "exec", name, "node", "-e", REPORT_READER, REPORT_FILE, String(maxBytes),
+  ];
+}
+
+/** Whether the container runs: `true` or `false`, from docker itself. */
+export function runningArgs(name: string): string[] {
+  return [
+    "inspect", "--type", "container", "--format", "{{.State.Running}}", name,
   ];
 }
 
@@ -163,7 +202,7 @@ export function depsArgs(
     ...ca,
     ...bind(dir, OUT_DIR, false),
     "--workdir", DEPS_DIR,
-    ...idle(config.image),
+    ...idle(config.image, config.depsTimeoutMs),
   ];
 }
 

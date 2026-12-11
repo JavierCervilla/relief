@@ -2,12 +2,14 @@
  * An ExecPort for the runner's unit tests: `git` runs for real, `docker` is scripted. A started
  * container gets a host dir for each of its tmpfs mounts and keeps its binds; in an exec, `cp` and
  * `node -e` (the report reader, the full check) run for real on those dirs, `npm` calls `onDeps` with the install dir, and any
- * other command calls `onRun` with the report dir.
+ * other command calls `onRun` with the report dir. The report reader's real result goes through `onReport`. `inspect`
+ * says a container is running until `docker rm` or `remove` drops it.
  */
 
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 
+import { REPORT_FILE } from "../../../src/desk/runner/docker-args.js";
 import {
   SpawnExecPort,
   type ExecOptions,
@@ -26,6 +28,7 @@ export const OK: ExecResult = {
 export interface Call {
   file: string;
   args: string[];
+  options: ExecOptions;
 }
 
 /** The container path → host dir of each mount of a `docker run`, tmpfs ones made in `scratch`. */
@@ -50,7 +53,9 @@ export class FakeDocker implements ExecPort {
   readonly calls: Call[] = [];
   readonly #real = new SpawnExecPort();
   readonly #containers = new Map<string, Map<string, string>>();
-  onStart: (args: string[]) => ExecResult = () => OK;
+  onStart: (args: string[]) => Promise<ExecResult> | ExecResult = () => OK;
+  onReport: (real: ExecResult) => ExecResult = (real) => real;
+  onInspect: (real: ExecResult) => ExecResult = (real) => real;
   onRun: (reportDir: string, args: string[]) => Promise<ExecResult> | ExecResult = () => OK;
   onDeps: (dir: string) => ExecResult = (dir) => {
     mkdirSync(join(dir, "node_modules", "vitest"), { recursive: true });
@@ -60,16 +65,27 @@ export class FakeDocker implements ExecPort {
   constructor(readonly scratch: string) {}
 
   async exec(file: string, args: readonly string[], options: ExecOptions): Promise<ExecResult> {
-    this.calls.push({ file, args: [...args] });
+    this.calls.push({ file, args: [...args], options });
     if (file === "git") return this.#real.exec(file, args, options);
     if (args[0] === "run") return this.#start([...args]);
     if (args[0] === "exec") return this.#inContainer(args.slice(1), options);
-    if (args[0] === "rm") this.#containers.delete(args.at(-1) ?? "");
+    if (args[0] === "inspect") return this.onInspect(this.#inspect(args.at(-1) ?? ""));
+    if (args[0] === "rm") this.remove(args.at(-1) ?? "");
     return OK;
   }
 
-  #start(args: string[]): ExecResult {
-    const r = this.onStart(args);
+  /** The container is gone, as if the daemon removed it. */
+  remove(name: string): void {
+    this.#containers.delete(name);
+  }
+
+  #inspect(name: string): ExecResult {
+    if (this.#containers.has(name)) return { ...OK, output: "true\n" };
+    return { ...OK, exitCode: 1, output: `Error: No such container: ${name}` };
+  }
+
+  async #start(args: string[]): Promise<ExecResult> {
+    const r = await this.onStart(args);
     if (r.exitCode === 0) this.#containers.set(args[args.indexOf("--name") + 1] ?? "", mountsOf(args, this.scratch));
     return r;
   }
@@ -81,6 +97,9 @@ export class FakeDocker implements ExecPort {
     const host = (p: string) => onHost(mounts, p);
     if (cmd[0] === "npm") return this.onDeps(host("/deps"));
     if (cmd[0] === "cp") return this.#real.exec("cp", cmd.slice(1).map(host), options);
+    if (cmd[0] === "node" && cmd.includes(REPORT_FILE)) {
+      return this.onReport(await this.#real.exec(process.execPath, cmd.slice(1).map(host), options));
+    }
     if (cmd[0] === "node") return this.#real.exec(process.execPath, cmd.slice(1).map(host), options);
     return this.onRun(host("/report"), cmd);
   }

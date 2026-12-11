@@ -3,11 +3,14 @@
  * JSON report, never from the exit code. A run that did not end on its own
  * (timed out, docker could not start it, killed) has `exitCode: null` and no
  * cases, whatever report it left: the runner's fault, never the agent's.
+ * So is a report the runner could not read: only the reader's own framed
+ * answer (`missing`, `invalid`) is the agent's.
  */
 
 import type { RunResult } from "../ports.js";
 import { parseVitestJson } from "../vitest-report.js";
 import { WORK_DIR } from "./config.js";
+import { REPORT_FRAME } from "./docker-args.js";
 import type { ExecResult } from "./exec.js";
 
 /**
@@ -37,6 +40,31 @@ function whyLost(ran: ExecResult, timeoutMs: number): string | null {
   return null;
 }
 
+/**
+ * What reading the report gave: its bytes, null when the reader framed it
+ * missing or invalid (the agent's), or why the runner could not read it.
+ */
+export type ReportRead = { report: Buffer | null } | { fault: string };
+
+const FRAME = new RegExp(`^${REPORT_FRAME}(missing|invalid|ok:(\\d+))\\n`);
+
+/** The reader's answer, trusted only whole: exit 0, framed, every byte. */
+export function readReport(r: ExecResult): ReportRead {
+  const fault = (why: string) => ({
+    fault: `could not read the report (${why})\n${r.output}`,
+  });
+  if (r.timedOut) return fault("timed out");
+  if (r.error !== null) return fault(r.error);
+  if (r.exitCode !== 0) return fault(`exit ${String(r.exitCode)}`);
+  if (r.truncated) return fault("truncated");
+  const frame = FRAME.exec(r.output);
+  if (frame === null) return fault("no frame");
+  const body = r.output.slice(frame[0].length);
+  const size = frame[2] === undefined ? 0 : Number(frame[2]);
+  if (Buffer.byteLength(body) !== size) return fault("not every byte");
+  return { report: frame[2] === undefined ? null : Buffer.from(body) };
+}
+
 function parseJson(report: Buffer | null): unknown {
   if (report === null) return null;
   try {
@@ -48,13 +76,15 @@ function parseJson(report: Buffer | null): unknown {
 
 export function toResult(
   ran: ExecResult,
-  report: Buffer | null,
+  read: ReportRead,
   limits: { timeoutMs: number; maxOutputBytes: number },
 ): RunResult {
   const cut = ran.truncated ? OUTPUT_TRUNCATED(limits.maxOutputBytes) : "";
   const output = `${ran.output}${cut}`;
-  const why = whyLost(ran, limits.timeoutMs);
+  const why = whyLost(ran, limits.timeoutMs) ??
+    ("fault" in read ? read.fault : null);
   if (why !== null) return lost(`${output}\n[relevo: runner: ${why}]`);
+  const report = "report" in read ? read.report : null;
   const parsed = parseVitestJson(parseJson(report), WORK_DIR);
   return { exitCode: ran.exitCode, output, root: WORK_DIR, ...parsed };
 }

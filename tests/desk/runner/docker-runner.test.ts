@@ -155,6 +155,21 @@ describe("DockerRunner", () => {
     expect(fake.docker("test")).toHaveLength(0);
   });
 
+  it("bounds the whole deps phase by depsTimeoutMs: the start's time comes off the steps", async () => {
+    fake.onStart = async (args) => {
+      if (!FakeDocker.isTestContainer(args)) await new Promise((done) => setTimeout(done, 300));
+      return OK;
+    };
+    const slow = new DockerRunner({
+      image: IMAGE, cloneDir: clone, cacheDir: cache, workDir: work, user: "1000:1000",
+      depsTimeoutMs: 10_000, hostEnv: { PATH: process.env.PATH ?? "" },
+    }, fake);
+    await slow.run(request("ok"));
+    const steps = fake.calls.filter((c) => c.args[0] === "exec" && nameOf(c).startsWith("relevo-deps-"));
+    expect(steps.length).toBeGreaterThan(0);
+    for (const step of steps) expect(step.options.timeoutMs).toBeLessThanOrEqual(9_750);
+  });
+
   it("removes the deps container when npm ci times out", async () => {
     fake.onDeps = () => ({ ...OK, exitCode: null, timedOut: true });
     const r = await runner.run(request("ok"));
@@ -307,6 +322,78 @@ describe("DockerRunner", () => {
     fake.onRun = () => ({ ...OK, exitCode: 1, output: "Startup Error" });
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: 1, loadError: true, cases: [] });
+  });
+
+  it("blames the runner, not the agent, when the container is gone after the test step", async () => {
+    fake.onRun = (dir) => {
+      writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));
+      fake.remove(nameOf(fake.testContainers()[0]));
+      return { ...OK, exitCode: 1, output: "Error response from daemon: No such container" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/not running after the test step/);
+  });
+
+  // Each case alone: the other two keep the "true" of a running container.
+  it.each([
+    ["says it stopped", { output: "false\n" }],
+    ["fails", { exitCode: 1 }],
+    ["times out", { timedOut: true }],
+  ])("blames the runner when docker inspect %s after the test step", async (_, change) => {
+    fake.onInspect = (real) => ({ ...real, ...change });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/not running after the test step/);
+  });
+
+  it("blames the runner when docker cannot run the report reader", async () => {
+    fake.onReport = () => ({
+      ...OK, exitCode: 1, output: "Error response from daemon: container x is not running",
+    });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain("FAIL m > fails");
+    expect(r.output).toMatch(/could not read the report/);
+  });
+
+  it.each([
+    ["exits non-zero", { exitCode: 1 }],
+    ["is truncated", { truncated: true }],
+    ["times out", { timedOut: true }],
+    ["cannot start", { error: "spawn docker ENOENT" }],
+  ])("never uses a whole, framed report when its reader %s: a runner fault", async (_, change) => {
+    fake.onReport = (real) => ({ ...real, ...change });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+  });
+
+  it.each([
+    ["no frame", (real: { output: string }) => real.output.slice(real.output.indexOf("\n") + 1)],
+    ["a cut payload", (real: { output: string }) => real.output.slice(0, -1)],
+    ["a payload after missing", () => `relevo-report:missing\n${JSON.stringify(REPORT)}`],
+  ])("reads a reader answer with %s as a runner fault", async (_, output) => {
+    fake.onReport = (real) => ({ ...real, output: output(real) });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+  });
+
+  it("reads a report that is not a regular file as the agent's load error", async () => {
+    fake.onRun = (dir) => {
+      mkdirSync(join(dir, "report.json"));
+      return { ...OK, exitCode: 1 };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 1, loadError: true, cases: [] });
+  });
+
+  it("checks the container is still running after the test step, by name", async () => {
+    await runner.run(request("ok"));
+    const name = nameOf(fake.testContainers()[0]);
+    const inspect = fake.calls.filter((c) => c.args[0] === "inspect");
+    expect(inspect.map((c) => c.args)).toEqual([
+      ["inspect", "--type", "container", "--format", "{{.State.Running}}", name],
+    ]);
   });
 
   it("never follows a report the container replaced with a symlink", async () => {

@@ -104,14 +104,14 @@ async function npmCi(ctx: DepsContext, dir: string): Promise<string | null> {
   const { config, exec, dockerEnv } = ctx;
   const name = `relevo-deps-${randomUUID()}`;
   const timeoutMs = config.depsTimeoutMs;
+  // One budget for the start and the steps, not one each.
+  const deadline = Date.now() + timeoutMs;
   return inContainer(ctx, {
     name,
     args: depsArgs(config, name, dir),
     timeoutMs,
     fault: (why) => `runner: npm ci failed (${why})`,
     use: async () => {
-      // One budget for the three steps, not one each.
-      const deadline = Date.now() + timeoutMs;
       for (const step of depsSteps(name)) {
         const r = await exec.exec("docker", step, {
           env: dockerEnv,

@@ -24,7 +24,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   entrada) y por encima de `maxCheckoutBytes` (256 MiB) no se saca. La caché guarda como mucho
   `maxCacheEntries` lockfiles (32); llena, uno nuevo es un fallo del runner.
 - **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
-  `exitCode: null`, que la entrada de unidades lee como `runner_error`.
+  `exitCode: null`, que la entrada de unidades lee como `runner_error`. `docker exec` sale con 1 ante un error del
+  daemon, igual que vitest con un caso rojo, así que ese código no decide nada: tras el test el desk pregunta a
+  Docker si el contenedor sigue en marcha, y el lector del informe responde siempre con una cabecera propia
+  (`ok` con sus bytes, `missing` o `invalid`). Solo esas dos últimas son del agente (`load_error`); una respuesta
+  sin cabecera, cortada, con otro código o fuera de tiempo es del runner.
+- **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
+  `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
+  más 5 minutos, aunque el desk lo haya perdido de vista.
 - **La salida es TAP** (`--reporter=tap-flat` junto al JSON): la salida por defecto de vitest 5 trae una línea de
   duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
 - **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,

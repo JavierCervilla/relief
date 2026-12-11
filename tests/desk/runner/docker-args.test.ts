@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { RunnerConfigSchema } from "../../../src/desk/runner/config.js";
@@ -60,10 +65,12 @@ describe("runArgs", () => {
     expect(valuesOf(args, "--workdir")).toEqual(["/work"]);
   });
 
-  it("only idles in the pinned image: the command comes with docker exec", () => {
+  it("only idles in the pinned image, for timeoutMs plus a margin: the command comes with docker exec", () => {
     const at = args.indexOf(IMAGE);
     expect(args[at - 1]).toBe("--entrypoint=node");
-    expect(args.slice(at + 1)).toEqual(["-e", "setInterval(() => {}, 2 ** 30)"]);
+    expect(args.slice(at + 1)).toEqual(["-e", "setTimeout(() => {}, 600000)"]);
+    const deps = depsArgs(config, "relevo-deps-1", "/k/.tmp-1");
+    expect(deps.slice(deps.indexOf(IMAGE) + 1)).toEqual(["-e", "setTimeout(() => {}, 900000)"]);
     expect(args.filter((a) => a === IMAGE)).toHaveLength(1);
   });
 
@@ -93,6 +100,57 @@ describe("testArgs and reportArgs", () => {
       "exec", "relevo-run-1", "node", "-e", REPORT_READER, REPORT_FILE, "99",
     ]);
     expect(REPORT_READER).toContain("O_NOFOLLOW");
+  });
+});
+
+describe("REPORT_READER", () => {
+  const dir = mkdtempSync(join(tmpdir(), "report-reader-"));
+  const read = (path: string, max = 1024) =>
+    spawnSync(process.execPath, ["-e", REPORT_READER, path, String(max)], { encoding: "utf8" });
+
+  it("frames a regular file with its byte count", () => {
+    writeFileSync(join(dir, "ok.json"), '{"é":1}');
+    const r = read(join(dir, "ok.json"));
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('relevo-report:ok:8\n{"é":1}');
+  });
+
+  it("frames a missing file as missing", () => {
+    expect(read(join(dir, "none.json")).stdout).toBe("relevo-report:missing\n");
+  });
+
+  it.each([
+    ["a symlink", () => {
+      writeFileSync(join(dir, "target.json"), "{}");
+      symlinkSync(join(dir, "target.json"), join(dir, "link.json"));
+      return join(dir, "link.json");
+    }],
+    ["a directory", () => {
+      mkdirSync(join(dir, "dir.json"));
+      return join(dir, "dir.json");
+    }],
+    ["a FIFO", () => {
+      spawnSync("mkfifo", [join(dir, "fifo.json")]);
+      return join(dir, "fifo.json");
+    }],
+    ["over the cap", () => {
+      writeFileSync(join(dir, "big.json"), "x".repeat(2048));
+      return join(dir, "big.json");
+    }],
+    ["not UTF-8", () => {
+      writeFileSync(join(dir, "bin.json"), Buffer.from([0xff, 0xfe]));
+      return join(dir, "bin.json");
+    }],
+  ])("frames %s as invalid, never its content", (_, make) => {
+    const r = read(make());
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("relevo-report:invalid\n");
+  });
+
+  it("answers with no frame when it cannot tell, so the runner is blamed", () => {
+    const r = read(join(dir, "ok.json", "x"));
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).not.toMatch(/relevo-report:/);
   });
 });
 

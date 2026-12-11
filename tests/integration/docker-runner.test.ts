@@ -132,12 +132,22 @@ it("points the report at /tmp", () => {
 `,
 };
 
-/** Records every docker argv, so a test can find the name it gave. */
+/**
+ * Records every docker argv, so a test can find the name it gave. `before`
+ * runs once, before the first docker call it matches: what the daemon does
+ * to a container between two of the runner's steps.
+ */
 class Spy implements ExecPort {
   readonly calls: string[][] = [];
   readonly #real = new SpawnExecPort();
+  before: { when: (args: readonly string[]) => boolean; run: (args: readonly string[]) => void } | null = null;
   exec(file: string, args: readonly string[], options: ExecOptions) {
     if (file === "docker") this.calls.push([...args]);
+    if (file === "docker" && this.before?.when(args) === true) {
+      const { run } = this.before;
+      this.before = null;
+      run(args);
+    }
     return this.#real.exec(file, args, options);
   }
   lastRunName(prefix = "relevo-run-"): string {
@@ -265,6 +275,29 @@ describe.skipIf(!docker)("DockerRunner on a real Docker daemon", () => {
     expect(r.exitCode).toBe(0);
     expect(r).toMatchObject({ loadError: true, cases: [] });
   }, 60_000);
+
+  it("blames the runner when the container is removed after a red test step", async () => {
+    spy.before = {
+      when: (args) => args[0] === "inspect",
+      run: (args) => { spawnSync("docker", ["rm", "--force", args.at(-1) ?? ""], { stdio: "ignore" }); },
+    };
+    const r = await runner().run(vitest("tests/red.test.ts"));
+    expect(spy.before).toBeNull();
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain("not running after the test step");
+  }, 120_000);
+
+  it("blames the runner when the container stops before its report is read", async () => {
+    spy.before = {
+      when: (args) => args[0] === "exec" && args.includes("/report/report.json"),
+      run: (args) => { spawnSync("docker", ["kill", args[1] ?? ""], { stdio: "ignore" }); },
+    };
+    const r = await runner().run(vitest("tests/red.test.ts"));
+    expect(spy.before).toBeNull();
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/could not read the report \(exit 1\)[\s\S]*is not running/);
+    expect(gone(spy.lastRunName())).toBe(true);
+  }, 120_000);
 
   it.each([
     ["depsTmpfsSize", { depsTmpfsSize: "8m" }],
