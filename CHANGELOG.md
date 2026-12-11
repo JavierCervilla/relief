@@ -32,6 +32,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   lanzador del desk que, antes de ejecutarlo, deja en el tmpfs del informe una marca con un valor aleatorio de
   esa ejecución; sin esa marca (el daemon rechazó el `docker exec`, por ejemplo con el contenedor en pausa) la
   ejecución es del runner. El agente solo puede borrarla o estropearla, y entonces su ejecución es `runner_error`.
+- **Un tope del runner tocado dentro del test también es del runner** (ronda 4 del Guardián): el límite de
+  memoria mata el proceso más grande, que suele ser el worker de vitest y no el lanzador, así que no llega
+  ningún 137 y el caso salía `skipped`, leído por la entrada de unidades como `red_not_isolated` del agente.
+  Ahora el lector del informe responde también qué topes se tocaron durante la ejecución: el contador de
+  muertes por OOM del cgroup del contenedor (`memory.events` en v2, `memory.oom_control` en v1), el de
+  procesos rechazados por `pidsLimit` (`pids.events`) y si quedó lleno algún tmpfs (`/report`, `/tmp` y los de
+  vite). Cualquiera de ellos da `exitCode: null` (`runner_error`); un contador que no puede leer, o una
+  respuesta sin esa línea, también. Los contadores son del kernel y el agente no puede ponerlos a cero. Un
+  informe más grande que `reportTmpfsSize` deja de leerse como `load_error` del agente, y la fork bomb de los
+  tests de integración ahora es un fallo del runner.
+- **Los `.gitattributes` del commit ya no inflan el checkout**: `ident`, `working-tree-encoding` y `filter` se
+  desactivan para todo checkout del clon (en `info/attributes`, que manda sobre los del árbol); con ellos un
+  pack de 3,4 KiB que medía 256 KiB escribía 12 MiB. `eol=crlf` se mantiene, porque los tests de un repo
+  pueden leer sus ficheros con CRLF, y se cuenta: si el árbol trae algún `.gitattributes`, cada blob cuenta
+  doble frente a `maxCheckoutBytes`.
 - **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
   `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
   más 5 minutos, aunque el desk lo haya perdido de vista.
@@ -39,7 +54,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
 - **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,
   salida enorme, informe que intenta llenar el disco o apunta a otro fichero, instalación por encima de sus
-  topes y un contenedor en pausa cuyo `docker exec` rechaza el daemon; cada protección quitada pone su test en
+  topes, un contenedor en pausa cuyo `docker exec` rechaza el daemon, un test que necesita más memoria que el
+  límite, procesos por encima de `pidsLimit`, un `/tmp` lleno y un informe más grande que su tmpfs; cada protección quitada pone su test en
   rojo. En CI sin Docker el fichero falla en vez de saltarse.
 - **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
   reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa.

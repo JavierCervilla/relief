@@ -249,10 +249,11 @@ describe.skipIf(!docker)("DockerRunner on a real Docker daemon", () => {
     expect(gone(spy.lastRunName())).toBe(true);
   }, 60_000);
 
-  it("contains a fork bomb with the pids limit, and the run still ends", async () => {
+  it("contains a fork bomb with the pids limit: the run ends, the runner's", async () => {
     const r = await runner({ pidsLimit: 128 }).run(vitest("tests/fork.test.ts"));
-    expect(r.exitCode).toBe(0);
-    expect(ran(r)).toEqual(["cannot fork past the pids limit:passed"]);
+    // A refused fork is a runner limit hit, never the agent's verdict.
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain("a runner limit was hit during the run: pids");
     expect(gone(spy.lastRunName())).toBe(true);
   }, 60_000);
 

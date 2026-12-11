@@ -104,6 +104,8 @@ describe("testArgs and reportArgs", () => {
   it("reads the report and the start marker with the no-follow reader, capped", () => {
     expect(reportArgs("relevo-run-1", 99)).toEqual([
       "exec", "relevo-run-1", "node", "-e", REPORT_READER, REPORT_FILE, "99", STARTED_FILE,
+      "/sys/fs/cgroup", "/tmp", "/work/node_modules/.vite", "/work/node_modules/.vite-temp",
+      "/work/node_modules/.vitest-cache", "/report",
     ]);
     expect(REPORT_READER).toContain("O_NOFOLLOW");
   });
@@ -161,9 +163,19 @@ describe("LAUNCHER", () => {
 describe("REPORT_READER", () => {
   const dir = mkdtempSync(join(tmpdir(), "report-reader-"));
   const marker = join(dir, ".started");
-  const read = (path: string, max = 1024) =>
-    spawnSync(process.execPath, ["-e", REPORT_READER, path, String(max), marker], { encoding: "utf8" });
-  const NONE = "relevo-started:none\n";
+  const cgroup = join(dir, "cgroup");
+  // cgroup v2: `max` in memory.events is the limit reached and reclaimed, not a kill.
+  const events = (memory: string, pids: string) => {
+    mkdirSync(cgroup, { recursive: true });
+    writeFileSync(join(cgroup, "memory.events"), memory);
+    writeFileSync(join(cgroup, "pids.events"), pids);
+  };
+  events("low 0\nhigh 0\nmax 3\noom 0\noom_kill 0\n", "max 0\n");
+  const read = (path: string, max = 1024, tmpfs = [dir]) =>
+    spawnSync(process.execPath, ["-e", REPORT_READER, path, String(max), marker, cgroup, ...tmpfs], {
+      encoding: "utf8",
+    });
+  const NONE = "relevo-started:none\nrelevo-limits:none\n";
 
   it("frames a regular file with its byte count", () => {
     writeFileSync(join(dir, "ok.json"), '{"é":1}');
@@ -178,7 +190,9 @@ describe("REPORT_READER", () => {
 
   it("frames the start marker's nonce first", () => {
     writeFileSync(marker, NONCE);
-    expect(read(join(dir, "none.json")).stdout).toBe(`relevo-started:${NONCE}\nrelevo-report:missing\n`);
+    expect(read(join(dir, "none.json")).stdout).toBe(
+      `relevo-started:${NONCE}\nrelevo-limits:none\nrelevo-report:missing\n`,
+    );
     rmSync(marker);
   });
 
@@ -227,6 +241,43 @@ describe("REPORT_READER", () => {
     const r = read(join(dir, "ok.json", "x"));
     expect(r.status).not.toBe(0);
     expect(r.stdout).not.toMatch(/relevo-(report|started):/);
+  });
+
+  it("names every runner limit the run hit: a kill by the memory limit, a refused fork", () => {
+    events("max 9\noom 1\noom_kill 1\n", "max 4\n");
+    const r = read(join(dir, "none.json"));
+    events("low 0\nhigh 0\nmax 3\noom 0\noom_kill 0\n", "max 0\n");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("relevo-started:none\nrelevo-limits:memory,pids\nrelevo-report:missing\n");
+  });
+
+  it("reads the cgroup v1 layout too: memory.oom_control and pids/pids.events", () => {
+    const v1 = join(dir, "cgroup-v1");
+    mkdirSync(join(v1, "memory"), { recursive: true });
+    mkdirSync(join(v1, "pids"));
+    writeFileSync(join(v1, "memory", "memory.oom_control"), "oom_kill_disable 0\nunder_oom 0\noom_kill 2\n");
+    writeFileSync(join(v1, "pids", "pids.events"), "max 0\n");
+    const r = spawnSync(process.execPath, ["-e", REPORT_READER, join(dir, "none.json"), "9", marker, v1, dir], {
+      encoding: "utf8",
+    });
+    expect(r.stdout).toBe("relevo-started:none\nrelevo-limits:memory\nrelevo-report:missing\n");
+  });
+
+  it.each([
+    ["no cgroup counter file", () => rmSync(join(cgroup, "pids.events"))],
+    ["a counter file without its counter", () => writeFileSync(join(cgroup, "memory.events"), "oom 0\n")],
+  ])("answers with no frame on %s: a limit it cannot read is never 'none'", (_, spoil) => {
+    spoil();
+    const r = read(join(dir, "ok.json"));
+    events("low 0\nhigh 0\nmax 3\noom 0\noom_kill 0\n", "max 0\n");
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).not.toMatch(/relevo-/);
+  });
+
+  it("answers with no frame when a tmpfs it checks is not there", () => {
+    const r = read(join(dir, "ok.json"), 1024, [join(dir, "nowhere")]);
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).not.toMatch(/relevo-/);
   });
 });
 

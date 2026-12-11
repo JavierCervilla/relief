@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -70,6 +70,10 @@ beforeAll(() => {
   commit("big", { "big.bin": "x".repeat(1024 * 1024) });
   git("checkout", "-q", "--detach", sha.ok ?? "");
   commit("many", Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`m/${i}.txt`, "x"])));
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("crlf", { ".gitattributes": "* text eol=crlf\n", "half.txt": "x\n".repeat(300 * 1024) });
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("ident", { ".gitattributes": "*.txt ident\n", "id.txt": "$Id$\n" });
   git("checkout", "-q", "main");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -216,6 +220,7 @@ describe("DockerRunner", () => {
   it.each([
     ["one big blob", "big"],
     ["many small files", "many"],
+    ["600 KiB of text a .gitattributes can turn to CRLF, counted twice", "crlf"],
   ])("refuses a commit whose checkout is over maxCheckoutBytes (%s), before any checkout", async (_, name) => {
     const small = new DockerRunner({
       image: IMAGE, cloneDir: clone, cacheDir: cache, workDir: work, user: "1000:1000",
@@ -229,6 +234,17 @@ describe("DockerRunner", () => {
     expect(r.output).toMatch(/over maxCheckoutBytes \(1048576\)/);
     expect(fake.calls.filter((c) => c.args[0] === "worktree" && c.args[1] === "add")).toEqual([]);
     expect(fake.docker("start")).toEqual([]);
+  });
+
+  it("checks the commit out with its in-tree ident attribute off: the bytes are the blob's", async () => {
+    let content = "";
+    fake.onRun = () => {
+      const mount = fake.testContainers()[0]?.args.find((a) => a.endsWith(",dst=/work,readonly")) ?? "";
+      content = readFileSync(join(/src=([^,]+)/.exec(mount)?.[1] ?? "", "id.txt"), "utf8");
+      return { ...OK, exitCode: 1 };
+    };
+    await runner.run(request("ident"));
+    expect(content).toBe("$Id$\n");
   });
 
   it("turns a container that does not start into a runner fault, and still removes it", async () => {
@@ -418,6 +434,24 @@ describe("DockerRunner", () => {
     fake.onReport = (real) => ({ ...real, output: output(real) });
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+  });
+
+  it.each([
+    ["the memory limit killed a process", "memory"],
+    ["the pids limit refused a fork", "pids"],
+    ["a tmpfs filled up", "/report"],
+  ])("blames the runner when %s during the run, whatever the agent's report says", async (_, hit) => {
+    fake.onReport = (real) => ({ ...real, output: real.output.replace("relevo-limits:none", `relevo-limits:${hit}`) });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain(`a runner limit was hit during the run: ${hit}`);
+  });
+
+  it("reads a reader answer with no limits line as a runner fault", async () => {
+    fake.onReport = (real) => ({ ...real, output: real.output.replace("relevo-limits:none\n", "") });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/could not read the report \(no frame\)/);
   });
 
   it("reads a report that is not a regular file as the agent's load error", async () => {

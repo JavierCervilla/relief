@@ -3,15 +3,19 @@
  * JSON report, never from the exit code. A run that did not end on its own
  * (timed out, docker could not start it, killed) has `exitCode: null` and no
  * cases, whatever report it left: the runner's fault, never the agent's.
- * So is a report the runner could not read, and any run with no start
- * marker of its own: only the reader's own framed answer (`missing`,
- * `invalid`) after the launcher started the program is the agent's.
+ * So is a report the runner could not read, any run with no start marker
+ * of its own, and any run that hit a runner limit (the memory limit kills
+ * the biggest process, often a vitest worker, so no 137 tells): only the
+ * reader's own framed answer (`missing`, `invalid`) after the launcher
+ * started the program, with no limit hit, is the agent's.
  */
 
 import type { RunResult } from "../ports.js";
 import { parseVitestJson } from "../vitest-report.js";
 import { WORK_DIR } from "./config.js";
-import { REPORT_FRAME, STARTED_FRAME } from "./docker-args.js";
+import {
+  LIMITS_FRAME, REPORT_FRAME, STARTED_FRAME,
+} from "./docker-args.js";
 import type { ExecResult } from "./exec.js";
 
 /**
@@ -49,12 +53,13 @@ export type ReportRead = { report: Buffer | null } | { fault: string };
 
 const FRAME = new RegExp(
   `^${STARTED_FRAME}([0-9a-f]{32}|none)\\n` +
+    `${LIMITS_FRAME}(none|[a-z0-9/._,-]+)\\n` +
     `${REPORT_FRAME}(missing|invalid|ok:(\\d+))\\n`,
 );
 
 /**
- * The reader's answer, trusted only whole: exit 0, framed, every byte, and
- * the start marker holding this run's nonce.
+ * The reader's answer, trusted only whole: exit 0, framed, every byte, the
+ * start marker holding this run's nonce, and no runner limit hit.
  */
 export function readReport(r: ExecResult, nonce: string): ReportRead {
   const fault = (why: string) => ({
@@ -66,11 +71,15 @@ export function readReport(r: ExecResult, nonce: string): ReportRead {
   if (r.truncated) return fault("truncated");
   const frame = FRAME.exec(r.output);
   if (frame === null) return fault("no frame");
-  const body = r.output.slice(frame[0].length);
-  const size = frame[3] === undefined ? 0 : Number(frame[3]);
+  const [head, started, limits, , bytes] = frame;
+  const body = r.output.slice(head.length);
+  const size = bytes === undefined ? 0 : Number(bytes);
   if (Buffer.byteLength(body) !== size) return fault("not every byte");
-  if (frame[1] !== nonce) return fault("no start marker of this run");
-  return { report: frame[3] === undefined ? null : Buffer.from(body) };
+  if (started !== nonce) return fault("no start marker of this run");
+  if (limits !== "none") {
+    return { fault: `a runner limit was hit during the run: ${limits}` };
+  }
+  return { report: bytes === undefined ? null : Buffer.from(body) };
 }
 
 function parseJson(report: Buffer | null): unknown {

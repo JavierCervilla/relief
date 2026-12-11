@@ -4,7 +4,8 @@
  * `node -e` (the report reader, the full check) run for real on those dirs, `npm` calls `onDeps` with the install dir, and the
  * test step writes the start marker as the launcher does, then calls `onRun` with the report dir and the program's argv,
  * unless `refuseTest` says the daemon refused that exec. The report reader's real result goes through `onReport`. `inspect`
- * says a container is running until `docker rm` or `remove` drops it.
+ * says a container is running until `docker rm` or `remove` drops it. Each container gets a cgroup dir of its own, its
+ * counters at zero.
  */
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -40,6 +41,11 @@ function mountsOf(args: readonly string[], scratch: string): Map<string, string>
     const bind = /^type=bind,src=([^,]+),dst=([^,]+)/.exec(arg);
     if (bind) mounts.set(bind[2] ?? "", bind[1] ?? "");
   });
+  // The container's own cgroup (v2), no limit hit yet.
+  const cgroup = mkdtempSync(join(scratch, "cgroup-"));
+  writeFileSync(join(cgroup, "memory.events"), "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n");
+  writeFileSync(join(cgroup, "pids.events"), "max 0\n");
+  mounts.set("/sys/fs/cgroup", cgroup);
   return mounts;
 }
 

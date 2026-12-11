@@ -34,8 +34,12 @@ export const MODULE_CACHE_DIRS = [".vite", ".vite-temp", ".vitest-cache"];
 
 /** The first line of every answer of REPORT_READER. */
 export const STARTED_FRAME = "relevo-started:";
-/** Its second line. */
+/** Its second line: the runner limits the run hit. */
+export const LIMITS_FRAME = "relevo-limits:";
+/** Its third line. */
 export const REPORT_FRAME = "relevo-report:";
+/** The container's own cgroup, read-only to everything in it. */
+const CGROUP_DIR = "/sys/fs/cgroup";
 
 /**
  * The test step's command: `-- <marker> <nonce> <argv...>`. It writes the
@@ -43,10 +47,12 @@ export const REPORT_FRAME = "relevo-report:";
  * shell, with its stdio, and exits with argv's code, 128 plus the signal
  * that killed it, 127 when argv[0] is not there, 126 when it cannot run.
  * With no marker it never spawns argv and exits 125. The nonce exists in
- * the container only from this exec on, and argv never sees it: a valid
- * marker says the desk's exec reached the program, so a daemon that
- * refused the exec leaves none. The agent can only remove or spoil it,
- * which makes its own run a runner error.
+ * the container only from this exec on. argv gets no copy of it, but the
+ * program can read it in /proc (the launcher's cmdline) and rewrite the
+ * marker: harmless, since a valid marker only says the desk's exec reached
+ * the program, and a program that read it has started. A daemon that
+ * refused the exec leaves none. Removing or spoiling the marker makes the
+ * agent's own run a runner error.
  */
 export const LAUNCHER = [
   "const fs = require('node:fs');",
@@ -72,16 +78,23 @@ export const LAUNCHER = [
 /**
  * Reads the start marker and the report in the container: never through a
  * symlink, never a FIFO. The first line is `relevo-started:` and the
- * marker's nonce, or `none` for anything else. The report must be a
- * regular UTF-8 file of at most argv[2] bytes; the second line frames it,
- * `relevo-report:ok:<bytes>` and the bytes, `relevo-report:missing` or
- * `relevo-report:invalid`, and the reader exits 0. An error it cannot tell
- * apart is thrown, with no frame: the runner's fault, never the agent's.
+ * marker's nonce, or `none` for anything else. The second,
+ * `relevo-limits:`, names each runner limit the run hit, or says `none`:
+ * `memory` when the cgroup's OOM killer killed any process (the vitest
+ * worker, not only the launcher), `pids` when the pids limit refused a
+ * fork, and each tmpfs of argv[5...] that is full (bytes or inodes). The
+ * counters are the kernel's, read-only to the agent and never reset. The
+ * report must be a regular UTF-8 file of at most argv[2] bytes; the third
+ * line frames it, `relevo-report:ok:<bytes>` and the bytes,
+ * `relevo-report:missing` or `relevo-report:invalid`, and the reader
+ * exits 0. An error it cannot tell apart, a cgroup counter it cannot read
+ * included, is thrown, with no frame: the runner's fault, never the
+ * agent's.
  */
 export const REPORT_READER = [
   "const fs = require('node:fs');",
   "const { isUtf8 } = require('node:buffer');",
-  "const [path, max, marker] = process.argv.slice(1);",
+  "const [path, max, marker, cgroup, ...tmpfs] = process.argv.slice(1);",
   "const c = fs.constants;",
   "const ro = c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK;",
   "const open = (p) => fs.openSync(p, ro);",
@@ -111,8 +124,39 @@ export const REPORT_READER = [
   "  if (b.length > Number(max) || !isUtf8(b)) return ['invalid'];",
   "  return ['ok:' + b.length, b];",
   "}",
+  // cgroup v2 first, then v1; a file without its counter is thrown.
+  "function counted(files, key) {",
+  "  for (const f of files) {",
+  "    let text;",
+  "    try {",
+  "      text = fs.readFileSync(cgroup + '/' + f, 'latin1');",
+  "    } catch (e) {",
+  "      if (e.code === 'ENOENT') continue;",
+  "      throw e;",
+  "    }",
+  "    const n = new RegExp('^' + key + ' (\\\\d+)$', 'm').exec(text);",
+  "    if (n === null) throw new Error(f + ' has no ' + key);",
+  "    return Number(n[1]) > 0;",
+  "  }",
+  "  throw new Error('no cgroup file of ' + files.join(', '));",
+  "}",
+  "function limits() {",
+  "  const hit = [];",
+  "  const oom = ['memory.events', 'memory/memory.oom_control'];",
+  "  if (counted(oom, 'oom_kill')) hit.push('memory');",
+  "  if (counted(['pids.events', 'pids/pids.events'], 'max')) {",
+  "    hit.push('pids');",
+  "  }",
+  "  for (const dir of tmpfs) {",
+  "    const s = fs.statfsSync(dir);",
+  "    if (s.bavail * s.bsize < 64 * 1024 || s.ffree < 16) hit.push(dir);",
+  "  }",
+  "  return hit.length === 0 ? 'none' : hit.join(',');",
+  "}",
+  "const hit = limits();",
   "const [status, body] = read();",
   `process.stdout.write('${STARTED_FRAME}' + started() + '\\n');`,
+  `process.stdout.write('${LIMITS_FRAME}' + hit + '\\n');`,
   `process.stdout.write('${REPORT_FRAME}' + status + '\\n');`,
   "if (body !== undefined) process.stdout.write(body);",
 ].join("\n");
@@ -217,11 +261,15 @@ export function testArgs(
   ];
 }
 
-/** The marker and the report, out of the test container, to stdout. */
+/**
+ * The marker, the limits hit and the report, out of the test container,
+ * to stdout. Every tmpfs of the test container is checked for full.
+ */
 export function reportArgs(name: string, maxBytes: number): string[] {
   return [
     "exec", name, "node", "-e", REPORT_READER,
-    REPORT_FILE, String(maxBytes), STARTED_FILE,
+    REPORT_FILE, String(maxBytes), STARTED_FILE, CGROUP_DIR,
+    "/tmp", ...MODULE_CACHE_DIRS.map((d) => `${MODULES}/${d}`), REPORT_DIR,
   ];
 }
 
