@@ -15,12 +15,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   tope de tiempo (5 min por defecto) que mata el contenedor. La salida se corta en 1 MiB por defecto.
 - **Dependencias aparte**: `npm ci --ignore-scripts` en una fase previa con red, cacheada por imagen y lockfile, y
   montada de solo lectura en la ejecución. Sin `package-lock.json` en la raíz no se ejecuta.
+- **El disco del host, acotado**: nada de lo que corre en el contenedor escribe en un directorio del host sin
+  límite. El informe de vitest va a un tmpfs de `reportTmpfsSize` (16 MiB por defecto) y el desk lo lee con
+  `docker exec` sin seguir enlaces antes de borrar el contenedor, que se borra siempre, también tras un tope de
+  tiempo o un error. `npm ci` instala como `nobody` en un tmpfs de `depsTmpfsSize` (2 GiB) y `depsMaxFiles`
+  (200 000 ficheros), y solo `cp` copia el resultado al host; una instalación que llena el tmpfs es un fallo,
+  aunque npm salga con 0. El árbol del commit se mide antes del checkout (sus blobs más un bloque de 4 KiB por
+  entrada) y por encima de `maxCheckoutBytes` (256 MiB) no se saca. La caché guarda como mucho
+  `maxCacheEntries` lockfiles (32); llena, uno nuevo es un fallo del runner.
 - **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
   `exitCode: null`, que la entrada de unidades lee como `runner_error`.
 - **La salida es TAP** (`--reporter=tap-flat` junto al JSON): la salida por defecto de vitest 5 trae una línea de
   duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
-- **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb y
-  salida enorme; cada protección quitada pone su test en rojo. En CI sin Docker el fichero falla en vez de saltarse.
+- **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,
+  salida enorme, informe que intenta llenar el disco o apunta a otro fichero, e instalación por encima de sus
+  topes; cada protección quitada pone su test en rojo. En CI sin Docker el fichero falla en vez de saltarse.
+- **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
+  reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa.
 
 ### Añadido — RELE-44: Inbox, publicar o rechazar una propuesta (2026-12-10)
 

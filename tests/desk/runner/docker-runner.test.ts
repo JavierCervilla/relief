@@ -12,6 +12,8 @@ import { DockerRunner } from "../../../src/desk/runner/docker-runner.js";
 import { OUTPUT_TRUNCATED } from "../../../src/desk/runner/result.js";
 import { FakeDocker, OK } from "./fake-docker.js";
 
+const nameOf = FakeDocker.nameOf;
+
 const IMAGE = `node:22-slim@sha256:${"c".repeat(64)}`;
 const LOCK = '{"lockfileVersion":3}';
 const ARGV = ["npx", "vitest", "run", "tests/a.test.ts", "-t", "^m > fails$"];
@@ -62,6 +64,12 @@ beforeAll(() => {
   git("add", "-A");
   git("commit", "-q", "-m", "locklink");
   sha.locklink = git("rev-parse", "HEAD");
+  // On top of "ok": one blob of 1 MiB, or 300 files of one byte (a block each on disk).
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("big", { "big.bin": "x".repeat(1024 * 1024) });
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("many", Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`m/${i}.txt`, "x"])));
+  git("checkout", "-q", "main");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -73,7 +81,7 @@ let cache: string;
 beforeEach(() => {
   work = mkdtempSync(join(root, "work-"));
   cache = mkdtempSync(join(root, "cache-"));
-  fake = new FakeDocker();
+  fake = new FakeDocker(mkdtempSync(join(root, "docker-")));
   fake.onRun = (reportDir) => {
     writeFileSync(join(reportDir, "report.json"), JSON.stringify(REPORT));
     return { ...OK, exitCode: 1, output: "FAIL m > fails" };
@@ -102,12 +110,18 @@ describe("DockerRunner", () => {
     ]);
   });
 
-  it("runs the command argv through docker, never a shell", async () => {
+  it("runs the command argv through docker exec in the container it started, never a shell", async () => {
     await runner.run(request("ok"));
-    const [run] = fake.docker("run");
-    const at = run?.args.indexOf(IMAGE) ?? -1;
-    expect(run?.args.slice(at + 1, at + ARGV.length)).toEqual(ARGV.slice(1));
+    const [test] = fake.docker("test");
+    expect(test?.args.slice(0, 2 + ARGV.length)).toEqual(["exec", nameOf(fake.testContainers()[0]), ...ARGV]);
     expect(fake.calls.map((c) => c.file).every((f) => f === "git" || f === "docker")).toBe(true);
+  });
+
+  it("removes both containers after the run, with their tmpfs", async () => {
+    await runner.run(request("ok"));
+    const started = fake.docker("start").map(nameOf);
+    expect(started).toEqual([expect.stringMatching(/^relevo-deps-/), expect.stringMatching(/^relevo-run-/)]);
+    expect(fake.docker("removed").map((c) => c.args)).toEqual(started.map((n) => ["rm", "--force", n]));
   });
 
   it("removes the worktree and the run dir after the run", async () => {
@@ -124,7 +138,7 @@ describe("DockerRunner", () => {
     expect(fake.docker("deps")).toHaveLength(2);
     const entries = readdirSync(cache).filter((e) => !e.startsWith("."));
     expect(entries).toHaveLength(2);
-    const mount = fake.docker("run")[0]?.args.find((a) => a.includes("dst=/work/node_modules"));
+    const mount = fake.testContainers()[0]?.args.find((a) => a.includes("dst=/work/node_modules"));
     expect(mount).toBe(`type=bind,src=${cache}/${entries.find((e) =>
       mount?.includes(e))}/node_modules,dst=/work/node_modules,readonly`);
     for (const dir of [".vite", ".vite-temp", ".vitest-cache"]) {
@@ -138,7 +152,73 @@ describe("DockerRunner", () => {
     expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
     expect(r.output).toContain("npm ERR! 404");
     expect(readdirSync(cache)).toEqual([]);
-    expect(fake.docker("run")).toHaveLength(0);
+    expect(fake.docker("test")).toHaveLength(0);
+  });
+
+  it("removes the deps container when npm ci times out", async () => {
+    fake.onDeps = () => ({ ...OK, exitCode: null, timedOut: true });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true });
+    expect(r.output).toMatch(/npm ci failed \(timed out/);
+    const deps = nameOf(fake.docker("start")[0]);
+    expect(deps).toMatch(/^relevo-deps-/);
+    expect(fake.docker("removed").map((c) => c.args)).toContainEqual(["rm", "--force", deps]);
+    expect(readdirSync(cache)).toEqual([]);
+  });
+
+  it("publishes nothing when npm ci leaves node_modules as a symlink", async () => {
+    const elsewhere = mkdtempSync(join(root, "elsewhere-"));
+    fake.onDeps = (dir) => {
+      symlinkSync(elsewhere, join(dir, "node_modules"));
+      return OK;
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true });
+    expect(r.output).toContain("left no node_modules directory");
+    expect(readdirSync(cache)).toEqual([]);
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(fake.docker("test")).toHaveLength(0);
+  });
+
+  it("refuses a new lockfile once the cache holds maxCacheEntries", async () => {
+    const full = new DockerRunner({
+      image: IMAGE, cloneDir: clone, cacheDir: cache, workDir: work, user: "1000:1000",
+      maxCacheEntries: 1, hostEnv: { PATH: process.env.PATH ?? "" },
+    }, fake);
+    expect((await full.run(request("ok"))).exitCode).toBe(1);
+    expect(fake.docker("deps")).toHaveLength(1);
+    const r = await full.run(request("otherlock"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true });
+    expect(r.output).toContain("maxCacheEntries");
+    expect(fake.docker("deps")).toHaveLength(1);
+    expect((await full.run(request("ok"))).exitCode).toBe(1);
+  });
+
+  it.each([
+    ["one big blob", "big"],
+    ["many small files", "many"],
+  ])("refuses a commit whose checkout is over maxCheckoutBytes (%s), before any checkout", async (_, name) => {
+    const small = new DockerRunner({
+      image: IMAGE, cloneDir: clone, cacheDir: cache, workDir: work, user: "1000:1000",
+      maxCheckoutBytes: 1024 * 1024, hostEnv: { PATH: process.env.PATH ?? "" },
+    }, fake);
+    const fits = await small.run(request("ok"));
+    expect(fits.exitCode).toBe(1);
+    fake.calls.length = 0;
+    const r = await small.run(request(name));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/over maxCheckoutBytes \(1048576\)/);
+    expect(fake.calls.filter((c) => c.args[0] === "worktree" && c.args[1] === "add")).toEqual([]);
+    expect(fake.docker("start")).toEqual([]);
+  });
+
+  it("turns a container that does not start into a runner fault, and still removes it", async () => {
+    fake.onStart = (args) => (FakeDocker.isTestContainer(args) ? { ...OK, exitCode: 125, output: "no such image" } : OK);
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain("no such image");
+    expect(fake.docker("test")).toHaveLength(0);
+    expect(fake.docker("removed").map((c) => c.args)).toContainEqual(["rm", "--force", nameOf(fake.testContainers()[0])]);
   });
 
   it("uses the entry of a run that published the same lockfile first", async () => {
@@ -162,7 +242,7 @@ describe("DockerRunner", () => {
     };
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: null, loadError: true });
-    expect(fake.docker("run")).toHaveLength(0);
+    expect(fake.docker("test")).toHaveLength(0);
   });
 
   it("refuses a commit without a lockfile as a runner fault", async () => {
@@ -182,7 +262,7 @@ describe("DockerRunner", () => {
   it("refuses a commit that carries its own node_modules", async () => {
     const r = await runner.run(request("symlinked"));
     expect(r).toMatchObject({ exitCode: null, loadError: true });
-    expect(fake.docker("run")).toHaveLength(0);
+    expect(fake.docker("test")).toHaveLength(0);
     expect(worktrees()).toHaveLength(1);
   });
 
@@ -197,10 +277,10 @@ describe("DockerRunner", () => {
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
     expect(r.output).toMatch(/timed out after 5000 ms/);
-    const run = fake.docker("run")[0]?.args ?? [];
-    const named = run[run.indexOf("--name") + 1];
+    const named = nameOf(fake.testContainers()[0]);
     expect(named).toMatch(/^relevo-run-[0-9a-f-]{36}$/);
-    expect(fake.docker("other").map((c) => c.args)).toContainEqual(["kill", named]);
+    expect(nameOf(fake.docker("test")[0])).toBe(named);
+    expect(fake.docker("removed").map((c) => c.args)).toContainEqual(["rm", "--force", named]);
   });
 
   it("marks output cut at the cap", async () => {

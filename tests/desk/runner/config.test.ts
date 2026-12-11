@@ -25,6 +25,11 @@ describe("RunnerConfigSchema", () => {
       pidsLimit: 256,
       tmpfsSize: "256m",
       maxOutputBytes: 1024 * 1024,
+      reportTmpfsSize: "16m",
+      depsTmpfsSize: "2g",
+      depsMaxFiles: 200_000,
+      maxCacheEntries: 32,
+      maxCheckoutBytes: 256 * 1024 * 1024,
       hostEnv: {},
     });
   });
@@ -57,6 +62,11 @@ describe("RunnerConfigSchema", () => {
     expect(fails({ pidsLimit: 8 })).toBe(true);
     expect(fails({ cpus: 0 })).toBe(true);
     expect(fails({ maxOutputBytes: 10 })).toBe(true);
+    expect(fails({ reportTmpfsSize: "0m" })).toBe(true);
+    expect(fails({ depsTmpfsSize: "2t" })).toBe(true);
+    expect(fails({ depsMaxFiles: 10 })).toBe(true);
+    expect(fails({ maxCacheEntries: 0 })).toBe(true);
+    expect(fails({ maxCheckoutBytes: 1024 })).toBe(true);
     expect(fails({ network: "host" })).toBe(true);
     expect(fails({ hostEnv: { LD_PRELOAD: "/x.so" } })).toBe(true);
   });

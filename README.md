@@ -150,7 +150,10 @@ no cambia la respuesta: el esquema lo rechaza igual).
   `desk.config.json` en un contenedor Docker desechable, pero ni el binario ni ninguna ruta lo usan todavía:
   la entrada de unidades por la API llega con RELE-52, y J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
-  instalación; no admite workspaces, pnpm ni yarn.
+  instalación; no admite workspaces, pnpm ni yarn. El disco del host está acotado (el informe en un tmpfs
+  de 16 MiB, cada instalación en un tmpfs de 2 GiB y 200 000 ficheros, el checkout en 256 MiB, la caché
+  en 32 lockfiles), pero la caché no se poda sola: llena, cada lockfile nuevo es un fallo del runner hasta
+  que alguien borra entradas.
 - **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
   runner). Hoy una unidad solo entra por código (el store).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su

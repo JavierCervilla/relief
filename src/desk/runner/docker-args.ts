@@ -1,15 +1,27 @@
 /**
- * The `docker run` argv of both phases, as arrays (never a shell).
- * Everything after the image is the container's command, so no argument
+ * The docker argv of both phases, as arrays (never a shell). Each phase
+ * starts one detached container that only idles (`startArgs`), and runs its
+ * steps in it with `docker exec`: what the steps write stays in the
+ * container's tmpfs, which outlives each step but not the container. In an
+ * exec, everything after the container name is the command, so no argument
  * there can become a docker option.
  */
 
-import { REPORT_DIR, WORK_DIR, type RunnerConfig } from "./config.js";
+import {
+  REPORT_DIR, sizeBytes, WORK_DIR, type RunnerConfig,
+} from "./config.js";
 
 export const REPORT_FILE = `${REPORT_DIR}/report.json`;
 const MODULES = `${WORK_DIR}/node_modules`;
+/** The deps phase: npm installs in DEPS_DIR (tmpfs), OUT_DIR is the host. */
 const DEPS_DIR = "/deps";
+const OUT_DIR = "/out";
 const CA_IN_CONTAINER = "/relevo-ca.pem";
+/**
+ * npm runs as nobody, who cannot write OUT_DIR (the desk's user owns it,
+ * 0755): only `cp`, bounded by the tmpfs it copies from, writes the host.
+ */
+const NOBODY = "65534:65534";
 
 /**
  * What vite and vitest write under node_modules (the bundled config, the
@@ -18,10 +30,37 @@ const CA_IN_CONTAINER = "/relevo-ca.pem";
  */
 export const MODULE_CACHE_DIRS = [".vite", ".vite-temp", ".vitest-cache"];
 
+/**
+ * Reads the report in the container: never through a symlink, never a FIFO,
+ * only a regular file of at most argv[2] bytes, to stdout. Exits non-zero
+ * otherwise.
+ */
+export const REPORT_READER = [
+  "const fs = require('node:fs');",
+  "const [path, max] = process.argv.slice(1);",
+  "const c = fs.constants;",
+  "const fd = fs.openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);",
+  "const st = fs.fstatSync(fd);",
+  "if (!st.isFile() || st.size > Number(max)) process.exit(3);",
+  "process.stdout.write(fs.readFileSync(fd));",
+].join("\n");
+
+/**
+ * Fails when the install filled its tmpfs (bytes or inodes): `npm ci` exits
+ * 0 when it cannot write a tarball's entry (ENOSPC is a warning to it), so
+ * a full tmpfs means a partial install, never one to cache.
+ */
+export const FULL_CHECK = [
+  "const s = require('node:fs').statfsSync(process.argv[1]);",
+  "if (s.bavail * s.bsize < 1024 * 1024 || s.ffree < 16) {",
+  "  console.error('the install filled depsTmpfsSize or depsMaxFiles');",
+  "  process.exit(1);",
+  "}",
+].join("\n");
+
 export interface RunMounts {
   checkout: string;
   modules: string;
-  report: string;
 }
 
 const bind = (src: string, dst: string, readonly: boolean): string[] => [
@@ -29,10 +68,14 @@ const bind = (src: string, dst: string, readonly: boolean): string[] => [
   `type=bind,src=${src},dst=${dst}${readonly ? ",readonly" : ""}`,
 ];
 
-/** Both phases: removed at exit, no root, no capabilities, bounded. */
-function hardening(config: RunnerConfig, name: string): string[] {
+/** Both phases: detached, no root, no capabilities, bounded. */
+function hardening(
+  config: RunnerConfig,
+  name: string,
+  memory: string,
+): string[] {
   return [
-    "run", "--rm", "--name", name,
+    "run", "--detach", "--name", name,
     // No log file on the host: a huge output would fill its disk.
     "--log-driver", "none",
     "--read-only", "--tmpfs", `/tmp:rw,size=${config.tmpfsSize}`,
@@ -40,35 +83,44 @@ function hardening(config: RunnerConfig, name: string): string[] {
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",
     "--pids-limit", String(config.pidsLimit),
-    "--memory", config.memory,
-    "--memory-swap", config.memory,
+    "--memory", memory,
+    "--memory-swap", memory,
     "--cpus", String(config.cpus),
     "--env", "HOME=/tmp",
   ];
 }
 
-/** The test run: no network, checkout and modules read-only, report rw. */
+/** The container's PID 1: it only idles until the runner removes it. */
+const idle = (image: string): string[] => [
+  "--entrypoint=node", image, "-e", "setInterval(() => {}, 2 ** 30)",
+];
+
+/** The test container: no network, checkout and modules read-only. */
 export function runArgs(
   config: RunnerConfig,
   name: string,
   mounts: RunMounts,
-  argv: readonly string[],
 ): string[] {
-  const [program = "", ...rest] = argv;
-  const caches = MODULE_CACHE_DIRS.flatMap((d) => [
-    "--tmpfs", `${MODULES}/${d}:rw,size=${config.tmpfsSize},mode=1777`,
-  ]);
+  const tmpfs = (dst: string, size: string) => [
+    "--tmpfs", `${dst}:rw,size=${size},mode=1777`,
+  ];
   return [
-    ...hardening(config, name),
+    ...hardening(config, name, config.memory),
     "--network", "none",
-    ...caches,
+    ...MODULE_CACHE_DIRS.flatMap((d) =>
+      tmpfs(`${MODULES}/${d}`, config.tmpfsSize)),
+    ...tmpfs(REPORT_DIR, config.reportTmpfsSize),
     ...bind(mounts.checkout, WORK_DIR, true),
     ...bind(mounts.modules, MODULES, true),
-    ...bind(mounts.report, REPORT_DIR, false),
     "--workdir", WORK_DIR,
-    `--entrypoint=${program}`,
-    config.image,
-    ...rest,
+    ...idle(config.image),
+  ];
+}
+
+/** The test command, in the test container. */
+export function testArgs(name: string, argv: readonly string[]): string[] {
+  return [
+    "exec", name, ...argv,
     // The JSON reporter is the evidence. TAP is the output the failure hash
     // and excerpt read: the message, place, actual and expected of a failed
     // case, and no summary line (vitest 5's default one prints a timing
@@ -78,7 +130,17 @@ export function runArgs(
   ];
 }
 
-/** The deps phase: network, `npm ci` without lifecycle scripts, in `dir`. */
+/** The report, out of the test container's tmpfs, to stdout. */
+export function reportArgs(name: string, maxBytes: number): string[] {
+  return [
+    "exec", name, "node", "-e", REPORT_READER, REPORT_FILE, String(maxBytes),
+  ];
+}
+
+/**
+ * The deps container: network, the install dir a tmpfs of bounded bytes and
+ * inodes, and `dir` (the host) at OUT_DIR.
+ */
 export function depsArgs(
   config: RunnerConfig,
   name: string,
@@ -90,16 +152,41 @@ export function depsArgs(
       ...bind(config.depsCaFile, CA_IN_CONTAINER, true),
       "--env", `NODE_EXTRA_CA_CERTS=${CA_IN_CONTAINER}`,
     ];
+  const bytes = sizeBytes(config.memory) + sizeBytes(config.depsTmpfsSize);
   return [
-    ...hardening(config, name),
+    ...hardening(config, name, `${bytes}b`),
     "--network", "bridge",
     "--env", "npm_config_cache=/tmp/.npm",
     "--env", "npm_config_update_notifier=false",
+    "--tmpfs", `${DEPS_DIR}:rw,size=${config.depsTmpfsSize},` +
+      `nr_inodes=${config.depsMaxFiles},mode=1777`,
     ...ca,
-    ...bind(dir, DEPS_DIR, false),
+    ...bind(dir, OUT_DIR, false),
     "--workdir", DEPS_DIR,
-    "--entrypoint=npm",
-    config.image,
-    "ci", "--ignore-scripts", "--no-audit", "--no-fund",
+    ...idle(config.image),
+  ];
+}
+
+/**
+ * The deps steps, in order: manifests in, `npm ci`, the tmpfs not full,
+ * node_modules out.
+ */
+export function depsSteps(name: string): string[][] {
+  return [
+    [
+      "exec", name, "cp", "--",
+      `${OUT_DIR}/package.json`, `${OUT_DIR}/package-lock.json`, DEPS_DIR,
+    ],
+    [
+      "exec", "--user", NOBODY, name,
+      "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund",
+    ],
+    ["exec", name, "node", "-e", FULL_CHECK, DEPS_DIR],
+    // -P: a symlink is copied as one, never followed. Hard links stay
+    // links, so the copy takes no more bytes than the tmpfs held.
+    [
+      "exec", name, "cp", "-R", "-P", "--preserve=links", "--",
+      `${DEPS_DIR}/node_modules`, `${OUT_DIR}/node_modules`,
+    ],
   ];
 }

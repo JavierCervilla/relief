@@ -4,27 +4,32 @@
  * cache, and one disposable container: no network, no root, no capabilities,
  * a read-only filesystem, bounded CPU, memory, processes and time. The
  * checkout and the modules are mounted read-only; the container writes only
- * its tmpfs and an empty report dir, where the desk reads vitest's JSON
- * report. It never throws: a failure of its own is a RunResult with
- * `exitCode: null` and `loadError: true`.
+ * its tmpfs, /report included, where the desk reads vitest's JSON report
+ * with `docker exec` before removing the container. Nothing the container
+ * runs writes the host's disk. It never throws: a failure of its own is a
+ * RunResult with `exitCode: null` and `loadError: true`.
  */
 
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { RunnerPort, RunRequest, RunResult } from "../ports.js";
 import { Sha1Hex } from "../primitives.js";
-import { addWorktree, removeRunDir, type GitContext } from "./checkout.js";
+import {
+  addWorktree, checkTreeSize, removeRunDir, type GitContext,
+} from "./checkout.js";
 import { RunnerConfigSchema, type RunnerConfigInput } from "./config.js";
 import { ensureDeps, type DepsContext } from "./deps.js";
-import { runArgs, type RunMounts } from "./docker-args.js";
+import { inContainer } from "./container.js";
+import {
+  reportArgs, runArgs, testArgs, type RunMounts,
+} from "./docker-args.js";
 import { SpawnExecPort, type ExecPort } from "./exec.js";
-import { readRegularFile } from "./files.js";
-import { killContainer } from "./kill.js";
 import { lost, toResult } from "./result.js";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
+const READ_TIMEOUT_MS = 60_000;
 
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -63,6 +68,8 @@ export class DockerRunner implements RunnerPort {
 
   async #inDir(dir: string, commit: string, argv: string[]) {
     const checkout = join(dir, "checkout");
+    const tooBig = await checkTreeSize(this.#ctx, commit);
+    if (tooBig !== null) return lost(`runner: ${tooBig}`);
     const gitError = await addWorktree(this.#ctx, checkout, commit);
     if (gitError !== null) return lost(`runner: checkout failed: ${gitError}`);
     const deps = await ensureDeps(this.#ctx, checkout);
@@ -70,25 +77,40 @@ export class DockerRunner implements RunnerPort {
     // The mount point of the modules. Not recursive: a node_modules the
     // commit carries (a symlink, say) fails here, never mounted or followed.
     await mkdir(join(checkout, "node_modules"));
-    const report = join(dir, "report");
-    await mkdir(report);
-    // The container's user writes the report, whoever the desk runs as.
-    await chmod(report, 0o777);
-    const mounts = { checkout, modules: deps.modules, report };
-    return this.#container(mounts, argv);
+    return this.#container({ checkout, modules: deps.modules }, argv);
   }
 
-  async #container(mounts: RunMounts, argv: string[]): Promise<RunResult> {
+  #container(mounts: RunMounts, argv: string[]): Promise<RunResult> {
     const { exec, config, dockerEnv: env } = this.#ctx;
     const { timeoutMs, maxOutputBytes } = config;
     const name = `relevo-run-${randomUUID()}`;
-    const args = runArgs(config, name, mounts, argv);
-    const ran = await exec.exec("docker", args, {
-      env, timeoutMs, maxOutputBytes,
+    return inContainer(this.#ctx, {
+      name,
+      args: runArgs(config, name, mounts),
+      timeoutMs,
+      fault: (why) => lost(`runner: ${why}`),
+      use: async () => {
+        const ran = await exec.exec("docker", testArgs(name, argv), {
+          env, timeoutMs, maxOutputBytes,
+        });
+        const report = ran.timedOut ? null : await this.#report(name);
+        return toResult(ran, report, { timeoutMs, maxOutputBytes });
+      },
     });
-    if (ran.timedOut) await killContainer(exec, env, name);
-    const file = join(mounts.report, "report.json");
-    const report = await readRegularFile(file, MAX_REPORT_BYTES);
-    return toResult(ran, report, { timeoutMs, maxOutputBytes });
+  }
+
+  /** The report's bytes, or null when the reader did not give them all. */
+  async #report(name: string): Promise<Buffer | null> {
+    const r = await this.#ctx.exec.exec(
+      "docker",
+      reportArgs(name, MAX_REPORT_BYTES),
+      {
+        env: this.#ctx.dockerEnv,
+        timeoutMs: READ_TIMEOUT_MS,
+        maxOutputBytes: MAX_REPORT_BYTES,
+      },
+    );
+    const whole = r.exitCode === 0 && !r.truncated && !r.timedOut;
+    return whole ? Buffer.from(r.output, "utf8") : null;
   }
 }

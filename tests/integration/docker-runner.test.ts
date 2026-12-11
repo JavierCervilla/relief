@@ -4,7 +4,8 @@
  * files, run in the pinned image. It proves a red case is read from the JSON
  * report, and that the container holds: no network, no write outside /tmp and
  * the report dir, an infinite loop killed at the timeout, a fork bomb stopped
- * by the pids limit, a huge output capped.
+ * by the pids limit, a huge output capped. And that nothing it runs can fill
+ * the host's disk: the report dir and the install are tmpfs of bounded size.
  *
  * Skipped ONLY without a Docker daemon, and never in CI: there the file fails
  * instead (`CI` is set by GitHub Actions, whose ubuntu runners have Docker).
@@ -14,7 +15,7 @@
  */
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -92,11 +93,41 @@ it("cannot fork past the pids limit", async () => {
   expect(refused).toBeGreaterThan(0);
 });
 `,
-  // Straight to the container's stdout (PID 1's): no reporter in between.
-  "tests/noise.test.ts": `import { appendFileSync } from "node:fs";
+  // Straight to the worker's fd 1, the docker exec's pipe: no reporter in
+  // between. The pipe is non-blocking, so a full one is retried.
+  "tests/noise.test.ts": `import { writeSync } from "node:fs";
 import { it } from "vitest";
+const out = (text) => {
+  let rest = Buffer.from(text);
+  while (rest.length > 0) {
+    try { rest = rest.subarray(writeSync(1, rest)); } catch (e) { if (e.code !== "EAGAIN") throw e; }
+  }
+};
 it("prints megabytes", () => {
-  for (let i = 0; i < 64; i++) appendFileSync("/proc/1/fd/1", "y".repeat(64 * 1024));
+  for (let i = 0; i < 64; i++) out("y".repeat(64 * 1024));
+});
+`,
+  // As much as the report dir takes, up to 64 MiB, then frees it for the report.
+  "tests/fill.test.ts": `import { closeSync, openSync, unlinkSync, writeSync } from "node:fs";
+import { expect, it } from "vitest";
+it("cannot fill the report dir", () => {
+  const fd = openSync("/report/junk", "w");
+  const mib = Buffer.alloc(1024 * 1024, 1);
+  let written = 0;
+  let code = "none";
+  try { while (written < 64) { writeSync(fd, mib); written++; } } catch (e) { code = e.code; }
+  closeSync(fd);
+  unlinkSync("/report/junk");
+  expect(code).toBe("ENOSPC");
+  expect(written).toBeLessThanOrEqual(16);
+});
+`,
+  // vitest writes its report through the link; the desk must not read it.
+  "tests/link.test.ts": `import { symlinkSync, writeFileSync } from "node:fs";
+import { it } from "vitest";
+it("points the report at /tmp", () => {
+  writeFileSync("/tmp/elsewhere.json", "{}");
+  symlinkSync("/tmp/elsewhere.json", "/report/report.json");
 });
 `,
 };
@@ -109,9 +140,9 @@ class Spy implements ExecPort {
     if (file === "docker") this.calls.push([...args]);
     return this.#real.exec(file, args, options);
   }
-  lastRunName(): string {
-    const run = this.calls.filter((a) => a[0] === "run").at(-1) ?? [];
-    return run[run.indexOf("--name") + 1] ?? "";
+  lastRunName(prefix = "relevo-run-"): string {
+    const names = this.calls.filter((a) => a[0] === "run").map((a) => a[a.indexOf("--name") + 1] ?? "");
+    return names.filter((n) => n.startsWith(prefix)).at(-1) ?? "";
   }
 }
 
@@ -222,4 +253,30 @@ describe.skipIf(!docker)("DockerRunner on a real Docker daemon", () => {
     expect(Buffer.byteLength(r.output)).toBeLessThanOrEqual(max + 64);
     expect(ran(r)).toEqual(["prints megabytes:passed"]);
   }, 60_000);
+
+  it("cannot fill the host's disk through the report dir: a tmpfs of reportTmpfsSize", async () => {
+    const r = await runner().run(vitest("tests/fill.test.ts"));
+    expect(ran(r)).toEqual(["cannot fill the report dir:passed"]);
+    expect(gone(spy.lastRunName())).toBe(true);
+  }, 60_000);
+
+  it("never reads a report through a symlink", async () => {
+    const r = await runner().run(vitest("tests/link.test.ts"));
+    expect(r.exitCode).toBe(0);
+    expect(r).toMatchObject({ loadError: true, cases: [] });
+  }, 60_000);
+
+  it.each([
+    ["depsTmpfsSize", { depsTmpfsSize: "8m" }],
+    ["depsMaxFiles", { depsMaxFiles: 1_000 }],
+  ])("installs into a bounded tmpfs: over %s is a runner fault, nothing cached", async (_, bound) => {
+    const cacheDir = mkdtempSync(join(root, "cache-small-"));
+    const r = await runner({ cacheDir, ...bound }).run(vitest("tests/red.test.ts"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/npm ci failed \(exit [1-9]/);
+    // npm either fails on ENOSPC, or warns and exits 0, and the full check fails.
+    expect(r.output).toMatch(/ENOSPC|the install filled depsTmpfsSize or depsMaxFiles/);
+    expect(readdirSync(cacheDir)).toEqual([]);
+    expect(gone(spy.lastRunName("relevo-deps-"))).toBe(true);
+  }, 300_000);
 });

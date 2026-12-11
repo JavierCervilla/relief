@@ -3,7 +3,12 @@
  * the commit's own package.json and package-lock.json only (no `.npmrc` of
  * the repo is read), cached per sha256 of the image and the lockfile.
  *
- * Atomic: the install happens in a fresh `<cacheDir>/.tmp-*` dir, and only a
+ * Bounded: npm installs into a tmpfs in the container, of `depsTmpfsSize`
+ * bytes and `depsMaxFiles` inodes, as a user that cannot write the host;
+ * only then `cp` copies node_modules to the host, so the host gets at most
+ * what the tmpfs held. At most `maxCacheEntries` lockfiles are cached.
+ *
+ * Atomic: the copy goes to a fresh `<cacheDir>/.tmp-*` dir, and only a
  * finished, checked install is renamed to `<cacheDir>/<key>`
  * (`cache-entry.ts`). A crash or a failed install leaves at most a `.tmp-*`
  * dir, never an entry a later run would trust. Two runs racing on one key
@@ -11,15 +16,17 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod, chown, mkdir, mkdtemp, readdir, rm, writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 
 import { makeMountPoints, publish } from "./cache-entry.js";
 import type { RunnerConfig } from "./config.js";
-import { depsArgs } from "./docker-args.js";
+import { inContainer } from "./container.js";
+import { depsArgs, depsSteps } from "./docker-args.js";
 import type { ExecPort } from "./exec.js";
 import { isRealDir, readRegularFile } from "./files.js";
-import { killContainer } from "./kill.js";
 
 const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
 export const NO_LOCKFILE =
@@ -60,11 +67,16 @@ async function install(
   entry: string,
   files: { lock: Buffer; pkg: Buffer },
 ): Promise<string | null> {
-  await mkdir(ctx.config.cacheDir, { recursive: true });
-  const tmp = await mkdtemp(join(ctx.config.cacheDir, ".tmp-"));
+  const { cacheDir, maxCacheEntries } = ctx.config;
+  await mkdir(cacheDir, { recursive: true });
+  const cached = await readdir(cacheDir);
+  if (cached.filter((e) => !e.startsWith(".")).length >= maxCacheEntries) {
+    return `runner: the deps cache is full (maxCacheEntries ` +
+      `${maxCacheEntries}): remove entries from ${cacheDir}`;
+  }
+  const tmp = await mkdtemp(join(cacheDir, ".tmp-"));
   try {
-    // The container's user writes here, whoever the desk runs as.
-    await chmod(tmp, 0o777);
+    await ownByContainerUser(tmp, ctx.config.user);
     await writeFile(join(tmp, "package.json"), files.pkg);
     await writeFile(join(tmp, "package-lock.json"), files.lock);
     const fault =
@@ -77,19 +89,43 @@ async function install(
   }
 }
 
+/**
+ * The container's user writes `dir`, nobody else in it does (npm runs as
+ * nobody). The desk is that user, or root, which hands the dir over.
+ */
+async function ownByContainerUser(dir: string, user: string) {
+  await chmod(dir, 0o755);
+  if (process.getuid?.() !== 0) return;
+  const [uid = 0, gid = 0] = user.split(":").map(Number);
+  await chown(dir, uid, gid);
+}
+
 async function npmCi(ctx: DepsContext, dir: string): Promise<string | null> {
   const { config, exec, dockerEnv } = ctx;
   const name = `relevo-deps-${randomUUID()}`;
-  const r = await exec.exec("docker", depsArgs(config, name, dir), {
-    env: dockerEnv,
-    timeoutMs: config.depsTimeoutMs,
-    maxOutputBytes: config.maxOutputBytes,
+  const timeoutMs = config.depsTimeoutMs;
+  return inContainer(ctx, {
+    name,
+    args: depsArgs(config, name, dir),
+    timeoutMs,
+    fault: (why) => `runner: npm ci failed (${why})`,
+    use: async () => {
+      // One budget for the three steps, not one each.
+      const deadline = Date.now() + timeoutMs;
+      for (const step of depsSteps(name)) {
+        const r = await exec.exec("docker", step, {
+          env: dockerEnv,
+          timeoutMs: Math.max(1, deadline - Date.now()),
+          maxOutputBytes: config.maxOutputBytes,
+        });
+        if (r.exitCode === 0 && !r.timedOut) continue;
+        const why = r.timedOut
+          ? `timed out after ${timeoutMs} ms`
+          : `exit ${String(r.exitCode)}`;
+        const error = r.error === null ? "" : `: ${r.error}`;
+        return `runner: npm ci failed (${why})${error}\n${r.output}`;
+      }
+      return null;
+    },
   });
-  if (r.timedOut) await killContainer(exec, dockerEnv, name);
-  if (r.exitCode === 0 && !r.timedOut) return null;
-  const why = r.timedOut
-    ? `timed out after ${config.depsTimeoutMs} ms`
-    : `exit ${String(r.exitCode)}`;
-  const error = r.error === null ? "" : `: ${r.error}`;
-  return `runner: npm ci failed (${why})${error}\n${r.output}`;
 }
