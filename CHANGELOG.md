@@ -5,6 +5,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-31: el runner del desk (2026-12-11)
+
+- **`DockerRunner`** (`src/desk/runner/`): corre el comando de `desk.config.json` de una unidad en un contenedor
+  Docker desechable y lee el resultado del informe JSON de vitest, nunca del código de salida. Todavía no lo usa
+  ninguna ruta ni el binario: lo conecta RELE-52 (proponer unidades por la API).
+- **Encerrado**: sin red, sistema de ficheros de solo lectura (el checkout también), usuario numérico no root, sin
+  capacidades ni `no-new-privileges`, límites de procesos, memoria (sin swap) y CPU, imagen fijada por digest y un
+  tope de tiempo (5 min por defecto) que mata el contenedor. La salida se corta en 1 MiB por defecto.
+- **Dependencias aparte**: `npm ci --ignore-scripts` en una fase previa con red, cacheada por imagen y lockfile, y
+  montada de solo lectura en la ejecución. Sin `package-lock.json` en la raíz no se ejecuta.
+- **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
+  `exitCode: null`, que la entrada de unidades lee como `runner_error`.
+- **La salida es TAP** (`--reporter=tap-flat` junto al JSON): la salida por defecto de vitest 5 trae una línea de
+  duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
+- **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb y
+  salida enorme; cada protección quitada pone su test en rojo. En CI sin Docker el fichero falla en vez de saltarse.
+
 ### Añadido — RELE-44: Inbox, publicar o rechazar una propuesta (2026-12-10)
 
 - **Inbox** en la web: las unidades propuestas, la más antigua primero, y la unidad abierta con su resumen, su

@@ -146,9 +146,11 @@ no cambia la respuesta: el esquema lo rechaza igual).
   entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros` responden `503` a una petición
   válida y no guardan nada,
   y no corre el sondeo de J4–J6. El juez entero solo funciona con puertos inyectados (los tests).
-- **El runner del desk** (RELE-31): J4 y J6 ejecutados por el desk, cada caso en un contenedor Docker sin
-  red y con límites. No hay implementación de `RunnerPort`, así que tampoco se puede ejecutar la entrada
-  de unidades contra un repo de verdad.
+- **El runner del desk**, conectado: `DockerRunner` (RELE-31, en `src/desk/runner/`) ya corre un comando de
+  `desk.config.json` en un contenedor Docker desechable, pero ni el binario ni ninguna ruta lo usan todavía:
+  la entrada de unidades por la API llega con RELE-52, y J4 y J6 siguen en los workflows `relevo-judge` y
+  `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
+  instalación; no admite workspaces, pnpm ni yarn.
 - **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
   runner). Hoy una unidad solo entra por código (el store).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su
