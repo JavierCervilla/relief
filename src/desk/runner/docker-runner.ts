@@ -10,10 +10,11 @@
  * RunResult with `exitCode: null` and `loadError: true`. docker exec exits 1
  * on a daemon error, as vitest does on a red case, so the runner never reads
  * a fault from that code: the container must still run after the test step,
- * and the report counts only as its reader framed it.
+ * the launcher must have left this run's nonce in its start marker (the
+ * program started), and the report counts only as its reader framed it.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -32,8 +33,8 @@ import { SpawnExecPort, type ExecPort } from "./exec.js";
 import { lost, readReport, toResult, type ReportRead } from "./result.js";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
-/** The reader's frame line, on top of the report's bytes. */
-const FRAME_BYTES = 64;
+/** The reader's two frame lines, on top of the report's bytes. */
+const FRAME_BYTES = 128;
 const READ_TIMEOUT_MS = 60_000;
 const INSPECT_TIMEOUT_MS = 30_000;
 
@@ -96,19 +97,23 @@ export class DockerRunner implements RunnerPort {
       timeoutMs,
       fault: (why) => lost(`runner: ${why}`),
       use: async () => {
-        const ran = await exec.exec("docker", testArgs(name, argv), {
+        const nonce = randomBytes(16).toString("hex");
+        const ran = await exec.exec("docker", testArgs(name, argv, nonce), {
           env, timeoutMs, maxOutputBytes,
         });
         const read: ReportRead = ran.timedOut || ran.error !== null
           ? { report: null }
-          : await this.#afterTest(name);
+          : await this.#afterTest(name, nonce);
         return toResult(ran, read, { timeoutMs, maxOutputBytes });
       },
     });
   }
 
-  /** The report, once docker says the container outlived the test step. */
-  async #afterTest(name: string): Promise<ReportRead> {
+  /**
+   * The report, once docker says the container outlived the test step and
+   * the program started.
+   */
+  async #afterTest(name: string, nonce: string): Promise<ReportRead> {
     const { exec, dockerEnv: env } = this.#ctx;
     const up = await exec.exec("docker", runningArgs(name), {
       env, timeoutMs: INSPECT_TIMEOUT_MS, maxOutputBytes: 4096,
@@ -127,6 +132,6 @@ export class DockerRunner implements RunnerPort {
         timeoutMs: READ_TIMEOUT_MS,
         maxOutputBytes: MAX_REPORT_BYTES + FRAME_BYTES,
       },
-    ));
+    ), nonce);
   }
 }

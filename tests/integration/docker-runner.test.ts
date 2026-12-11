@@ -299,6 +299,23 @@ describe.skipIf(!docker)("DockerRunner on a real Docker daemon", () => {
     expect(gone(spy.lastRunName())).toBe(true);
   }, 120_000);
 
+  it("blames the runner when the daemon refuses the test exec of a paused container", async () => {
+    const docker = (...args: string[]) => { spawnSync("docker", args, { stdio: "ignore" }); };
+    spy.before = {
+      when: (args) => args[0] === "exec" && args.some((a) => a.startsWith("--outputFile.json=")),
+      run: (args) => {
+        docker("pause", args[1] ?? "");
+        // Unpaused before the next step: the refusal was transient.
+        spy.before = { when: (a) => a[0] === "inspect", run: (a) => docker("unpause", a.at(-1) ?? "") };
+      },
+    };
+    const r = await runner().run(vitest("tests/red.test.ts"));
+    expect(spy.before).toBeNull();
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/is paused[\s\S]*no start marker of this run/);
+    expect(gone(spy.lastRunName())).toBe(true);
+  }, 120_000);
+
   it.each([
     ["depsTmpfsSize", { depsTmpfsSize: "8m" }],
     ["depsMaxFiles", { depsMaxFiles: 1_000 }],

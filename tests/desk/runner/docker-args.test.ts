@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,10 +12,12 @@ import {
   depsArgs,
   depsSteps,
   FULL_CHECK,
+  LAUNCHER,
   REPORT_FILE,
   REPORT_READER,
   reportArgs,
   runArgs,
+  STARTED_FILE,
   testArgs,
 } from "../../../src/desk/runner/docker-args.js";
 
@@ -31,6 +35,7 @@ const config = RunnerConfigSchema.parse({
 });
 const mounts = { checkout: "/w/r/checkout", modules: "/k/x/node_modules" };
 const ARGV = ["npx", "vitest", "run", "tests/a.test.ts", "-t", "^a > b$"];
+const NONCE = "0123456789abcdef0123456789abcdef";
 
 /** The value that follows `flag`, for every time it appears. */
 const valuesOf = (args: string[], flag: string): string[] =>
@@ -86,37 +91,108 @@ describe("runArgs", () => {
 });
 
 describe("testArgs and reportArgs", () => {
-  it("runs argv in the named container, then the reporters", () => {
-    expect(testArgs("relevo-run-1", ARGV)).toEqual([
-      "exec", "relevo-run-1", ...ARGV,
+  it("runs argv through the start launcher in the named container, then the reporters", () => {
+    expect(testArgs("relevo-run-1", ARGV, NONCE)).toEqual([
+      "exec", "relevo-run-1", "node", "-e", LAUNCHER, "--", STARTED_FILE, NONCE, ...ARGV,
       "--reporter=tap-flat",
       "--reporter=json",
       `--outputFile.json=${REPORT_FILE}`,
     ]);
+    expect(STARTED_FILE).toBe("/report/.relevo-started");
   });
 
-  it("reads the report with the no-follow reader, capped", () => {
+  it("reads the report and the start marker with the no-follow reader, capped", () => {
     expect(reportArgs("relevo-run-1", 99)).toEqual([
-      "exec", "relevo-run-1", "node", "-e", REPORT_READER, REPORT_FILE, "99",
+      "exec", "relevo-run-1", "node", "-e", REPORT_READER, REPORT_FILE, "99", STARTED_FILE,
     ]);
     expect(REPORT_READER).toContain("O_NOFOLLOW");
   });
 });
 
+describe("LAUNCHER", () => {
+  const dir = mkdtempSync(join(tmpdir(), "launcher-"));
+  let n = 0;
+  const launch = (program: string[], marker = join(dir, `started-${++n}`)) =>
+    spawnSync(process.execPath, ["-e", LAUNCHER, "--", marker, NONCE, ...program], { encoding: "utf8" });
+  const node = (code: string) => [process.execPath, "-e", code];
+
+  it("writes the nonce to the marker before the program runs, and exits with its code", () => {
+    const marker = join(dir, "before");
+    const r = launch(node(`process.stdout.write(require("fs").readFileSync(${JSON.stringify(marker)}, "utf8"));
+      process.exit(3)`), marker);
+    expect(r.stdout).toBe(NONCE);
+    expect(r.status).toBe(3);
+    expect(readFileSync(marker, "utf8")).toBe(NONCE);
+  });
+
+  it("gives the program its argv untouched, with no nonce in its argv or env", () => {
+    const r = launch([...node("console.log(JSON.stringify([process.argv.slice(1), process.env]))"),
+      "--", "--reporter=json", "-t", "^a > b$"]);
+    const [argv, env] = JSON.parse(r.stdout) as [string[], Record<string, string>];
+    expect(argv).toEqual(["--reporter=json", "-t", "^a > b$"]);
+    expect(JSON.stringify(env)).not.toContain(NONCE);
+    expect(r.status).toBe(0);
+  });
+
+  it.each([
+    ["the marker already exists", (m: string) => { writeFileSync(m, NONCE); return m; }],
+    ["the marker is a symlink", (m: string) => { symlinkSync(join(dir, "nowhere"), m); return m; }],
+    ["the marker's dir does not exist", (m: string) => join(m, "x")],
+  ])("never runs the program when it cannot write a new marker: %s", (_, make) => {
+    const marker = make(join(dir, `refused-${++n}`));
+    const ran = join(dir, `ran-${n}`);
+    const r = launch(node(`require("fs").writeFileSync(${JSON.stringify(ran)}, "x")`), marker);
+    expect(r.status).toBe(125);
+    expect(r.stderr).toContain("relevo: no start marker");
+    expect(existsSync(ran)).toBe(false);
+    expect(existsSync(join(dir, "nowhere"))).toBe(false);
+  });
+
+  it("exits 128 plus the signal that killed the program, as docker exec does", () => {
+    expect(launch(node("process.kill(process.pid, 'SIGTERM')")).status).toBe(143);
+  });
+
+  it("exits 127 when the program is not there, 126 when it cannot be run", () => {
+    expect(launch(["/nonexistent/program"]).status).toBe(127);
+    expect(launch([dir]).status).toBe(126);
+  });
+});
+
 describe("REPORT_READER", () => {
   const dir = mkdtempSync(join(tmpdir(), "report-reader-"));
+  const marker = join(dir, ".started");
   const read = (path: string, max = 1024) =>
-    spawnSync(process.execPath, ["-e", REPORT_READER, path, String(max)], { encoding: "utf8" });
+    spawnSync(process.execPath, ["-e", REPORT_READER, path, String(max), marker], { encoding: "utf8" });
+  const NONE = "relevo-started:none\n";
 
   it("frames a regular file with its byte count", () => {
     writeFileSync(join(dir, "ok.json"), '{"é":1}');
     const r = read(join(dir, "ok.json"));
     expect(r.status).toBe(0);
-    expect(r.stdout).toBe('relevo-report:ok:8\n{"é":1}');
+    expect(r.stdout).toBe(`${NONE}relevo-report:ok:8\n{"é":1}`);
   });
 
   it("frames a missing file as missing", () => {
-    expect(read(join(dir, "none.json")).stdout).toBe("relevo-report:missing\n");
+    expect(read(join(dir, "none.json")).stdout).toBe(`${NONE}relevo-report:missing\n`);
+  });
+
+  it("frames the start marker's nonce first", () => {
+    writeFileSync(marker, NONCE);
+    expect(read(join(dir, "none.json")).stdout).toBe(`relevo-started:${NONCE}\nrelevo-report:missing\n`);
+    rmSync(marker);
+  });
+
+  it.each([
+    ["a symlink", () => {
+      writeFileSync(join(dir, "nonce"), NONCE);
+      symlinkSync(join(dir, "nonce"), marker);
+    }],
+    ["not a nonce", () => writeFileSync(marker, `${NONCE}\n`)],
+    ["a directory", () => mkdirSync(marker)],
+  ])("frames a start marker that is %s as none", (_, make) => {
+    make();
+    expect(read(join(dir, "none.json")).stdout).toBe(`${NONE}relevo-report:missing\n`);
+    rmSync(marker, { recursive: true, force: true });
   });
 
   it.each([
@@ -144,13 +220,13 @@ describe("REPORT_READER", () => {
   ])("frames %s as invalid, never its content", (_, make) => {
     const r = read(make());
     expect(r.status).toBe(0);
-    expect(r.stdout).toBe("relevo-report:invalid\n");
+    expect(r.stdout).toBe(`${NONE}relevo-report:invalid\n`);
   });
 
   it("answers with no frame when it cannot tell, so the runner is blamed", () => {
     const r = read(join(dir, "ok.json", "x"));
     expect(r.status).not.toBe(0);
-    expect(r.stdout).not.toMatch(/relevo-report:/);
+    expect(r.stdout).not.toMatch(/relevo-(report|started):/);
   });
 });
 

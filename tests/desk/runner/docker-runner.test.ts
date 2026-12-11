@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { cacheKey } from "../../../src/desk/runner/deps.js";
+import { LAUNCHER, STARTED_FILE } from "../../../src/desk/runner/docker-args.js";
 import { DockerRunner } from "../../../src/desk/runner/docker-runner.js";
 import { OUTPUT_TRUNCATED } from "../../../src/desk/runner/result.js";
 import { FakeDocker, OK } from "./fake-docker.js";
@@ -110,10 +111,13 @@ describe("DockerRunner", () => {
     ]);
   });
 
-  it("runs the command argv through docker exec in the container it started, never a shell", async () => {
+  it("runs the command argv through the start launcher in the container it started, never a shell", async () => {
     await runner.run(request("ok"));
     const [test] = fake.docker("test");
-    expect(test?.args.slice(0, 2 + ARGV.length)).toEqual(["exec", nameOf(fake.testContainers()[0]), ...ARGV]);
+    expect(test?.args.slice(0, 8 + ARGV.length)).toEqual([
+      "exec", nameOf(fake.testContainers()[0]), "node", "-e", LAUNCHER, "--", STARTED_FILE,
+      expect.stringMatching(/^[0-9a-f]{32}$/), ...ARGV,
+    ]);
     expect(fake.calls.map((c) => c.file).every((f) => f === "git" || f === "docker")).toBe(true);
   });
 
@@ -318,10 +322,48 @@ describe("DockerRunner", () => {
       expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
     });
 
-  it("reads a missing report as a load error with the exit code it saw", async () => {
-    fake.onRun = () => ({ ...OK, exitCode: 1, output: "Startup Error" });
+  it("reads a missing report as a load error with the exit code it saw, once the program started", async () => {
+    let started = false;
+    fake.onRun = (dir) => {
+      started = existsSync(join(dir, ".relevo-started"));
+      return { ...OK, exitCode: 1, output: "Startup Error" };
+    };
     const r = await runner.run(request("ok"));
+    expect(started).toBe(true);
     expect(r).toMatchObject({ exitCode: 1, loadError: true, cases: [] });
+  });
+
+  it("blames the runner, not the agent, when the daemon refuses the test exec: no start marker", async () => {
+    fake.refuseTest = {
+      ...OK, exitCode: 1, output: "Error response from daemon: Container x is paused, unpause the container before exec",
+    };
+    const r = await runner.run(request("ok"));
+    expect(fake.calls.filter((c) => c.args[0] === "inspect")).toHaveLength(1);
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/is paused[\s\S]*no start marker of this run/);
+  });
+
+  it.each([
+    ["removed", (marker: string) => unlinkSync(marker)],
+    ["rewrote", (marker: string) => writeFileSync(marker, "f".repeat(32))],
+  ])("blames the runner when the program %s the start marker: never a verdict on the agent", async (_, touch) => {
+    fake.onRun = (dir) => {
+      writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));
+      touch(join(dir, ".relevo-started"));
+      return { ...OK, exitCode: 1 };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/no start marker of this run/);
+  });
+
+  it("gives every run its own nonce", async () => {
+    await runner.run(request("ok"));
+    await runner.run(request("ok"));
+    const nonces = fake.docker("test").map((c) => c.args[7]);
+    expect(nonces).toHaveLength(2);
+    expect(nonces.every((n) => /^[0-9a-f]{32}$/.test(n ?? ""))).toBe(true);
+    expect(nonces[0]).not.toBe(nonces[1]);
   });
 
   it("blames the runner, not the agent, when the container is gone after the test step", async () => {

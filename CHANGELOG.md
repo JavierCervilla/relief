@@ -28,15 +28,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   daemon, igual que vitest con un caso rojo, así que ese código no decide nada: tras el test el desk pregunta a
   Docker si el contenedor sigue en marcha, y el lector del informe responde siempre con una cabecera propia
   (`ok` con sus bytes, `missing` o `invalid`). Solo esas dos últimas son del agente (`load_error`); una respuesta
-  sin cabecera, cortada, con otro código o fuera de tiempo es del runner.
+  sin cabecera, cortada, con otro código o fuera de tiempo es del runner. El comando del test arranca con un
+  lanzador del desk que, antes de ejecutarlo, deja en el tmpfs del informe una marca con un valor aleatorio de
+  esa ejecución; sin esa marca (el daemon rechazó el `docker exec`, por ejemplo con el contenedor en pausa) la
+  ejecución es del runner. El agente solo puede borrarla o estropearla, y entonces su ejecución es `runner_error`.
 - **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
   `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
   más 5 minutos, aunque el desk lo haya perdido de vista.
 - **La salida es TAP** (`--reporter=tap-flat` junto al JSON): la salida por defecto de vitest 5 trae una línea de
   duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
 - **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,
-  salida enorme, informe que intenta llenar el disco o apunta a otro fichero, e instalación por encima de sus
-  topes; cada protección quitada pone su test en rojo. En CI sin Docker el fichero falla en vez de saltarse.
+  salida enorme, informe que intenta llenar el disco o apunta a otro fichero, instalación por encima de sus
+  topes y un contenedor en pausa cuyo `docker exec` rechaza el daemon; cada protección quitada pone su test en
+  rojo. En CI sin Docker el fichero falla en vez de saltarse.
 - **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
   reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa.
 

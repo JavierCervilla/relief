@@ -12,6 +12,8 @@ import {
 } from "./config.js";
 
 export const REPORT_FILE = `${REPORT_DIR}/report.json`;
+/** Written by LAUNCHER before the test command runs: the run's nonce. */
+export const STARTED_FILE = `${REPORT_DIR}/.relevo-started`;
 const MODULES = `${WORK_DIR}/node_modules`;
 /** The deps phase: npm installs in DEPS_DIR (tmpfs), OUT_DIR is the host. */
 const DEPS_DIR = "/deps";
@@ -31,25 +33,73 @@ const NOBODY = "65534:65534";
 export const MODULE_CACHE_DIRS = [".vite", ".vite-temp", ".vitest-cache"];
 
 /** The first line of every answer of REPORT_READER. */
+export const STARTED_FRAME = "relevo-started:";
+/** Its second line. */
 export const REPORT_FRAME = "relevo-report:";
 
 /**
- * Reads the report in the container: never through a symlink, never a FIFO,
- * only a regular UTF-8 file of at most argv[2] bytes. It always answers in a
- * frame, `relevo-report:ok:<bytes>` and the bytes, `relevo-report:missing`
- * or `relevo-report:invalid`, and exits 0. An error it cannot tell apart is
- * thrown, with no frame: the runner's fault, never the agent's.
+ * The test step's command: `-- <marker> <nonce> <argv...>`. It writes the
+ * nonce to a new marker (no symlink followed) before it spawns argv, no
+ * shell, with its stdio, and exits with argv's code, 128 plus the signal
+ * that killed it, 127 when argv[0] is not there, 126 when it cannot run.
+ * With no marker it never spawns argv and exits 125. The nonce exists in
+ * the container only from this exec on, and argv never sees it: a valid
+ * marker says the desk's exec reached the program, so a daemon that
+ * refused the exec leaves none. The agent can only remove or spoil it,
+ * which makes its own run a runner error.
+ */
+export const LAUNCHER = [
+  "const fs = require('node:fs');",
+  "const { spawn } = require('node:child_process');",
+  "const { signals } = require('node:os').constants;",
+  "const [marker, nonce, file, ...args] = process.argv.slice(1);",
+  "const c = fs.constants;",
+  "try {",
+  "  const flags = c.O_WRONLY | c.O_CREAT | c.O_EXCL | c.O_NOFOLLOW;",
+  "  const fd = fs.openSync(marker, flags, 0o444);",
+  "  fs.writeSync(fd, nonce);",
+  "  fs.closeSync(fd);",
+  "} catch (e) {",
+  "  console.error('relevo: no start marker: ' + e.code);",
+  "  process.exit(125);",
+  "}",
+  "const child = spawn(file, args, { stdio: 'inherit' });",
+  "child.on('error', (e) => process.exit(e.code === 'ENOENT' ? 127 : 126));",
+  "child.on('exit', (code, sig) =>",
+  "  process.exit(sig === null ? code : 128 + (signals[sig] ?? 0)));",
+].join("\n");
+
+/**
+ * Reads the start marker and the report in the container: never through a
+ * symlink, never a FIFO. The first line is `relevo-started:` and the
+ * marker's nonce, or `none` for anything else. The report must be a
+ * regular UTF-8 file of at most argv[2] bytes; the second line frames it,
+ * `relevo-report:ok:<bytes>` and the bytes, `relevo-report:missing` or
+ * `relevo-report:invalid`, and the reader exits 0. An error it cannot tell
+ * apart is thrown, with no frame: the runner's fault, never the agent's.
  */
 export const REPORT_READER = [
   "const fs = require('node:fs');",
   "const { isUtf8 } = require('node:buffer');",
-  "const [path, max] = process.argv.slice(1);",
+  "const [path, max, marker] = process.argv.slice(1);",
   "const c = fs.constants;",
+  "const ro = c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK;",
+  "const open = (p) => fs.openSync(p, ro);",
+  "function started() {",
+  "  try {",
+  "    const fd = open(marker);",
+  "    if (!fs.fstatSync(fd).isFile()) return 'none';",
+  "    const s = fs.readFileSync(fd, 'latin1');",
+  "    return /^[0-9a-f]{32}$/.test(s) ? s : 'none';",
+  "  } catch {",
+  "    return 'none';",
+  "  }",
+  "}",
   "const theirs = ['ELOOP', 'EACCES', 'ENXIO', 'EISDIR'];",
   "function read() {",
   "  let fd;",
   "  try {",
-  "    fd = fs.openSync(path, c.O_RDONLY | c.O_NOFOLLOW | c.O_NONBLOCK);",
+  "    fd = open(path);",
   "  } catch (e) {",
   "    if (e.code === 'ENOENT') return ['missing'];",
   "    if (theirs.includes(e.code)) return ['invalid'];",
@@ -62,6 +112,7 @@ export const REPORT_READER = [
   "  return ['ok:' + b.length, b];",
   "}",
   "const [status, body] = read();",
+  `process.stdout.write('${STARTED_FRAME}' + started() + '\\n');`,
   `process.stdout.write('${REPORT_FRAME}' + status + '\\n');`,
   "if (body !== undefined) process.stdout.write(body);",
 ].join("\n");
@@ -149,10 +200,14 @@ export function runArgs(
   ];
 }
 
-/** The test command, in the test container. */
-export function testArgs(name: string, argv: readonly string[]): string[] {
+/** The test command, in the test container, through LAUNCHER. */
+export function testArgs(
+  name: string,
+  argv: readonly string[],
+  nonce: string,
+): string[] {
   return [
-    "exec", name, ...argv,
+    "exec", name, "node", "-e", LAUNCHER, "--", STARTED_FILE, nonce, ...argv,
     // The JSON reporter is the evidence. TAP is the output the failure hash
     // and excerpt read: the message, place, actual and expected of a failed
     // case, and no summary line (vitest 5's default one prints a timing
@@ -162,10 +217,11 @@ export function testArgs(name: string, argv: readonly string[]): string[] {
   ];
 }
 
-/** The report, out of the test container's tmpfs, to stdout. */
+/** The marker and the report, out of the test container, to stdout. */
 export function reportArgs(name: string, maxBytes: number): string[] {
   return [
-    "exec", name, "node", "-e", REPORT_READER, REPORT_FILE, String(maxBytes),
+    "exec", name, "node", "-e", REPORT_READER,
+    REPORT_FILE, String(maxBytes), STARTED_FILE,
   ];
 }
 

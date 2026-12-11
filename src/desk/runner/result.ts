@@ -3,14 +3,15 @@
  * JSON report, never from the exit code. A run that did not end on its own
  * (timed out, docker could not start it, killed) has `exitCode: null` and no
  * cases, whatever report it left: the runner's fault, never the agent's.
- * So is a report the runner could not read: only the reader's own framed
- * answer (`missing`, `invalid`) is the agent's.
+ * So is a report the runner could not read, and any run with no start
+ * marker of its own: only the reader's own framed answer (`missing`,
+ * `invalid`) after the launcher started the program is the agent's.
  */
 
 import type { RunResult } from "../ports.js";
 import { parseVitestJson } from "../vitest-report.js";
 import { WORK_DIR } from "./config.js";
-import { REPORT_FRAME } from "./docker-args.js";
+import { REPORT_FRAME, STARTED_FRAME } from "./docker-args.js";
 import type { ExecResult } from "./exec.js";
 
 /**
@@ -46,10 +47,16 @@ function whyLost(ran: ExecResult, timeoutMs: number): string | null {
  */
 export type ReportRead = { report: Buffer | null } | { fault: string };
 
-const FRAME = new RegExp(`^${REPORT_FRAME}(missing|invalid|ok:(\\d+))\\n`);
+const FRAME = new RegExp(
+  `^${STARTED_FRAME}([0-9a-f]{32}|none)\\n` +
+    `${REPORT_FRAME}(missing|invalid|ok:(\\d+))\\n`,
+);
 
-/** The reader's answer, trusted only whole: exit 0, framed, every byte. */
-export function readReport(r: ExecResult): ReportRead {
+/**
+ * The reader's answer, trusted only whole: exit 0, framed, every byte, and
+ * the start marker holding this run's nonce.
+ */
+export function readReport(r: ExecResult, nonce: string): ReportRead {
   const fault = (why: string) => ({
     fault: `could not read the report (${why})\n${r.output}`,
   });
@@ -60,9 +67,10 @@ export function readReport(r: ExecResult): ReportRead {
   const frame = FRAME.exec(r.output);
   if (frame === null) return fault("no frame");
   const body = r.output.slice(frame[0].length);
-  const size = frame[2] === undefined ? 0 : Number(frame[2]);
+  const size = frame[3] === undefined ? 0 : Number(frame[3]);
   if (Buffer.byteLength(body) !== size) return fault("not every byte");
-  return { report: frame[2] === undefined ? null : Buffer.from(body) };
+  if (frame[1] !== nonce) return fault("no start marker of this run");
+  return { report: frame[3] === undefined ? null : Buffer.from(body) };
 }
 
 function parseJson(report: Buffer | null): unknown {

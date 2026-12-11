@@ -1,15 +1,16 @@
 /**
  * An ExecPort for the runner's unit tests: `git` runs for real, `docker` is scripted. A started
  * container gets a host dir for each of its tmpfs mounts and keeps its binds; in an exec, `cp` and
- * `node -e` (the report reader, the full check) run for real on those dirs, `npm` calls `onDeps` with the install dir, and any
- * other command calls `onRun` with the report dir. The report reader's real result goes through `onReport`. `inspect`
+ * `node -e` (the report reader, the full check) run for real on those dirs, `npm` calls `onDeps` with the install dir, and the
+ * test step writes the start marker as the launcher does, then calls `onRun` with the report dir and the program's argv,
+ * unless `refuseTest` says the daemon refused that exec. The report reader's real result goes through `onReport`. `inspect`
  * says a container is running until `docker rm` or `remove` drops it.
  */
 
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { REPORT_FILE } from "../../../src/desk/runner/docker-args.js";
+import { LAUNCHER, REPORT_FILE } from "../../../src/desk/runner/docker-args.js";
 import {
   SpawnExecPort,
   type ExecOptions,
@@ -57,6 +58,8 @@ export class FakeDocker implements ExecPort {
   onReport: (real: ExecResult) => ExecResult = (real) => real;
   onInspect: (real: ExecResult) => ExecResult = (real) => real;
   onRun: (reportDir: string, args: string[]) => Promise<ExecResult> | ExecResult = () => OK;
+  /** The daemon's answer to the test step's exec, when it refuses it: nothing runs in the container. */
+  refuseTest: ExecResult | null = null;
   onDeps: (dir: string) => ExecResult = (dir) => {
     mkdirSync(join(dir, "node_modules", "vitest"), { recursive: true });
     return OK;
@@ -95,6 +98,8 @@ export class FakeDocker implements ExecPort {
     const mounts = this.#containers.get(name);
     if (mounts === undefined) return { ...OK, exitCode: 1, output: `No such container: ${name}` };
     const host = (p: string) => onHost(mounts, p);
+    if (FakeDocker.isTest(cmd) && this.refuseTest !== null) return this.refuseTest;
+    if (cmd[2] === LAUNCHER) return this.#launch(host, cmd.slice(4));
     if (cmd[0] === "npm") return this.onDeps(host("/deps"));
     if (cmd[0] === "cp") return this.#real.exec("cp", cmd.slice(1).map(host), options);
     if (cmd[0] === "node" && cmd.includes(REPORT_FILE)) {
@@ -102,6 +107,17 @@ export class FakeDocker implements ExecPort {
     }
     if (cmd[0] === "node") return this.#real.exec(process.execPath, cmd.slice(1).map(host), options);
     return this.onRun(host("/report"), cmd);
+  }
+
+  /** What the launcher does: a new marker holding the nonce, then the program. */
+  #launch(host: (p: string) => string, [marker = "", nonce = "", ...argv]: string[]) {
+    writeFileSync(host(marker), nonce, { flag: "wx" });
+    return this.onRun(host("/report"), argv);
+  }
+
+  /** The test step: the exec that names the JSON report as vitest's output. */
+  static isTest(args: readonly string[]): boolean {
+    return args.some((a) => a.startsWith("--outputFile.json="));
   }
 
   /** start: `docker run`; deps: the npm step; test: the test command; removed: `docker rm`. */
@@ -112,7 +128,7 @@ export class FakeDocker implements ExecPort {
       if (kind === "removed") return c.args[0] === "rm";
       if (c.args[0] !== "exec") return false;
       if (c.args.includes("npm")) return kind === "deps";
-      return kind === "test" && !c.args.includes("cp") && !c.args.includes("node");
+      return kind === "test" && FakeDocker.isTest(c.args);
     });
   }
 
