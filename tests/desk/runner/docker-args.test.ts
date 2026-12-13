@@ -62,6 +62,13 @@ describe("runArgs", () => {
     expect(valuesOf(args, "--tmpfs")).toContain("/tmp:rw,size=64m");
   });
 
+  it("sizes the V8 heap explicitly at three quarters of the memory limit, the desk's NODE_OPTIONS only", () => {
+    expect(valuesOf(args, "--env")).toEqual(["HOME=/tmp", "NODE_OPTIONS=--max-old-space-size=384"]);
+    const big = runArgs(RunnerConfigSchema.parse({ ...config, memory: "1g" }), "r", mounts);
+    expect(valuesOf(big, "--env")).toContain("NODE_OPTIONS=--max-old-space-size=768");
+    expect(valuesOf(depsArgs(config, "d", "/k/.tmp-1"), "--env").join(" ")).not.toContain("NODE_OPTIONS");
+  });
+
   it("mounts only the checkout and the modules, both read-only: no host dir is writable", () => {
     expect(valuesOf(args, "--mount")).toEqual([
       "type=bind,src=/w/r/checkout,dst=/work,readonly",

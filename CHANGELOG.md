@@ -42,6 +42,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   respuesta sin esa línea, también. Los contadores son del kernel y el agente no puede ponerlos a cero. Un
   informe más grande que `reportTmpfsSize` deja de leerse como `load_error` del agente, y la fork bomb de los
   tests de integración ahora es un fallo del runner.
+- **Un tope que muerde sin que se mueva ningún contador también es del runner** (ronda 5 del Guardián): con
+  `memory: 1g` Node fijaba el heap de V8 en ~524 MiB, un test con ~1 GiB de objetos moría con «JavaScript heap
+  out of memory» sin que el kernel matara nada, y un `/tmp` lleno y vaciado en un `finally` ya no estaba lleno
+  cuando el desk lo miraba: los dos salían como rojo del agente. Ahora el contenedor de test lleva
+  `NODE_OPTIONS=--max-old-space-size=` tres cuartos de `memory` (768 MiB con 1 GiB; el resto para memoria
+  nativa), puesto por el desk y nunca leído del repo, y una ejecución que no pasa y deja rastro de un recurso
+  agotado da `exitCode: null` (`runner_error`): el OOM de heap de V8, un worker sin memoria o caído
+  (`ERR_WORKER_OUT_OF_MEMORY`, «Worker exited unexpectedly»), `ENOSPC`, `EMFILE`/`ENFILE` o un `fork`/`spawn`
+  con `EAGAIN`, buscados en toda la salida del test según llega (también lo que se corta pasado 1 MiB) y en los
+  mensajes de fallo del informe de vitest (nunca en los títulos), y un fichero de test que falla sin mensaje ni
+  caso fallido, que es como vitest 5 deja un worker muerto por señal (no dice cuál). Una ejecución en verde
+  sigue en verde. El agente puede imprimir esos textos a propósito, y entonces su ejecución es `runner_error`;
+  un rojo honesto cuyo mensaje cite uno de ellos (un error `ENOSPC` simulado) también lo es.
 - **Los `.gitattributes` del commit ya no inflan el checkout**: `ident`, `working-tree-encoding` y `filter` se
   desactivan para todo checkout del clon (en `info/attributes`, que manda sobre los del árbol); con ellos un
   pack de 3,4 KiB que medía 256 KiB escribía 12 MiB. `eol=crlf` se mantiene, porque los tests de un repo
@@ -55,7 +68,7 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,
   salida enorme, informe que intenta llenar el disco o apunta a otro fichero, instalación por encima de sus
   topes, un contenedor en pausa cuyo `docker exec` rechaza el daemon, un test que necesita más memoria que el
-  límite, procesos por encima de `pidsLimit`, un `/tmp` lleno y un informe más grande que su tmpfs; cada protección quitada pone su test en
+  límite, procesos por encima de `pidsLimit`, un `/tmp` lleno, uno lleno y vaciado antes de leerlo, un test que agota el heap de V8 y un informe más grande que su tmpfs; cada protección quitada pone su test en
   rojo. En CI sin Docker el fichero falla en vez de saltarse.
 - **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
   reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa.

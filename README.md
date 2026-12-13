@@ -156,7 +156,10 @@ no cambia la respuesta: el esquema lo rechaza igual).
   sola: llena, cada lockfile nuevo es un fallo del runner hasta que alguien borra entradas. Para saber si
   una ejecución tocó un tope de memoria o de procesos lee los contadores del cgroup del contenedor (v1 o
   v2): con un daemon que no se los enseña (cgroup v2 con `cgroupns=host`) cada ejecución es un fallo del
-  runner.
+  runner. Los topes que muerden sin mover un contador (el heap de V8, que el desk fija en tres cuartos de
+  `memory`, o un `/tmp` lleno y vaciado antes de mirarlo) los lee del rastro que dejan en la salida y en los
+  mensajes de fallo del informe: una ejecución roja que cite «JavaScript heap out of memory», `ENOSPC` y
+  compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test.
 - **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
   runner). Hoy una unidad solo entra por código (el store).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su

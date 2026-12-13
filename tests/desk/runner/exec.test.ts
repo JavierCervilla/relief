@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { SpawnExecPort } from "../../../src/desk/runner/exec.js";
+import { SpawnExecPort, type ExecOptions } from "../../../src/desk/runner/exec.js";
 
 const port = new SpawnExecPort();
 const env: Record<string, string> = { PATH: process.env.PATH ?? "" };
 const opts = { env, timeoutMs: 10_000, maxOutputBytes: 1024 };
-const node = (code: string, o = opts) => port.exec(process.execPath, ["-e", code], o);
+const node = (code: string, o: ExecOptions = opts) => port.exec(process.execPath, ["-e", code], o);
 
 describe("SpawnExecPort", () => {
   it("returns the exit code and stdout with stderr", async () => {
@@ -51,5 +51,34 @@ describe("SpawnExecPort", () => {
       env: { PATH: env.PATH ?? "", ONLY: "1" },
     });
     expect(r.output.split(",").sort()).toEqual(["ONLY", "PATH"]);
+  });
+});
+
+describe("SpawnExecPort watch", () => {
+  const watch = /JavaScript heap out of memory/;
+
+  it("sees a match in the bytes it dropped past the cap", async () => {
+    const r = await node(
+      "process.stdout.write('x'.repeat(100000));" +
+        "process.stderr.write('JavaScript heap out of memory')",
+      { ...opts, watch },
+    );
+    expect(r.truncated).toBe(true);
+    expect(r.output).not.toContain("heap");
+    expect(r.watched).toBe("JavaScript heap out of memory");
+  });
+
+  it("sees a match split across two writes of the same stream", async () => {
+    const r = await node(
+      "process.stderr.write('JavaScript heap ');" +
+        "setTimeout(() => process.stderr.write('out of memory'), 50)",
+      { ...opts, watch },
+    );
+    expect(r.watched).toBe("JavaScript heap out of memory");
+  });
+
+  it("has no match when nothing printed one", async () => {
+    const r = await node("process.stdout.write('ok')", { ...opts, watch });
+    expect(r.watched).toBeUndefined();
   });
 });

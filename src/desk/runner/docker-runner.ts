@@ -30,6 +30,7 @@ import {
   reportArgs, runArgs, runningArgs, testArgs, type RunMounts,
 } from "./docker-args.js";
 import { SpawnExecPort, type ExecPort } from "./exec.js";
+import { EXHAUSTED } from "./exhausted.js";
 import { lost, readReport, toResult, type ReportRead } from "./result.js";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
@@ -99,7 +100,7 @@ export class DockerRunner implements RunnerPort {
       use: async () => {
         const nonce = randomBytes(16).toString("hex");
         const ran = await exec.exec("docker", testArgs(name, argv, nonce), {
-          env, timeoutMs, maxOutputBytes,
+          env, timeoutMs, maxOutputBytes, watch: EXHAUSTED,
         });
         const read: ReportRead = ran.timedOut || ran.error !== null
           ? { report: null }

@@ -447,6 +447,58 @@ describe("DockerRunner", () => {
     expect(r.output).toContain(`a runner limit was hit during the run: ${hit}`);
   });
 
+  it("blames the runner when the heap limit its memory cap set killed a worker, with no kernel OOM kill",
+    async () => {
+      fake.onRun = (dir) => {
+        writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));
+        return {
+          ...OK, exitCode: 1,
+          output: "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\nnot ok 1",
+        };
+      };
+      const r = await runner.run(request("ok"));
+      expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+      expect(r.output).toContain("a runner limit left its trace in the run: Reached heap limit");
+    });
+
+  it("blames the runner when a failure message of the report carries ENOSPC, the tmpfs freed since", async () => {
+    fake.onRun = (dir) => {
+      const failed = { ...REPORT.testResults[0], assertionResults: [{
+        ancestorTitles: ["m"], title: "fails", status: "failed",
+        failureMessages: ["Error: ENOSPC: no space left on device, write"],
+      }] };
+      writeFileSync(join(dir, "report.json"), JSON.stringify({ testResults: [failed] }));
+      return { ...OK, exitCode: 1, output: "not ok 1 - tests/a.test.ts > m > fails" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/left its trace in the run: ENOSPC: no space left on device/);
+  });
+
+  it("takes the trace the exec port saw in the whole stream, past the kept bytes", async () => {
+    fake.onRun = (dir) => {
+      writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));
+      return { ...OK, exitCode: 1, output: "x".repeat(4096), truncated: true, watched: "Worker exited unexpectedly" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toContain("left its trace in the run: Worker exited unexpectedly");
+    expect(fake.docker("test")[0]?.options.watch).toBeInstanceOf(RegExp);
+  });
+
+  it("leaves a green run green when its output quotes a trace: a cap never turns red into green", async () => {
+    fake.onRun = (dir) => {
+      const green = { ...REPORT.testResults[0], status: "passed", assertionResults: [
+        { ancestorTitles: ["m"], title: "passes", status: "passed" },
+      ] };
+      writeFileSync(join(dir, "report.json"), JSON.stringify({ testResults: [green] }));
+      return { ...OK, exitCode: 0, output: "stderr | mocked: ENOSPC: no space left on device, write" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 0, loadError: false });
+    expect(r.cases).toHaveLength(1);
+  });
+
   it("reads a reader answer with no limits line as a runner fault", async () => {
     fake.onReport = (real) => ({ ...real, output: real.output.replace("relevo-limits:none\n", "") });
     const r = await runner.run(request("ok"));

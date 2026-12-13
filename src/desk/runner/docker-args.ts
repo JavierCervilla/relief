@@ -222,6 +222,19 @@ const idle = (image: string, phaseMs: number): string[] => [
   "-e", `setTimeout(() => {}, ${phaseMs + IDLE_MARGIN_MS})`,
 ];
 
+/**
+ * The V8 heap of every Node process in the test container: three quarters
+ * of the memory limit (768 MiB under 1g), the last quarter left to native
+ * memory (buffers, code, the launcher). Node would size it from the cgroup
+ * on its own, about half; set here it is explicit and the desk's, set on
+ * the container, never read from the repo. Each vitest worker gets the
+ * whole of it, so workers that together pass the limit are a kernel OOM
+ * kill, which the reader counts; one past it aborts with V8's heap OOM,
+ * which `exhausted.ts` reads.
+ */
+export const heapMiB = (memory: string): number =>
+  Math.max(16, Math.floor((sizeBytes(memory) * 3) / 4 / (1024 * 1024)));
+
 /** The test container: no network, checkout and modules read-only. */
 export function runArgs(
   config: RunnerConfig,
@@ -233,6 +246,7 @@ export function runArgs(
   ];
   return [
     ...hardening(config, name, config.memory),
+    "--env", `NODE_OPTIONS=--max-old-space-size=${heapMiB(config.memory)}`,
     "--network", "none",
     ...MODULE_CACHE_DIRS.flatMap((d) =>
       tmpfs(`${MODULES}/${d}`, config.tmpfsSize)),

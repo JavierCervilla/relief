@@ -13,6 +13,11 @@ export interface ExecOptions {
   env: Record<string, string>;
   timeoutMs: number;
   maxOutputBytes: number;
+  /**
+   * Searched in every byte of stdout and of stderr, the ones dropped past
+   * maxOutputBytes included: a match the cap cut is still seen. No `g`.
+   */
+  watch?: RegExp;
 }
 
 export interface ExecResult {
@@ -24,6 +29,8 @@ export interface ExecResult {
   timedOut: boolean;
   /** Why the process could not start, else null. */
   error: string | null;
+  /** The first match of `watch`, when one was given and printed. */
+  watched?: string;
 }
 
 export interface ExecPort {
@@ -56,6 +63,31 @@ class OutputSink {
   }
 }
 
+/** The text a match can span: longer than any pattern the runner watches. */
+const WATCH_CARRY = 1024;
+
+/**
+ * Searches one stream as it comes, chunk by chunk, with the end of the last
+ * chunk carried over so a match split across two chunks is still found.
+ * latin1: a split multi-byte character never throws, and the runner's
+ * patterns are ASCII.
+ */
+class StreamWatch {
+  #tail = "";
+
+  constructor(
+    readonly re: RegExp,
+    readonly found: (match: string) => void,
+  ) {}
+
+  push = (chunk: Buffer): void => {
+    const text = this.#tail + chunk.toString("latin1");
+    const hit = this.re.exec(text);
+    if (hit !== null) this.found(hit[0]);
+    this.#tail = text.slice(-WATCH_CARRY);
+  };
+}
+
 export class SpawnExecPort implements ExecPort {
   exec(file: string, args: readonly string[], options: ExecOptions) {
     const sink = new OutputSink(options.maxOutputBytes);
@@ -67,6 +99,13 @@ export class SpawnExecPort implements ExecPort {
     });
     child.stdout.on("data", sink.push);
     child.stderr.on("data", sink.push);
+    let watched: string | undefined;
+    const { watch } = options;
+    if (watch !== undefined) {
+      const found = (m: string) => { watched ??= m; };
+      child.stdout.on("data", new StreamWatch(watch, found).push);
+      child.stderr.on("data", new StreamWatch(watch, found).push);
+    }
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -76,7 +115,9 @@ export class SpawnExecPort implements ExecPort {
       const settle = (exitCode: number | null, error: string | null) => {
         clearTimeout(timer);
         const { truncated } = sink;
-        resolve({ exitCode, output: sink.text(), truncated, timedOut, error });
+        const output = sink.text();
+        const seen = watched === undefined ? {} : { watched };
+        resolve({ exitCode, output, truncated, timedOut, error, ...seen });
       };
       child.once("error", (e) => settle(null, e.message));
       child.once("close", (code) => settle(code, null));

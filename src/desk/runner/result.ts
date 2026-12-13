@@ -7,7 +7,11 @@
  * of its own, and any run that hit a runner limit (the memory limit kills
  * the biggest process, often a vitest worker, so no 137 tells): only the
  * reader's own framed answer (`missing`, `invalid`) after the launcher
- * started the program, with no limit hit, is the agent's.
+ * started the program, with no limit hit, is the agent's. A run that did
+ * not pass and left a trace of an exhausted resource (`exhausted.ts`: a
+ * heap OOM, a dead worker, ENOSPC, EMFILE, a refused fork) is the
+ * runner's too, since a limit can bite with no kernel counter moving. A
+ * green run stays green: a limit only ever turns a run red.
  */
 
 import type { RunResult } from "../ports.js";
@@ -17,6 +21,7 @@ import {
   LIMITS_FRAME, REPORT_FRAME, STARTED_FRAME,
 } from "./docker-args.js";
 import type { ExecResult } from "./exec.js";
+import { EXHAUSTED, exhaustedIn } from "./exhausted.js";
 
 /**
  * Exits that are docker's or the kernel's, not the test command's: 125 the
@@ -91,6 +96,16 @@ function parseJson(report: Buffer | null): unknown {
   }
 }
 
+/**
+ * The trace of an exhausted resource in a run that did not pass: what the
+ * exec port saw in the whole stream (past the cap too), the kept output,
+ * then the report.
+ */
+function traceOf(ran: ExecResult, report: unknown): string | null {
+  if (ran.exitCode === 0) return null;
+  return ran.watched ?? EXHAUSTED.exec(ran.output)?.[0] ?? exhaustedIn(report);
+}
+
 export function toResult(
   ran: ExecResult,
   read: ReportRead,
@@ -102,6 +117,14 @@ export function toResult(
     ("fault" in read ? read.fault : null);
   if (why !== null) return lost(`${output}\n[relevo: runner: ${why}]`);
   const report = "report" in read ? read.report : null;
-  const parsed = parseVitestJson(parseJson(report), WORK_DIR);
+  const json = parseJson(report);
+  const trace = traceOf(ran, json);
+  if (trace !== null) {
+    return lost(
+      `${output}\n[relevo: runner: a runner limit left its trace in the ` +
+        `run: ${trace}]`,
+    );
+  }
+  const parsed = parseVitestJson(json, WORK_DIR);
   return { exitCode: ran.exitCode, output, root: WORK_DIR, ...parsed };
 }
