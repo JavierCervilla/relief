@@ -116,6 +116,11 @@ export interface RunResult {
   root?: string;
   loadError: boolean;
   cases: CaseResult[];
+  /**
+   * The runner's own notes on this run (a container it could not remove),
+   * kept out of `output`: no verdict reads them. Absent when there are none.
+   */
+  retained?: string[];
 }
 
 export interface RunnerPort {

@@ -88,10 +88,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `RELEVO_PORT` y `RELEVO_JOIN_PATH` en blanco toman su valor por defecto (el desk ya no escucha en
       todas las interfaces con `RELEVO_HOST=""`), y `RELEVO_DB` en blanco se rechaza también en
       `desk-token`
-- [ ] RELE-31 · El desk ejecuta J4 y J6: una implementación real de `RunnerPort` que corre cada caso en
-      un contenedor Docker desechable, sin red y con límites de CPU, memoria y tiempo, con revisión de
-      `seguridad` y despliegue con visto bueno de una persona. Los workflows `relevo-judge` y
-      `relevo-repro` quedan solo como respaldo
+- [x] RELE-31 · El runner del desk: `DockerRunner`, una implementación real de `RunnerPort` que corre cada
+      comando en un contenedor Docker desechable, sin red y con límites de CPU, memoria, procesos y tiempo
+- [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
+      solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
       comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
       del alcance: el merge lo hace una persona en GitHub

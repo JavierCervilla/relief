@@ -5,6 +5,91 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-31: el runner del desk (2026-12-11)
+
+- **`DockerRunner`** (`src/desk/runner/`): corre el comando de `desk.config.json` de una unidad en un contenedor
+  Docker desechable y lee el resultado del informe JSON de vitest, nunca del código de salida. Todavía no lo usa
+  ninguna ruta ni el binario: lo conecta RELE-52 (proponer unidades por la API).
+- **Encerrado**: sin red, sistema de ficheros de solo lectura (el checkout también), usuario numérico no root, sin
+  capacidades ni `no-new-privileges`, límites de procesos, memoria (sin swap) y CPU, imagen fijada por digest y un
+  tope de tiempo (5 min por defecto) que mata el contenedor. La salida se corta en 1 MiB por defecto.
+- **Dependencias aparte**: `npm ci --ignore-scripts` en una fase previa con red, cacheada por imagen, lockfile y
+  `package.json` (una dependencia añadida solo al `package.json` ya no reutiliza los módulos de antes), y
+  montada de solo lectura en la ejecución. Sin `package-lock.json` en la raíz no se ejecuta. Los dos manifiestos
+  se escriben con modo 0644 sea cual sea el umask del desk, para que `npm ci` los lea como `nobody`.
+- **El disco del host, con topes por pieza** (no un tope total; ver «Qué no hay todavía» en el README): nada de
+  lo que corre en el contenedor escribe en un directorio del host sin límite. El informe de vitest va a un tmpfs de `reportTmpfsSize` (16 MiB por defecto) y el desk lo lee con
+  `docker exec` sin seguir enlaces antes de borrar el contenedor, que se borra siempre, también tras un tope de
+  tiempo o un error. `npm ci` instala como `nobody` en un tmpfs de `depsTmpfsSize` (2 GiB) y `depsMaxFiles`
+  (200 000 ficheros), y solo `cp` copia el resultado al host; una instalación que llena el tmpfs es un fallo,
+  aunque npm salga con 0. El árbol del commit se mide antes del checkout (sus blobs más un bloque de 4 KiB por
+  entrada) y por encima de `maxCheckoutBytes` (256 MiB) no se saca. La caché guarda como mucho
+  `maxCacheEntries` entradas (32), contando las instalaciones en curso del mismo proceso, así que dos a la vez
+  ya no pasan las dos el tope (dos de la misma clave cuentan una sola entrada); llena, una nueva es un fallo del
+  runner. Dos procesos del desk sobre la misma
+  caché no se cuentan entre sí. Un directorio `.tmp-*` que deja un desk matado lo borra la siguiente
+  instalación pasado el doble de `depsTimeoutMs`.
+- **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
+  `exitCode: null`, que la entrada de unidades lee como `runner_error`. `docker exec` sale con 1 ante un error del
+  daemon, igual que vitest con un caso rojo, así que ese código no decide nada: tras el test el desk pregunta a
+  Docker si el contenedor sigue en marcha, y el lector del informe responde siempre con una cabecera propia
+  (`ok` con sus bytes, `missing` o `invalid`). Solo esas dos últimas son del agente (`load_error`); una respuesta
+  sin cabecera, cortada, con otro código o fuera de tiempo es del runner. El comando del test arranca con un
+  lanzador del desk que, antes de ejecutarlo, deja en el tmpfs del informe una marca con un valor aleatorio de
+  esa ejecución; sin esa marca (el daemon rechazó el `docker exec`, por ejemplo con el contenedor en pausa) la
+  ejecución es del runner. El agente solo puede borrarla o estropearla, y entonces su ejecución es `runner_error`.
+- **Un tope del runner tocado dentro del test también es del runner** (ronda 4 del Guardián): el límite de
+  memoria mata el proceso más grande, que suele ser el worker de vitest y no el lanzador, así que no llega
+  ningún 137 y el caso salía `skipped`, leído por la entrada de unidades como `red_not_isolated` del agente.
+  Ahora el lector del informe responde también qué topes se tocaron durante la ejecución: el contador de
+  muertes por OOM del cgroup del contenedor (`memory.events` en v2, `memory.oom_control` en v1), el de
+  procesos rechazados por `pidsLimit` (`pids.events`) y si quedó lleno algún tmpfs (`/report`, `/tmp` y los de
+  vite). Cualquiera de ellos da `exitCode: null` (`runner_error`); un contador que no puede leer, o una
+  respuesta sin esa línea, también. Los contadores son del kernel y el agente no puede ponerlos a cero. Un
+  informe más grande que `reportTmpfsSize` deja de leerse como `load_error` del agente, y la fork bomb de los
+  tests de integración ahora es un fallo del runner.
+- **Un tope que muerde sin que se mueva ningún contador también es del runner** (ronda 5 del Guardián): con
+  `memory: 1g` Node fijaba el heap de V8 en ~524 MiB, un test con ~1 GiB de objetos moría con «JavaScript heap
+  out of memory» sin que el kernel matara nada, y un `/tmp` lleno y vaciado en un `finally` ya no estaba lleno
+  cuando el desk lo miraba: los dos salían como rojo del agente. Ahora el contenedor de test lleva
+  `NODE_OPTIONS=--max-old-space-size=` tres cuartos de `memory` (768 MiB con 1 GiB; el resto para memoria
+  nativa), puesto por el desk y nunca leído del repo, y una ejecución que no pasa y deja rastro de un recurso
+  agotado da `exitCode: null` (`runner_error`): el OOM de heap de V8, un worker sin memoria o caído
+  (`ERR_WORKER_OUT_OF_MEMORY`, «Worker exited unexpectedly»), `ENOSPC`, `EMFILE`/`ENFILE` o un `fork`/`spawn`
+  con `EAGAIN`, buscados en toda la salida del test según llega (también lo que se corta pasado 1 MiB) y en los
+  mensajes de fallo del informe de vitest (nunca en los títulos), y un fichero de test que falla sin mensaje ni
+  caso fallido, que es como vitest 5 deja un worker muerto por señal (no dice cuál). Una ejecución en verde
+  sigue en verde; en verde quiere decir salir con 0 y un informe sin ningún fallo, porque un envoltorio
+  configurado en `desk.config.json` puede salir con 0 sobre un rojo. Un `ENOSPC` suelto (`Error: ENOSPC`) no
+  cuenta: solo `ENOSPC: no space left on device` o `code: 'ENOSPC'`. El agente puede imprimir esos textos a propósito, y entonces su ejecución es `runner_error`;
+  un rojo honesto cuyo mensaje cite uno de ellos (un error `ENOSPC` simulado) también lo es.
+- **Los `.gitattributes` del commit ya no inflan el checkout**: `ident`, `working-tree-encoding` y `filter` se
+  desactivan para todo checkout del clon (en `info/attributes`, que manda sobre los del árbol); con ellos un
+  pack de 3,4 KiB que medía 256 KiB escribía 12 MiB. `eol=crlf` se mantiene, porque los tests de un repo
+  pueden leer sus ficheros con CRLF, y se cuenta: si el árbol trae algún `.gitattributes`, cada blob cuenta
+  doble frente a `maxCheckoutBytes`. El `core.autocrlf` y el `core.eol` del clon tampoco: las llamadas a git del
+  desk los fijan (`false`, `lf`), así que sin `.gitattributes` un fichero se escribe tal como está guardado.
+- **Ningún hook del repositorio corre en el checkout**: las llamadas a git del desk llevan los hooks
+  desactivados, y cualquier proceso que el desk lanza muere con todo su grupo de procesos al pasar su tope de
+  tiempo, así que un hijo que se queda con la salida abierta ya no alarga la llamada.
+- **Los contenedores que Docker no deja borrar se cuentan**: el desk reintenta una vez `docker rm --force`
+  (uno que Docker ya no tiene cuenta como borrado) y, si sigue fallando, lo dice aparte de la salida de la
+  ejecución, en el campo `retained` de su resultado y en el stderr del desk: la salida, que intake hashea, y el
+  veredicto no cambian.
+- **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
+  `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
+  más 5 minutos, aunque el desk lo haya perdido de vista.
+- **La salida es TAP** (`--reporter=tap-flat` junto al JSON): la salida por defecto de vitest 5 trae una línea de
+  duraciones que cambia en cada ejecución y haría inestable la huella de fallo de toda propuesta.
+- **Tests de integración con Docker de verdad**: red, escritura fuera de lo permitido, bucle infinito, fork bomb,
+  salida enorme, informe que intenta llenar el disco o apunta a otro fichero, instalación por encima de sus
+  topes, un contenedor en pausa cuyo `docker exec` rechaza el daemon, un test que necesita más memoria que el
+  límite, procesos por encima de `pidsLimit`, un `/tmp` lleno, uno lleno y vaciado antes de leerlo, un test que agota el heap de V8 y un informe más grande que su tmpfs; cada protección quitada pone su test en
+  rojo. En CI sin Docker el fichero falla en vez de saltarse.
+- **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
+  reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa. Lo escribe
+  de forma síncrona, porque salir justo después cortaba lo que la tubería de stderr no había recogido.
+
 ### Añadido — RELE-44: Inbox, publicar o rechazar una propuesta (2026-12-10)
 
 - **Inbox** en la web: las unidades propuestas, la más antigua primero, y la unidad abierta con su resumen, su
