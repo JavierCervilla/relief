@@ -25,7 +25,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   aunque npm salga con 0. El árbol del commit se mide antes del checkout (sus blobs más un bloque de 4 KiB por
   entrada) y por encima de `maxCheckoutBytes` (256 MiB) no se saca. La caché guarda como mucho
   `maxCacheEntries` entradas (32), contando las instalaciones en curso del mismo proceso, así que dos a la vez
-  ya no pasan las dos el tope; llena, una nueva es un fallo del runner. Dos procesos del desk sobre la misma
+  ya no pasan las dos el tope (dos de la misma clave cuentan una sola entrada); llena, una nueva es un fallo del
+  runner. Dos procesos del desk sobre la misma
   caché no se cuentan entre sí. Un directorio `.tmp-*` que deja un desk matado lo borra la siguiente
   instalación pasado el doble de `depsTimeoutMs`.
 - **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
@@ -72,8 +73,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   desactivados, y cualquier proceso que el desk lanza muere con todo su grupo de procesos al pasar su tope de
   tiempo, así que un hijo que se queda con la salida abierta ya no alarga la llamada.
 - **Los contenedores que Docker no deja borrar se cuentan**: el desk reintenta una vez `docker rm --force`
-  (uno que Docker ya no tiene cuenta como borrado) y, si sigue fallando, lo dice al final de la salida de la
-  ejecución sin cambiar su veredicto.
+  (uno que Docker ya no tiene cuenta como borrado) y, si sigue fallando, lo dice aparte de la salida de la
+  ejecución, en el campo `retained` de su resultado y en el stderr del desk: la salida, que intake hashea, y el
+  veredicto no cambian.
 - **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
   `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
   más 5 minutos, aunque el desk lo haya perdido de vista.

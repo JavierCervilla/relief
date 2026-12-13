@@ -12,8 +12,8 @@
  * a fault from that code: the container must still run after the test step,
  * the launcher must have left this run's nonce in its start marker (the
  * program started), and the report counts only as its reader framed it. A
- * container docker would not remove is told at the end of the output, and
- * leaves the verdict as it was.
+ * container docker would not remove is told in `retained` and on stderr,
+ * never in the output, so the verdict stays as it was.
  */
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -46,11 +46,16 @@ const message = (error: unknown): string =>
 
 type RunContext = DepsContext & GitContext;
 
-/** The containers docker kept, told after the output; the verdict stays. */
+/**
+ * The containers docker kept, told beside the output, never in it: intake
+ * hashes the output, and a daemon fault must not change the verdict.
+ */
 function withRetained(result: RunResult, retained: string[]): RunResult {
   if (retained.length === 0) return result;
-  const notes = retained.map((why) => `\n[relevo: runner: ${why}]`).join("");
-  return { ...result, output: `${result.output}${notes}` };
+  for (const why of retained) {
+    process.stderr.write(`relevo-desk: runner: ${why}\n`);
+  }
+  return { ...result, retained: [...retained] };
 }
 
 export class DockerRunner implements RunnerPort {

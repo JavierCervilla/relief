@@ -587,6 +587,7 @@ describe("DockerRunner", () => {
     fake.onRemove = () => (failures-- > 0 ? { ...OK, exitCode: 1, output: "Error response from daemon: busy" } : OK);
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: 1, loadError: false, output: "FAIL m > fails" });
+    expect(r.retained).toBeUndefined();
     expect(fake.docker("removed")).toHaveLength(3);
   });
 
@@ -598,8 +599,10 @@ describe("DockerRunner", () => {
     expect(r).toMatchObject({ exitCode: 1, loadError: false });
     expect(r.cases).toHaveLength(2);
     const named = nameOf(fake.testContainers()[0]);
-    expect(r.output).toContain(`[relevo: runner: container ${named} was not removed: `);
-    expect(r.output).toContain("device busy");
+    // Told beside the output, never in it: intake hashes the output.
+    expect(r.output).toBe("FAIL m > fails");
+    expect(r.retained).toEqual([expect.stringContaining(`container ${named} was not removed: `)]);
+    expect(r.retained?.[0]).toContain("device busy");
     expect(fake.docker("removed").filter((c) => c.args.at(-1) === named)).toHaveLength(2);
   });
 

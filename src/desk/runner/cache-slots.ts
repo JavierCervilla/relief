@@ -32,8 +32,8 @@ export interface Slot {
 }
 
 /**
- * A slot for `key` when the entries plus the installs in flight leave room
- * under `max`, else null. Call it inside `serial`.
+ * A slot for `key` when the entries, the installs in flight and `key`, each
+ * counted once, fit in `max`, else null. Call it inside `serial`.
  */
 export async function takeSlot(
   cacheDir: string,
@@ -45,7 +45,8 @@ export async function takeSlot(
   const keys = installing.get(cacheDir) ?? [];
   installing.set(cacheDir, keys);
   const entries = names.filter((n) => !n.startsWith("."));
-  if (new Set([...entries, ...keys]).size >= max) return null;
+  // `key` counts once: an entry or an install of it adds no entry.
+  if (new Set([...entries, ...keys, key]).size > max) return null;
   // Taken before any await, released in place: a release never races it.
   keys.push(key);
   const drop = () => keys.splice(keys.indexOf(key), 1);

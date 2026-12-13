@@ -155,12 +155,13 @@ no cambia la respuesta: el esquema lo rechaza igual).
   cada instalación, a un tmpfs de 2 GiB y 200 000 ficheros antes de copiarse al host; cada checkout se queda en
   256 MiB (cada blob cuenta doble si el árbol trae un `.gitattributes`), uno por ejecución en curso, sin tope
   de ejecuciones a la vez; la caché guarda 32 entradas (una por imagen, lockfile y `package.json`), contando las
-  instalaciones en curso del mismo proceso del desk. Excepciones: dos procesos del desk sobre la misma caché no
+  instalaciones en curso del mismo proceso del desk (dos de la misma clave cuentan una entrada). Excepciones: dos procesos del desk sobre la misma caché no
   se cuentan entre sí; cada instalación en curso ocupa además su directorio `.tmp-*`, que no cuenta como
   entrada, y el que deja un desk matado se queda hasta que otra instalación lo borra, pasado el doble de
   `depsTimeoutMs` (20 min por defecto). La caché no se poda sola: llena, cada entrada nueva es un fallo del runner hasta que alguien
-  borra entradas. Un contenedor que Docker no deja borrar se cuenta al final de la salida de la ejecución, sin
-  cambiar su veredicto, y sigue en Docker hasta que alguien lo borra. Para saber si
+  borra entradas. Un contenedor que Docker no deja borrar se cuenta aparte de la salida de la ejecución (en el
+  campo `retained` de su resultado y en el stderr del desk, `relevo-desk: runner: container … was not removed`),
+  sin tocar su salida ni su veredicto, y sigue en Docker hasta que alguien lo borra. Para saber si
   una ejecución tocó un tope de memoria o de procesos lee los contadores del cgroup del contenedor (v1 o
   v2): con un daemon que no se los enseña (cgroup v2 con `cgroupns=host`) cada ejecución es un fallo del
   runner. Los topes que muerden sin mover un contador (el heap de V8, que el desk fija en tres cuartos de
