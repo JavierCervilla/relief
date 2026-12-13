@@ -150,16 +150,25 @@ no cambia la respuesta: el esquema lo rechaza igual).
   `desk.config.json` en un contenedor Docker desechable, pero ni el binario ni ninguna ruta lo usan todavía:
   la entrada de unidades por la API llega con RELE-52, y J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
-  instalación; no admite workspaces, pnpm ni yarn. El disco del host está acotado (el informe en un tmpfs
-  de 16 MiB, cada instalación en un tmpfs de 2 GiB y 200 000 ficheros, el checkout en 256 MiB, contando
-  doble cada blob si el árbol trae un `.gitattributes`, la caché en 32 lockfiles), pero la caché no se poda
-  sola: llena, cada lockfile nuevo es un fallo del runner hasta que alguien borra entradas. Para saber si
+  instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
+  topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
+  cada instalación, a un tmpfs de 2 GiB y 200 000 ficheros antes de copiarse al host; cada checkout se queda en
+  256 MiB (cada blob cuenta doble si el árbol trae un `.gitattributes`), uno por ejecución en curso, sin tope
+  de ejecuciones a la vez; la caché guarda 32 entradas (una por imagen, lockfile y `package.json`), contando las
+  instalaciones en curso del mismo proceso del desk. Excepciones: dos procesos del desk sobre la misma caché no
+  se cuentan entre sí; cada instalación en curso ocupa además su directorio `.tmp-*`, que no cuenta como
+  entrada, y el que deja un desk matado se queda hasta que otra instalación lo borra, pasado el doble de
+  `depsTimeoutMs` (20 min por defecto). La caché no se poda sola: llena, cada entrada nueva es un fallo del runner hasta que alguien
+  borra entradas. Un contenedor que Docker no deja borrar se cuenta al final de la salida de la ejecución, sin
+  cambiar su veredicto, y sigue en Docker hasta que alguien lo borra. Para saber si
   una ejecución tocó un tope de memoria o de procesos lee los contadores del cgroup del contenedor (v1 o
   v2): con un daemon que no se los enseña (cgroup v2 con `cgroupns=host`) cada ejecución es un fallo del
   runner. Los topes que muerden sin mover un contador (el heap de V8, que el desk fija en tres cuartos de
   `memory`, o un `/tmp` lleno y vaciado antes de mirarlo) los lee del rastro que dejan en la salida y en los
-  mensajes de fallo del informe: una ejecución roja que cite «JavaScript heap out of memory», `ENOSPC` y
-  compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test.
+  mensajes de fallo del informe: una ejecución que no pasa (sale con otro código que 0, o su informe trae un
+  fallo) y cite «JavaScript heap out of memory», `ENOSPC: no space left on device`, `code: 'ENOSPC'` y
+  compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test. Un `ENOSPC`
+  suelto (`Error: ENOSPC`, o en el título de un test) no cuenta, y el fallo sigue siendo del agente.
 - **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
   runner). Hoy una unidad solo entra por código (el store).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su

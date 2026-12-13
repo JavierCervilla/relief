@@ -1,12 +1,14 @@
 /**
  * The one way `runner/` starts a process: a program and an argv array,
  * `shell: false`, only the env it is given, stdout and stderr interleaved in
- * one capped buffer, killed past its timeout. It never throws: a program
+ * one capped buffer, killed past its timeout with its whole process group (a
+ * hook or helper it started holds no pipe open past it). It never throws: a
+ * program
  * that cannot start is `error`, with no exit code. Injectable, so the
  * runner's tests read the exact argv without Docker.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 
 export interface ExecOptions {
   cwd?: string;
@@ -88,6 +90,20 @@ class StreamWatch {
   };
 }
 
+/**
+ * SIGKILL to the child's group, then our ends of its pipes closed: a
+ * descendant that left the group cannot hold `close` back either.
+ */
+function killGroup(child: ChildProcess): void {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+  } catch {
+    child.kill("SIGKILL");
+  }
+  child.stdout?.destroy();
+  child.stderr?.destroy();
+}
+
 export class SpawnExecPort implements ExecPort {
   exec(file: string, args: readonly string[], options: ExecOptions) {
     const sink = new OutputSink(options.maxOutputBytes);
@@ -96,6 +112,8 @@ export class SpawnExecPort implements ExecPort {
       env: options.env,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
+      // Its own process group, so the timeout kills its descendants too.
+      detached: true,
     });
     child.stdout.on("data", sink.push);
     child.stderr.on("data", sink.push);
@@ -109,7 +127,7 @@ export class SpawnExecPort implements ExecPort {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      killGroup(child);
     }, options.timeoutMs);
     return new Promise<ExecResult>((resolve) => {
       const settle = (exitCode: number | null, error: string | null) => {

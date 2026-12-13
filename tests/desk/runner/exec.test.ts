@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import { SpawnExecPort, type ExecOptions } from "../../../src/desk/runner/exec.js";
@@ -29,6 +31,22 @@ describe("SpawnExecPort", () => {
     expect(r.exitCode).toBeNull();
     expect(Date.now() - started).toBeLessThan(5_000);
   });
+
+  it("kills the whole process group past its timeout: a child holding the pipes neither outlives it nor holds the call",
+    async () => {
+      const started = Date.now();
+      const code = "const c = require('child_process').spawn('sleep', ['30'], { stdio: 'inherit' });" +
+        "process.stdout.write(String(c.pid) + '\\n'); setInterval(() => {}, 1000)";
+      const r = await node(code, { ...opts, timeoutMs: 500 });
+      expect(r.timedOut).toBe(true);
+      expect(Date.now() - started).toBeLessThan(5_000);
+      const pid = Number(r.output.trim());
+      expect(pid).toBeGreaterThan(0);
+      await new Promise((done) => setTimeout(done, 200));
+      // Gone, or a zombie no one reaped yet (a container's PID 1 may not reap).
+      const stat = existsSync(`/proc/${pid}/stat`) ? readFileSync(`/proc/${pid}/stat`, "utf8") : "";
+      expect(stat === "" || /^\d+ \(.*\) Z /.test(stat)).toBe(true);
+    });
 
   it("reports a program that cannot start, without throwing", async () => {
     const r = await port.exec("/nonexistent/relevo-bin", [], opts);

@@ -2,13 +2,16 @@
  * The run's checkout: a detached `git worktree` of the desk's clone at the
  * commit, made outside the clone and removed after the run whatever happened.
  * git gets a minimal env (no global or system config, as ExecGitPort), and
- * the commit is a checked SHA, so it cannot become an option. Before the
+ * the commit is a checked SHA, so it cannot become an option. No repository
+ * hook runs, and the clone's own `core.autocrlf` and `core.eol` are
+ * overridden, so a file is written as stored. Before the
  * checkout the commit's tree is measured from git's objects (no path of the
  * checkout is read), so a small pack that expands into gigabytes is refused.
  * The commit's own `.gitattributes` cannot grow the checkout past that
  * measure: `ident`, `working-tree-encoding` and `filter` are switched off for
- * every checkout of the clone, and the only growth left, `eol=crlf` (one
- * byte per line end, so at most twice), is counted when the tree has one.
+ * every checkout of the clone, and the only growth left, an in-tree
+ * `eol=crlf` (one byte per line end, so at most twice), is counted when the
+ * tree has one.
  */
 
 import { randomUUID } from "node:crypto";
@@ -38,6 +41,27 @@ export interface GitContext {
   config: RunnerConfig;
 }
 
+/**
+ * Config as `-c` gives it, outranking the clone's own: no hook runs (one
+ * could outlive the call or write the checkout), and LF stays LF.
+ */
+const FORCED_CONFIG: readonly (readonly [string, string])[] = [
+  ["core.hooksPath", "/dev/null"],
+  ["core.autocrlf", "false"],
+  ["core.eol", "lf"],
+];
+
+function configEnv(): Record<string, string> {
+  const env: Record<string, string> = {
+    GIT_CONFIG_COUNT: String(FORCED_CONFIG.length),
+  };
+  FORCED_CONFIG.forEach(([key, value], i) => {
+    env[`GIT_CONFIG_KEY_${i}`] = key;
+    env[`GIT_CONFIG_VALUE_${i}`] = value;
+  });
+  return env;
+}
+
 function gitEnv(config: RunnerConfig): Record<string, string> {
   const { PATH, HOME } = config.hostEnv;
   return {
@@ -48,6 +72,7 @@ function gitEnv(config: RunnerConfig): Record<string, string> {
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_TERMINAL_PROMPT: "0",
+    ...configEnv(),
   };
 }
 

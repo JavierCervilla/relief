@@ -1,31 +1,35 @@
 /**
  * The deps phase: `npm ci --ignore-scripts` in a container with network, from
  * the commit's own package.json and package-lock.json only (no `.npmrc` of
- * the repo is read), cached per sha256 of the image and the lockfile.
+ * the repo is read), cached per sha256 of the image, the lockfile and
+ * package.json (a dependency added to package.json alone must not reuse
+ * modules installed without it).
  *
  * Bounded: npm installs into a tmpfs in the container, of `depsTmpfsSize`
  * bytes and `depsMaxFiles` inodes, as a user that cannot write the host;
  * only then `cp` copies node_modules to the host, so the host gets at most
- * what the tmpfs held. At most `maxCacheEntries` lockfiles are cached.
+ * what the tmpfs held. At most `maxCacheEntries` entries are cached, the
+ * installs in flight of this process counted (`cache-slots.ts`).
  *
  * Atomic: the copy goes to a fresh `<cacheDir>/.tmp-*` dir, and only a
  * finished, checked install is renamed to `<cacheDir>/<key>`
  * (`cache-entry.ts`). A crash or a failed install leaves at most a `.tmp-*`
- * dir, never an entry a later run would trust. Two runs racing on one key
+ * dir, never an entry a later run would trust; a later install sweeps it
+ * once it is twice `depsTimeoutMs` old. Two runs racing on one key
  * both install; the second rename fails and that run uses the first's entry.
  */
 
 import { createHash, randomUUID } from "node:crypto";
 import {
-  chmod, chown, mkdir, mkdtemp, readdir, rm, writeFile,
+  chmod, chown, mkdir, mkdtemp, rm, writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
 
 import { makeMountPoints, publish } from "./cache-entry.js";
+import { serial, sweep, takeSlot } from "./cache-slots.js";
 import type { RunnerConfig } from "./config.js";
-import { inContainer } from "./container.js";
+import { inContainer, type DockerContext } from "./container.js";
 import { depsArgs, depsSteps } from "./docker-args.js";
-import type { ExecPort } from "./exec.js";
 import { isRealDir, readRegularFile } from "./files.js";
 
 const MAX_MANIFEST_BYTES = 32 * 1024 * 1024;
@@ -33,16 +37,20 @@ export const NO_LOCKFILE =
   "runner: the commit has no package.json and package-lock.json at its " +
   "root (regular files): the runner installs only from a lockfile";
 
-export interface DepsContext {
-  exec: ExecPort;
+export interface DepsContext extends DockerContext {
   config: RunnerConfig;
-  dockerEnv: Record<string, string>;
 }
 
 export type Deps = { modules: string } | { fault: string };
 
-export const cacheKey = (image: string, lock: Buffer): string =>
-  createHash("sha256").update(image).update("\0").update(lock).digest("hex");
+const sha256 = (data: string | Buffer): Buffer =>
+  createHash("sha256").update(data).digest();
+
+/** Each part hashed apart: no split of the bytes gives another's key. */
+export const cacheKey = (image: string, lock: Buffer, pkg: Buffer): string =>
+  createHash("sha256")
+    .update(sha256(image)).update(sha256(lock)).update(sha256(pkg))
+    .digest("hex");
 
 /** The node_modules for the checkout's lockfile, installed when not cached. */
 export async function ensureDeps(
@@ -54,39 +62,60 @@ export async function ensureDeps(
   const lock = await read("package-lock.json");
   const pkg = await read("package.json");
   if (lock === null || pkg === null) return { fault: NO_LOCKFILE };
-  const entry = join(ctx.config.cacheDir, cacheKey(ctx.config.image, lock));
-  const modules = join(entry, "node_modules");
+  const key = cacheKey(ctx.config.image, lock, pkg);
+  const modules = join(ctx.config.cacheDir, key, "node_modules");
   if (await isRealDir(modules)) return { modules };
-  const fault = await install(ctx, entry, { lock, pkg });
+  const fault = await install(ctx, key, { lock, pkg });
   return fault === null ? { modules } : { fault };
 }
 
-/** null when `entry` is published, else why not. */
+/** null when the entry `key` is published, else why not. */
 async function install(
   ctx: DepsContext,
-  entry: string,
+  key: string,
   files: { lock: Buffer; pkg: Buffer },
 ): Promise<string | null> {
-  const { cacheDir, maxCacheEntries } = ctx.config;
+  const { cacheDir, maxCacheEntries, depsTimeoutMs } = ctx.config;
   await mkdir(cacheDir, { recursive: true });
-  const cached = await readdir(cacheDir);
-  if (cached.filter((e) => !e.startsWith(".")).length >= maxCacheEntries) {
+  await sweep(cacheDir, 2 * depsTimeoutMs);
+  const slot = await serial(cacheDir, () => takeSlot(cacheDir, key,
+    maxCacheEntries, () => mkdtemp(join(cacheDir, ".tmp-"))));
+  if (slot === null) {
     return `runner: the deps cache is full (maxCacheEntries ` +
       `${maxCacheEntries}): remove entries from ${cacheDir}`;
   }
-  const tmp = await mkdtemp(join(cacheDir, ".tmp-"));
   try {
-    await ownByContainerUser(tmp, ctx.config.user);
-    await writeFile(join(tmp, "package.json"), files.pkg);
-    await writeFile(join(tmp, "package-lock.json"), files.lock);
-    const fault =
-      (await npmCi(ctx, tmp)) ??
-      (await makeMountPoints(join(tmp, "node_modules")));
-    if (fault === null) await publish(tmp, entry);
+    const fault = await installInto(ctx, slot.tmp, files);
+    if (fault === null) {
+      await serial(cacheDir, () => publish(slot.tmp, join(cacheDir, key)));
+    }
     return fault;
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    slot.release();
+    await rm(slot.tmp, { recursive: true, force: true });
   }
+}
+
+/** npm ci into `tmp` from the manifests, then the mount points. */
+async function installInto(
+  ctx: DepsContext,
+  tmp: string,
+  files: { lock: Buffer; pkg: Buffer },
+): Promise<string | null> {
+  await ownByContainerUser(tmp, ctx.config.user);
+  await writeManifest(join(tmp, "package.json"), files.pkg);
+  await writeManifest(join(tmp, "package-lock.json"), files.lock);
+  return (await npmCi(ctx, tmp)) ??
+    (await makeMountPoints(join(tmp, "node_modules")));
+}
+
+/**
+ * 0644 whatever the umask: the container copies it as is, and npm reads it
+ * as nobody. writeFile's mode is masked by the umask, so chmod sets it.
+ */
+async function writeManifest(path: string, data: Buffer): Promise<void> {
+  await writeFile(path, data);
+  await chmod(path, 0o644);
 }
 
 /**

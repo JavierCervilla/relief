@@ -35,7 +35,7 @@ export async function publish(tmp: string, entry: string): Promise<void> {
   try {
     await rename(tmp, entry);
   } catch (error) {
-    // The other run's entry is as good as ours: same image, same lockfile.
+    // The other run's entry is as good as ours: same image and manifests.
     if (!(await isRealDir(join(entry, "node_modules")))) throw error;
   }
 }

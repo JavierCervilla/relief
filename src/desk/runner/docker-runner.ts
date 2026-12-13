@@ -11,7 +11,9 @@
  * on a daemon error, as vitest does on a red case, so the runner never reads
  * a fault from that code: the container must still run after the test step,
  * the launcher must have left this run's nonce in its start marker (the
- * program started), and the report counts only as its reader framed it.
+ * program started), and the report counts only as its reader framed it. A
+ * container docker would not remove is told at the end of the output, and
+ * leaves the verdict as it was.
  */
 
 import { randomBytes, randomUUID } from "node:crypto";
@@ -42,8 +44,17 @@ const INSPECT_TIMEOUT_MS = 30_000;
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+type RunContext = DepsContext & GitContext;
+
+/** The containers docker kept, told after the output; the verdict stays. */
+function withRetained(result: RunResult, retained: string[]): RunResult {
+  if (retained.length === 0) return result;
+  const notes = retained.map((why) => `\n[relevo: runner: ${why}]`).join("");
+  return { ...result, output: `${result.output}${notes}` };
+}
+
 export class DockerRunner implements RunnerPort {
-  readonly #ctx: DepsContext & GitContext;
+  readonly #ctx: Omit<RunContext, "retained">;
 
   /** Throws on a configuration it cannot trust: at boot, never in a run. */
   constructor(input: RunnerConfigInput, exec: ExecPort = new SpawnExecPort()) {
@@ -61,38 +72,48 @@ export class DockerRunner implements RunnerPort {
     if (!commit.success || (request.argv[0] ?? "") === "") {
       return lost("runner: the request has no full commit SHA or no program");
     }
+    const ctx: RunContext = { ...this.#ctx, retained: [] };
+    return withRetained(await this.#inRunDir(ctx, commit.data, request.argv),
+      ctx.retained);
+  }
+
+  async #inRunDir(ctx: RunContext, commit: string, argv: string[]) {
     let dir: string | null = null;
     try {
-      dir = await mkdtemp(join(this.#ctx.config.workDir, "relevo-run-"));
-      return await this.#inDir(dir, commit.data, request.argv);
+      dir = await mkdtemp(join(ctx.config.workDir, "relevo-run-"));
+      return await this.#inDir(ctx, dir, commit, argv);
     } catch (error) {
       return lost(`runner: ${message(error)}`);
     } finally {
       if (dir !== null) {
-        await removeRunDir(this.#ctx, dir, join(dir, "checkout"));
+        await removeRunDir(ctx, dir, join(dir, "checkout"));
       }
     }
   }
 
-  async #inDir(dir: string, commit: string, argv: string[]) {
+  async #inDir(ctx: RunContext, dir: string, commit: string, argv: string[]) {
     const checkout = join(dir, "checkout");
-    const tooBig = await checkTreeSize(this.#ctx, commit);
+    const tooBig = await checkTreeSize(ctx, commit);
     if (tooBig !== null) return lost(`runner: ${tooBig}`);
-    const gitError = await addWorktree(this.#ctx, checkout, commit);
+    const gitError = await addWorktree(ctx, checkout, commit);
     if (gitError !== null) return lost(`runner: checkout failed: ${gitError}`);
-    const deps = await ensureDeps(this.#ctx, checkout);
+    const deps = await ensureDeps(ctx, checkout);
     if ("fault" in deps) return lost(deps.fault);
     // The mount point of the modules. Not recursive: a node_modules the
     // commit carries (a symlink, say) fails here, never mounted or followed.
     await mkdir(join(checkout, "node_modules"));
-    return this.#container({ checkout, modules: deps.modules }, argv);
+    return this.#container(ctx, { checkout, modules: deps.modules }, argv);
   }
 
-  #container(mounts: RunMounts, argv: string[]): Promise<RunResult> {
-    const { exec, config, dockerEnv: env } = this.#ctx;
+  #container(
+    ctx: RunContext,
+    mounts: RunMounts,
+    argv: string[],
+  ): Promise<RunResult> {
+    const { exec, config, dockerEnv: env } = ctx;
     const { timeoutMs, maxOutputBytes } = config;
     const name = `relevo-run-${randomUUID()}`;
-    return inContainer(this.#ctx, {
+    return inContainer(ctx, {
       name,
       args: runArgs(config, name, mounts),
       timeoutMs,

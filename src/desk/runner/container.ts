@@ -1,7 +1,9 @@
 /**
  * One container per phase, always removed: started detached, used through
  * `docker exec`, then killed and removed whatever happened (a timeout, a
- * fault, a throw), so its tmpfs goes with it.
+ * fault, a throw), so its tmpfs goes with it. A container docker would not
+ * remove is told in `retained`, never in the phase's result: it is the
+ * runner's to report, not part of anyone's verdict.
  */
 
 import type { ExecPort } from "./exec.js";
@@ -10,6 +12,8 @@ import { killContainer } from "./kill.js";
 export interface DockerContext {
   exec: ExecPort;
   dockerEnv: Record<string, string>;
+  /** The containers of this run docker did not remove, and why. */
+  retained: string[];
 }
 
 export interface ContainerSpec<T> {
@@ -42,7 +46,10 @@ export async function inContainer<T>(
     }
     return await spec.use();
   } finally {
-    await killContainer(ctx.exec, ctx.dockerEnv, spec.name)
-      .catch(() => undefined);
+    const why = await killContainer(ctx.exec, ctx.dockerEnv, spec.name)
+      .catch((error: unknown) => String(error));
+    if (why !== null) {
+      ctx.retained.push(`container ${spec.name} was not removed: ${why}`);
+    }
   }
 }

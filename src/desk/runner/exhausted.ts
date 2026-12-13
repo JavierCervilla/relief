@@ -67,6 +67,22 @@ function inFile(f: ReportFile): string | null {
 }
 
 /**
+ * Whether the report is one with no failed file and no failed case: the
+ * only report an exit 0 keeps green.
+ */
+export function passedIn(report: unknown): boolean {
+  if (typeof report !== "object" || report === null) return false;
+  const files = (report as { testResults?: unknown }).testResults;
+  if (!Array.isArray(files)) return false;
+  return files.every((f) => {
+    if (typeof f !== "object" || f === null) return false;
+    const file = f as ReportFile;
+    return file.status !== "failed" &&
+      !assertionsOf(file).some((a) => a.status === "failed");
+  });
+}
+
+/**
  * A trace of an exhausted resource in vitest's JSON report: in a failure
  * message or a file's message (never a title), or a file that failed with
  * no failure of its own. null when there is none or the report is not one.

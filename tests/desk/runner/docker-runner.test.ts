@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
+  chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync,
+  utimesSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -17,6 +18,7 @@ const nameOf = FakeDocker.nameOf;
 
 const IMAGE = `node:22-slim@sha256:${"c".repeat(64)}`;
 const LOCK = '{"lockfileVersion":3}';
+const PKG = "{}";
 const ARGV = ["npx", "vitest", "run", "tests/a.test.ts", "-t", "^m > fails$"];
 const REPORT = {
   testResults: [{
@@ -74,6 +76,10 @@ beforeAll(() => {
   commit("crlf", { ".gitattributes": "* text eol=crlf\n", "half.txt": "x\n".repeat(300 * 1024) });
   git("checkout", "-q", "--detach", sha.ok ?? "");
   commit("ident", { ".gitattributes": "*.txt ident\n", "id.txt": "$Id$\n" });
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("lf", { "lf.txt": "a\nb\n" });
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("otherpkg", { "package.json": '{"dependencies":{"extra":"1.0.0"}}' });
   git("checkout", "-q", "main");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -257,7 +263,7 @@ describe("DockerRunner", () => {
   });
 
   it("uses the entry of a run that published the same lockfile first", async () => {
-    const entry = join(cache, cacheKey(IMAGE, Buffer.from(LOCK)));
+    const entry = join(cache, cacheKey(IMAGE, Buffer.from(LOCK), Buffer.from(PKG)));
     fake.onDeps = (dir) => {
       mkdirSync(join(dir, "node_modules"));
       mkdirSync(join(entry, "node_modules"), { recursive: true });
@@ -269,7 +275,7 @@ describe("DockerRunner", () => {
   });
 
   it("faults when the entry cannot be published and no one else did", async () => {
-    const entry = join(cache, cacheKey(IMAGE, Buffer.from(LOCK)));
+    const entry = join(cache, cacheKey(IMAGE, Buffer.from(LOCK), Buffer.from(PKG)));
     fake.onDeps = (dir) => {
       mkdirSync(join(dir, "node_modules"));
       writeFileSync(entry, "not a directory");
@@ -497,6 +503,137 @@ describe("DockerRunner", () => {
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: 0, loadError: false });
     expect(r.cases).toHaveLength(1);
+  });
+
+  it("installs again when package.json changes and the lockfile does not: the cache key holds both", async () => {
+    await runner.run(request("ok"));
+    await runner.run(request("otherpkg"));
+    expect(fake.docker("deps")).toHaveLength(2);
+    expect(readdirSync(cache).filter((e) => !e.startsWith("."))).toHaveLength(2);
+  });
+
+  it("hands npm manifests it can read (0644) whatever the desk's umask", async () => {
+    const modes: number[] = [];
+    fake.onDeps = (dir) => {
+      const start = fake.docker("start")[0]?.args.find((a) => a.endsWith(",dst=/out")) ?? "";
+      const out = /src=([^,]+)/.exec(start)?.[1] ?? "";
+      for (const f of ["package.json", "package-lock.json"]) modes.push(statSync(join(out, f)).mode & 0o777);
+      mkdirSync(join(dir, "node_modules", "vitest"), { recursive: true });
+      return OK;
+    };
+    const old = process.umask(0o077);
+    try {
+      await runner.run(request("ok"));
+    } finally {
+      process.umask(old);
+    }
+    expect(modes).toEqual([0o644, 0o644]);
+  });
+
+  it("lets two concurrent installs past maxCacheEntries only once", async () => {
+    const full = new DockerRunner({
+      image: IMAGE, cloneDir: clone, cacheDir: cache, workDir: work, user: "1000:1000",
+      maxCacheEntries: 1, hostEnv: { PATH: process.env.PATH ?? "" },
+    }, fake);
+    const both = await Promise.all([full.run(request("ok")), full.run(request("otherlock"))]);
+    expect(both.map((r) => r.exitCode).sort()).toEqual([1, null]);
+    expect(both.find((r) => r.exitCode === null)?.output).toContain("maxCacheEntries");
+    expect(readdirSync(cache).filter((e) => !e.startsWith("."))).toHaveLength(1);
+  });
+
+  it("sweeps an install dir left past twice depsTimeoutMs, and leaves a recent one", async () => {
+    const old = join(cache, ".tmp-crashed");
+    const recent = join(cache, ".tmp-live");
+    mkdirSync(join(old, "node_modules"), { recursive: true });
+    mkdirSync(recent);
+    const past = (Date.now() - 2 * 600_000 - 60_000) / 1000;
+    utimesSync(old, past, past);
+    await runner.run(request("ok"));
+    expect(existsSync(old)).toBe(false);
+    expect(existsSync(recent)).toBe(true);
+  });
+
+  it("checks out with the clone's core.autocrlf off: an LF file stays LF", async () => {
+    let content = "";
+    fake.onRun = () => {
+      const mount = fake.testContainers()[0]?.args.find((a) => a.endsWith(",dst=/work,readonly")) ?? "";
+      content = readFileSync(join(/src=([^,]+)/.exec(mount)?.[1] ?? "", "lf.txt"), "utf8");
+      return { ...OK, exitCode: 1 };
+    };
+    git("config", "core.autocrlf", "true");
+    try {
+      await runner.run(request("lf"));
+    } finally {
+      git("config", "--unset", "core.autocrlf");
+    }
+    expect(content).toBe("a\nb\n");
+  });
+
+  it("runs no repository hook of the clone on checkout", async () => {
+    const marker = join(root, "hook-ran");
+    const hook = join(clone, ".git", "hooks", "post-checkout");
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(hook, 0o755);
+    try {
+      expect((await runner.run(request("ok"))).exitCode).toBe(1);
+    } finally {
+      unlinkSync(hook);
+    }
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("retries a container removal that failed once, and reports nothing", async () => {
+    let failures = 1;
+    fake.onRemove = () => (failures-- > 0 ? { ...OK, exitCode: 1, output: "Error response from daemon: busy" } : OK);
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 1, loadError: false, output: "FAIL m > fails" });
+    expect(fake.docker("removed")).toHaveLength(3);
+  });
+
+  it("reports a container it could not remove, without changing the run's verdict", async () => {
+    fake.onRemove = (name) => (name.startsWith("relevo-run-")
+      ? { ...OK, exitCode: 1, output: "Error response from daemon: device busy" }
+      : OK);
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 1, loadError: false });
+    expect(r.cases).toHaveLength(2);
+    const named = nameOf(fake.testContainers()[0]);
+    expect(r.output).toContain(`[relevo: runner: container ${named} was not removed: `);
+    expect(r.output).toContain("device busy");
+    expect(fake.docker("removed").filter((c) => c.args.at(-1) === named)).toHaveLength(2);
+  });
+
+  it("takes a container docker no longer has as removed, without a retry", async () => {
+    fake.onRemove = (name) => ({ ...OK, exitCode: 1, output: `Error response from daemon: No such container: ${name}` });
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 1, output: "FAIL m > fails" });
+    expect(fake.docker("removed")).toHaveLength(2);
+  });
+
+  it("blames the runner when a wrapper exits 0 over a failed case that carries a trace", async () => {
+    fake.onRun = (dir) => {
+      const failed = { ...REPORT.testResults[0], assertionResults: [{
+        ancestorTitles: ["m"], title: "fails", status: "failed",
+        failureMessages: ["Error: ENOSPC: no space left on device, write"],
+      }] };
+      writeFileSync(join(dir, "report.json"), JSON.stringify({ testResults: [failed] }));
+      return { ...OK, exitCode: 0, output: "wrapper: done" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/left its trace in the run: ENOSPC: no space left on device/);
+  });
+
+  it("leaves a green report with exit 0 green, whatever the stream saw", async () => {
+    fake.onRun = (dir) => {
+      const green = { ...REPORT.testResults[0], status: "passed", assertionResults: [
+        { ancestorTitles: ["m"], title: "passes", status: "passed" },
+      ] };
+      writeFileSync(join(dir, "report.json"), JSON.stringify({ testResults: [green] }));
+      return { ...OK, exitCode: 0, output: "ok", watched: "JavaScript heap out of memory" };
+    };
+    const r = await runner.run(request("ok"));
+    expect(r).toMatchObject({ exitCode: 0, loadError: false });
   });
 
   it("reads a reader answer with no limits line as a runner fault", async () => {

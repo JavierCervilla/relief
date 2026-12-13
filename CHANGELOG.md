@@ -13,16 +13,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Encerrado**: sin red, sistema de ficheros de solo lectura (el checkout también), usuario numérico no root, sin
   capacidades ni `no-new-privileges`, límites de procesos, memoria (sin swap) y CPU, imagen fijada por digest y un
   tope de tiempo (5 min por defecto) que mata el contenedor. La salida se corta en 1 MiB por defecto.
-- **Dependencias aparte**: `npm ci --ignore-scripts` en una fase previa con red, cacheada por imagen y lockfile, y
-  montada de solo lectura en la ejecución. Sin `package-lock.json` en la raíz no se ejecuta.
-- **El disco del host, acotado**: nada de lo que corre en el contenedor escribe en un directorio del host sin
-  límite. El informe de vitest va a un tmpfs de `reportTmpfsSize` (16 MiB por defecto) y el desk lo lee con
+- **Dependencias aparte**: `npm ci --ignore-scripts` en una fase previa con red, cacheada por imagen, lockfile y
+  `package.json` (una dependencia añadida solo al `package.json` ya no reutiliza los módulos de antes), y
+  montada de solo lectura en la ejecución. Sin `package-lock.json` en la raíz no se ejecuta. Los dos manifiestos
+  se escriben con modo 0644 sea cual sea el umask del desk, para que `npm ci` los lea como `nobody`.
+- **El disco del host, con topes por pieza** (no un tope total; ver «Qué no hay todavía» en el README): nada de
+  lo que corre en el contenedor escribe en un directorio del host sin límite. El informe de vitest va a un tmpfs de `reportTmpfsSize` (16 MiB por defecto) y el desk lo lee con
   `docker exec` sin seguir enlaces antes de borrar el contenedor, que se borra siempre, también tras un tope de
   tiempo o un error. `npm ci` instala como `nobody` en un tmpfs de `depsTmpfsSize` (2 GiB) y `depsMaxFiles`
   (200 000 ficheros), y solo `cp` copia el resultado al host; una instalación que llena el tmpfs es un fallo,
   aunque npm salga con 0. El árbol del commit se mide antes del checkout (sus blobs más un bloque de 4 KiB por
   entrada) y por encima de `maxCheckoutBytes` (256 MiB) no se saca. La caché guarda como mucho
-  `maxCacheEntries` lockfiles (32); llena, uno nuevo es un fallo del runner.
+  `maxCacheEntries` entradas (32), contando las instalaciones en curso del mismo proceso, así que dos a la vez
+  ya no pasan las dos el tope; llena, una nueva es un fallo del runner. Dos procesos del desk sobre la misma
+  caché no se cuentan entre sí. Un directorio `.tmp-*` que deja un desk matado lo borra la siguiente
+  instalación pasado el doble de `depsTimeoutMs`.
 - **Un fallo del runner nunca es culpa del agente**: un tope de tiempo, un error de Docker o un contenedor matado dan
   `exitCode: null`, que la entrada de unidades lee como `runner_error`. `docker exec` sale con 1 ante un error del
   daemon, igual que vitest con un caso rojo, así que ese código no decide nada: tras el test el desk pregunta a
@@ -53,13 +58,22 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   con `EAGAIN`, buscados en toda la salida del test según llega (también lo que se corta pasado 1 MiB) y en los
   mensajes de fallo del informe de vitest (nunca en los títulos), y un fichero de test que falla sin mensaje ni
   caso fallido, que es como vitest 5 deja un worker muerto por señal (no dice cuál). Una ejecución en verde
-  sigue en verde. El agente puede imprimir esos textos a propósito, y entonces su ejecución es `runner_error`;
+  sigue en verde; en verde quiere decir salir con 0 y un informe sin ningún fallo, porque un envoltorio
+  configurado en `desk.config.json` puede salir con 0 sobre un rojo. Un `ENOSPC` suelto (`Error: ENOSPC`) no
+  cuenta: solo `ENOSPC: no space left on device` o `code: 'ENOSPC'`. El agente puede imprimir esos textos a propósito, y entonces su ejecución es `runner_error`;
   un rojo honesto cuyo mensaje cite uno de ellos (un error `ENOSPC` simulado) también lo es.
 - **Los `.gitattributes` del commit ya no inflan el checkout**: `ident`, `working-tree-encoding` y `filter` se
   desactivan para todo checkout del clon (en `info/attributes`, que manda sobre los del árbol); con ellos un
   pack de 3,4 KiB que medía 256 KiB escribía 12 MiB. `eol=crlf` se mantiene, porque los tests de un repo
   pueden leer sus ficheros con CRLF, y se cuenta: si el árbol trae algún `.gitattributes`, cada blob cuenta
-  doble frente a `maxCheckoutBytes`.
+  doble frente a `maxCheckoutBytes`. El `core.autocrlf` y el `core.eol` del clon tampoco: las llamadas a git del
+  desk los fijan (`false`, `lf`), así que sin `.gitattributes` un fichero se escribe tal como está guardado.
+- **Ningún hook del repositorio corre en el checkout**: las llamadas a git del desk llevan los hooks
+  desactivados, y cualquier proceso que el desk lanza muere con todo su grupo de procesos al pasar su tope de
+  tiempo, así que un hijo que se queda con la salida abierta ya no alarga la llamada.
+- **Los contenedores que Docker no deja borrar se cuentan**: el desk reintenta una vez `docker rm --force`
+  (uno que Docker ya no tiene cuenta como borrado) y, si sigue fallando, lo dice al final de la salida de la
+  ejecución sin cambiar su veredicto.
 - **Topes de la fase de dependencias y del contenedor**: arrancar el contenedor de `npm ci` cuenta dentro de
   `depsTimeoutMs` (antes la fase podía tardar el doble), y cada contenedor termina solo pasado el tope de su fase
   más 5 minutos, aunque el desk lo haya perdido de vista.
@@ -71,7 +85,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   límite, procesos por encima de `pidsLimit`, un `/tmp` lleno, uno lleno y vaciado antes de leerlo, un test que agota el heap de V8 y un informe más grande que su tmpfs; cada protección quitada pone su test en
   rojo. En CI sin Docker el fichero falla en vez de saltarse.
 - **La batería de mutaciones dice por qué su baseline está en rojo**: imprime el final de la salida de vitest. Un
-  reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa.
+  reparto (21/60 aquí, 18/60 en RELE-44) salió rojo sin mutar y sin nada con lo que buscar la causa. Lo escribe
+  de forma síncrona, porque salir justo después cortaba lo que la tubería de stderr no había recogido.
 
 ### Añadido — RELE-44: Inbox, publicar o rechazar una propuesta (2026-12-10)
 

@@ -11,7 +11,8 @@
  * not pass and left a trace of an exhausted resource (`exhausted.ts`: a
  * heap OOM, a dead worker, ENOSPC, EMFILE, a refused fork) is the
  * runner's too, since a limit can bite with no kernel counter moving. A
- * green run stays green: a limit only ever turns a run red.
+ * green run (exit 0 and a report with no failure) stays green: a limit only
+ * ever turns a run red.
  */
 
 import type { RunResult } from "../ports.js";
@@ -21,7 +22,7 @@ import {
   LIMITS_FRAME, REPORT_FRAME, STARTED_FRAME,
 } from "./docker-args.js";
 import type { ExecResult } from "./exec.js";
-import { EXHAUSTED, exhaustedIn } from "./exhausted.js";
+import { EXHAUSTED, exhaustedIn, passedIn } from "./exhausted.js";
 
 /**
  * Exits that are docker's or the kernel's, not the test command's: 125 the
@@ -99,10 +100,11 @@ function parseJson(report: Buffer | null): unknown {
 /**
  * The trace of an exhausted resource in a run that did not pass: what the
  * exec port saw in the whole stream (past the cap too), the kept output,
- * then the report.
+ * then the report. Passed means exit 0 and a report with no failure: a
+ * configured wrapper can exit 0 over a failed run.
  */
 function traceOf(ran: ExecResult, report: unknown): string | null {
-  if (ran.exitCode === 0) return null;
+  if (ran.exitCode === 0 && passedIn(report)) return null;
   return ran.watched ?? EXHAUSTED.exec(ran.output)?.[0] ?? exhaustedIn(report);
 }
 

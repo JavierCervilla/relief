@@ -20,7 +20,7 @@
  * precedente es `gate-lint --self-test`, en este mismo repo.
  */
 
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -136,7 +136,8 @@ if (selected.length === 0) {
     // Which test and why: without it a red baseline in one CI shard (RELE-31's 21/60, RELE-44's
     // 18/60) left nothing to find the cause with.
     const output = `${baseline.stdout ?? ""}${baseline.stderr ?? ""}`;
-    console.error(output.split("\n").slice(-80).join("\n"));
+    // Written synchronously: process.exit drops what a piped stderr has not taken yet.
+    writeSync(2, `${output.split("\n").slice(-80).join("\n")}\n`);
     process.exit(2);
   }
 }

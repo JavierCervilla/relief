@@ -3,7 +3,7 @@
  * container gets a host dir for each of its tmpfs mounts and keeps its binds; in an exec, `cp` and
  * `node -e` (the report reader, the full check) run for real on those dirs, `npm` calls `onDeps` with the install dir, and the
  * test step writes the start marker as the launcher does, then calls `onRun` with the report dir and the program's argv,
- * unless `refuseTest` says the daemon refused that exec. The report reader's real result goes through `onReport`. `inspect`
+ * unless `refuseTest` says the daemon refused that exec. `docker rm` answers `onRemove`. The report reader's real result goes through `onReport`. `inspect`
  * says a container is running until `docker rm` or `remove` drops it. Each container gets a cgroup dir of its own, its
  * counters at zero.
  */
@@ -64,6 +64,7 @@ export class FakeDocker implements ExecPort {
   onReport: (real: ExecResult) => ExecResult = (real) => real;
   onInspect: (real: ExecResult) => ExecResult = (real) => real;
   onRun: (reportDir: string, args: string[]) => Promise<ExecResult> | ExecResult = () => OK;
+  onRemove: (name: string) => ExecResult = () => OK;
   /** The daemon's answer to the test step's exec, when it refuses it: nothing runs in the container. */
   refuseTest: ExecResult | null = null;
   onDeps: (dir: string) => ExecResult = (dir) => {
@@ -79,8 +80,15 @@ export class FakeDocker implements ExecPort {
     if (args[0] === "run") return this.#start([...args]);
     if (args[0] === "exec") return this.#inContainer(args.slice(1), options);
     if (args[0] === "inspect") return this.onInspect(this.#inspect(args.at(-1) ?? ""));
-    if (args[0] === "rm") this.remove(args.at(-1) ?? "");
+    if (args[0] === "rm") return this.#rm(args.at(-1) ?? "");
     return OK;
+  }
+
+  /** `docker rm --force`: the daemon's answer; the container goes when it exits 0. */
+  #rm(name: string): ExecResult {
+    const r = this.onRemove(name);
+    if (r.exitCode === 0) this.remove(name);
+    return r;
   }
 
   /** The container is gone, as if the daemon removed it. */
