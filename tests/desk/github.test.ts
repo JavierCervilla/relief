@@ -292,13 +292,28 @@ describe("GithubChecks reports", () => {
   });
 
   it("a download that grows past the cap (whatever the listing said) is cut: null", async () => {
+    // Finite (4 caps), so a mutant that drops the cap fails this test instead of exhausting the
+    // CI runner's memory; the cut is seen as a cancel well before the end.
+    const chunk = 1024 * 1024;
+    let sent = 0;
+    let cancelled = false;
     const huge = new ReadableStream<Uint8Array>({
       pull(controller) {
-        controller.enqueue(new Uint8Array(1024 * 1024));
+        if (sent >= 4 * MAX_ARTIFACT_BYTES) {
+          controller.close();
+          return;
+        }
+        sent += chunk;
+        controller.enqueue(new Uint8Array(chunk));
+      },
+      cancel() {
+        cancelled = true;
       },
     });
     const fake = reportRoutes(new FakeFetch(), new Response(huge, { status: 200 }));
     expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThan(2 * MAX_ARTIFACT_BYTES);
   });
 
   it("a zip without report.json, or with one that is not what it says: null", async () => {
