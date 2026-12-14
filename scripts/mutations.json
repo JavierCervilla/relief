@@ -5960,8 +5960,8 @@
     "id": "RP7",
     "what": "RELE-52 — a glob segment carries any number of stars",
     "file": "src/desk/primitives.ts",
-    "from": "  .refine(starsWithinCap, {",
-    "to": "  .refine(() => true, {"
+    "from": "RepoGlobSchema.refine(starsWithinCap, {",
+    "to": "RepoGlobSchema.refine(() => true, {"
   },
   {
     "id": "RP8",

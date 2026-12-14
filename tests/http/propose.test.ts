@@ -4,11 +4,18 @@
  * publishes it. A proposer reaches that route and `join`, nothing else.
  */
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { IntakePorts } from "../../src/desk/intake.js";
 import { ErrorResponseSchema, ProposalResponseSchema } from "../../src/desk/protocol.js";
-import { InboxSchema } from "../../src/desk/readings.js";
+import { InboxSchema, UnitViewSchema } from "../../src/desk/readings.js";
+import type { UnitDraft } from "../../src/desk/store/desk-store.js";
+import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
 import { UnitSchema } from "../../src/desk/unit.js";
 import { ROUTE_TABLE } from "../../src/http/routes.js";
 import { FakeChecks, FakeGit, FakeRunner, proposal, run } from "../desk/intake-fakes.js";
@@ -153,6 +160,56 @@ describe("409 proposal_refused: intake's typed reason", () => {
   it("a proposal for another repo is refused with repo_mismatch", async () => {
     const body = { ...proposal(), repo: "someone/else" };
     expect(expectError(await propose(proposer, body), 409, "proposal_refused").reason).toBe("repo_mismatch");
+  });
+});
+
+describe("a glob stored before the star cap (RELE-52)", () => {
+  const MANY_STARS = "src/*a*b*c*d*e*f*";
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "desk-stars-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  /** A version-8 file holding a proposed unit whose glob has six stars in one segment. */
+  function v8StoreWithManyStars(path: string): string {
+    const before = new SqliteDeskStore({ path, clock: () => new Date("2026-12-14T10:00:00.000Z") });
+    const draft: Record<string, unknown> = { ...unitFixture(1), deps: [] };
+    for (const key of ["id", "unit_branch", "state", "approval", "failed_attempts", "credit_weight"]) delete draft[key];
+    const proposed = before.propose(draft as UnitDraft, 5);
+    if ("error" in proposed) throw new Error(proposed.error);
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.prepare("UPDATE units SET body = json_set(body, '$.allowed_paths', json(?)) WHERE id = ?").run(
+      JSON.stringify([MANY_STARS]),
+      proposed.unit.id,
+    );
+    // Version 8: tokens with the four-scope CHECK, as in schema-version.test.ts.
+    raw.exec(`CREATE TABLE tokens_v8 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary')),
+        handle TEXT CHECK ((scope IN ('agent', 'adversary')) = (handle IS NOT NULL)),
+        created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v8 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v8 RENAME TO tokens;
+      PRAGMA user_version = 8`);
+    raw.close();
+    return proposed.unit.id;
+  }
+
+  it("upgrades, reads 200 and publishes; a new proposal with that glob is still 400", async () => {
+    const path = join(dir, "v8.db");
+    const id = v8StoreWithManyStars(path);
+    const old = await new DeskHttp(new SqliteDeskStore({ path, clock: () => new Date() }), { ...JOIN }).listen();
+    try {
+      const read = await old.call("GET", `/desk/v1/units/${id}`, { token: old.tokens.mint("reader"), agent: false });
+      expect(read.status).toBe(200);
+      const unit = UnitViewSchema.parse(read.body);
+      expect(unit.allowed_paths).toEqual([MANY_STARS]);
+      const by = { by: "maintainer", sub: "user_01A", approved_hash: unit.approval_hash ?? "" };
+      expect(old.store.publish(id, by)).toEqual({ published: true, state: "open" });
+    } finally {
+      await old.close();
+    }
+    expectError(await propose(proposer, { ...proposal(), allowed_paths: [MANY_STARS] }), 400, "bad_request");
   });
 });
 

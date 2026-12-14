@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/desk/json-schema.js";
 import { canNameGitDir, tokenize } from "../../src/desk/glob-match.js";
-import { GitRefSchema, MAX_GLOB_STARS_PER_SEGMENT, RepoGlobSchema } from "../../src/desk/primitives.js";
+import { GitRefSchema, MAX_GLOB_STARS_PER_SEGMENT, ProposalGlobSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { DecisionKindSchema, ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
 import { LINEAR_AT_4X, growth } from "../support/growth.js";
@@ -214,7 +214,7 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
   });
 
-  // The schema refuses a segment with that many stars (RELE-52), so the .git walk is read on its own.
+  // The .git walk read on its own: a proposal's schema refuses that many stars (RELE-52).
   const namesGit = (segment: string): boolean => canNameGitDir(tokenize(segment) ?? []);
 
   it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
@@ -225,18 +225,21 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(LINEAR_AT_4X);
   });
 
-  it(`a glob segment carries at most ${MAX_GLOB_STARS_PER_SEGMENT} stars, braces expanded (RELE-52)`, () => {
+  it(`a proposal's glob segment carries at most ${MAX_GLOB_STARS_PER_SEGMENT} stars, braces expanded (RELE-52)`, () => {
     for (const glob of ["src/*_*_*_*_*.ts", "**/*.test.ts", "a/*****", "{*_*,b}/*_*_*_*_*"]) {
-      expect({ glob, ok: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: true });
+      expect({ glob, ok: ProposalGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: true });
     }
     for (const glob of ["src/*_*_*_*_*_*.ts", "******", "a/{b,*_*_*_*_*_*}", "**{/,}****"]) {
-      expect({ glob, ok: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: false });
+      expect({ glob, ok: ProposalGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: false });
+      // A stored glob keeps the rule it was written under: a unit from before the cap still reads.
+      expect({ glob, stored: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, stored: true });
     }
   });
 
-  it("a glob with too many stars is refused before the .git walk, in linear time", () => {
+  it("a glob with many stars is read in linear time, stored or refused as a proposal", () => {
     const check = (stars: number) => () => {
-      expect(RepoGlobSchema.safeParse(`src/.${"*.".repeat(stars)}q`).success).toBe(false);
+      const glob = `src/.${"*.".repeat(stars)}q`;
+      expect([RepoGlobSchema.safeParse(glob).success, ProposalGlobSchema.safeParse(glob).success]).toEqual([true, false]);
     };
     expect(growth(check(35), check(140))).toBeLessThan(LINEAR_AT_4X);
   });

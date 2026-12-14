@@ -82,4 +82,13 @@ describe("matchesRepoGlob with dot: false", () => {
     expect(matchesRepoGlob(`src/desk/store/${"_".repeat(100)}`, "src/desk/store/*_*_*_*_*.ts", false)).toBe(false);
     expect(performance.now() - started).toBeLessThan(50);
   });
+
+  // RELE-52 caps a proposal's stars per segment, not a stored unit's: the judge may still read 20.
+  it("answers a stored glob with 20 stars in one segment against a 1000-char name at once", () => {
+    const letters = "abcdefghijklmnopqrst";
+    const glob = `src/*${letters.split("").join("*")}*Z`;
+    const started = performance.now();
+    expect(matchesRepoGlob(`src/${letters.repeat(50)}`, glob, true)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
 });

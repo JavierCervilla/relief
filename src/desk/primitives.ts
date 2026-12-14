@@ -267,10 +267,10 @@ function isSafePattern(pattern: string): boolean {
 }
 
 /**
- * Stars one segment of an expanded glob may carry (RELE-52). Every check
- * and matcher of a glob is linear today; the cap keeps it so whatever matcher
- * reads the glob next, since each `*` in a segment is a place a backtracking
- * matcher can split the name. `**` counts as two.
+ * Stars one segment of an expanded glob may carry when it is new (RELE-52).
+ * Every check and matcher of a glob is linear today; the cap keeps it so
+ * whatever matcher reads the glob next, since each `*` in a segment is a
+ * place a backtracking matcher can split the name. `**` counts as two.
  */
 export const MAX_GLOB_STARS_PER_SEGMENT = 5;
 
@@ -289,7 +289,8 @@ const starsWithinCap = (glob: string): boolean =>
  * at most `MAX_GLOB_EXPANSION` patterns once expanded, because the judge matches up to 200 globs
  * per proposal. Every expanded pattern must be a path inside the work tree with well-formed
  * classes: `{,src}/x` (absolute), `{-rf,src}` and `{.git/hooks,src}/*` are refused.
- * Each segment carries at most `MAX_GLOB_STARS_PER_SEGMENT` stars.
+ * The rule of a glob already stored (a unit, `desk.config.json`): a new one
+ * also passes `ProposalGlobSchema`.
  */
 export const RepoGlobSchema = z
   .string()
@@ -298,14 +299,17 @@ export const RepoGlobSchema = z
   .refine((g) => !g.includes(".."), "no .. (a numeric brace range)")
   .refine((g) => braceGroups(g) !== null, "balanced braces, none nested")
   .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns")
-  // `abort`: Zod runs every refine after a failed one; the .git walk
-  // need not read such a glob.
-  .refine(starsWithinCap, {
-    message: `at most ${MAX_GLOB_STARS_PER_SEGMENT} stars per segment`,
-    abort: true,
-  })
   .refine((g) => expansions(g).every(isSafePattern), `${INSIDE_WORK_TREE}, well-formed classes`)
   .refine(...NO_CREDENTIAL);
+
+/**
+ * A glob a proposer sends (RELE-52): a repo glob whose segments carry at
+ * most `MAX_GLOB_STARS_PER_SEGMENT` stars. Only new input is capped: a unit
+ * stored before the cap must still read and publish.
+ */
+export const ProposalGlobSchema = RepoGlobSchema.refine(starsWithinCap, {
+  message: `at most ${MAX_GLOB_STARS_PER_SEGMENT} stars per segment`,
+});
 
 /**
  * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no
