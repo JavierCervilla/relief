@@ -13,6 +13,9 @@
  * failure is closed and converges: no wrong verdict, nothing stored twice, one extra install per
  * overlapping retry. `deps.ts` documents the race (both install, the second rename loses); what
  * RELE-22 promises on top is the reuse by the retry.
+ *
+ * Fixed in RELE-56: an install in flight is shared by every run of the same cache key in the process,
+ * so the retry waits for it. H6 passes and stays as a permanent gate (ratchet).
  */
 
 import { execFileSync } from "node:child_process";
@@ -112,7 +115,7 @@ describe("A4 · a retry while the cancelled run's install is still running", () 
     expect(w.installs()).toBe(1);
   });
 
-  it.fails("H6: the retry reuses the install in flight instead of starting a second npm ci", async () => {
+  it("H6: the retry reuses the install in flight instead of starting a second npm ci", async () => {
     const w = world();
     const budget = new AbortController();
     const first = w.runner.run(request(budget.signal));

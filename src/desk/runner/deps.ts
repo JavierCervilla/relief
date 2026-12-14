@@ -15,8 +15,11 @@
  * finished, checked install is renamed to `<cacheDir>/<key>`
  * (`cache-entry.ts`). A crash or a failed install leaves at most a `.tmp-*`
  * dir, never an entry a later run would trust; a later install sweeps it
- * once it is twice `depsTimeoutMs` old. Two runs racing on one key
- * both install; the second rename fails and that run uses the first's entry.
+ * once it is twice `depsTimeoutMs` old. In one process, a run whose key is
+ * being installed waits for that install instead of starting another (a
+ * retry after intake's budget ran out, say: RELE-56). Two processes racing
+ * on one key both install; the second rename fails and that run uses the
+ * first's entry.
  */
 
 import { createHash, randomUUID } from "node:crypto";
@@ -52,6 +55,24 @@ export const cacheKey = (image: string, lock: Buffer, pkg: Buffer): string =>
     .update(sha256(image)).update(sha256(lock)).update(sha256(pkg))
     .digest("hex");
 
+/** The installs in flight in this process, by cache dir and key. */
+const installing = new Map<string, Promise<string | null>>();
+
+/** The install of `key`: the one in flight if there is one, else a new one. */
+function installOnce(
+  ctx: DepsContext,
+  key: string,
+  files: { lock: Buffer; pkg: Buffer },
+): Promise<string | null> {
+  const id = `${ctx.config.cacheDir}\0${key}`;
+  let pending = installing.get(id);
+  if (pending === undefined) {
+    pending = install(ctx, key, files).finally(() => installing.delete(id));
+    installing.set(id, pending);
+  }
+  return pending;
+}
+
 /** The node_modules for the checkout's lockfile, installed when not cached. */
 export async function ensureDeps(
   ctx: DepsContext,
@@ -65,7 +86,7 @@ export async function ensureDeps(
   const key = cacheKey(ctx.config.image, lock, pkg);
   const modules = join(ctx.config.cacheDir, key, "node_modules");
   if (await isRealDir(modules)) return { modules };
-  const fault = await install(ctx, key, { lock, pkg });
+  const fault = await installOnce(ctx, key, { lock, pkg });
   return fault === null ? { modules } : { fault };
 }
 
