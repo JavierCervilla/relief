@@ -6366,7 +6366,7 @@
     "id": "GH36",
     "what": "RELE-56 H5 — page 1 is not read again: a rerun between pages tears the listing",
     "file": "src/desk/github/checks.ts",
-    "from": "if (first === null || sameIds(first, await readPage(api, listing, 1, signal))) return items;",
+    "from": "if (first === null || samePage(listing, first, await readPage(api, listing, 1, signal))) return items;",
     "to": "if (first === null || first.length >= 0) return items;"
   },
   {
@@ -6466,5 +6466,12 @@
     "file": "src/desk/runner/deps.ts",
     "from": "install(ctx, key, files).finally(() => installing.delete(id));",
     "to": "install(ctx, key, files);"
+  },
+  {
+    "id": "GH49",
+    "what": "RELE-56 CodeRabbit — the page-1 re-read compares ids only: a rerun that moves the start keeps the old attempt's report",
+    "file": "src/desk/github/checks.ts",
+    "from": "      version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,",
+    "to": "      version: (r) => String(r.id),"
   }
 ]

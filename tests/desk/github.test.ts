@@ -417,6 +417,25 @@ describe("GithubChecks reports", () => {
     expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(3);
   });
 
+  it("a rerun that moves the run's start while the pages are read is seen: the old attempt's report is refused", async () => {
+    // Same run id, new start: comparing ids alone would keep the old start and admit the old artifact.
+    const others = Array.from({ length: 99 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    let reads = 0;
+    const page1 = (): Response => {
+      reads += 1;
+      const started = reads === 1 ? STARTED : "2026-12-14T11:00:00Z";
+      return json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: started }, ...others] });
+    };
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, async () => page1()],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, async () => json({ workflow_runs: [{ id: 999, name: "ci", head_sha: SHA }] })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    // Read, re-read (moved), read again, re-read (still): four reads of page 1.
+    expect(reads).toBe(4);
+  });
+
   it(`a commit with more than ${MAX_RUN_PAGES} full pages of workflow runs throws, never «no report»`, async () => {
     const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
     const fake = new FakeFetch().on(`${API}/actions/runs?`, async () => json({ workflow_runs: others }));

@@ -84,6 +84,8 @@ interface Listing<T> {
   maxPages: number;
   maxBytes: number;
   items: (body: unknown) => T[];
+  /** What must not change between two reads of page 1: the id, and what a rerun changes in place. */
+  version: (item: T) => string;
 }
 
 async function readPage<T>(api: GithubApi, listing: Listing<T>, page: number, signal: AbortSignal): Promise<T[]> {
@@ -111,8 +113,11 @@ async function readPages<T>(api: GithubApi, listing: Listing<T>, signal: AbortSi
   }
 }
 
-const sameIds = (a: ReadonlyArray<{ id: number }>, b: ReadonlyArray<{ id: number }>): boolean =>
-  a.length === b.length && a.every((item, i) => item.id === b[i]?.id);
+const samePage = <T>(listing: Listing<T>, a: readonly T[], b: readonly T[]): boolean =>
+  a.length === b.length && a.every((item, i) => {
+    const other = b[i];
+    return other !== undefined && listing.version(item) === listing.version(other);
+  });
 
 /**
  * Every item of a paged listing, under one deadline for all its pages. One page is one answer;
@@ -124,7 +129,7 @@ async function list<T extends { id: number }>(api: GithubApi, listing: Listing<T
   const signal = api.deadline();
   for (let tries = 1; ; tries++) {
     const { items, first } = await readPages(api, listing, signal);
-    if (first === null || sameIds(first, await readPage(api, listing, 1, signal))) return items;
+    if (first === null || samePage(listing, first, await readPage(api, listing, 1, signal))) return items;
     if (tries === 2) throw new GithubError(`github: ${listing.what}: the listing changed while it was read`);
   }
 }
@@ -154,6 +159,7 @@ export class GithubChecks implements ChecksPort {
       maxPages: MAX_CHECK_PAGES,
       maxBytes: MAX_CHECK_PAGE_BYTES,
       items: (body) => shaped(CheckRunsSchema, body, "check runs").check_runs,
+      version: (r) => String(r.id),
     });
   }
 
@@ -166,6 +172,8 @@ export class GithubChecks implements ChecksPort {
       maxPages: MAX_RUN_PAGES,
       maxBytes: MAX_JSON_BYTES,
       items: (body) => shaped(RunsSchema, body, "workflow runs").workflow_runs,
+      // A rerun keeps the run's id and moves its start: an old start would admit the old report.
+      version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,
     });
   }
 
