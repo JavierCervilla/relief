@@ -95,9 +95,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (store v9), que solo llega a esa ruta y a `join`; la propuesta pasa por la entrada de unidades y
       queda `proposed` hasta que una persona la publica; `409 proposal_refused` con el motivo tipado, la
       cola (I11) por proponente, y la tool MCP `propose_unit`
-- [ ] Seguimiento de RELE-52: `relevo-desk` no conecta todavía el runner ni los checks a la ruta
-      (responde `503`; va con RELE-22, que ya acotó el tiempo de la entrada a 25 s); comprobar que cada
-      unidad de `deps` existe (RELE-27 H4)
+- [ ] Seguimiento de RELE-52: ~~`relevo-desk` no conecta todavía el runner ni los checks a la ruta~~
+      (hecho en RELE-57); comprobar que cada unidad de `deps` existe (RELE-27 H4)
 - [x] **RELE-54 · Una sola cuenta de GitHub**: el handle de los tokens `agent`, `adversary` y `proposer`
       es un nombre del desk, no un login; J1 atribuye el PR por su rama `relevo/leases/<lease_id>`, no por
       su autor; adversario distinto del autor y los límites, por nombre. El adaptador real del forge
@@ -113,8 +112,7 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       de GitHub del forge y de los checks (tiempo límite por llamada que cancela la petición, 404 que solo
       es `null` si el repo responde, lectura de los artefactos `relevo-judge-report` y
       `relevo-repro-report` con tope), `RELEVO_GITHUB_TOKEN` validado, `headRepo` en J1 y el plazo de 25 s
-      de la entrada de propuestas. Falta: que `relevo-desk` construya el juez (clon y `desk.config.json`)
-      y la entrada (runner Docker); el clon
+      de la entrada de propuestas; `relevo-desk` construye el juez y la entrada (RELE-57). Falta: el clon
       del desk hace `fetch` de `refs/heads/relevo/repros/*` además de las cabezas de PR; y el token
       `adversary` de nuestro `qa-adversario` se acuña en el despliegue; los informes `relevo-judge` y
       `relevo-repro` se aceptan solo de la app y del workflow esperados (hoy el desk lee cualquier run
@@ -123,6 +121,14 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       intento del run, redirección del artefacto solo a los hosts de almacenamiento de GitHub, tope propio
       de 32 MiB por página de check runs, un plazo para todo el listado, 10 páginas llenas caben, lectura
       entre páginas comprobada, y el reintento reutiliza el `npm ci` en curso
+- [x] **RELE-57 · El runner en su propio servicio, y el desk construye el juez y la entrada**:
+      `relevo-runner` (el único con Docker, `POST /run` con secreto compartido en tiempo constante, una
+      ejecución a la vez, cuerpos con tope y validados, cancelación al cortar la conexión), `HttpRunner` en
+      el desk (cualquier fallo es una ejecución perdida, nunca un veredicto) y `relevo-desk` que construye
+      el juez y la entrada con `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
+- [ ] Seguimiento de RELE-57, antes de conectar el juez: la página de runs de workflow con presupuesto de
+      bytes (RELE-56 H8) y releer el run elegido justo antes de buscar su artefacto (H9); topes de
+      `DockerRunner` configurables en `relevo-runner`; mantener al día los clones del desk y del runner
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de

@@ -5,6 +5,28 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-57: el runner en su propio servicio, y el desk construye el juez y la entrada (2026-12-14)
+
+- **`relevo-runner`**, un binario nuevo (`src/runner-service/`, `npm run start:runner`): el único proceso con
+  acceso a Docker. Envuelve `DockerRunner` detrás de `POST /run` y `GET /health`, con `node:http` y sin
+  dependencias nuevas. `POST /run` exige `Authorization: Bearer <RELEVO_RUNNER_SECRET>`, comparado en tiempo
+  constante (`401` sin detalle si falta o no coincide); el cuerpo (64 KiB) y la respuesta (16 MiB) se
+  validan con zod, estrictos; una ejecución a la vez (`503` si hay otra en curso), y si el cliente corta la
+  conexión la ejecución recibe la cancelación. Sin un secreto válido (de 32 a 512 caracteres) no arranca.
+  Debe quedarse en la red interna, sin dominio público. No ve el store, ni los tokens de los agentes, ni el
+  token de GitHub.
+- **`HttpRunner`**, el `RunnerPort` del desk sobre ese servicio (`RELEVO_RUNNER_URL` y
+  `RELEVO_RUNNER_SECRET`): la cancelación de la entrada aborta la petición, y cualquier fallo (sin
+  respuesta, un estado que no es 2xx, una respuesta demasiado grande o que no es un `RunResult`) es una
+  ejecución perdida, un fallo del runner y nunca un veredicto sobre el agente. Ningún error lleva el secreto.
+- **`relevo-desk` construye el juez y la entrada de propuestas** cuando tiene `RELEVO_GITHUB_TOKEN` y
+  `RELEVO_RUNNER_URL`: los adaptadores de GitHub, su clon (`RELEVO_CLONE_DIR`) y su `desk.config.json`
+  (`RELEVO_DESK_CONFIG`), validados al arrancar. Sin ninguna de las dos arranca como antes (`503` en
+  `submit`, en las repros del adversario y en `POST /desk/v1/units`).
+- **Cambia**: con solo una de las dos variables, `relevo-desk` ya no arranca (antes, con solo
+  `RELEVO_GITHUB_TOKEN`, arrancaba sin juez).
+- El diagrama de arquitectura dibuja `relevo-runner` en la red interna.
+
 ### Cambiado — RELE-56: adaptadores de GitHub endurecidos antes de conectar el juez (2026-12-14)
 
 - **El informe va atado al último intento del run**: de un run `relevo-judge` o `relevo-repro` solo vale el
