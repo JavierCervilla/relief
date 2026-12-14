@@ -43,7 +43,8 @@ export interface Accepted {
 
 export type IntakeResult = Accepted | Rejection;
 
-const QUEUE_FULL = "the repo already has max_pending_proposals units waiting for a human";
+const QUEUE_FULL =
+  "you already have max_pending_proposals units of this repo waiting for a human";
 
 /** Order kept, duplicates dropped. */
 const union = (...lists: ReadonlyArray<readonly string[]>): string[] => [...new Set(lists.flat())];
@@ -78,16 +79,18 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
   };
 }
 
-function queueProblem(deps: IntakeDeps): Rejection | null {
+/** I11, per proposer (RELE-52): a full queue of one does not stop another. */
+function queueProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | null {
   const { config, store } = deps;
-  if (store.pendingProposals(config.repo) < config.max_pending_proposals) return null;
+  const pending = store.pendingProposals(config.repo, proposal.proposed_by.handle);
+  if (pending < config.max_pending_proposals) return null;
   return reject("queue_full", QUEUE_FULL);
 }
 
 async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promise<Rejection | null> {
   return (
     configProblem(proposal, deps.config) ??
-    queueProblem(deps) ??
+    queueProblem(proposal, deps) ??
     (await parentProblem(proposal, deps.git)) ??
     (await diffProblem(proposal, deps.git, deps.config)) ??
     (await baseChecksProblem(proposal, deps.checks, deps.config))

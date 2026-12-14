@@ -31,11 +31,23 @@ export function insertUnit(db: DatabaseSync, unit: Unit, now: number): void {
   ).run(unit.id, unit.repo, unit.level, unit.kind, unit.state, JSON.stringify(unit), now, now);
 }
 
-/** I11: units of the repo waiting for a human (repos compare case-insensitively, as on GitHub). */
-export function pendingCount(db: DatabaseSync, repo: string): number {
+/**
+ * I11: units of the repo one proposer has waiting for a human (RELE-52: the
+ * queue is per proposer). Repos compare case-insensitively, as on GitHub;
+ * the handle is stored in lower case.
+ */
+export function pendingCount(
+  db: DatabaseSync,
+  repo: string,
+  handle: string,
+): number {
   const row = db
-    .prepare("SELECT COUNT(*) AS n FROM units WHERE state = 'proposed' AND lower(repo) = lower(?)")
-    .get(repo) as { n: number };
+    .prepare(
+      `SELECT COUNT(*) AS n FROM units
+       WHERE state = 'proposed' AND lower(repo) = lower(?)
+       AND json_extract(body, '$.proposed_by.handle') = lower(?)`,
+    )
+    .get(repo, handle) as { n: number };
   return row.n;
 }
 
@@ -64,7 +76,8 @@ function issuePath(error: { issues: Array<{ path: PropertyKey[]; code: string }>
 }
 
 export function proposeUnit(db: DatabaseSync, draft: UnitDraft, maxPending: number, now: number): ProposeResult {
-  if (pendingCount(db, draft.repo) >= maxPending) return { error: "queue_full" };
+  const by = draft.proposed_by.handle;
+  if (pendingCount(db, draft.repo, by) >= maxPending) return { error: "queue_full" };
   const id = nextUnitId(db, draft.repo);
   const parsed = UnitSchema.safeParse({
     ...draft,

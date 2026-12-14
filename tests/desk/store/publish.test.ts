@@ -52,16 +52,26 @@ describe("propose — the store's half of intake", () => {
     expect(propose().id).toBe("U-relief-0042");
   });
 
-  it("refuses once the repo holds maxPending proposed units, inside the transaction (I11)", () => {
+  it("refuses once the proposer holds maxPending proposed units of the repo, inside the transaction (I11)", () => {
     for (let i = 0; i < 2; i++) propose();
+    const handle = draft().proposed_by.handle;
     expect(store.propose(draft(), 2)).toEqual({ error: "queue_full" });
-    expect(store.pendingProposals("JavierCervilla/Relief")).toBe(2);
+    expect(store.pendingProposals("JavierCervilla/Relief", handle.toUpperCase())).toBe(2);
+  });
+
+  it("counts the queue per proposer: another proposer still proposes (I11, RELE-52)", () => {
+    for (let i = 0; i < 2; i++) propose();
+    const other = { ...draft(), proposed_by: { ...draft().proposed_by, handle: "Arch-Bot" } };
+    const result = store.propose(other, 2);
+    if ("error" in result) throw new Error(result.error);
+    expect(store.pendingProposals("javiercervilla/relief", "arch-bot")).toBe(1);
+    expect(store.propose(other, 1)).toEqual({ error: "queue_full" });
   });
 
   it("an invalid draft is refused with the path of the problem, nothing stored", () => {
     const bad = { ...draft(), allowed_paths: [] };
     expect(store.propose(bad, 5)).toEqual({ error: "invalid_unit", detail: "allowed_paths: too_small" });
-    expect(store.pendingProposals("javiercervilla/relief")).toBe(0);
+    expect(store.pendingProposals("javiercervilla/relief", bad.proposed_by.handle)).toBe(0);
   });
 });
 

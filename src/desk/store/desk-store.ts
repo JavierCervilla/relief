@@ -337,9 +337,12 @@ export interface DeskStore {
    */
   seed(unit: unknown): Unit;
   unit(id: string): Unit | null;
-  /** I11: units of `repo` in `proposed`. */
-  pendingProposals(repo: string): number;
-  /** A new `proposed` unit, unless the repo already has `maxPending` of them (I11). */
+  /** I11: units of `repo` in `proposed` that `handle` proposed (RELE-52). */
+  pendingProposals(repo: string, handle: string): number;
+  /**
+   * A new `proposed` unit, unless its proposer already has `maxPending` of
+   * them in the repo (I11).
+   */
   propose(draft: UnitDraft, maxPending: number): ProposeResult;
   /**
    * `proposed → approved/open`, only when the person saw the unit's current hash (I1, I2). Writes the

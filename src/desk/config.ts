@@ -81,7 +81,7 @@ export const DeskConfigSchema = z
     /** 80: relief's own list is 62 (two gates and 60 mutation shards) and the shards may grow. */
     required_checks: z.array(z.string().min(1).max(200)).min(1).max(80),
     diff_budget_lines: z.object({ warmup: budget, solid: budget, hard: budget }).strict(),
-    /** I11: proposals waiting for the human, per repo. */
+    /** I11: proposals waiting for the human, per repo and proposer (RELE-52). */
     max_pending_proposals: z.int().min(1).max(50).default(5),
   })
   .strict()

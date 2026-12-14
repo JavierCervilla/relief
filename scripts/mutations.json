@@ -703,14 +703,14 @@
     "id": "RI17",
     "what": "I11 — intake runs the test before counting the pending queue",
     "file": "src/desk/intake.ts",
-    "from": "  if (store.pendingProposals(config.repo) < config.max_pending_proposals) return null;",
+    "from": "  if (pending < config.max_pending_proposals) return null;",
     "to": "  return null;"
   },
   {
     "id": "RI18",
     "what": "I11 — the store does not count the queue inside its transaction",
     "file": "src/desk/store/publish-ops.ts",
-    "from": "  if (pendingCount(db, draft.repo) >= maxPending) return",
+    "from": "  if (pendingCount(db, draft.repo, by) >= maxPending) return",
     "to": "  if (false as boolean) return"
   },
   {
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 8\"",
-    "to": "\"PRAGMA user_version = 9\""
+    "from": "\"PRAGMA user_version = 9\"",
+    "to": "\"PRAGMA user_version = 10\""
   },
   {
     "id": "RH84",
@@ -3944,14 +3944,14 @@
     "id": "DS110",
     "what": "RELE-13 — an adversary token carries no handle in the CHECK",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "(scope IN ('agent', 'adversary')) = (handle IS NOT NULL)",
-    "to": "(scope = 'agent') = (handle IS NOT NULL)"
+    "from": "(scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)",
+    "to": "(scope IN ('agent', 'proposer')) = (handle IS NOT NULL)"
   },
   {
     "id": "DS111",
     "what": "RELE-13 — a version-3 file keeps the old tokens CHECK",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "    if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);\n",
+    "from": "    if (version >= 1 && version < 9) db.exec(REBUILD_TOKENS);\n",
     "to": ""
   },
   {
@@ -4028,15 +4028,15 @@
     "id": "RH95",
     "what": "RELE-13 — an adversary token authenticates as an agent",
     "file": "src/desk/store/token-store.ts",
-    "from": "return row.handle === null ? null : { scope: row.scope, handle: row.handle };",
-    "to": "return row.handle === null ? null : { scope: \"agent\", handle: row.handle };"
+    "from": "return handle === null ? null : { scope, handle };",
+    "to": "return handle === null ? null : { scope: \"agent\", handle };"
   },
   {
     "id": "RH96",
     "what": "RELE-13 — the adversary scope mints without a handle",
     "file": "src/desk/store/token-store.ts",
-    "from": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\", \"adversary\"]);",
-    "to": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\"]);"
+    "from": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\n  \"agent\",\n  \"adversary\",\n",
+    "to": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\n  \"agent\",\n"
   },
   {
     "id": "RC10",
