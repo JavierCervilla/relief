@@ -36,6 +36,10 @@ describe("desk.config.json", () => {
     ["no test globs", { test_globs: [] }],
     ["too many protected globs for a unit", { protected_paths: Array.from({ length: 45 }, (_, i) => `p${i}/**`) }],
     ["more than 80 required checks", { required_checks: Array.from({ length: 81 }, (_, i) => `check ${i}`) }],
+    // RELE-52: a check name travels in a unit's acceptance and in intake's answers, one line each.
+    ["a required check name on two lines", { required_checks: ["ci\nnext"] }],
+    ["a required check name with a tab", { required_checks: ["ci\tunit"] }],
+    ["a required check name with a bidi codepoint", { required_checks: ["ci \u202e tinu"] }],
   ])("refuses %s", (_what, patch) => {
     expect(DeskConfigSchema.safeParse({ ...base(), ...patch }).success).toBe(false);
   });

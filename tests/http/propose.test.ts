@@ -157,6 +157,18 @@ describe("409 proposal_refused: intake's typed reason", () => {
     expect(ports.runner.requests).toHaveLength(0);
   });
 
+  // RELE-52: the check name ends in the refusal's message, which the contract keeps to one line.
+  it("a red check with an awkward but valid name still comes back as a 409", async () => {
+    const name = `ci / «unit» (node 22) ${"x".repeat(170)}`;
+    ports.config = { ...ports.config, required_checks: [name] };
+    ports.checks.red.add(name);
+    const error = expectError(await propose(proposer), 409, "proposal_refused");
+    expect({ reason: error.reason, message: error.message }).toEqual({
+      reason: "base_checks_red",
+      message: `base_checks_red: required check not green on base_sha: ${name}`,
+    });
+  });
+
   it("a proposal for another repo is refused with repo_mismatch", async () => {
     const body = { ...proposal(), repo: "someone/else" };
     expect(expectError(await propose(proposer, body), 409, "proposal_refused").reason).toBe("repo_mismatch");
