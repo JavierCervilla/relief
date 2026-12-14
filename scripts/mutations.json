@@ -6692,6 +6692,13 @@
     "to": ";"
   },
   {
+    "id": "GH55",
+    "what": "RELE-58 — the run re-read takes the 8 MiB JSON cap, below the listing's",
+    "file": "src/desk/github/checks.ts",
+    "from": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\", MAX_RUN_PAGE_BYTES), \"workflow run\");",
+    "to": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\"), \"workflow run\");"
+  },
+  {
     "id": "RN21",
     "what": "RELE-58 A4 — the service's 503 busy is a lost run again: the retry intake asked for is refused as runner_error",
     "file": "src/desk/runner/http-runner.ts",

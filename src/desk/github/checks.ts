@@ -217,7 +217,9 @@ export class GithubChecks implements ChecksPort {
    * reading the run itself once its artifact is in hand. A rerun is undecided (null), read later.
    */
   async #rerun(base: string, run: WorkflowRun): Promise<boolean> {
-    const now = shaped(RunSchema, await this.api.json(await this.api.get(`${base}/actions/runs/${run.id}`), "workflow run"), "workflow run");
+    // The same run object the listing allowed: a long commit message must not fail here (H10).
+    const res = await this.api.get(`${base}/actions/runs/${run.id}`);
+    const now = shaped(RunSchema, await this.api.json(res, "workflow run", MAX_RUN_PAGE_BYTES), "workflow run");
     return (now.run_attempt ?? null) !== (run.run_attempt ?? null) || (now.run_started_at ?? null) !== (run.run_started_at ?? null);
   }
 }
