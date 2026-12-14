@@ -686,15 +686,17 @@ construcción con dos targets:
   `1000:1000`).
 - El desk llama al runner por `http://relevo-runner:8788`: un nombre de una sola etiqueta que solo resuelve
   la red interna.
-- `deploy/entrypoint.sh` crea los directorios de caché y de trabajo del runner, clona el repo público
-  (`RELEVO_SYNC_URL`) en `RELEVO_SYNC_DIR` si allí no hay un clon con `HEAD` legible, y le hace `git fetch`
-  de todas las ramas cada 60 s (`RELEVO_SYNC_SECONDS`) en segundo plano. El clon se hace al lado y solo se
-  mueve a su sitio cuando `git` termina bien, así que un clon cortado a medias no pasa por terminado. Las
-  ramas se piden siempre por su nombre (`+refs/heads/*`), sin fiarse de la configuración del clon. El juez
-  lee cada commit por su sha, así que el `fetch` de todas las ramas basta. Un commit recién empujado puede
-  tardar hasta un minuto en verse. Un clon que falla al arrancar para el contenedor. Un `fetch` que falla,
-  o que pasa de `RELEVO_SYNC_TIMEOUT` segundos (120 por defecto) y se corta, se avisa en stderr y se
-  repite.
+- `deploy/entrypoint.sh` crea los directorios de caché y de trabajo del runner y mantiene en
+  `RELEVO_SYNC_DIR` un repo de `RELEVO_SYNC_URL` con todas sus ramas. Lo hace en el sitio, con `git init` y
+  un `fetch` de `+refs/heads/*` (las ramas se piden siempre por su nombre, sin fiarse de la configuración
+  del repo), y nunca borra ni mueve nada de ese directorio: puede ser un volumen montado, llevar una barra
+  final o tener otros ficheros. En cada arranque apunta `origin` a `RELEVO_SYNC_URL`, y mientras ningún
+  `fetch` haya traído una rama, hace uno antes de lanzar el proceso: si falla, el contenedor para, y un
+  primer clon cortado a medias se termina en el siguiente arranque. Después hace un `fetch` cada 60 s
+  (`RELEVO_SYNC_SECONDS`) en segundo plano. El juez lee cada commit por su sha, así que el `fetch` de todas
+  las ramas basta. Un commit recién empujado puede tardar hasta un minuto en verse. Cada `fetch` se corta
+  a los `RELEVO_SYNC_TIMEOUT` segundos (120 por defecto). Uno del bucle que falla o se corta se avisa en
+  stderr y se repite.
 - Las variables que se ponen en el entorno de Dokploy y nunca en el repo son `RELEVO_RUNNER_SECRET`
   (obligatoria: sin ella el compose no arranca), las de WorkOS (`RELEVO_OAUTH_ISSUER`,
   `RELEVO_OAUTH_CLIENT_ID`, `RELEVO_PEOPLE`, `RELEVO_RESOURCE_URL` y `RELEVO_WEB_ORIGIN`) y, para encender el

@@ -1,8 +1,9 @@
 /**
  * `deploy/entrypoint.sh` (RELE-59) on a real `sh` and a real `git`, with no
  * Docker and no network beyond loopback:
- * - a clone killed halfway (a `.git` with no HEAD) is cloned again, never
- *   taken for a finished one, and every branch arrives (CodeRabbit, PR #38);
+ * - a clone killed halfway (a `.git` with no branch yet) is fetched again,
+ *   never taken for a finished one, and every branch arrives (CodeRabbit,
+ *   PR #38);
  * - a remote that takes the connection and never answers does not stop the
  *   sync loop: the fetch is cut, reported on stderr and tried again (H1 of the
  *   adversarial pass, round 1, kept as a gate).
@@ -77,7 +78,7 @@ async function run(env: Record<string, string>, command: string[]): Promise<numb
 }
 
 describe("entrypoint · the first clone", () => {
-  it("clones again over a clone killed halfway, and every branch arrives", async () => {
+  it("finishes a clone killed halfway, and every branch arrives", async () => {
     const dir = newRoot();
     const { url, main, lease } = origin(dir);
     const clone = join(dir, "clone");
@@ -86,7 +87,7 @@ describe("entrypoint · the first clone", () => {
 
     expect(await run({ RELEVO_SYNC_DIR: clone, RELEVO_SYNC_URL: url, RELEVO_SYNC_SECONDS: "3600" }, ["true"])).toBe(0);
 
-    expect(git("-C", clone, "rev-parse", "HEAD")).toBe(main);
+    expect(git("-C", clone, "rev-parse", "refs/remotes/origin/main")).toBe(main);
     expect(git("-C", clone, "cat-file", "-t", lease)).toBe("commit");
   });
 
@@ -128,7 +129,6 @@ describe("entrypoint · the sync loop against a remote that stalls", () => {
     const clone = join(dir, "clone");
     git("clone", "-q", "--no-checkout", url, clone);
     const remote = await silentRemote();
-    git("-C", clone, "remote", "set-url", "origin", `http://127.0.0.1:${remote.port}/relief.git`);
 
     let stderr = "";
     child = spawn("sh", [ENTRYPOINT, "node", "-e", "setTimeout(() => {}, 15000)"], {
@@ -138,7 +138,8 @@ describe("entrypoint · the sync loop against a remote that stalls", () => {
         ...GIT_ENV,
         HOME: dir,
         RELEVO_SYNC_DIR: clone,
-        RELEVO_SYNC_URL: "http://unused.invalid/relief.git",
+        // The entrypoint points origin at RELEVO_SYNC_URL on every start.
+        RELEVO_SYNC_URL: `http://127.0.0.1:${remote.port}/relief.git`,
         RELEVO_SYNC_SECONDS: "1",
         RELEVO_SYNC_TIMEOUT: "2",
       },

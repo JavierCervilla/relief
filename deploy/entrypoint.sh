@@ -1,9 +1,9 @@
 #!/bin/sh
 # Entry point of both images (RELE-59). It makes the runner's cache and work
-# directories when they are set. With RELEVO_SYNC_DIR set, it clones
-# RELEVO_SYNC_URL there when the directory holds no clone yet, keeps it
-# fetched in the background, and then runs the command. Without it, it only
-# runs the command.
+# directories when they are set. With RELEVO_SYNC_DIR set, it keeps a git
+# repo of RELEVO_SYNC_URL there with every branch, fetched in the
+# background, and then runs the command. Without it, it only runs the
+# command.
 set -eu
 
 # The runner makes each run's directory inside these and never makes them:
@@ -18,14 +18,23 @@ if [ -n "$sync_dir" ]; then
   # Every branch, named here and not read from the clone's config: a lease
   # or repro branch the judge reads must arrive even if that config is bad.
   heads='+refs/heads/*:refs/remotes/origin/*'
-  # A clone counts only once it is complete: it is made beside the target and
-  # moved into place after git succeeds, so a clone killed halfway is never
-  # taken for a finished one. A directory without a readable HEAD is redone.
-  if ! git -C "$sync_dir" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
-    rm -rf "$sync_dir.partial"
-    git clone --quiet --no-checkout "$url" "$sync_dir.partial"
-    rm -rf "$sync_dir"
-    mv "$sync_dir.partial" "$sync_dir"
+  fetch() {
+    timeout "${RELEVO_SYNC_TIMEOUT:-120}" \
+      git -C "$sync_dir" fetch --quiet --prune origin "$heads"
+  }
+  # The repo is made in place and never replaced: nothing in RELEVO_SYNC_DIR
+  # is deleted or moved, so a mount point, a trailing slash or other files
+  # there are fine. Until a fetch has brought a branch, every start fetches
+  # before the command runs, under the same time limit, and stops the
+  # container if it fails: a first clone cut halfway is finished on the next.
+  mkdir -p "$sync_dir"
+  if [ ! -d "$sync_dir/.git" ]; then
+    git init --quiet "$sync_dir"
+  fi
+  git -C "$sync_dir" config remote.origin.url "$url"
+  if [ -z "$(git -C "$sync_dir" for-each-ref --count=1 refs/remotes/origin)" ]
+  then
+    fetch
   fi
   # shortcut(until 2027-03-31 T-RELE-59): a fetch every 60 s, not on
   # demand; a commit pushed just now can take a minute to be seen. Upgrade
@@ -33,8 +42,7 @@ if [ -n "$sync_dir" ]; then
   (
     while sleep "${RELEVO_SYNC_SECONDS:-60}"; do
       # A remote that stops answering must not stop the loop for good.
-      timeout "${RELEVO_SYNC_TIMEOUT:-120}" git -C "$sync_dir" fetch --quiet --prune origin "$heads" \
-        || echo "relevo-entrypoint: git fetch failed or timed out" >&2
+      fetch || echo "relevo-entrypoint: git fetch failed or timed out" >&2
     done
   ) &
 fi
