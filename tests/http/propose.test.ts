@@ -1,0 +1,194 @@
+/**
+ * `POST /desk/v1/units` (RELE-52): an agent with a `proposer` token proposes a unit, which goes
+ * through intake (the red test 3/3 on the runner) and lands in `proposed`, where only a person
+ * publishes it. A proposer reaches that route and `join`, nothing else.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { IntakePorts } from "../../src/desk/intake.js";
+import { ErrorResponseSchema, ProposalResponseSchema } from "../../src/desk/protocol.js";
+import { InboxSchema } from "../../src/desk/readings.js";
+import { UnitSchema } from "../../src/desk/unit.js";
+import { ROUTE_TABLE } from "../../src/http/routes.js";
+import { FakeChecks, FakeGit, FakeRunner, proposal, run } from "../desk/intake-fakes.js";
+import { loadDeskConfig } from "../../src/desk/config.js";
+import { unitFixture } from "../desk/store/helpers.js";
+import { DeskHttp, JOIN, type Answer } from "./helpers.js";
+
+const PATH = "/desk/v1/units";
+
+let ports: IntakePorts & { git: FakeGit; runner: FakeRunner; checks: FakeChecks };
+let desk: DeskHttp;
+let proposer: string;
+beforeEach(async () => {
+  ports = { config: loadDeskConfig("desk.config.json"), git: new FakeGit(), runner: new FakeRunner(), checks: new FakeChecks() };
+  desk = await new DeskHttp(undefined, { ...JOIN }, undefined, undefined, undefined, ports).listen();
+  proposer = desk.tokens.mint("proposer", "Intake-Bot");
+});
+afterEach(() => desk.close());
+
+const propose = (token: string, body: unknown = proposal(), burst = false): Promise<Answer> =>
+  desk.call("POST", PATH, { token, body, agent: false, burst });
+
+function expectError(answer: Answer, status: number, error: string): Record<string, unknown> {
+  expect({ status: answer.status, error: ErrorResponseSchema.parse(answer.body).error }).toEqual({ status, error });
+  return answer.body;
+}
+
+const stored = (): number => desk.store.units({}).units.length;
+
+describe("POST /desk/v1/units — who may propose", () => {
+  it("a proposer gets 201 and a proposed, unapproved unit signed with its token's name", async () => {
+    const answer = await propose(proposer);
+    expect(answer.status).toBe(201);
+    const body = ProposalResponseSchema.parse(answer.body);
+    expect(body).toEqual({ id: "U-relief-0001", state: "proposed", checks: ports.config.required_checks });
+    const unit = UnitSchema.parse(desk.store.unit(body.id));
+    expect(unit).toMatchObject({ state: "proposed", approval: null, proposed_by: { handle: "intake-bot" } });
+    expect(ports.runner.requests).toHaveLength(3);
+  });
+
+  it.each(["agent", "adversary", "reader", "human"] as const)("a %s token is 403 and nothing runs", async (scope) => {
+    const token = scope === "agent" || scope === "adversary" ? desk.tokens.mint(scope, "intake-bot") : desk.tokens.mint(scope);
+    expectError(await desk.call("POST", PATH, { token, body: proposal() }), 403, "forbidden_scope");
+    expect(stored()).toBe(0);
+    expect(ports.runner.requests).toHaveLength(0);
+    expect(ports.git.calls).toBe(0);
+  });
+
+  it("without a token it is 401", async () => {
+    expectError(await desk.call("POST", PATH, { body: proposal(), agent: false }), 401, "unauthorized");
+  });
+
+  it("a desk with no runner configured answers 503 and stores nothing", async () => {
+    const bare = await DeskHttp.start();
+    try {
+      const token = bare.tokens.mint("proposer", "intake-bot");
+      const answer = await bare.call("POST", PATH, { token, body: proposal(), agent: false });
+      expect(expectError(answer, 503, "unavailable").message).toMatch(/no runner/);
+      expect(bare.store.units({}).units).toEqual([]);
+    } finally {
+      await bare.close();
+    }
+  });
+});
+
+describe("a proposer reaches nothing else", () => {
+  const others = [...ROUTE_TABLE]
+    .filter(([name, route]) => "run" in route && route.sessionOnly !== true && name !== `POST ${PATH}`)
+    .map(([name]) => name);
+
+  it.each(others.filter((n) => n !== "GET /desk/v1/join"))("%s is 403 for a proposer", async (name) => {
+    const [method = "", path = ""] = name.split(" ");
+    desk.store.seed(unitFixture(9));
+    const answer = await desk.call(method, path.replace(":id", "U-relief-0009"), { token: proposer, body: {} });
+    expectError(answer, 403, "forbidden_scope");
+  });
+
+  it("join is served to a proposer: the MCP reads it before any tool call", async () => {
+    const answer = await desk.call("GET", "/desk/v1/join", { token: proposer, agent: false });
+    expect(answer.status).toBe(200);
+    expect(answer.text).toBe(JOIN.text);
+  });
+
+  it("the route list above is not empty and covers the unit reads", () => {
+    expect(others).toContain("GET /desk/v1/units/:id");
+    expect(others).toContain("GET /desk/v1/inbox");
+    expect(others).toContain("POST /desk/v1/next");
+  });
+});
+
+describe("400 per field: the body is the contract's ProposalRequest, strict", () => {
+  const FIELDS = Object.keys(proposal());
+
+  it.each(FIELDS)("without %s it is 400, and nothing runs", async (field) => {
+    const body = proposal();
+    delete body[field];
+    expectError(await propose(proposer, body), 400, "bad_request");
+    expect(ports.runner.requests).toHaveLength(0);
+  });
+
+  it.each(FIELDS)("%s of the wrong type is 400", async (field) => {
+    expectError(await propose(proposer, { ...proposal(), [field]: 7 }), 400, "bad_request");
+  });
+
+  it.each(["approval", "approved_hash", "state", "id"])("a body that sets %s is 400 (I2: a proposal fixes no hash)", async (field) => {
+    expectError(await propose(proposer, { ...proposal(), [field]: "a".repeat(64) }), 400, "bad_request");
+    expect(stored()).toBe(0);
+  });
+
+  it("a glob with too many stars in one segment is 400", async () => {
+    expectError(await propose(proposer, { ...proposal(), allowed_paths: ["src/*_*_*_*_*_*.ts"] }), 400, "bad_request");
+  });
+
+  it("proposed_by.handle other than the token's name is 400, and nothing runs", async () => {
+    const body = { ...proposal(), proposed_by: { handle: "someone-else", model: "m", harness: "h" } };
+    const error = expectError(await propose(proposer, body), 400, "bad_request");
+    expect(error.message).toMatch(/proposed_by\.handle/);
+    expect(ports.git.calls).toBe(0);
+    expect(stored()).toBe(0);
+  });
+
+  it("the handle compares without case: Intake-Bot in the body is the token's intake-bot", async () => {
+    const body = { ...proposal(), proposed_by: { handle: "INTAKE-BOT", model: "m", harness: "h" } };
+    expect((await propose(proposer, body)).status).toBe(201);
+  });
+});
+
+describe("409 proposal_refused: intake's typed reason", () => {
+  it("a red test that passes is refused with red_passes, nothing stored", async () => {
+    ports.runner.results = [run("passed")];
+    const error = expectError(await propose(proposer), 409, "proposal_refused");
+    expect(error.reason).toBe("red_passes");
+    expect(stored()).toBe(0);
+  });
+
+  it("a base whose required checks are red is refused with base_checks_red, before any run", async () => {
+    ports.checks.red.add(ports.config.required_checks[0] ?? "");
+    expect(expectError(await propose(proposer), 409, "proposal_refused").reason).toBe("base_checks_red");
+    expect(ports.runner.requests).toHaveLength(0);
+  });
+
+  it("a proposal for another repo is refused with repo_mismatch", async () => {
+    const body = { ...proposal(), repo: "someone/else" };
+    expect(expectError(await propose(proposer, body), 409, "proposal_refused").reason).toBe("repo_mismatch");
+  });
+});
+
+describe("I11: the queue is per proposer", () => {
+  it("the sixth pending proposal of one proposer is 429, before anything runs; another proposer still proposes", async () => {
+    for (let i = 0; i < ports.config.max_pending_proposals; i++) expect((await propose(proposer)).status).toBe(201);
+    const runs = ports.runner.requests.length;
+    const full = expectError(await propose(proposer), 429, "rate_limited");
+    expect(full.message).toMatch(/^queue_full: /);
+    expect(full.retry_after_s).toBeUndefined();
+    expect(ports.runner.requests).toHaveLength(runs);
+    const other = desk.tokens.mint("proposer", "arch-bot");
+    const body = { ...proposal(), proposed_by: { handle: "arch-bot", model: "m", harness: "h" } };
+    expect((await propose(other, body)).status).toBe(201);
+  });
+
+  it("two tokens of one proposer share its rate budget (proposer:<handle>)", async () => {
+    const second = desk.tokens.mint("proposer", "intake-bot");
+    expect((await propose(proposer)).status).toBe(201);
+    expectError(await propose(second, proposal(), true), 429, "rate_limited");
+    const other = desk.tokens.mint("proposer", "arch-bot");
+    const body = { ...proposal(), proposed_by: { handle: "arch-bot", model: "m", harness: "h" } };
+    expect((await propose(other, body, true)).status).toBe(201);
+  });
+});
+
+describe("journey: a proposal waits for a person (I1)", () => {
+  it("it shows in a person's inbox, and an agent never sees it", async () => {
+    const { id } = ProposalResponseSchema.parse((await propose(proposer)).body);
+    const inbox = await desk.call("GET", "/desk/v1/inbox", { token: desk.tokens.mint("human"), agent: false });
+    const { proposed } = InboxSchema.parse(inbox.body);
+    expect({ count: proposed.count, ids: proposed.oldest.map((u) => u.id) }).toEqual({ count: 1, ids: [id] });
+    const agent = desk.agent("alice");
+    expectError(await desk.call("GET", "/desk/v1/inbox", { token: agent }), 403, "forbidden_scope");
+    expectError(await desk.call("GET", `/desk/v1/units/${id}`, { token: agent }), 404, "not_found");
+    expect((await desk.next(agent)).body).toMatchObject({ lease: null, why: "no_units" });
+    expect(desk.store.unit(id)?.approval).toBeNull();
+  });
+});

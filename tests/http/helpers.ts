@@ -3,6 +3,7 @@
 import { request, type IncomingHttpHeaders, type Server } from "node:http";
 import { connect, type AddressInfo } from "node:net";
 
+import type { IntakePorts } from "../../src/desk/intake.js";
 import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import type { DeskStore } from "../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../src/desk/store/sqlite-store.js";
@@ -54,7 +55,8 @@ export class DeskHttp {
    * The JOIN.md the server serves; a test may change it in place to make a client's copy outdated.
    * Without `judge`, the desk has none and `submit` answers 503. `login` builds the person login
    * (RELE-38) on this desk's rate clock; without it the session routes answer 404. `web` serves a built
-   * web (RELE-41); without it the desk answers only its API.
+   * web (RELE-41); without it the desk answers only its API. `intake` gives the desk its runner,
+   * git and checks (RELE-52); without it `POST /desk/v1/units` answers 503.
    */
   constructor(
     store?: DeskStore,
@@ -62,11 +64,13 @@ export class DeskHttp {
     judge?: JudgeDeps,
     login?: (desk: DeskHttp) => Login,
     web?: WebAssets,
+    intake?: IntakePorts,
   ) {
     this.store = store ?? new SqliteDeskStore({ path: ":memory:", clock: this.clock.now });
     const base = { store: this.store, tokens: this.tokens, join, clock: () => new Date(this.ms), limiters: this.limiters };
     const withWeb = web === undefined ? base : { ...base, web };
-    const deps = login === undefined ? withWeb : { ...withWeb, login: login(this) };
+    const withIntake = intake === undefined ? withWeb : { ...withWeb, intake };
+    const deps = login === undefined ? withIntake : { ...withIntake, login: login(this) };
     this.server = createDeskHttpServer(judge === undefined ? deps : { ...deps, judge });
   }
 

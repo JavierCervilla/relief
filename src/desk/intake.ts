@@ -33,6 +33,9 @@ export interface IntakeDeps {
   store: Pick<DeskStore, "pendingProposals" | "propose">;
 }
 
+/** What intake needs besides the store: the desk's own ports (RELE-52). */
+export type IntakePorts = Omit<IntakeDeps, "store">;
+
 export interface Accepted {
   accepted: true;
   response: ProposalResponse;
@@ -72,9 +75,10 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
     kind: proposal.kind,
     deps: proposal.deps,
     source: proposal.source,
-    // TODO(POST /units, RELE-10 H1, RELE-27 H4): when the endpoint opens, proposed_by.handle must
-    // equal the handle of the proposer's token, and each of `deps` must be a unit that exists; until
-    // then both are whatever the proposal body says.
+    // `POST /desk/v1/units` refuses a proposed_by.handle other than
+    // its proposer token's (RELE-10 H1, RELE-52). TODO(RELE-27 H4): each
+    // of `deps` must be a unit that exists; until then they are whatever
+    // the proposal body says.
     proposed_by: proposal.proposed_by,
   };
 }

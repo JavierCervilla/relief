@@ -1,0 +1,5 @@
+{
+  "error": "proposal_refused",
+  "message": "red_flaky: the red test failed 2 of 3 runs",
+  "reason": "red_flaky"
+}

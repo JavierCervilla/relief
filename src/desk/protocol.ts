@@ -26,6 +26,7 @@ import {
   untrustedBlock,
   untrustedLine,
 } from "./primitives.js";
+import { INTAKE_REASONS } from "./intake-checks.js";
 import {
   CREDIT_WEIGHT,
   KindSchema,
@@ -371,6 +372,7 @@ export const ErrorCodeSchema = z.enum([
   "stale_hash",
   "already_decided",
   "wrong_state",
+  "proposal_refused",
   "rate_limited",
   "unavailable",
   "internal_error",
@@ -389,6 +391,8 @@ export const ErrorResponseSchema = z
     decision_id: DecisionIdSchema.optional(),
     /** The unit's state, when it does not admit the decision (RELE-40). */
     state: UnitStateSchema.optional(),
+    /** Why intake refused a proposal (RELE-52). */
+    reason: z.enum(INTAKE_REASONS).optional(),
   })
   .strict()
   .refine((e) => (e.error === "already_yours") === (e.lease !== undefined), {
@@ -410,7 +414,15 @@ export const ErrorResponseSchema = z
   .refine((e) => (e.error === "wrong_state") === (e.state !== undefined), {
     message: "409 wrong_state returns the unit's state, and only it carries one",
     path: ["state"],
-  });
+  })
+  .refine(
+    (e) => (e.error === "proposal_refused") === (e.reason !== undefined),
+    {
+      message:
+        "409 proposal_refused returns intake's reason, and only it carries one",
+      path: ["reason"],
+    },
+  );
 
 /** A person's session (RELE-38): the handle the desk's people list gives them, and when it ends. */
 export const SessionResponseSchema = z.object({ handle: HandleSchema, expires_at: Timestamp }).strict();
@@ -441,6 +453,8 @@ export const ERROR_STATUS = {
   already_decided: 409,
   /** The unit's state does not admit the decision, and no person decided it there (RELE-40). */
   wrong_state: 409,
+  /** Intake refused the proposal (RELE-52): `reason` says which check. */
+  proposal_refused: 409,
   rate_limited: 429,
   unavailable: 503,
   /** Something failed inside the desk; the message never says what. */

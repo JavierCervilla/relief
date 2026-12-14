@@ -411,6 +411,7 @@ describe("errors", () => {
       stale_hash: 409,
       already_decided: 409,
       wrong_state: 409,
+      proposal_refused: 409,
       rate_limited: 429,
       unavailable: 503,
       internal_error: 500,
@@ -427,6 +428,14 @@ describe("errors", () => {
     expect(parse("ErrorResponse", { ...base, error: "not_found", approval_hash: hash }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "not_found", decision_id: id }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "not_found", state: "open" }).success).toBe(false);
+  });
+
+  it("proposal_refused carries intake's reason, a closed code, and only it does (RELE-52)", () => {
+    const base = { message: "m" };
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused", reason: "red_flaky" }).success).toBe(true);
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused", reason: "because" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "bad_request", reason: "red_flaky" }).success).toBe(false);
   });
 
   it("a decision's reason is a closed code: a reject or withdraw one, nothing else", () => {

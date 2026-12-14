@@ -10,6 +10,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
+import type { IntakePorts } from "../desk/intake.js";
 import type { JudgeDeps } from "../desk/judge/judge.js";
 import { startJudgeLoop } from "../desk/judge/tick.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
@@ -33,6 +34,11 @@ export interface DeskHttpDeps {
    * also runs the judge's poller (J4-J5) until it closes, on `clock`.
    */
   judge?: JudgeDeps;
+  /**
+   * Intake's ports (RELE-52): the runner the red test runs on, git and the
+   * check runs. Without them `POST /desk/v1/units` answers 503.
+   */
+  intake?: IntakePorts;
   /** Person login (RELE-38); without it the session routes answer 404 and no cookie is read. */
   login?: Login;
   /** The rate limiters; a test passes its own to read their sizes. */
@@ -84,9 +90,10 @@ function admit(req: IncomingMessage, route: TokenRoute, target: Target, deps: De
     agent = context;
   }
   const judge = deps.judge ?? null;
+  const intake = deps.intake ?? null;
   const headers = req.headersDistinct;
   const { param, query } = target;
-  const ctx = { store: deps.store, login, join: deps.join, judge, who, agent, headers, body: undefined, param, query };
+  const ctx = { store: deps.store, login, join: deps.join, judge, intake, who, agent, headers, body: undefined, param, query };
   return { ok: true, ctx };
 }
 
