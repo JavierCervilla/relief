@@ -10,18 +10,18 @@ const UTF8 = new TextDecoder("utf-8", { fatal: true });
 
 export type BodyResult = { ok: true; value: unknown } | { ok: false; why: "too_large" | "not_json" };
 
-function declaredTooLarge(req: IncomingMessage): boolean {
+function declaredTooLarge(req: IncomingMessage, max: number): boolean {
   const declared = Number(req.headers["content-length"] ?? "0");
-  return Number.isFinite(declared) && declared > MAX_BODY_BYTES;
+  return Number.isFinite(declared) && declared > max;
 }
 
-function collect(req: IncomingMessage): Promise<Buffer | null> {
+function collect(req: IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > max) {
         req.removeAllListeners("data");
         req.pause();
         resolve(null);
@@ -34,9 +34,13 @@ function collect(req: IncomingMessage): Promise<Buffer | null> {
   });
 }
 
-export async function readJsonBody(req: IncomingMessage): Promise<BodyResult> {
-  if (declaredTooLarge(req)) return { ok: false, why: "too_large" };
-  const raw = await collect(req);
+/** `max` is the desk's cap unless a caller with a larger, bounded request names its own. */
+export async function readJsonBody(
+  req: IncomingMessage,
+  max: number = MAX_BODY_BYTES,
+): Promise<BodyResult> {
+  if (declaredTooLarge(req, max)) return { ok: false, why: "too_large" };
+  const raw = await collect(req, max);
   if (raw === null) return { ok: false, why: "too_large" };
   try {
     return { ok: true, value: JSON.parse(UTF8.decode(raw)) as unknown };

@@ -6473,5 +6473,187 @@
     "file": "src/desk/github/checks.ts",
     "from": "      version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,",
     "to": "      version: (r) => String(r.id),"
+  },
+  {
+    "id": "RN1",
+    "what": "RELE-57 — the runner service runs for any bearer",
+    "file": "src/runner-service/server.ts",
+    "from": "  return timingSafeEqual(digest(presented), expected);",
+    "to": "  return presented !== \"\" || expected.length > 0;"
+  },
+  {
+    "id": "RN2",
+    "what": "RELE-57 — the runner service takes the secret without the Bearer word",
+    "file": "src/runner-service/server.ts",
+    "from": "  const presented = header.startsWith(\"Bearer \") ? header.slice(7) : \"\";",
+    "to": "  const presented = header.replace(/^Bearer /, \"\");"
+  },
+  {
+    "id": "RN3",
+    "what": "RELE-57 — a second run starts while one is going",
+    "file": "src/runner-service/server.ts",
+    "from": "    if (running) return reply(res, 503, { error: \"busy\" });\n",
+    "to": ""
+  },
+  {
+    "id": "RN4",
+    "what": "RELE-57 — a client that hangs up no longer aborts its run",
+    "file": "src/runner-service/server.ts",
+    "from": "    if (!res.writableFinished) hangUp.abort();",
+    "to": "    if (!res.writableFinished) void 0;"
+  },
+  {
+    "id": "RN5",
+    "what": "RELE-57 — the run slot is never taken",
+    "file": "src/runner-service/server.ts",
+    "from": "    running = true;\n",
+    "to": ""
+  },
+  {
+    "id": "RN6",
+    "what": "RELE-57 — a result over the answer's cap goes back whole",
+    "file": "src/runner-service/server.ts",
+    "from": "  if (Buffer.byteLength(JSON.stringify(parsed.data)) > MAX_RESULT_BYTES) {",
+    "to": "  if (Buffer.byteLength(JSON.stringify(parsed.data)) > Infinity) {"
+  },
+  {
+    "id": "RN7",
+    "what": "RELE-57 — a result that is not a RunResult goes back as itself",
+    "file": "src/runner-service/server.ts",
+    "from": "  if (!parsed.success) {\n    return lost(\"runner service: the run's result is not a RunResult\");",
+    "to": "  if (parsed.success === null) {\n    return lost(\"runner service: the run's result is not a RunResult\");"
+  },
+  {
+    "id": "RN8",
+    "what": "RELE-57 — the run request accepts unknown keys",
+    "file": "src/desk/runner/wire.ts",
+    "from": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .strict();",
+    "to": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .loose();"
+  },
+  {
+    "id": "RN9",
+    "what": "RELE-57 — the run answer accepts unknown keys",
+    "file": "src/desk/runner/wire.ts",
+    "from": "    retained: z.array(z.string()).optional(),\n  })\n  .strict();",
+    "to": "    retained: z.array(z.string()).optional(),\n  })\n  .loose();"
+  },
+  {
+    "id": "RN10",
+    "what": "RELE-57 — the runner secret may be one character",
+    "file": "src/desk/runner/wire.ts",
+    "from": "export const RUNNER_SECRET = /^[\\x21-\\x7e]{32,512}$/;",
+    "to": "export const RUNNER_SECRET = /^[\\x21-\\x7e]{1,512}$/;"
+  },
+  {
+    "id": "RN11",
+    "what": "RELE-57 — HttpRunner: the caller's signal no longer aborts the fetch",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      : AbortSignal.any([deadline, request.signal]);",
+    "to": "      : deadline;"
+  },
+  {
+    "id": "RN12",
+    "what": "RELE-57 — HttpRunner reads a 4xx or a redirect as a run",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "    if (res.status < 200 || res.status > 299) {",
+    "to": "    if (res.status > 499) {"
+  },
+  {
+    "id": "RN13",
+    "what": "RELE-57 — HttpRunner reads an answer of any size",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "    const body = await readCapped(res, MAX_RESULT_BYTES);",
+    "to": "    const body = await readCapped(res, Infinity);"
+  },
+  {
+    "id": "RN14",
+    "what": "RELE-57 — HttpRunner echoes the error's text, which may carry the secret",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "    } catch {\n      // Fixed words",
+    "to": "    } catch (error) {\n      if (!aborted(request.signal)) return lost(String(error));\n      // Fixed words"
+  },
+  {
+    "id": "RN15",
+    "what": "RELE-57 — HttpRunner sends the secret without Bearer",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "        authorization: `Bearer ${this.#secret}`,",
+    "to": "        authorization: this.#secret,"
+  },
+  {
+    "id": "RN16",
+    "what": "RELE-57 — HttpRunner follows redirects",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      redirect: \"manual\",",
+    "to": "      redirect: \"follow\","
+  },
+  {
+    "id": "RN17",
+    "what": "RELE-57 — the runner service starts with a runner config the Docker runner refuses",
+    "file": "src/runner-service/config.ts",
+    "from": "  if (problem !== null) return { ok: false, error: problem };\n",
+    "to": ""
+  },
+  {
+    "id": "RN18",
+    "what": "RELE-57 — the runner service starts without a valid secret",
+    "file": "src/runner-service/config.ts",
+    "from": "  if (secret === undefined || !RUNNER_SECRET.test(secret)) {",
+    "to": "  if (secret === undefined && !RUNNER_SECRET.test(\"\")) {"
+  },
+  {
+    "id": "DW1",
+    "what": "RELE-57 — relevo-desk starts with the GitHub token or the runner URL alone",
+    "file": "src/http/judge-wiring.ts",
+    "from": "  if (github === null || raw === undefined) return fail(TOGETHER);",
+    "to": "  if (github === null || raw === undefined) return { ok: true, value: null };"
+  },
+  {
+    "id": "DW2",
+    "what": "RELE-57 — the runner URL may carry a path",
+    "file": "src/http/judge-wiring.ts",
+    "from": "    url.pathname === \"/\" && url.search === \"\" && url.hash === \"\" &&",
+    "to": "    url.search === \"\" && url.hash === \"\" &&"
+  },
+  {
+    "id": "DW3",
+    "what": "RELE-57 — relevo-desk takes a runner secret of any shape",
+    "file": "src/http/judge-wiring.ts",
+    "from": "  if (secret === undefined || !RUNNER_SECRET.test(secret)) {",
+    "to": "  if (secret === undefined) {"
+  },
+  {
+    "id": "DW4",
+    "what": "RELE-57 — relevo-desk builds the judge on a clone dir that does not exist",
+    "file": "src/http/judge-wiring.ts",
+    "from": "  if (!isDirectory(wiring.cloneDir)) {",
+    "to": "  if (isDirectory(\"\")) {"
+  },
+  {
+    "id": "DW5",
+    "what": "RELE-57 — the runner URL may carry credentials",
+    "file": "src/http/judge-wiring.ts",
+    "from": "  const plain = url.username === \"\" && url.password === \"\" &&",
+    "to": "  const plain = "
+  },
+  {
+    "id": "DW6",
+    "what": "RELE-57 — plain http to any runner host carries the secret in clear",
+    "file": "src/http/judge-wiring.ts",
+    "from": "    (url.protocol === \"http:\" && cleartextAllowed(url.hostname));",
+    "to": "    url.protocol === \"http:\";"
+  },
+  {
+    "id": "RN19",
+    "what": "RELE-57 — the runner refuses an argv entry a valid desk config makes",
+    "file": "src/desk/runner/wire.ts",
+    "from": "  filled(TEST_ID_PLACEHOLDER, 2 * MAX_TEST_ID + 2),",
+    "to": "  filled(TEST_ID_PLACEHOLDER, MAX_TEST_ID),"
+  },
+  {
+    "id": "RN20",
+    "what": "RELE-57 — the runner service reads its body under the desk's 64 KiB cap",
+    "file": "src/runner-service/server.ts",
+    "from": "  const body = await readJsonBody(req, MAX_RUN_BODY_BYTES);",
+    "to": "  const body = await readJsonBody(req);"
   }
 ]

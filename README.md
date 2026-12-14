@@ -43,10 +43,11 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   tres con la misma huella. Cada rechazo lleva su motivo. La cola (`max_pending_proposals`, 5 por
   defecto) cuenta por proponente: las propuestas de ese repo que un mismo proponente tiene esperando a una
   persona. Es una función con puertos (`ports.ts`): el de git tiene implementación real (`ExecGitPort`,
-  sobre `git`), el de ejecutar el test también (`DockerRunner`, RELE-31) y el de leer los checks de CI
-  (`ChecksPort`) solo existe como interfaz, probada con dobles. La llama `POST /desk/v1/units` (ver
-  [Proponer unidades](#proponer-unidades)) cuando el servidor recibe esos puertos; el binario todavía no se
-  los da.
+  sobre `git`), el de ejecutar el test también (`DockerRunner`, RELE-31, detrás del servicio
+  `relevo-runner`, al que el desk llega con `HttpRunner`, RELE-57) y el de leer los checks de CI también
+  (`GithubChecks`, RELE-22). La llama `POST /desk/v1/units` (ver [Proponer unidades](#proponer-unidades))
+  cuando el servidor recibe esos puertos; `relevo-desk` se los da cuando tiene `RELEVO_GITHUB_TOKEN` y
+  `RELEVO_RUNNER_URL` (ver [Servidor HTTP del desk](#servidor-http-del-desk)).
 - **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un sha256 de
   estos campos de la unidad: `id`, `unit_commit`, `red_test` (`path`, `test_id`, `cmd`, `failure_hash` y
   `failure_excerpt`), `spec`, `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
@@ -146,17 +147,20 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 - **Despliegue**: no hay nada desplegado, y sin autenticación del desk ante GitHub no se despliega
   (RELE-22, lo decide una persona).
-- **El juez en el binario**: los adaptadores de GitHub de `ForgePort` y `ChecksPort` ya existen
-  (`src/desk/github/`, RELE-22: tiempo límite por llamada que cancela la petición, un 404 de PR que solo es
-  «no existe» si el repo responde, y lectura de los artefactos de informe con tope de tamaño), y
-  `relevo-desk` valida `RELEVO_GITHUB_TOKEN`, pero todavía no construye el juez: le falta el clon del desk
-  y su `desk.config.json`. Hasta entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros`
+- **El juez en el binario**, listo para usar: `relevo-desk` ya construye el juez con los adaptadores de
+  GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
+  (RELE-57), pero antes de usarlo en serio faltan dos arreglos del adaptador de checks (RELE-56 H8 y H9:
+  un presupuesto de bytes para la página de runs de workflow, y releer el run elegido justo antes de buscar
+  su artefacto). Sin esas dos variables `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros`
   responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
-  leen del último run con ese nombre en el commit, venga de donde venga.
-- **El runner del desk**, conectado: `DockerRunner` (RELE-31, en `src/desk/runner/`) ya corre un comando de
-  `desk.config.json` en un contenedor Docker desechable, pero el binario no lo usa todavía, ni el
-  `ChecksPort` de GitHub que `POST /desk/v1/units` necesita además, así que en `relevo-desk`
-  responde `503` y no guarda nada, y J4 y J6 siguen en los workflows `relevo-judge` y
+  leen del último run con ese nombre en el commit, venga de donde venga. Nadie mantiene al día el clon del
+  desk ni el del runner: hay que hacerles `fetch` por fuera.
+- **El runner del desk**, sin límites propios ni despliegue: `DockerRunner` (RELE-31, en `src/desk/runner/`)
+  corre un comando de `desk.config.json` en un contenedor Docker desechable dentro del servicio
+  `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)), que no está desplegado. Hace una
+  ejecución a la vez: una segunda propuesta mientras corre otra recibe `503` del runner y se rechaza como
+  `runner_error`. Sus topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar
+  por variable de entorno. J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
   topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
@@ -168,7 +172,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
   entrada, y el que deja un desk matado se queda hasta que otra instalación lo borra, pasado el doble de
   `depsTimeoutMs` (20 min por defecto). La caché no se poda sola: llena, cada entrada nueva es un fallo del runner hasta que alguien
   borra entradas. Un contenedor que Docker no deja borrar se cuenta aparte de la salida de la ejecución (en el
-  campo `retained` de su resultado y en el stderr del desk, `relevo-desk: runner: container … was not removed`),
+  campo `retained` de su resultado y en el stderr del runner, `relevo-desk: runner: container … was not removed`),
   sin tocar su salida ni su veredicto, y sigue en Docker hasta que alguien lo borra. Para saber si
   una ejecución tocó un tope de memoria o de procesos lee los contadores del cgroup del contenedor (v1 o
   v2): con un daemon que no se los enseña (cgroup v2 con `cgroupns=host`) cada ejecución es un fallo del
@@ -178,9 +182,9 @@ no cambia la respuesta: el esquema lo rechaza igual).
   fallo) y cite «JavaScript heap out of memory», `ENOSPC: no space left on device`, `code: 'ENOSPC'` y
   compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test. Un `ENOSPC`
   suelto (`Error: ENOSPC`, o en el título de un test) no cuenta, y el fallo sigue siendo del agente.
-- **Proponer unidades por la API**, en el binario: la ruta `POST /desk/v1/units` existe (ver
-  [Proponer unidades](#proponer-unidades)), pero `relevo-desk` no le da runner ni `ChecksPort`, así que
-  responde `503` y una unidad solo entra por código. Tampoco se comprueba que cada unidad de `deps`
+- **Proponer unidades por la API**, comprobando `deps`: la ruta `POST /desk/v1/units` (ver
+  [Proponer unidades](#proponer-unidades)) funciona en `relevo-desk` cuando tiene el juez y el runner
+  (RELE-57); sin ellos responde `503`. No se comprueba que cada unidad de `deps`
   exista: una que no existe nunca llega a `merged`, y la unidad publicada se queda en `approved`
   (RELE-27 H4).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su
@@ -204,19 +208,24 @@ no cambia la respuesta: el esquema lo rechaza igual).
 agente ── relevo-mcp (stdio) ──┐
                                ├── HTTP ── relevo-desk ── store SQLite (unidades, leases, envíos,
 adversario ────────────────────┤             │             repros, tokens)
-cliente de lectura ────────────┘             └── juez J1–J6 ── GitPort (git), ForgePort, ChecksPort
-                                                               (informes de relevo-judge y relevo-repro)
+cliente de lectura ────────────┘             ├── juez J1–J6 ── GitPort (git), ForgePort, ChecksPort
+                                             │                 (informes de relevo-judge y relevo-repro)
+                                             └── entrada ── HttpRunner ── HTTP (red interna) ──
+                                                            relevo-runner ── DockerRunner (Docker)
 ```
 
 - `relevo-mcp` es un cliente fino: no decide nada, solo traduce cada tool a una petición.
 - `relevo-desk` (`src/http/`) autentica por token, aplica el scope de cada ruta y llama al store y al juez.
-- El juez (`src/desk/judge/`) habla con el exterior solo a través de sus puertos: git (real), el forge y
-  los checks (interfaces sin implementación real, ver arriba).
+- El juez (`src/desk/judge/`) habla con el exterior solo a través de sus puertos: git (`ExecGitPort`), el
+  forge y los checks (`GithubForge` y `GithubChecks`, RELE-22).
+- `relevo-runner` (`src/runner-service/`) es el único proceso con acceso a Docker: el desk le pide cada
+  ejecución por HTTP y nunca toca el socket de Docker; el runner no ve el store, ni los tokens de los
+  agentes, ni el token de GitHub.
 
 El diagrama de [`docs/diagrams/relevo.architecture.html`](docs/diagrams/relevo.architecture.html) (su
 fuente, en el `.json` de al lado) dibuja el desk de hoy: la persona con la web servida en el mismo origen y
-el login PKCE contra WorkOS AuthKit, el agente por `relevo-mcp`, el adversario, el store y el juez J1–J6
-con sus puertos. El diseño completo
+el login PKCE contra WorkOS AuthKit, el agente por `relevo-mcp`, el adversario, el store, el juez J1–J6
+con sus puertos y `relevo-runner` en la red interna. El diseño completo
 vive en el vault del framework, en `trayectorias/RELE-4/artifacts/design_desk.md`.
 
 ## Uso
@@ -271,8 +280,19 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   informe), y la descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
   (`*.actions.githubusercontent.com` y `*.blob.core.windows.net`), sin el token. Solo se lee
   del entorno y nunca se imprime; una con espacios, saltos de línea u otros caracteres que letras, dígitos
-  y `_` no arranca, y el error no la repite. Sin ella el desk arranca igual. Hoy `relevo-desk` solo la
-  valida (ver [Qué no hay todavía](#qué-no-hay-todavía)).
+  y `_` no arranca, y el error no la repite.
+- **El juez y la entrada de propuestas** (RELE-57) se construyen cuando están `RELEVO_GITHUB_TOKEN` y
+  `RELEVO_RUNNER_URL`, las dos; sin ninguna el desk arranca como antes (`submit`, las repros del adversario
+  y `POST /desk/v1/units` responden `503`), y con una sola no arranca. Con las dos hacen falta además:
+  `RELEVO_RUNNER_URL`, la URL base de `relevo-runner` (https, o http solo hacia loopback o hacia un nombre
+  interno de una sola etiqueta como `relevo-runner`, que solo resuelve el DNS de la red interna: el secreto
+  viaja en claro con http, así que un nombre con puntos o una IP necesitan https; sin credenciales, ruta,
+  query ni fragmento); `RELEVO_RUNNER_SECRET`, el mismo secreto que tiene el runner (de 32 a 512
+  caracteres imprimibles, sin espacios); `RELEVO_CLONE_DIR`, la ruta absoluta del clon del repo que lee
+  `git`; y `RELEVO_DESK_CONFIG`, la ruta absoluta de su `desk.config.json`, que se valida al arrancar. Un
+  valor que no cumple no arranca, y ningún error repite un secreto. Cualquier fallo al hablar con el runner
+  (sin respuesta, un estado que no es 2xx, una respuesta de más de 16 MiB o que no es un `RunResult`) es
+  una ejecución perdida: un fallo del runner, nunca un veredicto sobre el agente.
 - Hay cinco scopes: `agent`, `adversary` y `proposer` llevan el nombre en el desk de quien los usa (letras,
   dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human` no. Ese
   nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
@@ -531,8 +551,9 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
   «Inbox» web enseña su texto vallado; `GET /desk/v1/units/:id` lo devuelve en el JSON tal como lo
   escribió el proponente, así que quien lo lea por la API lo trata como texto no fiable.
-- Sin los puertos de la entrada (runner, git y checks) el servidor responde `503` y no guarda nada; hoy
-  es el caso de `relevo-desk` (ver [Qué no hay todavía](#qué-no-hay-todavía)).
+- Sin los puertos de la entrada (runner, git y checks) el servidor responde `503` y no guarda nada; es el
+  caso de `relevo-desk` sin `RELEVO_GITHUB_TOKEN` ni `RELEVO_RUNNER_URL` (ver
+  [Servidor HTTP del desk](#servidor-http-del-desk)).
 
 ### Decisiones de personas
 
@@ -596,6 +617,46 @@ una persona la decida.
   esa `D-` en `decision_id`; una repro que no existe o que J6 nunca dejó en disputa, `404`; un id mal
   formado, un campo desconocido, una decisión fuera de las dos o un cuerpo que no es JSON, `400`. Ningún
   error escribe decisión.
+
+## El runner (`relevo-runner`)
+
+`relevo-runner` (RELE-57, `src/runner-service/`) es un servicio aparte, el único con acceso a Docker:
+envuelve `DockerRunner` y el desk le pide cada ejecución con `HttpRunner`. Sus rutas no son parte de la
+API pública del desk ni van en su tabla de rutas:
+
+- `POST /run`, con `Authorization: Bearer <RELEVO_RUNNER_SECRET>`: el cuerpo es un `RunRequest` sin su
+  señal (`repo`, `commit` de 40 hex, `command` y `argv`), estricto, con cada entrada de `argv` dentro de la
+  más larga que puede salir de un `desk.config.json` válido con la ruta y el caso ya puestos (13 246
+  caracteres) y unos 2,3 MiB como mucho en total; la respuesta,
+  el `RunResult`, también validado y de 16 MiB como mucho (uno mayor vuelve como ejecución perdida). El
+  secreto se compara en tiempo constante; uno que falta o no coincide es `401` sin más detalle. Un cuerpo
+  demasiado grande es `413`, y uno que no cumple, `400`. Si el cliente corta la conexión (la entrada agotó
+  su plazo), la ejecución recibe la cancelación, como en el runner de dentro del desk.
+- Una ejecución a la vez: otra petición mientras corre una es `503`. La única que llama, la entrada de
+  propuestas, ejecuta sus tres pasadas una detrás de otra, y `DockerRunner` acota el disco de cada
+  ejecución pero no cuántas corren juntas. Una ejecución cancelada sigue ocupando su sitio hasta que
+  termina de verdad (hasta que su contenedor se borra).
+- `GET /health` responde `{"ok": true}` sin secreto, para el healthcheck del contenedor; cualquier otra
+  ruta es `404`.
+
+```bash
+RELEVO_RUNNER_SECRET=<secreto> RELEVO_RUNNER_IMAGE='node:22@sha256:<digest>' \
+  RELEVO_RUNNER_CLONE_DIR=/srv/clone RELEVO_RUNNER_CACHE_DIR=/srv/cache RELEVO_RUNNER_WORK_DIR=/srv/work \
+  RELEVO_RUNNER_USER=1000:1000 node dist/runner-service/main.js   # o `relevo-runner`, o `npm run start:runner`
+```
+
+- `RELEVO_RUNNER_SECRET` es obligatorio (de 32 a 512 caracteres imprimibles, sin espacios): sin él, o con
+  uno más corto, no arranca, y el error no lo repite. Solo se lee del entorno y nunca se imprime.
+- `RELEVO_RUNNER_HOST` (por defecto `0.0.0.0`, pensado para su contenedor) y `RELEVO_RUNNER_PORT` (por
+  defecto 8788). **Habla HTTP sin TLS y debe quedarse en la red interna, sin dominio público**: solo el
+  desk lo alcanza.
+- Las de `DockerRunner`: `RELEVO_RUNNER_IMAGE` (fijada por digest), `RELEVO_RUNNER_CLONE_DIR` (su clon del
+  repo), `RELEVO_RUNNER_CACHE_DIR`, `RELEVO_RUNNER_WORK_DIR` y `RELEVO_RUNNER_USER` (`uid:gid`, ninguno 0),
+  obligatorias, y `RELEVO_RUNNER_DEPS_CA_FILE`, opcional. Los clientes `git` y `docker` heredan `PATH`,
+  `HOME` y `DOCKER_HOST`, y nada más. Un valor que `DockerRunner` no acepta no arranca, con el nombre de la
+  variable en el error.
+- No ve el store, ni los tokens de los agentes, ni el token de GitHub: una petición solo lleva un commit y
+  un argv.
 
 ## Tools MCP del desk
 

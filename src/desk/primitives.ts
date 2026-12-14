@@ -197,10 +197,13 @@ export function isGitDirName(segment: string): boolean {
   return segment.toLowerCase().replace(/\.+$/, "") === ".git";
 }
 
+/** The longest repo path a unit names. */
+export const MAX_REPO_PATH = 300;
+
 /** A file path inside the repo. */
 export const RepoPathSchema = z
   .string()
-  .max(300)
+  .max(MAX_REPO_PATH)
   .regex(PATH_CHARS, "plain path characters")
   .refine(isInsideWorkTree, INSIDE_WORK_TREE)
   .refine(...NO_CREDENTIAL);
