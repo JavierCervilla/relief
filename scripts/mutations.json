@@ -6690,5 +6690,40 @@
     "file": "src/desk/github/checks.ts",
     "from": " || (now.run_started_at ?? null) !== (run.run_started_at ?? null);",
     "to": ";"
+  },
+  {
+    "id": "RN21",
+    "what": "RELE-58 A4 — the service's 503 busy is a lost run again: the retry intake asked for is refused as runner_error",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      if (!(await isBusy(res))) return lost(\"runner service: HTTP 503\");\n",
+    "to": "      return lost(\"runner service: HTTP 503\");\n"
+  },
+  {
+    "id": "RN22",
+    "what": "RELE-58 A4 — any 503 (a proxy, an error) is waited on as if the slot were busy",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "return (json as { error?: unknown } | null)?.error === \"busy\";",
+    "to": "return true;"
+  },
+  {
+    "id": "RN23",
+    "what": "RELE-58 A4 — a 503 body is read with no cap",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "const BUSY_BYTES = 1024;",
+    "to": "const BUSY_BYTES = Infinity;"
+  },
+  {
+    "id": "RN24",
+    "what": "RELE-58 A4 — the busy wait does not end with the caller's signal",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      await wait(this.#busyRetryMs, undefined, { signal });\n",
+    "to": "      await wait(this.#busyRetryMs);\n"
+  },
+  {
+    "id": "RN25",
+    "what": "RELE-58 A11 — the backstop is again 30 min, over undici's 300 s headers timeout that cuts first",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "export const RUNNER_CALL_MS = 290 * 1000;",
+    "to": "export const RUNNER_CALL_MS = 30 * 60 * 1000;"
   }
 ]
