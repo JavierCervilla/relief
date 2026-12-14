@@ -6527,8 +6527,8 @@
     "id": "RN8",
     "what": "RELE-57 — the run request accepts unknown keys",
     "file": "src/desk/runner/wire.ts",
-    "from": "    argv: z.array(Arg).min(1).max(30),\n  })\n  .strict();",
-    "to": "    argv: z.array(Arg).min(1).max(30),\n  })\n  .loose();"
+    "from": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .strict();",
+    "to": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .loose();"
   },
   {
     "id": "RN9",
