@@ -64,19 +64,20 @@ const pull = (over: Record<string, unknown> = {}) => ({
 });
 
 /** A zip of one deflated file, as upload-artifact makes them (the reader does not check the CRC). */
-function zipOf(name: string, text: string | Buffer, sizeOverride?: number): Buffer {
+function zipOf(name: string, text: string | Buffer, sizeOverride?: number, stored = false): Buffer {
   const data = typeof text === "string" ? Buffer.from(text, "utf8") : text;
-  const packed = deflateRawSync(data);
+  const packed = stored ? data : deflateRawSync(data);
+  const method = stored ? 0 : 8;
   const fileName = Buffer.from(name, "utf8");
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
-  local.writeUInt16LE(8, 8);
+  local.writeUInt16LE(method, 8);
   local.writeUInt32LE(packed.length, 18);
   local.writeUInt32LE(sizeOverride ?? data.length, 22);
   local.writeUInt16LE(fileName.length, 26);
   const central = Buffer.alloc(46);
   central.writeUInt32LE(0x02014b50, 0);
-  central.writeUInt16LE(8, 10);
+  central.writeUInt16LE(method, 10);
   central.writeUInt32LE(packed.length, 20);
   central.writeUInt32LE(sizeOverride ?? data.length, 24);
   central.writeUInt16LE(fileName.length, 28);
@@ -173,6 +174,11 @@ describe("GithubChecks.conclusions", () => {
       .on(`${API}/commits/${SHA}/check-runs?check_name=e2e`, checkRuns([{ id: 4, name: "e2e", status: "in_progress", conclusion: null }]))
       .on(`${API}/commits/${SHA}/check-runs?check_name=lint`, checkRuns([{ id: 5, name: "lint-other", status: "completed", conclusion: "success" }]));
     expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build", "e2e", "lint"])).toEqual({ build: "success", e2e: null, lint: null });
+  });
+
+  it("a run not completed is null, whatever conclusion it carries", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "build", status: "queued", conclusion: "success" }]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: null });
   });
 
   it("asks for a branch by its name (main)", async () => {
@@ -273,6 +279,8 @@ describe("readZipEntry", () => {
   it("reads a file under the cap, and refuses one over it before inflating", () => {
     expect(readZipEntry(zipOf("report.json", "hello"), "report.json", 5)).toBe("hello");
     expect(readZipEntry(zipOf("report.json", "hello"), "report.json", 4)).toBeNull();
+    expect(readZipEntry(zipOf("report.json", "hello", undefined, true), "report.json", 5)).toBe("hello");
+    expect(readZipEntry(zipOf("report.json", "hello", undefined, true), "report.json", 4)).toBeNull();
   });
 
   it("a size that lies smaller than the data is cut by the inflate cap: null", () => {
