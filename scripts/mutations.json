@@ -6030,8 +6030,8 @@
     "id": "GH1",
     "what": "RELE-22 GitHub — a call has no time limit of its own: nothing aborts a request that never answers",
     "file": "src/desk/github/api.ts",
-    "from": "signal: AbortSignal.timeout(this.#timeoutMs) });",
-    "to": "});"
+    "from": "get(url: string, auth = true, signal: AbortSignal = this.deadline())",
+    "to": "get(url: string, auth = true, signal?: AbortSignal)"
   },
   {
     "id": "GH2",
@@ -6147,31 +6147,31 @@
   },
   {
     "id": "GH25",
-    "what": "RELE-22 GitHub — the check-runs listing asks page 1 every time",
+    "what": "RELE-22 GitHub — a paged listing asks page 1 every time",
     "file": "src/desk/github/checks.ts",
-    "from": "filter: \"latest\", per_page: String(CHECK_PAGE), page: String(page) }",
-    "to": "filter: \"latest\", per_page: String(CHECK_PAGE) }"
+    "from": "per_page: String(PAGE), page: String(page) }",
+    "to": "per_page: String(PAGE) }"
   },
   {
     "id": "GH26",
-    "what": "RELE-22 GitHub — a short page of check runs does not end the listing",
+    "what": "RELE-22 GitHub — a short page does not end a listing",
     "file": "src/desk/github/checks.ts",
-    "from": "if (check_runs.length < CHECK_PAGE) return runs;",
-    "to": "if (check_runs.length < 0) return runs;"
+    "from": "if (got.length < PAGE) return",
+    "to": "if (got.length < 0) return"
   },
   {
     "id": "GH27",
-    "what": "RELE-22 GitHub — the check-runs listing reads one page past its cap",
+    "what": "RELE-22 GitHub — a paged listing reads one full page past its cap",
     "file": "src/desk/github/checks.ts",
-    "from": "page <= MAX_CHECK_PAGES;",
-    "to": "page <= MAX_CHECK_PAGES + 1;"
+    "from": "if (page > listing.maxPages) {",
+    "to": "if (page > listing.maxPages + 1) {"
   },
   {
     "id": "GH28",
     "what": "RELE-22 GitHub — the check-runs listing is not limited to each suite's latest runs",
     "file": "src/desk/github/checks.ts",
-    "from": "filter: \"latest\", ",
-    "to": ""
+    "from": "query: { filter: \"latest\" },",
+    "to": "query: {},"
   },
   {
     "id": "GH29",
@@ -6261,22 +6261,22 @@
     "id": "GH31",
     "what": "RELE-22 GitHub — the workflow-runs listing reads only its first page",
     "file": "src/desk/github/checks.ts",
-    "from": "      if (workflow_runs.length < CHECK_PAGE) return runs;\n    }",
-    "to": "      return runs;\n    }"
+    "from": "      maxPages: MAX_RUN_PAGES,\n",
+    "to": "      maxPages: 1,\n"
   },
   {
     "id": "GH32",
-    "what": "RELE-22 GitHub — workflow runs past their page cap are read as «no run» instead of throwing",
+    "what": "RELE-22 GitHub — a listing past its page cap is read as «no run» instead of throwing",
     "file": "src/desk/github/checks.ts",
-    "from": "    throw new GithubError(`github: workflow runs: more than ${MAX_RUN_PAGES} pages`);",
-    "to": "    return runs;"
+    "from": "      if (got.length > 0) throw new GithubError(`github: ${listing.what}: more than ${listing.maxPages} pages`);\n",
+    "to": ""
   },
   {
     "id": "GH33",
-    "what": "RELE-22 GitHub — the workflow-runs listing asks page 1 every time",
+    "what": "RELE-22 GitHub — the workflow-runs listing is not filtered by the commit",
     "file": "src/desk/github/checks.ts",
-    "from": "head_sha: sha, per_page: String(CHECK_PAGE), page: String(page) }",
-    "to": "head_sha: sha, per_page: String(CHECK_PAGE) }"
+    "from": "query: { head_sha: sha },",
+    "to": "query: {},"
   },
   {
     "id": "IB10",
@@ -6347,5 +6347,131 @@
     "file": "src/http/propose-handler.ts",
     "from": "budget, deadline);",
     "to": "budget);"
+  },
+  {
+    "id": "GH34",
+    "what": "RELE-56 GitHub — each page of a listing gets its own time limit again, not one deadline for all",
+    "file": "src/desk/github/checks.ts",
+    "from": "const res = await api.get(`${listing.path}?${query.toString()}`, true, signal);",
+    "to": "const res = await api.get(`${listing.path}?${query.toString()}`, true);"
+  },
+  {
+    "id": "GH35",
+    "what": "RELE-56 H3/H7 — exactly the page cap of full pages throws without the empty next page saying so",
+    "file": "src/desk/github/checks.ts",
+    "from": "if (got.length > 0) throw",
+    "to": "if (got.length >= 0) throw"
+  },
+  {
+    "id": "GH36",
+    "what": "RELE-56 H5 — page 1 is not read again: a rerun between pages tears the listing",
+    "file": "src/desk/github/checks.ts",
+    "from": "if (first === null || samePage(listing, first, await readPage(api, listing, 1, signal))) return items;",
+    "to": "if (first === null || first.length >= 0) return items;"
+  },
+  {
+    "id": "GH37",
+    "what": "RELE-56 H5 — a listing that moved once is not read again: it throws at the first move",
+    "file": "src/desk/github/checks.ts",
+    "from": "if (tries === 2) throw",
+    "to": "if (tries === 1) throw"
+  },
+  {
+    "id": "GH38",
+    "what": "RELE-56 H5 — a listing that keeps moving is read anyway, a reading of two instants",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (tries === 2) throw new GithubError(`github: ${listing.what}: the listing changed while it was read`);\n",
+    "to": "    if (tries === 2) return items;\n"
+  },
+  {
+    "id": "GH39",
+    "what": "RELE-56 H4 — a page of check runs falls back to the 8 MiB of other answers",
+    "file": "src/desk/github/checks.ts",
+    "from": "maxBytes: MAX_CHECK_PAGE_BYTES,",
+    "to": "maxBytes: MAX_JSON_BYTES,"
+  },
+  {
+    "id": "GH40",
+    "what": "RELE-56 H4 — a page of check runs has no byte budget",
+    "file": "src/desk/github/checks.ts",
+    "from": "export const MAX_CHECK_PAGE_BYTES = 32 * 1024 * 1024;",
+    "to": "export const MAX_CHECK_PAGE_BYTES = Infinity;"
+  },
+  {
+    "id": "GH41",
+    "what": "RELE-56 H4 — the JSON reader ignores the budget it is given",
+    "file": "src/desk/github/api.ts",
+    "from": "const body = await readCapped(res, max);",
+    "to": "const body = await readCapped(res, MAX_JSON_BYTES);"
+  },
+  {
+    "id": "GH42",
+    "what": "RELE-56 GitHub — the artifact redirect is followed to any https host",
+    "file": "src/desk/github/api.ts",
+    "from": "      if (!isArtifactStorage(location)) {\n",
+    "to": "      if (!isArtifactStorage(location) && false) {\n"
+  },
+  {
+    "id": "GH43",
+    "what": "RELE-56 GitHub — a storage suffix matches inside a host, not only under it",
+    "file": "src/desk/github/api.ts",
+    "from": "url.hostname.endsWith(suffix)",
+    "to": "url.hostname.includes(suffix.slice(1))"
+  },
+  {
+    "id": "GH44",
+    "what": "RELE-56 GitHub — the artifact redirect may name another port",
+    "file": "src/desk/github/api.ts",
+    "from": "url.port === \"\" && ",
+    "to": ""
+  },
+  {
+    "id": "GH45",
+    "what": "RELE-56 GitHub — the artifact redirect may carry credentials in its URL",
+    "file": "src/desk/github/api.ts",
+    "from": "url.username === \"\" && ",
+    "to": ""
+  },
+  {
+    "id": "GH46",
+    "what": "RELE-56 CodeRabbit — a rerun's report is not bound to its latest attempt: an earlier attempt's artifact is read",
+    "file": "src/desk/github/checks.ts",
+    "from": " && madeAfter(a.created_at, run.run_started_at)",
+    "to": ""
+  },
+  {
+    "id": "GH47",
+    "what": "RELE-56 CodeRabbit — an artifact made in the same instant the latest attempt started counts as that attempt's",
+    "file": "src/desk/github/checks.ts",
+    "from": "return made > start;",
+    "to": "return made >= start;"
+  },
+  {
+    "id": "GH48",
+    "what": "RELE-56 CodeRabbit — an artifact with no readable time counts as the latest attempt's",
+    "file": "src/desk/github/checks.ts",
+    "from": "return made > start;",
+    "to": "return Number.isNaN(made) || made > start;"
+  },
+  {
+    "id": "IB20",
+    "what": "RELE-56 H6 — a retry starts a second npm ci instead of waiting for the one in flight",
+    "file": "src/desk/runner/deps.ts",
+    "from": "    installing.set(id, pending);\n",
+    "to": ""
+  },
+  {
+    "id": "IB21",
+    "what": "RELE-56 H6 — a finished install stays in flight: a failed one is never tried again",
+    "file": "src/desk/runner/deps.ts",
+    "from": "install(ctx, key, files).finally(() => installing.delete(id));",
+    "to": "install(ctx, key, files);"
+  },
+  {
+    "id": "GH49",
+    "what": "RELE-56 CodeRabbit — the page-1 re-read compares ids only: a rerun that moves the start keeps the old attempt's report",
+    "file": "src/desk/github/checks.ts",
+    "from": "      version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,",
+    "to": "      version: (r) => String(r.id),"
   }
 ]

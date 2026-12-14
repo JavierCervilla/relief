@@ -447,8 +447,11 @@ describe("the report file", () => {
     expect(reportText(sized(MAX_REPORT_CHARS + 1))).toBeNull();
   });
 
-  it("an oversized report leaves no file, not even one the agent's code planted there", async () => {
-    const big = Array.from({ length: 150 }, (_, i) =>
+  // 115 cases at the title limits are about 5 % past MAX_REPORT_CHARS (105 are under it): the fewest
+  // that still overflow, since each run reads the whole plan. It takes about 1 s here and went past
+  // vitest's 5 s on a loaded CI shard (RELE-56), so its timeout is sized to its cost, not the default.
+  it("an oversized report leaves no file, not even one the agent's code planted there", { timeout: 20_000 }, async () => {
+    const big = Array.from({ length: 115 }, (_, i) =>
       sibling(["passed", "passed", "passed"], { title: `${i}`, ancestorTitles: Array.from({ length: 20 }, () => "a".repeat(300)) }),
     );
     const { text, raw, out } = await run(big);

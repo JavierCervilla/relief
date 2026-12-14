@@ -266,7 +266,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
 - `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22), de solo lectura: lee PRs, check
-  runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Solo se lee
+  runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. De un run
+  solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
+  informe), y la descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
+  (`*.actions.githubusercontent.com` y `*.blob.core.windows.net`), sin el token. Solo se lee
   del entorno y nunca se imprime; una con espacios, saltos de línea u otros caracteres que letras, dígitos
   y `_` no arranca, y el error no la repite. Sin ella el desk arranca igual. Hoy `relevo-desk` solo la
   valida (ver [Qué no hay todavía](#qué-no-hay-todavía)).
@@ -521,7 +524,8 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   llega también a la escritura en el store: la espera por otra escritura se recorta a lo que queda de él, y
   si se agota antes de confirmar, deshace y responde `503`; nunca un `201` tarde ni un `503` de algo ya
   guardado. En el runner Docker una cancelación durante la copia del commit no empieza la instalación de
-  dependencias, la instalación en curso termina (y el reintento la reutiliza), la que llega durante el test
+  dependencias, la instalación en curso termina (y un reintento que llega mientras sigue en curso la espera
+  en vez de empezar otra, RELE-56), la que llega durante el test
   para su contenedor, y pasado el test ya no se lee el informe; el contenedor se borra siempre.
 - La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
   `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El

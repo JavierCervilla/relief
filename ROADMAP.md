@@ -119,6 +119,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `adversary` de nuestro `qa-adversario` se acuña en el despliegue; los informes `relevo-judge` y
       `relevo-repro` se aceptan solo de la app y del workflow esperados (hoy el desk lee cualquier run
       con ese nombre)
+- [x] **RELE-56 · Adaptadores de GitHub endurecidos antes de conectar el juez**: informe atado al último
+      intento del run, redirección del artefacto solo a los hosts de almacenamiento de GitHub, tope propio
+      de 32 MiB por página de check runs, un plazo para todo el listado, 10 páginas llenas caben, lectura
+      entre páginas comprobada, y el reintento reutiliza el `npm ci` en curso
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de

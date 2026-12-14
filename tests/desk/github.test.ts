@@ -9,8 +9,10 @@ import { deflateRawSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
-import { GithubApi, GithubError } from "../../src/desk/github/api.js";
-import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGES } from "../../src/desk/github/checks.js";
+import { GithubApi, GithubError, MAX_JSON_BYTES } from "../../src/desk/github/api.js";
+import {
+  GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGE_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGES,
+} from "../../src/desk/github/checks.js";
 import { GithubForge } from "../../src/desk/github/forge.js";
 import { readZipEntry } from "../../src/desk/github/zip.js";
 
@@ -188,17 +190,81 @@ describe("GithubChecks.conclusions", () => {
   it("follows the pages: a full page asks for the next, and a run on page 2 decides", async () => {
     const full = Array.from({ length: 100 }, (_, i) => ({ id: 10 + i, name: `other-${i}`, status: "completed", conclusion: "success" }));
     const fake = new FakeFetch()
-      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "failure" }, ...full.slice(1)]))
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, async () => checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "failure" }, ...full.slice(1)]))
       .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=2`, checkRuns([{ id: 500, name: "build", status: "completed", conclusion: "success" }]));
     expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
-    expect(fake.seen).toHaveLength(2);
+    // Two pages, then page 1 again to see that nothing moved between them.
+    expect(fake.seen.map((s) => new URL(s.url).searchParams.get("page"))).toEqual(["1", "2", "1"]);
   });
 
-  it(`a commit with more than ${MAX_CHECK_PAGES} full pages throws after asking exactly that many`, async () => {
+  it(`a commit with more than ${MAX_CHECK_PAGES} full pages throws once page ${MAX_CHECK_PAGES + 1} says so`, async () => {
     const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `other-${i}`, status: "completed", conclusion: "success" }));
     const fake = new FakeFetch().on(API, async () => checkRuns(full));
     await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow(`more than ${MAX_CHECK_PAGES} pages`);
-    expect(fake.seen).toHaveLength(MAX_CHECK_PAGES);
+    expect(fake.seen).toHaveLength(MAX_CHECK_PAGES + 1);
+  });
+
+  it(`exactly ${MAX_CHECK_PAGES} full pages are within the cap: an empty page ${MAX_CHECK_PAGES + 1} ends the listing`, async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: i === 7 ? "build" : `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=${MAX_CHECK_PAGES + 1}`, checkRuns([]))
+      .on(API, async () => checkRuns(full));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
+    const pages = fake.seen.map((s) => new URL(s.url).searchParams.get("page"));
+    expect(pages.slice(0, MAX_CHECK_PAGES + 1)).toEqual(Array.from({ length: MAX_CHECK_PAGES + 1 }, (_, i) => String(i + 1)));
+  });
+
+  it("one deadline for every page of the listing: pages that each fit the limit but not together throw", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: 10 + i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const slow = (body: () => Response) => (seen: Seen) => new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => resolve(body()), 60);
+      const abort = () => {
+        clearTimeout(timer);
+        reject(seen.signal?.reason as Error);
+      };
+      if (seen.signal?.aborted === true) abort();
+      seen.signal?.addEventListener("abort", abort);
+    });
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=3`, slow(() => checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }])))
+      .on(API, slow(() => checkRuns(full)));
+    await expect(ports(fake, 150).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow();
+  });
+
+  it("a listing of several pages reads page 1 again: if it moved, the whole listing is read again", async () => {
+    const full = (first: number) => Array.from({ length: 100 }, (_, i) => ({ id: first - i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    let firstPages = 0;
+    const fake = new FakeFetch()
+      // A re-run of `build` lands on page 1 after it was read: the old run leaves page 2.
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, async () => checkRuns(firstPages++ === 0 ? full(1000) : [{ id: 2000, name: "build", status: "in_progress", conclusion: null }, ...full(1000).slice(0, 99)]))
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=2`, async () => checkRuns(firstPages <= 1 ? [{ id: 5, name: "build", status: "completed", conclusion: "failure" }] : full(1000).slice(99)));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: null });
+    expect(fake.seen.map((s) => new URL(s.url).searchParams.get("page"))).toEqual(["1", "2", "1", "1", "2", "1"]);
+  });
+
+  it("a listing that keeps moving while it is read throws, never a reading of two instants", async () => {
+    let id = 1000;
+    const page = () => Array.from({ length: 100 }, (_, i) => ({ id: id - i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, async () => {
+        id += 1;
+        return checkRuns(page());
+      })
+      .on(API, async () => checkRuns([]));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow("check runs: the listing changed while it was read");
+  });
+
+  it("a page of check runs is read under its own budget, past the 8 MiB of other answers, and throws past it", async () => {
+    const text = "x".repeat(65_535);
+    const runs = Array.from({ length: 70 }, (_, i) => ({ id: i + 1, name: i === 0 ? "build" : `shard-${i}`, status: "completed", conclusion: "success", output: { summary: text, text } }));
+    const big = new FakeFetch().on(API, json({ check_runs: runs }));
+    expect(JSON.stringify({ check_runs: runs }).length).toBeGreaterThan(MAX_JSON_BYTES);
+    expect(await ports(big).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
+    // Finite (one byte past the budget), so a mutant without the budget fails here instead of exhausting memory.
+    const head = '{"check_runs":[],"pad":"';
+    const over = head + "x".repeat(MAX_CHECK_PAGE_BYTES + 1 - head.length - 2) + '"}';
+    const huge = new FakeFetch().on(API, new Response(over, { status: 200 }));
+    await expect(ports(huge).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow("check runs: the answer is too large");
   });
 
   it("a failed page after a good one throws: a partial listing is never read as «no run»", async () => {
@@ -247,18 +313,21 @@ describe("GithubChecks.conclusions", () => {
 });
 
 const REPORT = JSON.stringify({ schema: "relevo.judge-report/v1", head_sha: SHA, runs: [] });
-const STORAGE = "https://storage.example/zip?sig=1";
+const STORAGE = "https://productionresultssa0.blob.core.windows.net/actions-results/zip?sig=1";
+/** When the run's latest attempt started, and when its artifact was made (after it). */
+const STARTED = "2026-12-14T10:00:00Z";
+const CREATED = "2026-12-14T10:05:00Z";
 
 function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<string, unknown> = {}): FakeFetch {
   return fake
     .on(`${API}/actions/runs?head_sha=${SHA}`, json({ workflow_runs: [
-      { id: 10, name: "relevo-judge", head_sha: SHA },
-      { id: 12, name: "relevo-judge", head_sha: SHA },
-      { id: 13, name: "ci", head_sha: SHA },
-      { id: 14, name: "relevo-repro", head_sha: SHA },
+      { id: 10, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED },
+      { id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED },
+      { id: 13, name: "ci", head_sha: SHA, run_started_at: STARTED },
+      { id: 14, name: "relevo-repro", head_sha: SHA, run_started_at: STARTED },
     ] }))
-    .on(`${API}/actions/runs/12/artifacts?name=relevo-judge-report`, json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, ...artifact }] }))
-    .on(`${API}/actions/runs/14/artifacts?name=relevo-repro-report`, json({ artifacts: [{ id: 78, name: "relevo-repro-report", size_in_bytes: 200, expired: false }] }))
+    .on(`${API}/actions/runs/12/artifacts?name=relevo-judge-report`, json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: CREATED, ...artifact }] }))
+    .on(`${API}/actions/runs/14/artifacts?name=relevo-repro-report`, json({ artifacts: [{ id: 78, name: "relevo-repro-report", size_in_bytes: 200, expired: false, created_at: CREATED }] }))
     .on(`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location: STORAGE } }))
     .on(`${API}/actions/artifacts/78/zip`, new Response(zipOf("report.json", "repro"), { status: 200 }))
     .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
@@ -283,6 +352,20 @@ describe("GithubChecks reports", () => {
     expect(await ports(none).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
     expect(await ports(reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { expired: true })).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
     expect(await ports(reportRoutes(new FakeFetch(), new Response(null, { status: 410 }))).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+  });
+
+  it("an artifact made before the run's latest attempt started (a rerun's previous attempt) is not its report: null", async () => {
+    for (const created_at of ["2026-12-14T09:59:00Z", STARTED, null, "not a date"]) {
+      const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { created_at });
+      expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+      expect(fake.seen.some((s) => s.url.includes("/zip"))).toBe(false);
+    }
+  });
+
+  it("a run that does not say when its latest attempt started has no report it can be bound to: null", async () => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift([`${API}/actions/runs?head_sha=${SHA}`, json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA }] })]);
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
   });
 
   it("an artifact over the cap is never downloaded: null", async () => {
@@ -326,24 +409,69 @@ describe("GithubChecks reports", () => {
     const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
     const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
     fake.routes.unshift(
-      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, json({ workflow_runs: others })],
-      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA }] })],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, async () => json({ workflow_runs: others })],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED }] })],
     );
     expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
-    expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(2);
+    // Two pages, then page 1 again: it did not move, so nothing was torn between them.
+    expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(3);
+  });
+
+  it("a rerun that moves the run's start while the pages are read is seen: the old attempt's report is refused", async () => {
+    // Same run id, new start: comparing ids alone would keep the old start and admit the old artifact.
+    const others = Array.from({ length: 99 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    let reads = 0;
+    const page1 = (): Response => {
+      reads += 1;
+      const started = reads === 1 ? STARTED : "2026-12-14T11:00:00Z";
+      return json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: started }, ...others] });
+    };
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, async () => page1()],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, async () => json({ workflow_runs: [{ id: 999, name: "ci", head_sha: SHA }] })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    // Read, re-read (moved), read again, re-read (still): four reads of page 1.
+    expect(reads).toBe(4);
   });
 
   it(`a commit with more than ${MAX_RUN_PAGES} full pages of workflow runs throws, never «no report»`, async () => {
     const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
     const fake = new FakeFetch().on(`${API}/actions/runs?`, async () => json({ workflow_runs: others }));
     await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(`more than ${MAX_RUN_PAGES} pages`);
-    expect(fake.seen).toHaveLength(MAX_RUN_PAGES);
+    expect(fake.seen).toHaveLength(MAX_RUN_PAGES + 1);
   });
 
   it("a redirect that is not https throws", async () => {
     const fake = reportRoutes(new FakeFetch(), Buffer.alloc(0));
     fake.routes.unshift([`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location: "http://storage.example/zip" } })]);
     await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow("not https");
+  });
+
+  it.each([
+    "https://storage.example/zip",
+    "https://blob.core.windows.net.attacker.example/zip",
+    "https://xblob.core.windows.net/zip",
+    "https://x.blob.core.windows.net:8443/zip",
+    "https://user@x.blob.core.windows.net/zip",
+    "https://169.254.169.254/latest",
+    "https://",
+  ])("a redirect to %s, not GitHub's artifact storage, throws and is never followed", async (location) => {
+    const fake = reportRoutes(new FakeFetch(), Buffer.alloc(0));
+    fake.routes.unshift([`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location } })]);
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow("github: artifact: a redirect to a host that is not GitHub's artifact storage");
+    expect(fake.seen.some((s) => !s.url.startsWith("https://api.github.com"))).toBe(false);
+  });
+
+  it("a redirect to the documented artifact hosts is followed, without the token", async () => {
+    for (const host of ["pipelines.actions.githubusercontent.com", "results-receiver.actions.githubusercontent.com", "productionresultssa7.blob.core.windows.net"]) {
+      const location = `https://${host}/a?sig=1`;
+      const fake = reportRoutes(new FakeFetch(), Buffer.alloc(0)).on(location, new Response(zipOf("report.json", REPORT)));
+      fake.routes.unshift([`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location } })]);
+      expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+      expect(fake.seen.find((s) => s.url === location)?.headers.authorization).toBeUndefined();
+    }
   });
 
   it.each([401, 403, 404, 429])("%i on the runs or the artifacts throws (actions: read missing is not «no report»)", async (status) => {
