@@ -104,7 +104,8 @@ describe("J1 lease_invalid", () => {
     const elsewhere = "https://github.com/someone/fork/pull/7";
     forge.open(elsewhere, BRANCH, built.heads.good);
     expect(verdictOf(await judge(caseFor(built.heads.good, { pr_url: elsewhere }), deps))).toBe("REJECTED lease_invalid");
-    forge.open(PR_URL, BRANCH, built.heads.good, "someone/fork");
+    // Its head branch in the unit's repo, so only the repo it targets is wrong.
+    forge.open(PR_URL, BRANCH, built.heads.good, "someone/fork", "javiercervilla/relief");
     expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
   });
 
