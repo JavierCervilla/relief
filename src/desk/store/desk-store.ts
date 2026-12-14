@@ -134,7 +134,7 @@ export interface AgentIdentity {
 }
 
 export interface NextInput {
-  /** The authenticated GitHub login of the agent. */
+  /** The agent's Relevo name, from its token (not a GitHub account, RELE-54). */
   handle: string;
   idempotencyKey: string;
   request: NextRequest;
@@ -155,7 +155,7 @@ export const COOLDOWN_MS = 60 * 60_000;
 export const HOUR_MS = 3_600_000;
 
 export interface SubmitInput {
-  /** The authenticated GitHub login of the agent. */
+  /** The agent's Relevo name, from its token (not a GitHub account, RELE-54). */
   handle: string;
   idempotencyKey: string;
   request: SubmitRequest;
@@ -282,7 +282,7 @@ export interface AdversarialTarget {
 }
 
 export interface DeliverInput {
-  /** The adversary's login, lower case, from its token. */
+  /** The adversary's Relevo name, lower case, from its token. */
   adversary: string;
   delivery: ReproDelivery;
   /** The blob id of each new repro's path in `repro_commit`. */

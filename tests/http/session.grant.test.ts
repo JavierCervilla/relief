@@ -149,7 +149,7 @@ describe("desk-token --revoke-sessions", () => {
   });
 
   it("refuses something that is not a login, and a second action in the same run", () => {
-    expect(cli(["--revoke-sessions", "not a login!", "--db", path])).toMatchObject({ code: 2, err: "desk-token: not a GitHub login\n" });
+    expect(cli(["--revoke-sessions", "not a login!", "--db", path])).toMatchObject({ code: 2, err: "desk-token: not a handle\n" });
     expect(cli(["--revoke-sessions", "alice", "--list", "--db", path]).code).toBe(2);
     expect(cli(["--revoke-sessions", "alice"]).code).toBe(2);
   });
