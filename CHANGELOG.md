@@ -5,6 +5,31 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-58: el juez endurecido antes de conectarlo (2026-12-14)
+
+- **Una página de runs de workflow tiene su propio tope de 32 MiB** (no los 8 MiB de las demás respuestas):
+  cada run trae el mensaje entero del commit y GitHub no deja filtrar campos. Un commit con 100 runs y un
+  mensaje de unos 75 KB (un squash largo) ya no deja la página sin leer; cabe uno de unos 300 KB.
+- **El run elegido se vuelve a leer** (`GET /actions/runs/{id}`) con su artefacto ya descargado: si su
+  intento (`run_attempt`) o su hora de inicio han cambiado desde el listado, el informe queda sin decidir
+  (`null`, se vuelve a leer más tarde). Así se ve también un rerun que cae en la página 2 o siguientes. El
+  informe sigue atado al último intento.
+- **Un reintento con el runner ocupado espera en vez de rechazarse**: `HttpRunner` toma el `503 busy` de
+  `relevo-runner` como «espera y vuelve a pedir» (cada segundo), hasta que el sitio quede libre o hasta que
+  se acabe el plazo de quien llama. Una propuesta que llega mientras una ejecución cancelada sigue
+  instalando dependencias ya no recibe `409 proposal_refused` con `runner_error`: espera, y si su plazo de
+  25 s se acaba recibe otra vez `503` con `Retry-After: 60` y no guarda nada. El servicio sigue con una
+  ejecución a la vez, y cualquier otro `503` sigue siendo una ejecución perdida.
+- **Cambia**: el plazo de respaldo de una llamada de `HttpRunner` pasa de 30 min a 290 s. El de 30 min no
+  existía: el `fetch` de Node deja de esperar las cabeceras a los 300 s y cortaba antes con un error que no
+  lo decía.
+- **Las plantillas de comandos se rellenan en una sola pasada**: una ruta ya no puede completar un
+  `<test_id>` que la plantilla no escribió (`<<path>>` con la ruta `test_id`) y pasar el tope de cada
+  argumento de `relevo-runner`. El script del job `relevo-judge` hace lo mismo.
+- **`RELEVO_RUNNER_URL` admite `_` dentro de un nombre de una sola etiqueta** con http (`relevo_runner`,
+  o `relief_relevo-runner` de un stack de Swarm). Un nombre con puntos, una IP o una etiqueta que empieza o
+  acaba en `_` siguen necesitando https.
+
 ### Añadido — RELE-57: el runner en su propio servicio, y el desk construye el juez y la entrada (2026-12-14)
 
 - **`relevo-runner`**, un binario nuevo (`src/runner-service/`, `npm run start:runner`): el único proceso con
