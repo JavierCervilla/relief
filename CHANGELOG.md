@@ -15,7 +15,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   Los informes salen del artefacto `relevo-judge-report` o `relevo-repro-report` del último run
   `relevo-judge` o `relevo-repro` del commit (permiso `actions: read`): el zip se descarga con tope de
   tamaño, la redirección al almacenamiento va sin el token y solo por https, y de él solo se lee
-  `report.json`, como texto no fiable. Uno caducado o demasiado grande es «sin informe».
+  `report.json`, como texto no fiable. Uno caducado o demasiado grande es «sin informe», igual que un zip
+  cifrado o zip64 (su tamaño 0xffffffff se sale del archivo y lo para la comprobación de límites).
+  Las conclusiones de los checks salen de un solo listado de los check runs del commit (páginas de 100,
+  hasta 10, cada una con su tiempo límite y su tope de tamaño), no de una petición por nombre: con los 62
+  `required_checks` del repo, una petición por nombre se comía el plazo de la entrada de propuestas y la
+  cuota horaria de GitHub en el sondeo de J5. Un commit con más de 10 páginas lanza un error.
 - **`RELEVO_GITHUB_TOKEN`**: la credencial de GitHub del desk, solo del entorno. Se valida al arrancar
   (una mal formada no arranca y el error no la repite); sin ella el desk arranca igual. `relevo-desk`
   todavía no construye el juez con ella: le faltan el clon y `desk.config.json`.

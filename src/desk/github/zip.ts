@@ -1,8 +1,9 @@
 /**
  * One file out of a GitHub Actions artifact (a zip), read as untrusted bytes: the central directory
  * is found from the end, every offset and size is checked against the buffer, only `stored` and
- * `deflate` are read, and the file is inflated under a cap. Anything else (zip64, encryption, a
- * size it lies about, bytes that are not UTF-8) is null: no report, never a throw.
+ * `deflate` are read, and the file is inflated under a cap. Anything else (encryption, a size it
+ * lies about, bytes that are not UTF-8) is null: no report, never a throw. Zip64 is not followed: its
+ * 0xffffffff size marker runs past any buffer this reader takes, so the bounds check makes it null.
  */
 
 import { inflateRawSync } from "node:zlib";
@@ -68,8 +69,8 @@ export function readZipEntry(zip: Uint8Array, name: string, max: number): string
   const buf = Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength);
   if (buf.length < 22) return null;
   const entry = findEntry(buf, name);
-  // Bit 0: encrypted. 0xffffffff: a zip64 size, which this reader does not follow.
-  if (entry === null || (entry.flags & 1) !== 0 || entry.size > max || entry.compressed === 0xffffffff) return null;
+  // Bit 0: encrypted.
+  if (entry === null || (entry.flags & 1) !== 0 || entry.size > max) return null;
   const { local } = entry;
   if (local + 30 > buf.length || buf.readUInt32LE(local) !== LOCAL) return null;
   const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);

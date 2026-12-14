@@ -10,7 +10,7 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { GithubApi, GithubError } from "../../src/desk/github/api.js";
-import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_REPORT_BYTES } from "../../src/desk/github/checks.js";
+import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES } from "../../src/desk/github/checks.js";
 import { GithubForge } from "../../src/desk/github/forge.js";
 import { readZipEntry } from "../../src/desk/github/zip.js";
 
@@ -165,15 +165,54 @@ const checkRuns = (runs: Array<{ id: number; name: string; status: string; concl
 
 describe("GithubChecks.conclusions", () => {
   it("the latest run of each name; a run not completed is null, a name with no run null", async () => {
-    const fake = new FakeFetch()
-      .on(`${API}/commits/${SHA}/check-runs?check_name=build`, checkRuns([
-        { id: 1, name: "build", status: "completed", conclusion: "failure" },
-        { id: 3, name: "build", status: "completed", conclusion: "success" },
-        { id: 2, name: "build", status: "completed", conclusion: "failure" },
-      ]))
-      .on(`${API}/commits/${SHA}/check-runs?check_name=e2e`, checkRuns([{ id: 4, name: "e2e", status: "in_progress", conclusion: null }]))
-      .on(`${API}/commits/${SHA}/check-runs?check_name=lint`, checkRuns([{ id: 5, name: "lint-other", status: "completed", conclusion: "success" }]));
+    const fake = new FakeFetch().on(`${API}/commits/${SHA}/check-runs?`, checkRuns([
+      { id: 1, name: "build", status: "completed", conclusion: "failure" },
+      { id: 3, name: "build", status: "completed", conclusion: "success" },
+      { id: 4, name: "e2e", status: "in_progress", conclusion: null },
+      { id: 2, name: "build", status: "completed", conclusion: "failure" },
+      { id: 5, name: "lint-other", status: "completed", conclusion: "success" },
+    ]));
     expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build", "e2e", "lint"])).toEqual({ build: "success", e2e: null, lint: null });
+  });
+
+  it("one listing of the commit's latest runs answers every name: one request, not one per name", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]));
+    const names = Array.from({ length: 62 }, (_, i) => `check-${i}`);
+    await ports(fake).checks.conclusions("javiercervilla/relief", SHA, names);
+    expect(fake.seen).toHaveLength(1);
+    const url = new URL(fake.seen[0]?.url ?? "");
+    expect(url.pathname).toBe(`/repos/javiercervilla/relief/commits/${SHA}/check-runs`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ filter: "latest", per_page: "100", page: "1" });
+  });
+
+  it("follows the pages: a full page asks for the next, and a run on page 2 decides", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: 10 + i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "failure" }, ...full.slice(1)]))
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=2`, checkRuns([{ id: 500, name: "build", status: "completed", conclusion: "success" }]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
+    expect(fake.seen).toHaveLength(2);
+  });
+
+  it(`a commit with more than ${MAX_CHECK_PAGES} full pages throws after asking exactly that many`, async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch().on(API, async () => checkRuns(full));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow(`more than ${MAX_CHECK_PAGES} pages`);
+    expect(fake.seen).toHaveLength(MAX_CHECK_PAGES);
+  });
+
+  it("a failed page after a good one throws: a partial listing is never read as «no run»", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, checkRuns(full))
+      .on(API, json({}, 502));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow("HTTP 502");
+  });
+
+  it("no names, no request", async () => {
+    const fake = new FakeFetch();
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, [])).toEqual({});
+    expect(fake.seen).toEqual([]);
   });
 
   it("a run not completed is null, whatever conclusion it carries", async () => {
@@ -291,6 +330,15 @@ describe("readZipEntry", () => {
     expect(readZipEntry(zipOf("report.json", Buffer.from([0x7b, 0xff, 0x7d])), "report.json", 100)).toBeNull();
     const bad = zipOf("report.json", "ab");
     expect(readZipEntry(bad.subarray(0, bad.length - 1), "report.json", 100)).toBeNull();
+  });
+
+  it("an entry flagged encrypted (general-purpose bit 0) is null, its bytes never inflated", () => {
+    const zip = zipOf("report.json", "hello");
+    const central = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    zip.writeUInt16LE(1, central + 8);
+    expect(readZipEntry(zip, "report.json", 100)).toBeNull();
+    zip.writeUInt16LE(0, central + 8);
+    expect(readZipEntry(zip, "report.json", 100)).toBe("hello");
   });
 
   it("the report cap admits any report the parser could accept", () => {

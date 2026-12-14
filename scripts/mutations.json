@@ -6086,8 +6086,8 @@
     "id": "GH9",
     "what": "RELE-22 GitHub — a check run that has not completed counts with its conclusion",
     "file": "src/desk/github/checks.ts",
-    "from": "return run?.status === \"completed\" ? run.conclusion : null;",
-    "to": "return run?.conclusion ?? null;"
+    "from": "out[name] = run?.status === \"completed\" ? run.conclusion : null;",
+    "to": "out[name] = run?.conclusion ?? null;"
   },
   {
     "id": "GH10",
@@ -6121,8 +6121,8 @@
     "id": "GH14",
     "what": "RELE-22 zip — a file whose declared size is over the cap is inflated",
     "file": "src/desk/github/zip.ts",
-    "from": "|| entry.size > max ||",
-    "to": "||"
+    "from": " || entry.size > max)",
+    "to": ")"
   },
   {
     "id": "GH15",
@@ -6130,6 +6130,55 @@
     "file": "src/desk/github/zip.ts",
     "from": "if (out?.length !== entry.size) return null;",
     "to": "if (out === null) return null;"
+  },
+  {
+    "id": "GH23",
+    "what": "RELE-22 zip — an entry flagged encrypted (bit 0) is inflated",
+    "file": "src/desk/github/zip.ts",
+    "from": "(entry.flags & 1) !== 0 || ",
+    "to": ""
+  },
+  {
+    "id": "GH24",
+    "what": "RELE-22 zip — a compressed size past the buffer (zip64's 0xffffffff included) is read",
+    "file": "src/desk/github/zip.ts",
+    "from": "  if (start + entry.compressed > buf.length) return null;\n",
+    "to": ""
+  },
+  {
+    "id": "GH25",
+    "what": "RELE-22 GitHub — the check-runs listing asks page 1 every time",
+    "file": "src/desk/github/checks.ts",
+    "from": ", page: String(page) }",
+    "to": " }"
+  },
+  {
+    "id": "GH26",
+    "what": "RELE-22 GitHub — a short page of check runs does not end the listing",
+    "file": "src/desk/github/checks.ts",
+    "from": "if (check_runs.length < CHECK_PAGE) return runs;",
+    "to": "if (check_runs.length < 0) return runs;"
+  },
+  {
+    "id": "GH27",
+    "what": "RELE-22 GitHub — the check-runs listing reads one page past its cap",
+    "file": "src/desk/github/checks.ts",
+    "from": "page <= MAX_CHECK_PAGES;",
+    "to": "page <= MAX_CHECK_PAGES + 1;"
+  },
+  {
+    "id": "GH28",
+    "what": "RELE-22 GitHub — the check-runs listing is not limited to each suite's latest runs",
+    "file": "src/desk/github/checks.ts",
+    "from": "filter: \"latest\", ",
+    "to": ""
+  },
+  {
+    "id": "GH29",
+    "what": "RELE-22 A5 — one check-runs request per name, not one listing for all",
+    "file": "src/desk/github/checks.ts",
+    "from": "    const runs = await this.#checkRuns(repoPath(repo), sha);\n    for (const name of names) {\n",
+    "to": "    for (const name of names) {\n      const runs = await this.#checkRuns(repoPath(repo), sha);\n"
   },
   {
     "id": "GH16",

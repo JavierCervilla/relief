@@ -1,7 +1,9 @@
 /**
  * `ChecksPort` over GitHub's REST API (RELE-22). Conclusions come from the check runs of a commit
  * (or of a branch's latest commit), the latest run of each name; a run that has not completed is
- * null. The reports come from the artifact of the latest workflow run on the commit
+ * null. All the names come from one listing of the commit's check runs, paged up to a cap: one
+ * request per name spent intake's budget and GitHub's hourly quota on a long `required_checks`.
+ * The reports come from the artifact of the latest workflow run on the commit
  * (`relevo-judge-report` of `relevo-judge`, `relevo-repro-report` of `relevo-repro`, permission
  * `actions: read`): its zip is downloaded under a cap and only its `report.json` is read, as text the
  * desk parses as untrusted. No run, no artifact, an expired or oversized one is null; any call that
@@ -22,12 +24,18 @@ export const MAX_ARTIFACT_BYTES = MAX_REPORT_BYTES + 64 * 1024;
 
 const REPORT_FILE = "report.json";
 
+/** GitHub's largest page of check runs. */
+const CHECK_PAGE = 100;
+/** The most pages of check runs one commit is read through; a commit with more throws. */
+export const MAX_CHECK_PAGES = 10;
+
 /** A commit SHA or a branch name without `/` (the desk asks for `main`): nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
 
 const CheckRunsSchema = z.object({
   check_runs: z.array(z.object({ id: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable() })),
 });
+type CheckRun = z.infer<typeof CheckRunsSchema>["check_runs"][number];
 const RunsSchema = z.object({
   workflow_runs: z.array(z.object({ id: z.number(), name: z.string().nullable(), head_sha: z.string() })),
 });
@@ -50,16 +58,26 @@ export class GithubChecks implements ChecksPort {
   async conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
     if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
     const out: Record<string, string | null> = {};
-    for (const name of names) out[name] = await this.#latest(repoPath(repo), sha, name);
+    if (names.length === 0) return out;
+    const runs = await this.#checkRuns(repoPath(repo), sha);
+    for (const name of names) {
+      const run = newest(runs.filter((r) => r.name === name));
+      out[name] = run?.status === "completed" ? run.conclusion : null;
+    }
     return out;
   }
 
-  async #latest(repo: string, ref: string, name: string): Promise<string | null> {
-    const query = new URLSearchParams({ check_name: name, filter: "latest", per_page: "100" });
-    const res = await this.api.get(`${repo}/commits/${ref}/check-runs?${query.toString()}`);
-    const { check_runs } = shaped(CheckRunsSchema, await this.api.json(res, "check runs"), "check runs");
-    const run = newest(check_runs.filter((r) => r.name === name));
-    return run?.status === "completed" ? run.conclusion : null;
+  /** Every check run of `ref`, page by page; each page is its own call, under its own limits. */
+  async #checkRuns(repo: string, ref: string): Promise<CheckRun[]> {
+    const runs: CheckRun[] = [];
+    for (let page = 1; page <= MAX_CHECK_PAGES; page++) {
+      const query = new URLSearchParams({ filter: "latest", per_page: String(CHECK_PAGE), page: String(page) });
+      const res = await this.api.get(`${repo}/commits/${ref}/check-runs?${query.toString()}`);
+      const { check_runs } = shaped(CheckRunsSchema, await this.api.json(res, "check runs"), "check runs");
+      runs.push(...check_runs);
+      if (check_runs.length < CHECK_PAGE) return runs;
+    }
+    throw new GithubError(`github: check runs: more than ${MAX_CHECK_PAGES} pages`);
   }
 
   judgeReport(repo: string, sha: string): Promise<string | null> {
