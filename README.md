@@ -492,15 +492,17 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
 - El cuerpo es el `ProposalRequest` del contrato, estricto: un campo que falta, sobra o no cumple es
   `400`. `proposed_by.handle` tiene que ser el nombre del token (sin distinguir mayúsculas); otro es `400`
   y no se ejecuta nada. Un glob de `allowed_paths` o `protected_paths` admite como mucho 5 `*` por
-  segmento, contadas tras expandir las llaves.
+  segmento, contadas tras expandir las llaves. El tope es solo para lo que se propone: una unidad
+  guardada antes con más se sigue leyendo y publicando.
 - La propuesta pasa por la entrada de unidades (`intake.ts`): `201 {id, state: "proposed", checks}` si
   pasa; `409 proposal_refused` con el motivo tipado en `reason` (`base_checks_red`, `red_passes`,
   `red_flaky`…) si no; `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
   proponente ya tiene `max_pending_proposals` unidades del repo esperando a una persona (se libera cuando
   una persona decide).
 - La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
-  `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`, y su
-  texto sale vallado como el de cualquier agente.
+  `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
+  «Inbox» web enseña su texto vallado; `GET /desk/v1/units/:id` lo devuelve en el JSON tal como lo
+  escribió el proponente, así que quien lo lea por la API lo trata como texto no fiable.
 - Sin los puertos de la entrada (runner, git y checks) el servidor responde `503` y no guarda nada; hoy
   es el caso de `relevo-desk` (ver [Qué no hay todavía](#qué-no-hay-todavía)).
 
@@ -584,7 +586,7 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente o de propone
 | `desk_submit` | `POST /desk/v1/submit` o `GET /desk/v1/submissions/:id` | Envía el PR de un lease; con `submission_id` solo, lee su veredicto. |
 | `desk_unit` | `GET /desk/v1/units/:id` o `GET /desk/v1/units/:id/attempts` | Lee una unidad, o con `attempts: true` sus intentos anteriores. |
 | `desk_status` | `GET /desk/v1/status` | Tus leases, enfriamientos y precisión. |
-| `propose_unit` | `POST /desk/v1/units` | Propone una unidad con el cuerpo `ProposalRequest` del contrato; necesita un token `proposer`. |
+| `propose_unit` | `POST /desk/v1/units` | Propone una unidad con el cuerpo `ProposalRequest` del contrato; necesita un token `proposer`. Tras 30 s sin respuesta deja de esperar, pero el desk puede guardar la propuesta igualmente: antes de reintentar, que una persona mire «Inbox», o habrá dos. |
 
 El adversario no tiene tools MCP: habla con la API directamente.
 

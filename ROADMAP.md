@@ -96,8 +96,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       queda `proposed` hasta que una persona la publica; `409 proposal_refused` con el motivo tipado, la
       cola (I11) por proponente, y la tool MCP `propose_unit`
 - [ ] Seguimiento de RELE-52: `relevo-desk` no conecta todavía el runner ni los checks a la ruta (sin
-      `ChecksPort` real, responde `503`; va con RELE-22); comprobar que cada unidad de `deps` existe
-      (RELE-27 H4)
+      `ChecksPort` real, responde `503`; va con RELE-22, que también debe acotar el tiempo de la entrada
+      o dar un recibo duradero, porque `propose_unit` deja de esperar a los 30 s y un reintento puede
+      crear una segunda propuesta); comprobar que cada unidad de `deps` existe (RELE-27 H4)
 - [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
       solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el

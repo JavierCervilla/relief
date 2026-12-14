@@ -25,8 +25,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 - **La cola de propuestas (I11) cuenta por proponente**: `max_pending_proposals` son las unidades de un
   repo que un mismo proponente tiene esperando a una persona, no las del repo entero.
-- **Un glob admite como mucho 5 `*` por segmento**, contadas tras expandir las llaves: así ningún
-  `allowed_paths` o `protected_paths` puede volver lento a quien lo lea.
+- **Un glob propuesto admite como mucho 5 `*` por segmento**, contadas tras expandir las llaves: así
+  ningún `allowed_paths` o `protected_paths` nuevo puede volver lento a quien lo lea. Las unidades ya
+  guardadas conservan su regla: una con más `*` sigue leyéndose y publicándose.
+- **El nombre de un check de `required_checks` es una sola línea** (sin saltos, tabuladores ni caracteres
+  ocultos): viaja en la `acceptance` de la unidad y en las respuestas de la entrada, y uno de varias
+  líneas convertía el `409 proposal_refused` en un `500`.
 
 ### Añadido — RELE-31: el runner del desk (2026-12-11)
 
