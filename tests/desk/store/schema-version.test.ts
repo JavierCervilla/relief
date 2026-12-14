@@ -277,6 +277,30 @@ describe("store schema version", () => {
     expectDecisionsAppendOnly(path);
   });
 
+  it("a version-8 file (before the proposer scope) is brought up to version 9: its tokens stay, proposers mint", () => {
+    const path = join(dir, "v8.db");
+    const at = new Date("2026-12-14T10:00:00.000Z");
+    const tokens = new SqliteTokenStore({ path, clock: () => at });
+    const agent = tokens.mint("agent", "alice");
+    const adversary = tokens.mint("adversary", "eve");
+    tokens.close();
+    // Version 8: tokens with the four-scope CHECK.
+    const raw = new DatabaseSync(path);
+    raw.exec(`CREATE TABLE tokens_v8 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary')),
+        handle TEXT CHECK ((scope IN ('agent', 'adversary')) = (handle IS NOT NULL)),
+        created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v8 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v8 RENAME TO tokens;
+      PRAGMA user_version = 8`);
+    raw.close();
+    const after = new SqliteTokenStore({ path, clock: () => at });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    expect(after.authenticate(adversary)).toEqual({ scope: "adversary", handle: "eve" });
+    expect(after.authenticate(after.mint("proposer", "arch-bot"))).toEqual({ scope: "proposer", handle: "arch-bot" });
+    after.close();
+  });
+
   it("a store from a newer desk is refused", () => {
     const path = join(dir, "new.db");
     open(path).close();

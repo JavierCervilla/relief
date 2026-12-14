@@ -97,9 +97,9 @@ export function caller(headers: DistinctHeaders, tokens: TokenAuthority, grant: 
 }
 
 /**
- * The record of the presented bearer token, or null. An agent (or an adversary) is counted under its
- * handle, whatever token it presents (see rate-limit.ts); another scope under its token's hash, never
- * the token.
+ * The record of the presented bearer token, or null. An agent, an adversary or a proposer
+ * (`proposer:<handle>`, RELE-52) is counted under its handle, whatever token it presents (see
+ * rate-limit.ts); another scope under its token's hash, never the token.
  */
 function bearerCaller(headers: DistinctHeaders, tokens: TokenAuthority): Caller | null {
   const token = bearerToken(headers);
