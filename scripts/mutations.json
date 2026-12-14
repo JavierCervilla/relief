@@ -6025,5 +6025,180 @@
     "file": "src/http/routes.ts",
     "from": "const JOIN_SCOPES = [...ANY_SCOPE, \"proposer\"] as const;",
     "to": "const JOIN_SCOPES = ANY_SCOPE;"
+  },
+  {
+    "id": "GH1",
+    "what": "RELE-22 GitHub — a call has no time limit of its own: nothing aborts a request that never answers",
+    "file": "src/desk/github/api.ts",
+    "from": "signal: AbortSignal.timeout(this.#timeoutMs) });",
+    "to": "});"
+  },
+  {
+    "id": "GH2",
+    "what": "RELE-22 GitHub — a 403 out of quota is not told as rate limited",
+    "file": "src/desk/github/api.ts",
+    "from": "(res.headers.get(\"x-ratelimit-remaining\") === \"0\" || res.headers.has(\"retry-after\"))",
+    "to": "false"
+  },
+  {
+    "id": "GH3",
+    "what": "RELE-22 GitHub — a body is read whole whatever its size",
+    "file": "src/desk/github/api.ts",
+    "from": "    if (size > max) {",
+    "to": "    if (size < 0) {"
+  },
+  {
+    "id": "GH4",
+    "what": "RELE-22 GitHub — the artifact's redirect to storage carries the token",
+    "file": "src/desk/github/api.ts",
+    "from": "res = await this.get(location, false);",
+    "to": "res = await this.get(location);"
+  },
+  {
+    "id": "GH5",
+    "what": "RELE-22 GitHub — a redirect to plain http is followed",
+    "file": "src/desk/github/api.ts",
+    "from": "      if (!location.startsWith(\"https://\")) throw new GithubError(`github: ${what}: a redirect that is not https`);\n",
+    "to": ""
+  },
+  {
+    "id": "GH6",
+    "what": "RELE-22 GitHub — an expired artifact (410) throws instead of no report",
+    "file": "src/desk/github/api.ts",
+    "from": "    if (res.status === 410) {",
+    "to": "    if (res.status === 0) {"
+  },
+  {
+    "id": "GH7",
+    "what": "RELE-22 GitHub — a 404 on the pull request is null without asking whether the repo is visible",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (res.status === 404) return this.#missing(res, repo);",
+    "to": "if (res.status === 404) return null;"
+  },
+  {
+    "id": "GH8",
+    "what": "RELE-22 GitHub — the head repo is read as the base repo: a fork's PR looks like the unit's",
+    "file": "src/desk/github/forge.ts",
+    "from": "headRepo: head.repo?.full_name ?? \"\"",
+    "to": "headRepo: base.repo.full_name"
+  },
+  {
+    "id": "GH9",
+    "what": "RELE-22 GitHub — a check run that has not completed counts with its conclusion",
+    "file": "src/desk/github/checks.ts",
+    "from": "return run?.status === \"completed\" ? run.conclusion : null;",
+    "to": "return run?.conclusion ?? null;"
+  },
+  {
+    "id": "GH10",
+    "what": "RELE-22 GitHub — the oldest check run of a name decides, not the latest",
+    "file": "src/desk/github/checks.ts",
+    "from": "(a === undefined || b.id > a.id ? b : a)",
+    "to": "(a === undefined || b.id < a.id ? b : a)"
+  },
+  {
+    "id": "GH11",
+    "what": "RELE-22 GitHub — an artifact over the cap is downloaded",
+    "file": "src/desk/github/checks.ts",
+    "from": "if (found === undefined || found.size_in_bytes > MAX_ARTIFACT_BYTES) return null;",
+    "to": "if (found === undefined) return null;"
+  },
+  {
+    "id": "GH12",
+    "what": "RELE-22 GitHub — any workflow run on the commit is read as the judge's",
+    "file": "src/desk/github/checks.ts",
+    "from": "filter((r) => r.name === workflow && r.head_sha === sha)",
+    "to": "filter((r) => r.head_sha === sha)"
+  },
+  {
+    "id": "GH13",
+    "what": "RELE-22 GitHub — a ref with path characters goes into the URL",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (!REF.test(sha)) throw new GithubError(\"github: check runs: not a commit or a branch name\");\n",
+    "to": ""
+  },
+  {
+    "id": "GH14",
+    "what": "RELE-22 zip — a file whose declared size is over the cap is inflated",
+    "file": "src/desk/github/zip.ts",
+    "from": "|| entry.size > max ||",
+    "to": "||"
+  },
+  {
+    "id": "GH15",
+    "what": "RELE-22 zip — a file whose bytes differ from its declared size is read",
+    "file": "src/desk/github/zip.ts",
+    "from": "if (out?.length !== entry.size) return null;",
+    "to": "if (out === null) return null;"
+  },
+  {
+    "id": "GH16",
+    "what": "RELE-22 config — a RELEVO_GITHUB_TOKEN of any shape is taken",
+    "file": "src/http/config.ts",
+    "from": "if (token !== undefined && !GITHUB_TOKEN.test(token))",
+    "to": "if (token === \"\")"
+  },
+  {
+    "id": "IB1",
+    "what": "RELE-22 intake budget — the cheap checks are awaited past the budget",
+    "file": "src/desk/intake.ts",
+    "from": "await within(cheapProblem(proposal, deps), signal);",
+    "to": "await cheapProblem(proposal, deps);"
+  },
+  {
+    "id": "IB2",
+    "what": "RELE-22 intake budget — each run is awaited past the budget: a late run stores its proposal",
+    "file": "src/desk/intake-red.ts",
+    "from": "results.push(await within(runner.run(request), signal));",
+    "to": "results.push(await runner.run(request));"
+  },
+  {
+    "id": "IB3",
+    "what": "RELE-22 intake budget — the run does not get the budget's signal",
+    "file": "src/desk/intake-red.ts",
+    "from": "command: cmd, argv, signal };",
+    "to": "command: cmd, argv };"
+  },
+  {
+    "id": "IB4",
+    "what": "RELE-22 intake budget — the handler gives intake no budget",
+    "file": "src/http/propose-handler.ts",
+    "from": "{ ...ctx.intake, store: ctx.store }, budget);",
+    "to": "{ ...ctx.intake, store: ctx.store });"
+  },
+  {
+    "id": "IB5",
+    "what": "RELE-22 intake budget — the 503 has no Retry-After",
+    "file": "src/http/propose-handler.ts",
+    "from": "return failure(\"unavailable\", error.message, { retryAfterS: BUDGET_RETRY_S });",
+    "to": "return failure(\"unavailable\", error.message);"
+  },
+  {
+    "id": "IB6",
+    "what": "RELE-22 runner — the abort does not kill the process",
+    "file": "src/desk/runner/exec.ts",
+    "from": "    else signal?.addEventListener(\"abort\", abort, { once: true });\n",
+    "to": ""
+  },
+  {
+    "id": "IB7",
+    "what": "RELE-22 runner — a request already aborted still runs",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "    if (request.signal?.aborted === true) return lost(CANCELLED);\n",
+    "to": ""
+  },
+  {
+    "id": "IB8",
+    "what": "RELE-22 runner — an abort during the install still starts the test container",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "    if (ctx.signal?.aborted === true) return lost(CANCELLED);\n",
+    "to": ""
+  },
+  {
+    "id": "IB9",
+    "what": "RELE-22 runner — the test step does not get the signal",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "watch: EXHAUSTED, signal: ctx.signal,",
+    "to": "watch: EXHAUSTED,"
   }
 ]

@@ -7,8 +7,9 @@
  * web's public client (RELE-41), `RELEVO_OAUTH_CLIENT_ID`. `RELEVO_WEB_DIR` names the built web it
  * serves outside `/desk/` (default: `web/dist`, when built). It prints the port it listens on to stdout.
  *
- * It starts with no judge: reading pull requests needs the desk's GitHub credential (RELE-22), so
- * until then `POST /desk/v1/submit` answers 503 and stores nothing.
+ * It starts with no judge, so `POST /desk/v1/submit` answers 503 and stores nothing. The desk's
+ * GitHub credential, `RELEVO_GITHUB_TOKEN`, is validated here (RELE-22), but the judge also needs the
+ * desk's clone and its `desk.config.json`, which this entry point does not take yet.
  */
 
 import { fileURLToPath } from "node:url";
