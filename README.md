@@ -145,8 +145,8 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 ## Qué no hay todavía
 
-- **Despliegue**: no hay nada desplegado, y sin autenticación del desk ante GitHub no se despliega
-  (RELE-22, lo decide una persona).
+- **Despliegue**: no hay nada desplegado. La imagen y el compose ya existen (RELE-59, ver
+  [Despliegue](#despliegue)); el despliegue lo decide una persona (RELE-22).
 - **El juez en el binario**, listo para usar: `relevo-desk` ya construye el juez con los adaptadores de
   GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
   (RELE-57), pero no está desplegado. Sin esas dos variables `POST /desk/v1/submit` y
@@ -668,6 +668,36 @@ RELEVO_RUNNER_SECRET=<secreto> RELEVO_RUNNER_IMAGE='node:22@sha256:<digest>' \
   variable en el error.
 - No ve el store, ni los tokens de los agentes, ni el token de GitHub: una petición solo lleva un commit y
   un argv.
+
+## Despliegue
+
+`Dockerfile` y `docker-compose.yml` (RELE-59) montan los dos servicios para Dokploy, desde una sola
+construcción con dos targets:
+
+- `relevo-desk` (target `desk`): el desk y la web construida, con `git` y sin cliente Docker. Escucha en
+  `0.0.0.0:8787` y es el único servicio en `dokploy-network`, que es por donde le llega Traefik con el
+  dominio. Su store y su clon van en el volumen `relevo-desk-data` (`/data/desk.db` y `/data/clone`). Lee el
+  `desk.config.json` de la imagen, el de la rama con la que se construyó, nunca el del clon.
+- `relevo-runner` (target `runner`): lo mismo más el cliente `docker`. Está solo en la red interna
+  `relevo-internal`, no publica ningún puerto y monta el socket de Docker del host. Sus directorios (clon,
+  caché y trabajo) viven en `/srv/relevo-runner` con la misma ruta en el host que en el contenedor, porque
+  los `--mount` que pide al daemon son rutas del host. Corre como root dentro de su contenedor: con el
+  socket ya equivale a root en el host, y así puede borrar lo que dejan las ejecuciones (que corren como
+  `1000:1000`).
+- El desk llama al runner por `http://relevo-runner:8788`: un nombre de una sola etiqueta que solo resuelve
+  la red interna.
+- `deploy/entrypoint.sh` crea los directorios de caché y de trabajo del runner, clona el repo público
+  (`RELEVO_SYNC_URL`) en `RELEVO_SYNC_DIR` si aún no hay clon, y le hace `git fetch` cada 60 s
+  (`RELEVO_SYNC_SECONDS`) en segundo plano. El juez lee cada commit por su sha, así que el `fetch` de todas
+  las ramas basta. Un commit recién empujado puede tardar hasta un minuto en verse. Un clon que falla al
+  arrancar para el contenedor, y un `fetch` que falla se avisa en stderr y se repite.
+- Las variables que se ponen en el entorno de Dokploy y nunca en el repo son `RELEVO_RUNNER_SECRET`
+  (obligatoria: sin ella el compose no arranca), las de WorkOS (`RELEVO_OAUTH_ISSUER`,
+  `RELEVO_OAUTH_CLIENT_ID`, `RELEVO_PEOPLE`, `RELEVO_RESOURCE_URL` y `RELEVO_WEB_ORIGIN`) y, para encender el
+  juez, `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL` juntas. Sin esas dos, el desk arranca sin juez.
+- Cada imagen base va fijada por digest, también la que usa el runner para las ejecuciones
+  (`RELEVO_RUNNER_IMAGE`). La construcción acepta un secreto opcional `ca` (un PEM) para construir detrás de
+  un proxy que inspecciona TLS.
 
 ## Tools MCP del desk
 

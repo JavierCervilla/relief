@@ -5,6 +5,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-59: imagen y compose para Dokploy (2026-12-14)
+
+- **`Dockerfile` con dos targets**, `desk` y `runner`, desde una sola construcción y con cada imagen base
+  fijada por digest. El runner lleva además el cliente `docker`.
+- **`docker-compose.yml`** con los dos servicios. El desk es el único en `dokploy-network`, con su store y su
+  clon en un volumen. El runner vive solo en una red interna, sin puertos publicados y con el socket de
+  Docker. El desk le llama por `http://relevo-runner:8788`.
+- **`deploy/entrypoint.sh`** crea los directorios del runner, clona el repo si falta y le hace `git fetch`
+  cada 60 s. El juez se enciende solo cuando el entorno trae `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`.
+- Probado en local con Docker real: el desk sirve la web; el runner solo es alcanzable desde la red interna
+  y responde `401` sin secreto; y una ejecución pedida por el desk corre un test del repo en un contenedor
+  desechable y lo da por `passed`.
+
 ### Cambiado — RELE-58: el juez endurecido antes de conectarlo (2026-12-14)
 
 - **Una página de runs de workflow tiene su propio tope de 32 MiB** (no los 8 MiB de las demás respuestas):
