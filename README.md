@@ -671,8 +671,6 @@ RELEVO_RUNNER_SECRET=<secreto> RELEVO_RUNNER_IMAGE='node:22@sha256:<digest>' \
 
 ## Despliegue
 
-El compose pasa `RELEVO_SYNC_SECONDS` y `RELEVO_OAUTH_JWKS_URL` cuando están puestas.
-
 `Dockerfile` y `docker-compose.yml` (RELE-59) montan los dos servicios para Dokploy, desde una sola
 construcción con dos targets:
 
