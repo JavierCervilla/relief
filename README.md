@@ -687,10 +687,14 @@ construcción con dos targets:
 - El desk llama al runner por `http://relevo-runner:8788`: un nombre de una sola etiqueta que solo resuelve
   la red interna.
 - `deploy/entrypoint.sh` crea los directorios de caché y de trabajo del runner, clona el repo público
-  (`RELEVO_SYNC_URL`) en `RELEVO_SYNC_DIR` si aún no hay clon, y le hace `git fetch` cada 60 s
-  (`RELEVO_SYNC_SECONDS`) en segundo plano. El juez lee cada commit por su sha, así que el `fetch` de todas
-  las ramas basta. Un commit recién empujado puede tardar hasta un minuto en verse. Un clon que falla al
-  arrancar para el contenedor, y un `fetch` que falla se avisa en stderr y se repite.
+  (`RELEVO_SYNC_URL`) en `RELEVO_SYNC_DIR` si allí no hay un clon con `HEAD` legible, y le hace `git fetch`
+  de todas las ramas cada 60 s (`RELEVO_SYNC_SECONDS`) en segundo plano. El clon se hace al lado y solo se
+  mueve a su sitio cuando `git` termina bien, así que un clon cortado a medias no pasa por terminado. Las
+  ramas se piden siempre por su nombre (`+refs/heads/*`), sin fiarse de la configuración del clon. El juez
+  lee cada commit por su sha, así que el `fetch` de todas las ramas basta. Un commit recién empujado puede
+  tardar hasta un minuto en verse. Un clon que falla al arrancar para el contenedor. Un `fetch` que falla,
+  o que pasa de `RELEVO_SYNC_TIMEOUT` segundos (120 por defecto) y se corta, se avisa en stderr y se
+  repite.
 - Las variables que se ponen en el entorno de Dokploy y nunca en el repo son `RELEVO_RUNNER_SECRET`
   (obligatoria: sin ella el compose no arranca), las de WorkOS (`RELEVO_OAUTH_ISSUER`,
   `RELEVO_OAUTH_CLIENT_ID`, `RELEVO_PEOPLE`, `RELEVO_RESOURCE_URL` y `RELEVO_WEB_ORIGIN`) y, para encender el

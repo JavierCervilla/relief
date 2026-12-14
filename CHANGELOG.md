@@ -13,7 +13,10 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   clon en un volumen. El runner vive solo en una red interna, sin puertos publicados y con el socket de
   Docker. El desk le llama por `http://relevo-runner:8788`.
 - **`deploy/entrypoint.sh`** crea los directorios del runner, clona el repo si falta y le hace `git fetch`
-  cada 60 s. El juez se enciende solo cuando el entorno trae `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`.
+  de todas las ramas cada 60 s. Un clon cortado a medias se repite, porque el clon se publica solo cuando
+  termina (CodeRabbit). Un `fetch` que se queda colgado se corta a los 120 s, se avisa y se repite
+  (hallazgo H1 del adversario). El juez se enciende solo cuando el entorno trae `RELEVO_GITHUB_TOKEN` y
+  `RELEVO_RUNNER_URL`.
 - Probado en local con Docker real: el desk sirve la web; el runner solo es alcanzable desde la red interna
   y responde `401` sin secreto; y una ejecución pedida por el desk corre un test del repo en un contenedor
   desechable y lo da por `passed`.

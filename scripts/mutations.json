@@ -6781,5 +6781,19 @@
     "file": "src/http/judge-wiring.ts",
     "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
     "to": "/^[a-z0-9](?:[a-z0-9_.-]*[a-z0-9])?$/"
+  },
+  {
+    "id": "DE1",
+    "what": "RELE-59 CodeRabbit — a .git with no HEAD is taken for a finished clone",
+    "file": "deploy/entrypoint.sh",
+    "from": "  if ! git -C \"$sync_dir\" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then",
+    "to": "  if [ ! -d \"$sync_dir/.git\" ]; then"
+  },
+  {
+    "id": "DE2",
+    "what": "RELE-59 H1 — the sync fetch has no time limit",
+    "file": "deploy/entrypoint.sh",
+    "from": "timeout \"${RELEVO_SYNC_TIMEOUT:-120}\" git -C",
+    "to": "git -C"
   }
 ]
