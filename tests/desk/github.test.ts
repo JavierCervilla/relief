@@ -10,7 +10,7 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { GithubApi, GithubError } from "../../src/desk/github/api.js";
-import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES } from "../../src/desk/github/checks.js";
+import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGES } from "../../src/desk/github/checks.js";
 import { GithubForge } from "../../src/desk/github/forge.js";
 import { readZipEntry } from "../../src/desk/github/zip.js";
 
@@ -209,6 +209,14 @@ describe("GithubChecks.conclusions", () => {
     await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow("HTTP 502");
   });
 
+  it("a check named __proto__ is an own entry with its conclusion, like any other name", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "__proto__", status: "completed", conclusion: "success" }]));
+    const got = await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["__proto__", "constructor"]);
+    expect(Object.hasOwn(got, "__proto__")).toBe(true);
+    expect(got["__proto__"]).toBe("success");
+    expect(got["constructor"]).toBeNull();
+  });
+
   it("no names, no request", async () => {
     const fake = new FakeFetch();
     expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, [])).toEqual({});
@@ -297,6 +305,24 @@ describe("GithubChecks reports", () => {
     for (const zip of [zipOf("other.json", REPORT), zipOf("report.json", REPORT, REPORT.length + 1), Buffer.from("not a zip at all, long enough")]) {
       expect(await ports(reportRoutes(new FakeFetch(), zip)).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
     }
+  });
+
+  it("follows the pages of workflow runs: the relevo-judge run past 100 runs of other workflows is found", async () => {
+    const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, json({ workflow_runs: others })],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA }] })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+    expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(2);
+  });
+
+  it(`a commit with more than ${MAX_RUN_PAGES} full pages of workflow runs throws, never «no report»`, async () => {
+    const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    const fake = new FakeFetch().on(`${API}/actions/runs?`, async () => json({ workflow_runs: others }));
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(`more than ${MAX_RUN_PAGES} pages`);
+    expect(fake.seen).toHaveLength(MAX_RUN_PAGES);
   });
 
   it("a redirect that is not https throws", async () => {

@@ -44,10 +44,16 @@ const INSPECT_TIMEOUT_MS = 30_000;
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** `signal`: the caller stopped waiting (RELE-22); the test step is not started, or is killed. */
+/**
+ * `signal`: the caller stopped waiting (RELE-22); no install or test step
+ * starts, a running test step is killed, and no report is read.
+ */
 type RunContext = DepsContext & GitContext & { signal?: AbortSignal | undefined };
 
 const CANCELLED = "runner: cancelled: the caller stopped waiting";
+
+/** A function, not an inline test: TS would keep a check's narrowing across an await. */
+const cancelled = (ctx: RunContext): boolean => ctx.signal?.aborted === true;
 
 /**
  * The containers docker kept, told beside the output, never in it: intake
@@ -106,10 +112,12 @@ export class DockerRunner implements RunnerPort {
     if (tooBig !== null) return lost(`runner: ${tooBig}`);
     const gitError = await addWorktree(ctx, checkout, commit);
     if (gitError !== null) return lost(`runner: checkout failed: ${gitError}`);
+    // A budget spent during the checkout starts no install.
+    if (cancelled(ctx)) return lost(CANCELLED);
     const deps = await ensureDeps(ctx, checkout);
     if ("fault" in deps) return lost(deps.fault);
     // The install is not cut short (the next run reuses it); only the test step is skipped.
-    if (ctx.signal?.aborted === true) return lost(CANCELLED);
+    if (cancelled(ctx)) return lost(CANCELLED);
     // The mount point of the modules. Not recursive: a node_modules the
     // commit carries (a symlink, say) fails here, never mounted or followed.
     await mkdir(join(checkout, "node_modules"));
@@ -134,9 +142,11 @@ export class DockerRunner implements RunnerPort {
         const ran = await exec.exec("docker", testArgs(name, argv, nonce), {
           env, timeoutMs, maxOutputBytes, watch: EXHAUSTED, signal: ctx.signal,
         });
+        // The caller stopped waiting: no report is read (the container is still removed).
+        if (cancelled(ctx)) return lost(CANCELLED);
         const read: ReportRead = ran.timedOut || ran.error !== null
           ? { report: null }
-          : await this.#afterTest(name, nonce);
+          : await this.#afterTest(name, nonce, ctx.signal);
         return toResult(ran, read, { timeoutMs, maxOutputBytes });
       },
     });
@@ -146,10 +156,14 @@ export class DockerRunner implements RunnerPort {
    * The report, once docker says the container outlived the test step and
    * the program started.
    */
-  async #afterTest(name: string, nonce: string): Promise<ReportRead> {
+  async #afterTest(
+    name: string,
+    nonce: string,
+    signal: AbortSignal | undefined,
+  ): Promise<ReportRead> {
     const { exec, dockerEnv: env } = this.#ctx;
     const up = await exec.exec("docker", runningArgs(name), {
-      env, timeoutMs: INSPECT_TIMEOUT_MS, maxOutputBytes: 4096,
+      env, timeoutMs: INSPECT_TIMEOUT_MS, maxOutputBytes: 4096, signal,
     });
     if (up.exitCode !== 0 || up.timedOut || up.output.trim() !== "true") {
       return {
@@ -164,6 +178,7 @@ export class DockerRunner implements RunnerPort {
         env,
         timeoutMs: READ_TIMEOUT_MS,
         maxOutputBytes: MAX_REPORT_BYTES + FRAME_BYTES,
+        signal,
       },
     ), nonce);
   }

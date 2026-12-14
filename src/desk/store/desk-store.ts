@@ -346,9 +346,10 @@ export interface DeskStore {
   pendingProposals(repo: string, handle: string): number;
   /**
    * A new `proposed` unit, unless its proposer already has `maxPending` of
-   * them in the repo (I11).
+   * them in the repo (I11). `deadline` (epoch ms, RELE-22): past it before
+   * the commit nothing is stored and it throws IntakeTimeout.
    */
-  propose(draft: UnitDraft, maxPending: number): ProposeResult;
+  propose(draft: UnitDraft, maxPending: number, deadline?: number): ProposeResult;
   /**
    * `proposed → approved/open`, only when the person saw the unit's current hash (I1, I2). Writes the
    * `publish` decision and the unit's approval, which points at it, in one transaction.

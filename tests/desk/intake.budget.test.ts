@@ -65,6 +65,13 @@ describe("intake's time budget", () => {
     expect(stored()).toBe(0);
   });
 
+  it("a deadline passed by the time the store commits stores nothing: IntakeTimeout, never a late unit", async () => {
+    const signal = new AbortController().signal;
+    await expect(intake(proposal(), w, signal, Date.now() - 1)).rejects.toBeInstanceOf(IntakeTimeout);
+    expect(w.runner.requests).toHaveLength(3);
+    expect(stored()).toBe(0);
+  });
+
   it("within the budget the proposal is stored, and each run carried the signal", async () => {
     const signal = AbortSignal.timeout(5_000);
     const result = await intake(proposal(), w, signal);

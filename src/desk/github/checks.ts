@@ -5,7 +5,7 @@
  * request per name spent intake's budget and GitHub's hourly quota on a long `required_checks`.
  * The reports come from the artifact of the latest workflow run on the commit
  * (`relevo-judge-report` of `relevo-judge`, `relevo-repro-report` of `relevo-repro`, permission
- * `actions: read`): its zip is downloaded under a cap and only its `report.json` is read, as text the
+ * `actions: read`), its runs paged up to a cap like the check runs: its zip is downloaded under a cap and only its `report.json` is read, as text the
  * desk parses as untrusted. No run, no artifact, an expired or oversized one is null; any call that
  * fails throws.
  */
@@ -28,6 +28,8 @@ const REPORT_FILE = "report.json";
 const CHECK_PAGE = 100;
 /** The most pages of check runs one commit is read through; a commit with more throws. */
 export const MAX_CHECK_PAGES = 10;
+/** The most pages of workflow runs one commit is read through; a commit with more throws. */
+export const MAX_RUN_PAGES = 10;
 
 /** A commit SHA or a branch name without `/` (the desk asks for `main`): nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
@@ -39,6 +41,7 @@ type CheckRun = z.infer<typeof CheckRunsSchema>["check_runs"][number];
 const RunsSchema = z.object({
   workflow_runs: z.array(z.object({ id: z.number(), name: z.string().nullable(), head_sha: z.string() })),
 });
+type WorkflowRun = z.infer<typeof RunsSchema>["workflow_runs"][number];
 const ArtifactsSchema = z.object({
   artifacts: z.array(z.object({ id: z.number(), name: z.string(), size_in_bytes: z.number(), expired: z.boolean() })),
 });
@@ -57,7 +60,8 @@ export class GithubChecks implements ChecksPort {
 
   async conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
     if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
-    const out: Record<string, string | null> = {};
+    // No prototype: a check named `__proto__` is an own entry like any other name.
+    const out = Object.create(null) as Record<string, string | null>;
     if (names.length === 0) return out;
     const runs = await this.#checkRuns(repoPath(repo), sha);
     for (const name of names) {
@@ -80,6 +84,19 @@ export class GithubChecks implements ChecksPort {
     throw new GithubError(`github: check runs: more than ${MAX_CHECK_PAGES} pages`);
   }
 
+  /** Every workflow run on `sha`, page by page: the one sought may sit past runs of other workflows. */
+  async #workflowRuns(repo: string, sha: string): Promise<WorkflowRun[]> {
+    const runs: WorkflowRun[] = [];
+    for (let page = 1; page <= MAX_RUN_PAGES; page++) {
+      const query = new URLSearchParams({ head_sha: sha, per_page: String(CHECK_PAGE), page: String(page) });
+      const res = await this.api.get(`${repo}/actions/runs?${query.toString()}`);
+      const { workflow_runs } = shaped(RunsSchema, await this.api.json(res, "workflow runs"), "workflow runs");
+      runs.push(...workflow_runs);
+      if (workflow_runs.length < CHECK_PAGE) return runs;
+    }
+    throw new GithubError(`github: workflow runs: more than ${MAX_RUN_PAGES} pages`);
+  }
+
   judgeReport(repo: string, sha: string): Promise<string | null> {
     return this.#report(repo, sha, "relevo-judge", "relevo-judge-report");
   }
@@ -91,9 +108,8 @@ export class GithubChecks implements ChecksPort {
   async #report(repo: string, sha: string, workflow: string, artifact: string): Promise<string | null> {
     if (!REF.test(sha)) throw new GithubError("github: workflow runs: not a commit");
     const base = repoPath(repo);
-    const query = new URLSearchParams({ head_sha: sha, per_page: "100" });
-    const runs = await this.api.json(await this.api.get(`${base}/actions/runs?${query.toString()}`), "workflow runs");
-    const run = newest(shaped(RunsSchema, runs, "workflow runs").workflow_runs.filter((r) => r.name === workflow && r.head_sha === sha));
+    const runs = await this.#workflowRuns(base, sha);
+    const run = newest(runs.filter((r) => r.name === workflow && r.head_sha === sha));
     if (run === undefined) return null;
     const named = new URLSearchParams({ name: artifact });
     const listed = await this.api.json(await this.api.get(`${base}/actions/runs/${run.id}/artifacts?${named.toString()}`), "artifacts");

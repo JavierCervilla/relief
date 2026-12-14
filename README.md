@@ -517,9 +517,12 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
 - La entrada tiene 25 s, menos que los 30 s que espera `propose_unit` (RELE-22): pasado ese plazo responde
   `503 unavailable` con `Retry-After: 60` y no guarda nada, aunque una ejecución del test rojo acabe
   después; la que sigue viva recibe la cancelación y no se empieza otra. Así una propuesta queda guardada
-  dentro del plazo o no queda, y reintentar no crea una segunda de la que el proponente no supo. En el
-  runner Docker la cancelación para el contenedor del test; la instalación de dependencias en curso
-  termina, y el reintento la reutiliza.
+  dentro del plazo o no queda, y reintentar no crea una segunda de la que el proponente no supo. El plazo
+  llega también a la escritura en el store: la espera por otra escritura se recorta a lo que queda de él, y
+  si se agota antes de confirmar, deshace y responde `503`; nunca un `201` tarde ni un `503` de algo ya
+  guardado. En el runner Docker una cancelación durante la copia del commit no empieza la instalación de
+  dependencias, la instalación en curso termina (y el reintento la reutiliza), la que llega durante el test
+  para su contenedor, y pasado el test ya no se lee el informe; el contenedor se borra siempre.
 - La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
   `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
   «Inbox» web enseña su texto vallado; `GET /desk/v1/units/:id` lo devuelve en el JSON tal como lo

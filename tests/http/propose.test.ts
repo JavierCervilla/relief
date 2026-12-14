@@ -267,6 +267,20 @@ describe("intake's time budget (RELE-22): stored within it or not at all", () =>
     expect({ runs: ports.runner.requests.length, stored: stored() }).toEqual({ runs: 1, stored: 0 });
   });
 
+  it("a store that commits only past the budget (a lock wait) stores nothing and answers 503, never a late 201", async () => {
+    ports.budgetMs = 100;
+    const store = desk.store;
+    const real = store.propose.bind(store);
+    store.propose = (draft, maxPending, deadline) => {
+      // SQLite's busy wait is synchronous: the signal's timer cannot fire while it lasts.
+      const until = Date.now() + 150;
+      while (Date.now() < until) { /* waiting for the lock */ }
+      return real(draft, maxPending, deadline);
+    };
+    expectError(await propose(proposer), 503, "unavailable");
+    expect(stored()).toBe(0);
+  });
+
   it("runs that end after the budget store nothing; the retry within it stores one unit", async () => {
     ports.runner.hold = () => wait(30);
     ports.budgetMs = 50;

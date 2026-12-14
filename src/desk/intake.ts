@@ -108,11 +108,13 @@ async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promis
 /**
  * `signal` is the time budget (`budget.ts`): once it fires, intake throws IntakeTimeout at once,
  * having stored nothing, and the run in flight gets the abort. With none, intake has no budget.
+ * `deadline` is the same budget's end (epoch ms) for the store: a commit past it does not happen.
  */
 export async function intake(
   input: unknown,
   deps: IntakeDeps,
   signal: AbortSignal = new AbortController().signal,
+  deadline?: number,
 ): Promise<IntakeResult> {
   const parsed = ProposalRequestSchema.safeParse(input);
   if (!parsed.success) {
@@ -125,7 +127,7 @@ export async function intake(
   const red = await redEvidence(proposal, deps.runner, deps.config, signal);
   if ("accepted" in red) return red;
   // The store counts again inside its transaction: two proposals racing past queueProblem stop here.
-  const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals);
+  const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals, deadline);
   if ("error" in stored) {
     return stored.error === "queue_full"
       ? reject("queue_full", QUEUE_FULL)

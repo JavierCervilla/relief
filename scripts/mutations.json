@@ -6149,8 +6149,8 @@
     "id": "GH25",
     "what": "RELE-22 GitHub — the check-runs listing asks page 1 every time",
     "file": "src/desk/github/checks.ts",
-    "from": ", page: String(page) }",
-    "to": " }"
+    "from": "filter: \"latest\", per_page: String(CHECK_PAGE), page: String(page) }",
+    "to": "filter: \"latest\", per_page: String(CHECK_PAGE) }"
   },
   {
     "id": "GH26",
@@ -6212,8 +6212,8 @@
     "id": "IB4",
     "what": "RELE-22 intake budget — the handler gives intake no budget",
     "file": "src/http/propose-handler.ts",
-    "from": "{ ...ctx.intake, store: ctx.store }, budget);",
-    "to": "{ ...ctx.intake, store: ctx.store });"
+    "from": "{ ...ctx.intake, store: ctx.store }, budget, deadline);",
+    "to": "{ ...ctx.intake, store: ctx.store }, undefined, deadline);"
   },
   {
     "id": "IB5",
@@ -6240,7 +6240,7 @@
     "id": "IB8",
     "what": "RELE-22 runner — an abort during the install still starts the test container",
     "file": "src/desk/runner/docker-runner.ts",
-    "from": "    if (ctx.signal?.aborted === true) return lost(CANCELLED);\n",
+    "from": "    // The install is not cut short (the next run reuses it); only the test step is skipped.\n    if (cancelled(ctx)) return lost(CANCELLED);\n",
     "to": ""
   },
   {
@@ -6249,5 +6249,103 @@
     "file": "src/desk/runner/docker-runner.ts",
     "from": "watch: EXHAUSTED, signal: ctx.signal,",
     "to": "watch: EXHAUSTED,"
+  },
+  {
+    "id": "GH30",
+    "what": "RELE-22 GitHub — the conclusions record has a prototype: a check named __proto__ is not stored",
+    "file": "src/desk/github/checks.ts",
+    "from": "    const out = Object.create(null) as Record<string, string | null>;",
+    "to": "    const out: Record<string, string | null> = {};"
+  },
+  {
+    "id": "GH31",
+    "what": "RELE-22 GitHub — the workflow-runs listing reads only its first page",
+    "file": "src/desk/github/checks.ts",
+    "from": "      if (workflow_runs.length < CHECK_PAGE) return runs;\n    }",
+    "to": "      return runs;\n    }"
+  },
+  {
+    "id": "GH32",
+    "what": "RELE-22 GitHub — workflow runs past their page cap are read as «no run» instead of throwing",
+    "file": "src/desk/github/checks.ts",
+    "from": "    throw new GithubError(`github: workflow runs: more than ${MAX_RUN_PAGES} pages`);",
+    "to": "    return runs;"
+  },
+  {
+    "id": "GH33",
+    "what": "RELE-22 GitHub — the workflow-runs listing asks page 1 every time",
+    "file": "src/desk/github/checks.ts",
+    "from": "head_sha: sha, per_page: String(CHECK_PAGE), page: String(page) }",
+    "to": "head_sha: sha, per_page: String(CHECK_PAGE) }"
+  },
+  {
+    "id": "IB10",
+    "what": "RELE-22 runner — a budget spent during the checkout still starts the install",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "    // A budget spent during the checkout starts no install.\n    if (cancelled(ctx)) return lost(CANCELLED);\n",
+    "to": ""
+  },
+  {
+    "id": "IB11",
+    "what": "RELE-22 runner — a signal fired during the test step still reads the report",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "        // The caller stopped waiting: no report is read (the container is still removed).\n        if (cancelled(ctx)) return lost(CANCELLED);\n",
+    "to": ""
+  },
+  {
+    "id": "IB12",
+    "what": "RELE-22 runner — the inspect after the test step does not get the signal",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "maxOutputBytes: 4096, signal,",
+    "to": "maxOutputBytes: 4096,"
+  },
+  {
+    "id": "IB13",
+    "what": "RELE-22 runner — the report read does not get the signal",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "        maxOutputBytes: MAX_REPORT_BYTES + FRAME_BYTES,\n        signal,\n",
+    "to": "        maxOutputBytes: MAX_REPORT_BYTES + FRAME_BYTES,\n"
+  },
+  {
+    "id": "IB14",
+    "what": "RELE-22 intake budget — the store commits a proposal past the deadline",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "      if (deadline !== undefined && Date.now() > deadline) throw new IntakeTimeout();\n",
+    "to": ""
+  },
+  {
+    "id": "IB15",
+    "what": "RELE-22 intake budget — the lock wait is not cut to the budget left",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "    this.#db.exec(`PRAGMA busy_timeout = ${String(left)}`);\n",
+    "to": ""
+  },
+  {
+    "id": "IB16",
+    "what": "RELE-22 intake budget — the cut lock wait stays for every later operation",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "    } finally {\n      this.#db.exec(`PRAGMA busy_timeout = ${String(this.#busyTimeoutMs)}`);\n    }",
+    "to": "    } finally {\n      // restored nowhere\n    }"
+  },
+  {
+    "id": "IB17",
+    "what": "RELE-22 intake budget — a lock wait that ran out the budget is the store's error, not IntakeTimeout",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "      if (Date.now() >= deadline) throw new IntakeTimeout();\n",
+    "to": ""
+  },
+  {
+    "id": "IB18",
+    "what": "RELE-22 intake budget — intake does not give the store its deadline",
+    "file": "src/desk/intake.ts",
+    "from": "deps.config.max_pending_proposals, deadline);",
+    "to": "deps.config.max_pending_proposals);"
+  },
+  {
+    "id": "IB19",
+    "what": "RELE-22 intake budget — the handler gives intake no deadline",
+    "file": "src/http/propose-handler.ts",
+    "from": "budget, deadline);",
+    "to": "budget);"
   }
 ]

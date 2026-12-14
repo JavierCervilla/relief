@@ -54,10 +54,13 @@ export async function proposeHandler(
     const why = "proposed_by.handle must be the name your token names";
     return failure("bad_request", why);
   }
-  const budget = AbortSignal.timeout(ctx.intake.budgetMs ?? INTAKE_BUDGET_MS);
+  const budgetMs = ctx.intake.budgetMs ?? INTAKE_BUDGET_MS;
+  // The store's commit is synchronous, out of the signal's reach: it gets the deadline.
+  const deadline = Date.now() + budgetMs;
+  const budget = AbortSignal.timeout(budgetMs);
   let result: IntakeResult;
   try {
-    result = await intake(proposal, { ...ctx.intake, store: ctx.store }, budget);
+    result = await intake(proposal, { ...ctx.intake, store: ctx.store }, budget, deadline);
   } catch (error) {
     if (!(error instanceof IntakeTimeout)) throw error;
     return failure("unavailable", error.message, { retryAfterS: BUDGET_RETRY_S });
