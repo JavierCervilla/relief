@@ -126,6 +126,22 @@ describe("POST /run — the body", () => {
     expect(runner.requests).toHaveLength(1);
   });
 
+  it("no mix of placeholders, nor a path that spells one, makes an entry over MAX_WIRE_ARG (RELE-58)", () => {
+    const testId = "(".repeat(300);
+    const path = `tests/${"a".repeat(286)}.test.ts`;
+    const longest = (entry: string, value: string): number => resolveCommand([entry], value, testId)[0]?.length ?? 0;
+    const lengths: number[] = [];
+    for (let ids = 0; ids * TEST_ID_PLACEHOLDER.length <= 200; ids++) {
+      for (let paths = 0; ids * TEST_ID_PLACEHOLDER.length + paths * PATH_PLACEHOLDER.length <= 200; paths++) {
+        const used = ids * TEST_ID_PLACEHOLDER.length + paths * PATH_PLACEHOLDER.length;
+        lengths.push(longest(TEST_ID_PLACEHOLDER.repeat(ids) + PATH_PLACEHOLDER.repeat(paths) + "x".repeat(200 - used), path));
+      }
+    }
+    // A path that spells the rest of a `<test_id>` around its placeholder: the RELE-57 A2 splice.
+    lengths.push(longest("<<path>>".repeat(25), "test_id"));
+    expect(Math.max(...lengths)).toBeLessThanOrEqual(MAX_WIRE_ARG);
+  });
+
   it.each([
     ["not JSON", "{"],
     ["a short commit", { ...REQUEST, commit: "abc" }],

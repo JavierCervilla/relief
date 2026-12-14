@@ -969,8 +969,8 @@
     "id": "RI55",
     "what": "test_id — passed raw to -t (substring regex, selects «case one more»)",
     "file": "src/desk/config.ts",
-    "from": "() => testIdPattern(testId)",
-    "to": "() => testId"
+    "from": "const pattern = testIdPattern(testId);",
+    "to": "const pattern = testId;"
   },
   {
     "id": "RI56",
@@ -3398,8 +3398,8 @@
     "id": "JW33",
     "what": "RELE-28 fix 2 H1 — a path with $& is expanded by a string replacer",
     "file": ".github/relevo/judge-run.mjs",
-    "from": ".replaceAll(\"<path>\", () => path)",
-    "to": ".replaceAll(\"<path>\", path)"
+    "from": "(found === \"<path>\" ? path : pattern)",
+    "to": "(found === \"<path>\" ? found.replace(found, path) : pattern)"
   },
   {
     "id": "JW34",
@@ -6436,8 +6436,8 @@
     "id": "GH46",
     "what": "RELE-56 CodeRabbit — a rerun's report is not bound to its latest attempt: an earlier attempt's artifact is read",
     "file": "src/desk/github/checks.ts",
-    "from": " && madeAfter(a.created_at, run.run_started_at)",
-    "to": ""
+    "from": "    const found = newest(live.filter((a) => madeAfter(a.created_at, run.run_started_at)));",
+    "to": "    const found = newest(live);"
   },
   {
     "id": "GH47",
@@ -6655,5 +6655,131 @@
     "file": "src/runner-service/server.ts",
     "from": "  const body = await readJsonBody(req, MAX_RUN_BODY_BYTES);",
     "to": "  const body = await readJsonBody(req);"
+  },
+  {
+    "id": "GH50",
+    "what": "RELE-58 H8 — a page of workflow runs falls back to the 8 MiB of other answers",
+    "file": "src/desk/github/checks.ts",
+    "from": "maxBytes: MAX_RUN_PAGE_BYTES,",
+    "to": "maxBytes: 8 * 1024 * 1024,"
+  },
+  {
+    "id": "GH51",
+    "what": "RELE-58 H8 — a page of workflow runs has no byte budget",
+    "file": "src/desk/github/checks.ts",
+    "from": "export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;",
+    "to": "export const MAX_RUN_PAGE_BYTES = Infinity;"
+  },
+  {
+    "id": "GH52",
+    "what": "RELE-58 H9 — the chosen run is never read again: a rerun past page 1 admits the old attempt's report",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (await this.#rerun(base, run)) throw rerunning();\n",
+    "to": ""
+  },
+  {
+    "id": "GH53",
+    "what": "RELE-58 H9 — a rerun that moved only the run's attempt is not seen",
+    "file": "src/desk/github/checks.ts",
+    "from": "return (now.run_attempt ?? null) !== (run.run_attempt ?? null) || ",
+    "to": "return "
+  },
+  {
+    "id": "GH54",
+    "what": "RELE-58 H9 — a rerun that moved only the run's start is not seen",
+    "file": "src/desk/github/checks.ts",
+    "from": " || (now.run_started_at ?? null) !== (run.run_started_at ?? null);",
+    "to": ";"
+  },
+  {
+    "id": "GH55",
+    "what": "RELE-58 — the run re-read takes the 8 MiB JSON cap, below the listing's",
+    "file": "src/desk/github/checks.ts",
+    "from": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\", MAX_RUN_PAGE_BYTES), \"workflow run\");",
+    "to": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\"), \"workflow run\");"
+  },
+  {
+    "id": "GH56",
+    "what": "RELE-58 CodeRabbit — a rerun under way (only an earlier attempt's artifact) reads as a missing report, a terminal FAULT",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (found === undefined && live.some((a) => madeBefore(a.created_at, run.run_started_at))) throw rerunning();\n",
+    "to": ""
+  },
+  {
+    "id": "GH57",
+    "what": "RELE-58 CodeRabbit — a rerun seen on the re-read reads as a missing report, a terminal FAULT",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (await this.#rerun(base, run)) throw rerunning();\n",
+    "to": "    if (await this.#rerun(base, run)) return null;\n"
+  },
+  {
+    "id": "RN21",
+    "what": "RELE-58 A4 — the service's 503 busy is a lost run again: the retry intake asked for is refused as runner_error",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      if (!(await isBusy(res))) return lost(\"runner service: HTTP 503\");\n",
+    "to": "      return lost(\"runner service: HTTP 503\");\n"
+  },
+  {
+    "id": "RN22",
+    "what": "RELE-58 A4 — any 503 (a proxy, an error) is waited on as if the slot were busy",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "return (json as { error?: unknown } | null)?.error === \"busy\";",
+    "to": "return true;"
+  },
+  {
+    "id": "RN23",
+    "what": "RELE-58 A4 — a 503 body is read with no cap",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "const BUSY_BYTES = 1024;",
+    "to": "const BUSY_BYTES = Infinity;"
+  },
+  {
+    "id": "RN24",
+    "what": "RELE-58 A4 — the busy wait does not end with the caller's signal",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "      await wait(this.#busyRetryMs, undefined, { signal });\n",
+    "to": "      await wait(this.#busyRetryMs);\n"
+  },
+  {
+    "id": "RN25",
+    "what": "RELE-58 A11 — the backstop is again 30 min, over undici's 300 s headers timeout that cuts first",
+    "file": "src/desk/runner/http-runner.ts",
+    "from": "export const RUNNER_CALL_MS = 290 * 1000;",
+    "to": "export const RUNNER_CALL_MS = 30 * 60 * 1000;"
+  },
+  {
+    "id": "RN26",
+    "what": "RELE-58 A2 — resolveCommand fills <path> first and then reads the path for a <test_id>",
+    "file": "src/desk/config.ts",
+    "from": "  return template.map((arg) => arg.replace(PLACEHOLDERS, (found) => (found === PATH_PLACEHOLDER ? path : pattern)));",
+    "to": "  return template.map((arg) => arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => pattern));"
+  },
+  {
+    "id": "JW83",
+    "what": "RELE-58 A2 — the judge job fills <path> first and then reads the path for a <test_id>, unlike the desk",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  template.map((arg) => arg.replace(/<path>|<test_id>/g, (found) => (found === \"<path>\" ? path : pattern)));",
+    "to": "  template.map((arg) => arg.replaceAll(\"<path>\", () => path).replaceAll(\"<test_id>\", () => pattern));"
+  },
+  {
+    "id": "DW7",
+    "what": "RELE-58 A6 — a single-label runner name with `_` (a Swarm service) is refused plain http",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/"
+  },
+  {
+    "id": "DW8",
+    "what": "RELE-58 A6 — a runner name may start or end with `_`",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/"
+  },
+  {
+    "id": "DW9",
+    "what": "RELE-58 A6 — accepting `_` lets a dotted name through plain http",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9](?:[a-z0-9_.-]*[a-z0-9])?$/"
   }
 ]

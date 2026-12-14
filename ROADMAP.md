@@ -126,9 +126,13 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       ejecución a la vez, cuerpos con tope y validados, cancelación al cortar la conexión), `HttpRunner` en
       el desk (cualquier fallo es una ejecución perdida, nunca un veredicto) y `relevo-desk` que construye
       el juez y la entrada con `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
-- [ ] Seguimiento de RELE-57, antes de conectar el juez: la página de runs de workflow con presupuesto de
-      bytes (RELE-56 H8) y releer el run elegido justo antes de buscar su artefacto (H9); topes de
-      `DockerRunner` configurables en `relevo-runner`; mantener al día los clones del desk y del runner
+- [x] **RELE-58 · El juez endurecido antes de conectarlo**: tope propio de 32 MiB por página de runs de
+      workflow (RELE-56 H8), el run elegido se vuelve a leer antes de dar su informe (H9), un reintento
+      con el runner ocupado espera en vez de rechazarse y el respaldo de `HttpRunner` es de 290 s reales
+      (RELE-57 A4/A11), plantillas rellenadas en una pasada (A2) y `_` en un nombre de una sola etiqueta
+      (A6)
+- [ ] Seguimiento de RELE-57, antes de conectar el juez: topes de `DockerRunner` configurables en
+      `relevo-runner`; mantener al día los clones del desk y del runner
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de

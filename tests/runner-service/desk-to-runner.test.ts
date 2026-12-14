@@ -65,6 +65,23 @@ describe("desk → HttpRunner → relevo-runner", () => {
     expect(desk.store.units({}).units).toEqual([]);
   });
 
+  it("a proposal while a cancelled run still holds the slot waits for it, then is told to retry: 503, never runner_error (RELE-58)", async () => {
+    await deskWith(SECRET);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Like DockerRunner's install, the held run does not end when it is cancelled.
+    remote.hold = () => held;
+    ports.budgetMs = 150;
+    expect((await propose()).status).toBe(503);
+    const retry = await propose();
+    expect({ status: retry.status, retryAfter: retry.headers["retry-after"] }).toEqual({ status: 503, retryAfter: "60" });
+    expect(remote.requests).toHaveLength(1);
+    expect(desk.store.units({}).units).toEqual([]);
+    release();
+  });
+
   it("intake's budget aborts the run on the service", async () => {
     await deskWith(SECRET);
     const aborted = new Promise<void>((resolve) => {

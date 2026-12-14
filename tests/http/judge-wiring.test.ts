@@ -85,11 +85,19 @@ describe("with both, every other variable must hold", () => {
     ["http to a public name", "http://runner.example.com"],
     ["http to an IP address", "http://10.0.1.5:8788"],
     ["http to an IPv6 address", "http://[fd00::5]:8788"],
+    ["http to a dotted name with an underscore", "http://relief_runner.internal:8788"],
+    ["http to a name that starts with an underscore", "http://_runner:8788"],
+    ["http to a name that ends with an underscore", "http://runner_:8788"],
+    ["http to a number that is an IP address", "http://2130706434:8788"],
   ])("a runner URL with %s does not start", (_what, url) => {
     expect(refusal({ ...env, RELEVO_RUNNER_URL: url })).toMatch(/^RELEVO_RUNNER_URL must be/);
   });
 
-  it.each(["http://relevo-runner:8788", "http://localhost:8788", "http://127.0.0.1:8788", "http://[::1]:8788"])(
+  it.each([
+    "http://relevo-runner:8788", "http://localhost:8788", "http://127.0.0.1:8788", "http://[::1]:8788",
+    // A Compose or Swarm service name with `_` (RELE-58): one label, kept as is by the URL parser.
+    "http://relevo_runner:8788", "http://relief_relevo-runner:8788",
+  ])(
     "plain http to %s, a host no public route reaches, starts", (url) => {
       const resolved = resolveJudgeWiring({ ...env, RELEVO_RUNNER_URL: url }, GITHUB);
       expect(resolved.ok && resolved.value?.runner.url).toBe(url);

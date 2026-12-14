@@ -149,18 +149,17 @@ no cambia la respuesta: el esquema lo rechaza igual).
   (RELE-22, lo decide una persona).
 - **El juez en el binario**, listo para usar: `relevo-desk` ya construye el juez con los adaptadores de
   GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
-  (RELE-57), pero antes de usarlo en serio faltan dos arreglos del adaptador de checks (RELE-56 H8 y H9:
-  un presupuesto de bytes para la página de runs de workflow, y releer el run elegido justo antes de buscar
-  su artefacto). Sin esas dos variables `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros`
-  responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
+  (RELE-57), pero no está desplegado. Sin esas dos variables `POST /desk/v1/submit` y
+  `POST /desk/v1/adversarial/repros` responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
   leen del último run con ese nombre en el commit, venga de donde venga. Nadie mantiene al día el clon del
   desk ni el del runner: hay que hacerles `fetch` por fuera.
 - **El runner del desk**, sin límites propios ni despliegue: `DockerRunner` (RELE-31, en `src/desk/runner/`)
   corre un comando de `desk.config.json` en un contenedor Docker desechable dentro del servicio
   `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)), que no está desplegado. Hace una
-  ejecución a la vez: una segunda propuesta mientras corre otra recibe `503` del runner y se rechaza como
-  `runner_error`. Sus topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar
-  por variable de entorno. J4 y J6 siguen en los workflows `relevo-judge` y
+  ejecución a la vez: una segunda propuesta mientras corre otra espera a que quede libre dentro de su plazo
+  de 25 s, y si no llega a tiempo recibe `503` con `Retry-After: 60` y no guarda nada (RELE-58). Sus
+  topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar por variable de
+  entorno. J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
   topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
@@ -277,7 +276,12 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22), de solo lectura: lee PRs, check
   runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. De un run
   solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
-  informe), y la descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
+  informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de
+  inicio ya no son los del listado, RELE-58), o del que solo hay el artefacto de un intento anterior (un
+  rerun en curso), se queda sin decidir: la consulta falla y el juez la repite en su siguiente pasada, en vez
+  de anotarlo como informe que falta. Cada página
+  del listado de runs de workflow puede pesar hasta 32 MiB, porque cada run lleva el mensaje entero del
+  commit (cabe uno de unos 300 KB en 100 runs). La descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
   (`*.actions.githubusercontent.com` y `*.blob.core.windows.net`), sin el token. Solo se lee
   del entorno y nunca se imprime; una con espacios, saltos de línea u otros caracteres que letras, dígitos
   y `_` no arranca, y el error no la repite.
@@ -285,7 +289,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_RUNNER_URL`, las dos; sin ninguna el desk arranca como antes (`submit`, las repros del adversario
   y `POST /desk/v1/units` responden `503`), y con una sola no arranca. Con las dos hacen falta además:
   `RELEVO_RUNNER_URL`, la URL base de `relevo-runner` (https, o http solo hacia loopback o hacia un nombre
-  interno de una sola etiqueta como `relevo-runner`, que solo resuelve el DNS de la red interna: el secreto
+  interno de una sola etiqueta como `relevo-runner`, o con `_` dentro como `relief_relevo-runner` de un
+  stack de Swarm (RELE-58), que solo resuelve el DNS de la red interna: el secreto
   viaja en claro con http, así que un nombre con puntos o una IP necesitan https; sin credenciales, ruta,
   query ni fragmento); `RELEVO_RUNNER_SECRET`, el mismo secreto que tiene el runner (de 32 a 512
   caracteres imprimibles, sin espacios); `RELEVO_CLONE_DIR`, la ruta absoluta del clon del repo que lee
@@ -545,7 +550,8 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   si se agota antes de confirmar, deshace y responde `503`; nunca un `201` tarde ni un `503` de algo ya
   guardado. En el runner Docker una cancelación durante la copia del commit no empieza la instalación de
   dependencias, la instalación en curso termina (y un reintento que llega mientras sigue en curso la espera
-  en vez de empezar otra, RELE-56), la que llega durante el test
+  en vez de empezar otra, RELE-56; también a través de `relevo-runner`, que la tiene ocupada hasta que
+  acaba, RELE-58), la que llega durante el test
   para su contenedor, y pasado el test ya no se lee el informe; el contenedor se borra siempre.
 - La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
   `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
@@ -632,7 +638,12 @@ API pública del desk ni van en su tabla de rutas:
   secreto se compara en tiempo constante; uno que falta o no coincide es `401` sin más detalle. Un cuerpo
   demasiado grande es `413`, y uno que no cumple, `400`. Si el cliente corta la conexión (la entrada agotó
   su plazo), la ejecución recibe la cancelación, como en el runner de dentro del desk.
-- Una ejecución a la vez: otra petición mientras corre una es `503`. La única que llama, la entrada de
+- Una ejecución a la vez: otra petición mientras corre una es `503` con `{"error": "busy"}`. `HttpRunner`
+  no la toma como ejecución perdida: espera un segundo y vuelve a pedir, hasta que el sitio quede libre o
+  hasta que se acabe el plazo de quien llama (RELE-58). Cualquier otro `503` sí es una ejecución perdida.
+  Una llamada de `HttpRunner` dura como mucho 290 s: el `fetch` de Node deja de esperar las cabeceras a los
+  300 s, y el servicio solo responde al acabar la ejecución, así que una ejecución más larga se pierde para
+  quien llame sin plazo propio (la entrada tiene 25 s). La única que llama, la entrada de
   propuestas, ejecuta sus tres pasadas una detrás de otra, y `DockerRunner` acota el disco de cada
   ejecución pero no cuántas corren juntas. Una ejecución cancelada sigue ocupando su sitio hasta que
   termina de verdad (hasta que su contenedor se borra).

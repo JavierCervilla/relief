@@ -104,13 +104,17 @@ export function loadDeskConfig(path: string): DeskConfig {
   return DeskConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
 }
 
+/** Both placeholders, found in one pass over the template (RELE-58). */
+const PLACEHOLDERS = /<path>|<test_id>/g;
+
 /**
  * The argv of a command entry with its placeholders filled in. `<test_id>` never receives the id
  * raw: it receives `testIdPattern(id)`, anchored and regex-escaped, so `-t` selects that one case.
+ * One pass (RELE-58): what a value brings is never read as a placeholder, so a path cannot complete
+ * a `<test_id>` the template never wrote, and `MAX_WIRE_ARG` bounds every entry.
  */
 export function resolveCommand(template: readonly string[], path: string, testId: string): string[] {
-  // Function replacers: a string replacement would expand `$&` and `$'` written by the agent.
-  return template.map((arg) =>
-    arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => testIdPattern(testId)),
-  );
+  const pattern = testIdPattern(testId);
+  // A function replacer: a string replacement would expand `$&` and `$'` written by the agent.
+  return template.map((arg) => arg.replace(PLACEHOLDERS, (found) => (found === PATH_PLACEHOLDER ? path : pattern)));
 }

@@ -65,4 +65,10 @@ describe("desk.config.json", () => {
       "^a \\$& b \\$' c$",
     ]);
   });
+
+  it("fills both placeholders in one pass: a value never completes or becomes a placeholder (RELE-58)", () => {
+    // `<<path>>` with the path `test_id` reads `<test_id>` once filled: it stays that text.
+    expect(resolveCommand(["<<path>>", "<path>", "<test_id>"], "test_id", "<path>")).toEqual(["<test_id>", "test_id", "^<path>$"]);
+    expect(resolveCommand(["<<test_id>path>"], "p", "<test_id>")).toEqual(["<^<test_id>$path>"]);
+  });
 });

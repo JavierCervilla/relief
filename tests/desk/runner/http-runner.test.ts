@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RunRequest } from "../../../src/desk/ports.js";
-import { HttpRunner } from "../../../src/desk/runner/http-runner.js";
+import { HttpRunner, RUNNER_CALL_MS } from "../../../src/desk/runner/http-runner.js";
 import { MAX_RESULT_BYTES } from "../../../src/desk/runner/wire.js";
 import { RED_PATH, run, UNIT_COMMIT } from "../intake-fakes.js";
 
@@ -115,6 +115,65 @@ describe("HttpRunner — the signal", () => {
     const runner = new HttpRunner({ url: URL_BASE, secret: SECRET, fetch: fake, timeoutMs: 20 });
     expectLost(await runner.run(request()), /no answer within 20 ms/);
     expect(seen[0]?.signal?.aborted).toBe(true);
+  });
+});
+
+describe("HttpRunner — the service's one slot is taken (RELE-58)", () => {
+  const busy = (): Response => json({ error: "busy" }, 503);
+
+  it("503 busy is asked again until the slot frees, and the run is the answer", async () => {
+    const answer = run("failed", "out");
+    let calls = 0;
+    const seen: RequestInit[] = [];
+    const fake = (async (_url: URL, init: RequestInit) => {
+      seen.push(init);
+      calls += 1;
+      return calls < 3 ? busy() : json(answer);
+    }) as unknown as typeof fetch;
+    const runner = new HttpRunner({ url: URL_BASE, secret: SECRET, fetch: fake, busyRetryMs: 5 });
+    expect(await runner.run(request(new AbortController().signal))).toEqual(answer);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("the wait ends with the caller's signal: lost as cancelled, never asked again", async () => {
+    const caller = new AbortController();
+    const seen: RequestInit[] = [];
+    const fake = (async (_url: URL, init: RequestInit) => {
+      seen.push(init);
+      setTimeout(() => caller.abort(), 5);
+      return busy();
+    }) as unknown as typeof fetch;
+    const runner = new HttpRunner({ url: URL_BASE, secret: SECRET, fetch: fake, busyRetryMs: 60_000 });
+    expectLost(await runner.run(request(caller.signal)), /cancelled/);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("the wait ends with the call's own time: lost as no answer", async () => {
+    const fake = (async () => busy()) as unknown as typeof fetch;
+    const runner = new HttpRunner({ url: URL_BASE, secret: SECRET, fetch: fake, timeoutMs: 30, busyRetryMs: 5 });
+    expectLost(await runner.run(request()), /no answer within 30 ms/);
+  });
+
+  it.each([
+    ["another error", json({ error: "internal_error" }, 503)],
+    ["a body that is not JSON", new Response("busy", { status: 503 })],
+    ["a busy body over the cap", new Response(JSON.stringify({ error: "busy", pad: "x".repeat(2048) }), { status: 503 })],
+  ])("a 503 that is not the service's busy (%s) is lost at once", async (_what, response) => {
+    let calls = 0;
+    const fake = (async () => {
+      calls += 1;
+      return response;
+    }) as unknown as typeof fetch;
+    const runner = new HttpRunner({ url: URL_BASE, secret: SECRET, fetch: fake, busyRetryMs: 5 });
+    expectLost(await runner.run(request()), /HTTP 503/);
+    expect(calls).toBe(1);
+  });
+});
+
+describe("HttpRunner — its backstop is the limit that ends a call (RELE-58)", () => {
+  it("sits under undici's 300 s headers timeout, so Node's fetch never cuts first", () => {
+    expect(RUNNER_CALL_MS).toBeLessThan(300_000);
+    expect(RUNNER_CALL_MS).toBeGreaterThan(60_000);
   });
 });
 

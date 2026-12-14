@@ -49,10 +49,11 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
  * Plain http carries the runner secret in clear, so it goes only where no
  * public route reaches: loopback, or a single-label name (`relevo-runner`)
  * that only the internal network's DNS resolves. A dotted name or an IP
- * literal needs https.
+ * literal needs https. The URL parser keeps `_` in a name and Docker
+ * resolves it: a Swarm service is `<stack>_<service>` (RELE-58).
  */
 function cleartextAllowed(hostname: string): boolean {
-  return LOOPBACK.has(hostname) || /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(hostname);
+  return LOOPBACK.has(hostname) || /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(hostname);
 }
 
 /** The service's base URL: nothing in it but scheme, host and port. */
