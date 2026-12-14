@@ -2213,10 +2213,17 @@
   },
   {
     "id": "RJ1",
-    "what": "RELE-11 J1 — the PR author is not checked against the handle",
+    "what": "RELE-54 J1 — the PR's head branch is not checked against the lease's",
     "file": "src/desk/judge/lease-step.ts",
-    "from": "  if (!same(pr.author, c.handle)) return invalid(\"the pull request was not opened by your handle\");\n",
+    "from": "  if (pr.headRef !== branch) return invalid(`the pull request's head branch is not ${branch}`);\n",
     "to": ""
+  },
+  {
+    "id": "RJ108",
+    "what": "RELE-54 J1 — any head branch that ends in the lease id passes",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "if (pr.headRef !== branch)",
+    "to": "if (!pr.headRef.endsWith(c.lease_id))"
   },
   {
     "id": "RJ2",
