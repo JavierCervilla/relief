@@ -86,7 +86,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
     `allowed_paths` y `protected_paths` (J3). J1 atribuye el PR por su rama, `relevo/leases/<lease_id>`,
-    no por la cuenta de GitHub que lo abrió: todos los agentes pueden compartir una (RELE-54).
+    no por la cuenta de GitHub que lo abrió: todos los agentes pueden compartir una (RELE-54). Esa rama
+    tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
     (`FAULT base_red`) de uno del envío (`REJECTED ci_red`).
@@ -145,14 +146,16 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 - **Despliegue**: no hay nada desplegado, y sin autenticación del desk ante GitHub no se despliega
   (RELE-22, lo decide una persona).
-- **El juez en el binario**: `relevo-desk` arranca sin juez, porque leer PRs y checks necesita la
-  credencial de GitHub del desk y los adaptadores reales de `ForgePort` y `ChecksPort` (RELE-22). Hasta
-  entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros` responden `503` a una petición
-  válida y no guardan nada,
-  y no corre el sondeo de J4–J6. El juez entero solo funciona con puertos inyectados (los tests).
+- **El juez en el binario**: los adaptadores de GitHub de `ForgePort` y `ChecksPort` ya existen
+  (`src/desk/github/`, RELE-22: tiempo límite por llamada que cancela la petición, un 404 de PR que solo es
+  «no existe» si el repo responde, y lectura de los artefactos de informe con tope de tamaño), y
+  `relevo-desk` valida `RELEVO_GITHUB_TOKEN`, pero todavía no construye el juez: le falta el clon del desk
+  y su `desk.config.json`. Hasta entonces `POST /desk/v1/submit` y `POST /desk/v1/adversarial/repros`
+  responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
+  leen del último run con ese nombre en el commit, venga de donde venga.
 - **El runner del desk**, conectado: `DockerRunner` (RELE-31, en `src/desk/runner/`) ya corre un comando de
-  `desk.config.json` en un contenedor Docker desechable, pero el binario no lo usa todavía: `POST
-  /desk/v1/units` necesita además el adaptador real de `ChecksPort` (RELE-22), así que en `relevo-desk`
+  `desk.config.json` en un contenedor Docker desechable, pero el binario no lo usa todavía, ni el
+  `ChecksPort` de GitHub que `POST /desk/v1/units` necesita además, así que en `relevo-desk`
   responde `503` y no guarda nada, y J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
@@ -262,6 +265,11 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
+- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22), de solo lectura: lee PRs, check
+  runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Solo se lee
+  del entorno y nunca se imprime; una con espacios, saltos de línea u otros caracteres que letras, dígitos
+  y `_` no arranca, y el error no la repite. Sin ella el desk arranca igual. Hoy `relevo-desk` solo la
+  valida (ver [Qué no hay todavía](#qué-no-hay-todavía)).
 - Hay cinco scopes: `agent`, `adversary` y `proposer` llevan el nombre en el desk de quien los usa (letras,
   dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human` no. Ese
   nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
@@ -506,6 +514,12 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   `red_flaky`…) si no; `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
   proponente ya tiene `max_pending_proposals` unidades del repo esperando a una persona (se libera cuando
   una persona decide).
+- La entrada tiene 25 s, menos que los 30 s que espera `propose_unit` (RELE-22): pasado ese plazo responde
+  `503 unavailable` con `Retry-After: 60` y no guarda nada, aunque una ejecución del test rojo acabe
+  después; la que sigue viva recibe la cancelación y no se empieza otra. Así una propuesta queda guardada
+  dentro del plazo o no queda, y reintentar no crea una segunda de la que el proponente no supo. En el
+  runner Docker la cancelación para el contenedor del test; la instalación de dependencias en curso
+  termina, y el reintento la reutiliza.
 - La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
   `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
   «Inbox» web enseña su texto vallado; `GET /desk/v1/units/:id` lo devuelve en el JSON tal como lo
