@@ -3399,7 +3399,7 @@
     "what": "RELE-28 fix 2 H1 — a path with $& is expanded by a string replacer",
     "file": ".github/relevo/judge-run.mjs",
     "from": "(found === \"<path>\" ? path : pattern)",
-    "to": "(found === \"<path>\" ? path.replaceAll(\"$&\", found) : pattern)"
+    "to": "(found === \"<path>\" ? found.replace(found, path) : pattern)"
   },
   {
     "id": "JW34",
