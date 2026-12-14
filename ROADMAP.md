@@ -99,6 +99,12 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `ChecksPort` real, responde `503`; va con RELE-22, que también debe acotar el tiempo de la entrada
       o dar un recibo duradero, porque `propose_unit` deja de esperar a los 30 s y un reintento puede
       crear una segunda propuesta); comprobar que cada unidad de `deps` existe (RELE-27 H4)
+- [x] **RELE-54 · Una sola cuenta de GitHub**: el handle de los tokens `agent`, `adversary` y `proposer`
+      es un nombre del desk, no un login; J1 atribuye el PR por su rama `relevo/leases/<lease_id>`, no por
+      su autor; adversario distinto del autor y los límites, por nombre. El adaptador real del forge
+      (RELE-22) debe devolver la rama del head (`headRef`)
+- [ ] RELE-55 · Forja propia sobre git (Forgejo + Forgejo Actions, adaptador de ForgePort/ChecksPort),
+      épica posterior
 - [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
       solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
