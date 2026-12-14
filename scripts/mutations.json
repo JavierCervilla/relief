@@ -6781,5 +6781,26 @@
     "file": "src/http/judge-wiring.ts",
     "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
     "to": "/^[a-z0-9](?:[a-z0-9_.-]*[a-z0-9])?$/"
+  },
+  {
+    "id": "DE1",
+    "what": "RELE-59 CodeRabbit — a .git with no fetched branch is taken for a finished clone",
+    "file": "deploy/entrypoint.sh",
+    "from": "  if [ -z \"$(git -C \"$sync_dir\" for-each-ref --count=1 refs/remotes/origin)\" ]",
+    "to": "  if [ ! -d \"$sync_dir/.git\" ]"
+  },
+  {
+    "id": "DE2",
+    "what": "RELE-59 H1 — the sync fetch has no time limit",
+    "file": "deploy/entrypoint.sh",
+    "from": "    timeout \"${RELEVO_SYNC_TIMEOUT:-120}\" \\",
+    "to": "    \\"
+  },
+  {
+    "id": "DE3",
+    "what": "RELE-59 r2 — origin is not pointed at RELEVO_SYNC_URL on start",
+    "file": "deploy/entrypoint.sh",
+    "from": "  git -C \"$sync_dir\" config remote.origin.url \"$url\"",
+    "to": "  true"
   }
 ]

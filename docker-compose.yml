@@ -1,0 +1,72 @@
+# Relevo on Dokploy (RELE-59): the desk and its runner, two services.
+#
+# relevo-desk    the HTTP desk and the web; the only service with a domain,
+#                so the only one on dokploy-network (Traefik reaches it there)
+# relevo-runner  the only one with the Docker socket; on the internal network
+#                alone, no published port: only the desk reaches it
+#
+# The judge is on only when RELEVO_GITHUB_TOKEN and RELEVO_RUNNER_URL are both
+# set in Dokploy's environment; with neither, the desk runs without it. The
+# runner's directories are mounted at the same path on the host and in the
+# container: the `--mount` paths it asks the Docker daemon for are host paths.
+
+services:
+  relevo-desk:
+    build: { context: ., target: desk }
+    restart: unless-stopped
+    environment:
+      RELEVO_HOST: "0.0.0.0"
+      RELEVO_PORT: "8787"
+      RELEVO_DB: /data/desk.db
+      RELEVO_SYNC_DIR: /data/clone
+      RELEVO_SYNC_URL: https://github.com/javiercervilla/relief.git
+      RELEVO_CLONE_DIR: /data/clone
+      RELEVO_DESK_CONFIG: /srv/relevo/desk.config.json
+      RELEVO_RESOURCE_URL: ${RELEVO_RESOURCE_URL:-}
+      RELEVO_WEB_ORIGIN: ${RELEVO_WEB_ORIGIN:-}
+      RELEVO_OAUTH_ISSUER: ${RELEVO_OAUTH_ISSUER:-}
+      RELEVO_OAUTH_CLIENT_ID: ${RELEVO_OAUTH_CLIENT_ID:-}
+      RELEVO_PEOPLE: ${RELEVO_PEOPLE:-}
+      RELEVO_GITHUB_TOKEN: ${RELEVO_GITHUB_TOKEN:-}
+      RELEVO_RUNNER_URL: ${RELEVO_RUNNER_URL:-}
+      RELEVO_RUNNER_SECRET: ${RELEVO_RUNNER_SECRET:-}
+    volumes:
+      - relevo-desk-data:/data
+    networks: [relevo-internal, dokploy-network]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  relevo-runner:
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    environment:
+      RELEVO_RUNNER_HOST: "0.0.0.0"
+      RELEVO_RUNNER_PORT: "8788"
+      RELEVO_RUNNER_SECRET: ${RELEVO_RUNNER_SECRET:?set RELEVO_RUNNER_SECRET in the environment}
+      RELEVO_RUNNER_IMAGE: node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+      RELEVO_RUNNER_USER: "1000:1000"
+      RELEVO_SYNC_DIR: /srv/relevo-runner/clone
+      RELEVO_SYNC_URL: https://github.com/javiercervilla/relief.git
+      RELEVO_RUNNER_CLONE_DIR: /srv/relevo-runner/clone
+      RELEVO_RUNNER_CACHE_DIR: /srv/relevo-runner/cache
+      RELEVO_RUNNER_WORK_DIR: /srv/relevo-runner/work
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/relevo-runner:/srv/relevo-runner
+    networks: [relevo-internal]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  relevo-desk-data:
+
+networks:
+  relevo-internal:
+  dokploy-network:
+    external: true

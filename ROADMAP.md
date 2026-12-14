@@ -108,12 +108,15 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
       comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
       del alcance: el merge lo hace una persona en GitHub
+- [x] **RELE-59 · Imagen y compose para Dokploy**: `Dockerfile` con targets `desk` y `runner`, compose con
+      el runner en una red interna y el socket de Docker, y un clon que se mantiene al día con `fetch`
+      cada 60 s (también trae `refs/heads/relevo/repros/*`)
 - [ ] RELE-22 · Despliegue en Dokploy con auth *(lo decide una persona)*. Hecho en código: los adaptadores
       de GitHub del forge y de los checks (tiempo límite por llamada que cancela la petición, 404 que solo
       es `null` si el repo responde, lectura de los artefactos `relevo-judge-report` y
       `relevo-repro-report` con tope), `RELEVO_GITHUB_TOKEN` validado, `headRepo` en J1 y el plazo de 25 s
-      de la entrada de propuestas; `relevo-desk` construye el juez y la entrada (RELE-57). Falta: el clon
-      del desk hace `fetch` de `refs/heads/relevo/repros/*` además de las cabezas de PR; y el token
+      de la entrada de propuestas; `relevo-desk` construye el juez y la entrada (RELE-57). Falta: desplegarlo
+      (la imagen y el compose están en RELE-59); y el token
       `adversary` de nuestro `qa-adversario` se acuña en el despliegue; los informes `relevo-judge` y
       `relevo-repro` se aceptan solo de la app y del workflow esperados (hoy el desk lee cualquier run
       con ese nombre)

@@ -1,0 +1,12 @@
+# The image builds from the sources and the lockfiles: nothing built or
+# installed on the host goes in, and nothing secret.
+**/node_modules
+**/dist
+.git
+.env
+.env.*
+coverage
+*.db
+*.db-*
+.living-canvas
+tests
