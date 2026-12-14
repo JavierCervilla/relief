@@ -969,8 +969,8 @@
     "id": "RI55",
     "what": "test_id — passed raw to -t (substring regex, selects «case one more»)",
     "file": "src/desk/config.ts",
-    "from": "() => testIdPattern(testId)",
-    "to": "() => testId"
+    "from": "const pattern = testIdPattern(testId);",
+    "to": "const pattern = testId;"
   },
   {
     "id": "RI56",
@@ -3398,8 +3398,8 @@
     "id": "JW33",
     "what": "RELE-28 fix 2 H1 — a path with $& is expanded by a string replacer",
     "file": ".github/relevo/judge-run.mjs",
-    "from": ".replaceAll(\"<path>\", () => path)",
-    "to": ".replaceAll(\"<path>\", path)"
+    "from": "(found === \"<path>\" ? path : pattern)",
+    "to": "(found === \"<path>\" ? path.replaceAll(\"$&\", found) : pattern)"
   },
   {
     "id": "JW34",
@@ -6725,5 +6725,19 @@
     "file": "src/desk/runner/http-runner.ts",
     "from": "export const RUNNER_CALL_MS = 290 * 1000;",
     "to": "export const RUNNER_CALL_MS = 30 * 60 * 1000;"
+  },
+  {
+    "id": "RN26",
+    "what": "RELE-58 A2 — resolveCommand fills <path> first and then reads the path for a <test_id>",
+    "file": "src/desk/config.ts",
+    "from": "  return template.map((arg) => arg.replace(PLACEHOLDERS, (found) => (found === PATH_PLACEHOLDER ? path : pattern)));",
+    "to": "  return template.map((arg) => arg.replaceAll(PATH_PLACEHOLDER, () => path).replaceAll(TEST_ID_PLACEHOLDER, () => pattern));"
+  },
+  {
+    "id": "JW83",
+    "what": "RELE-58 A2 — the judge job fills <path> first and then reads the path for a <test_id>, unlike the desk",
+    "file": ".github/relevo/judge-run.mjs",
+    "from": "  template.map((arg) => arg.replace(/<path>|<test_id>/g, (found) => (found === \"<path>\" ? path : pattern)));",
+    "to": "  template.map((arg) => arg.replaceAll(\"<path>\", () => path).replaceAll(\"<test_id>\", () => pattern));"
   }
 ]

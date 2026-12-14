@@ -91,9 +91,12 @@ export function addedTestFiles(cwd, base, head) {
 /** `testIdPattern` of src/desk/vitest-report.ts: anchored, metacharacters escaped. */
 export const testIdPattern = (testId) => `^${testId.replace(REGEX_META, "\\$&")}$`;
 
-/** The template with `<path>` and a raw `-t` pattern; function replacers, so `$&` stays literal. */
+/**
+ * The template with `<path>` and a raw `-t` pattern, in one pass (RELE-58): a path never completes
+ * a `<test_id>`. A function replacer, so `$&` stays literal.
+ */
 export const fill = (template, path, pattern) =>
-  template.map((arg) => arg.replaceAll("<path>", () => path).replaceAll("<test_id>", () => pattern));
+  template.map((arg) => arg.replace(/<path>|<test_id>/g, (found) => (found === "<path>" ? path : pattern)));
 
 /** `resolveCommand` of src/desk/config.ts. */
 export const resolveCommand = (template, path, testId) => fill(template, path, testIdPattern(testId));

@@ -263,6 +263,9 @@ describe("each case alone, as intake runs it", () => {
       expect(script.testIdPattern(id)).toBe(deskTestIdPattern(id));
       expect(script.resolveCommand(TEMPLATE, "tests/$&.test.ts", id)).toEqual(deskResolveCommand(TEMPLATE, "tests/$&.test.ts", id));
     }
+    // A path that would complete a placeholder the template never wrote (RELE-58): one pass in both.
+    expect(script.resolveCommand(["<<path>>", "<test_id>"], "test_id", "a")).toEqual(["<test_id>", "^a$"]);
+    expect(script.resolveCommand(["<<path>>"], "test_id", "a")).toEqual(deskResolveCommand(["<<path>>"], "test_id", "a"));
     expect(() => new RegExp(MATCH_NOTHING)).not.toThrow();
     expect(ids.some((id) => new RegExp(MATCH_NOTHING).test(id))).toBe(false);
   });
