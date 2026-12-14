@@ -10,7 +10,8 @@
   },
   "bin": {
     "relevo-mcp": "./dist/index.js",
-    "relevo-desk": "./dist/http/main.js"
+    "relevo-desk": "./dist/http/main.js",
+    "relevo-runner": "./dist/runner-service/main.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -25,6 +26,7 @@
     "smoke": "npm run build && node scripts/smoke.mjs && node scripts/smoke-desk.mjs",
     "contract:emit": "tsx scripts/emit-desk-schema.ts",
     "start:desk": "node dist/http/main.js",
+    "start:runner": "node dist/runner-service/main.js",
     "desk-token": "node scripts/desk-token.mjs"
   },
   "dependencies": {
