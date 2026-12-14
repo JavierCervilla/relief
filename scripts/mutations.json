@@ -2226,6 +2226,20 @@
     "to": "if (!pr.headRef.endsWith(c.lease_id))"
   },
   {
+    "id": "RJ109",
+    "what": "RELE-22 J1 — the repo of the PR's head branch is not checked: a fork's branch with the lease's name passes",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "  if (!same(pr.headRepo, unit.repo)) return invalid(\"the pull request's head branch is not in the unit's repo\");\n",
+    "to": ""
+  },
+  {
+    "id": "RJ110",
+    "what": "RELE-22 J1 — the head repo is compared with its case: the unit's own repo in other case is refused",
+    "file": "src/desk/judge/lease-step.ts",
+    "from": "if (!same(pr.headRepo, unit.repo))",
+    "to": "if (pr.headRepo !== unit.repo)"
+  },
+  {
     "id": "RJ2",
     "what": "RELE-11 J1 — the PR head is not checked against head_sha",
     "file": "src/desk/judge/lease-step.ts",

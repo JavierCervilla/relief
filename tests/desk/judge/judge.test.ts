@@ -108,6 +108,18 @@ describe("J1 lease_invalid", () => {
     expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
   });
 
+  it("a pull request from a fork, on a branch with the lease's name (RELE-22)", async () => {
+    forge.open(PR_URL, BRANCH, built.heads.good, "javiercervilla/relief", "someone/relief");
+    const result = await judge(caseFor(built.heads.good), deps);
+    expect(verdictOf(result)).toBe("REJECTED lease_invalid");
+    expect(result.steps[0]?.detail).toBe("the pull request's head branch is not in the unit's repo");
+  });
+
+  it("the head repo compares without case, as GitHub's owner and name do", async () => {
+    forge.open(PR_URL, BRANCH, built.heads.good, "javiercervilla/relief", "JavierCervilla/Relief");
+    expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("judging");
+  });
+
   it("no such pull request", async () => {
     expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
   });

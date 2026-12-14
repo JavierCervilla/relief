@@ -94,7 +94,8 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 `REJECTED` (or `FAULT`, below) with its reason, and the rules after it are `skipped`.
 
 - **J1, `lease_invalid`.** The lease is yours and live; the pull request exists, is in the unit's repo,
-  its head branch is `relevo/leases/<lease_id>` of this lease, and its head is `head_sha`. Which
+  its head branch is `relevo/leases/<lease_id>` of this lease, pushed to the unit's repo (a fork's
+  branch of that name does not count), and its head is `head_sha`. Which
   GitHub account opened it does not matter: every agent may share one, and the branch says whose
   lease it is. One pull request per lease: a pull request that passed J1 on a lease binds the two,
   so the lease takes no other pull request and the pull request no other lease; when two are judged
