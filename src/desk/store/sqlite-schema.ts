@@ -5,11 +5,13 @@
 
 import { DatabaseSync } from "node:sqlite";
 
-/** The columns of `tokens`: one text for a fresh file and for the version-4 rebuild. */
+/** The columns of `tokens`: one text for a fresh file and for the version-9 rebuild. */
 const TOKEN_COLUMNS = `
   hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
-  scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary')),
-  handle TEXT CHECK ((scope IN ('agent', 'adversary')) = (handle IS NOT NULL)),
+  scope TEXT NOT NULL CHECK (
+    scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),
+  handle TEXT CHECK (
+    (scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)),
   created_at INTEGER NOT NULL
 `;
 
@@ -69,8 +71,8 @@ CREATE TABLE IF NOT EXISTS publications (
   at INTEGER NOT NULL
 ) STRICT;
 -- Bearer tokens of the HTTP API (RELE-9). Only the sha256 of a token is kept, never the token. An
--- agent or adversary token (RELE-13) carries its handle, lower case: the API takes the caller's
--- identity from here, never from a request body.
+-- agent, adversary (RELE-13) or proposer (RELE-52) token carries its handle, lower case: the API
+-- takes the caller's identity from here, never from a request body.
 CREATE TABLE IF NOT EXISTS tokens (${TOKEN_COLUMNS}) STRICT;
 -- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
 -- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
@@ -205,22 +207,28 @@ CREATE VIEW unit_cooldowns AS
  * version-5 file is brought up to 6 the same way. Version 7 (RELE-39) adds `units.proposed_at` and
  * `units.state_since` (`addUnitTimes`: the units already there get the upgrade's instant in both)
  * and their index. Version 8 (RELE-30) adds `repros.runs` and `repro_deliveries.ratchet` (`addV8Columns`:
- * the rows already there keep none) and `decisions_by_repro`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * the rows already there keep none) and `decisions_by_repro`. Version 9
+ * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 8;
+export const DESK_SCHEMA_VERSION = 9;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 8";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 9";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
 
-/** Every version before 4 has `tokens` with the old CHECK: rebuilt with its rows, which keep authenticating. */
-const V3_TO_V4_TOKENS = `CREATE TABLE tokens_v4 (${TOKEN_COLUMNS}) STRICT;
-INSERT INTO tokens_v4 (hash, scope, handle, created_at) SELECT hash, scope, handle, created_at FROM tokens;
+/**
+ * Every version before 9 has `tokens` with an older CHECK (versions 1-3: no
+ * `adversary`; 4-8: no `proposer`): rebuilt with its rows, which keep
+ * authenticating.
+ */
+const REBUILD_TOKENS = `CREATE TABLE tokens_new (${TOKEN_COLUMNS}) STRICT;
+INSERT INTO tokens_new (hash, scope, handle, created_at)
+  SELECT hash, scope, handle, created_at FROM tokens;
 DROP TABLE tokens;
-ALTER TABLE tokens_v4 RENAME TO tokens;`;
+ALTER TABLE tokens_new RENAME TO tokens;`;
 
 /**
  * Versions 2 and 3 have `submissions` without `j6_since`. A submission already waiting for J6 (J5
@@ -273,7 +281,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
     if (version === 2) db.exec(V2_TO_V3);
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
-    if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);
+    if (version >= 1 && version < 9) db.exec(REBUILD_TOKENS);
     if (version >= 1 && version < 7) addUnitTimes(db, now);
     if (version >= 4 && version < 8) addV8Columns(db);
     db.exec(DDL);

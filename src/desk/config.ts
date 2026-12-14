@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 
 import { z } from "zod";
 
-import { CommandIdSchema, hasHiddenCodepoint, RepoGlobSchema, RepoSchema } from "./primitives.js";
+import { CommandIdSchema, hasHiddenCodepoint, RepoGlobSchema, RepoSchema, untrustedLine } from "./primitives.js";
 import { testIdPattern } from "./vitest-report.js";
 
 /** Placeholders a command template may carry; the desk fills them from the proposal. */
@@ -78,10 +78,13 @@ export const DeskConfigSchema = z
     test_globs: z.array(RepoGlobSchema).min(1).max(50),
     /** Extras on top of DEFAULT_PROTECTED_PATHS. */
     protected_paths: z.array(RepoGlobSchema).max(50),
-    /** 80: relief's own list is 62 (two gates and 60 mutation shards) and the shards may grow. */
-    required_checks: z.array(z.string().min(1).max(200)).min(1).max(80),
+    /**
+     * 80: relief's own list is 62 (two gates and 60 mutation shards) and the shards may grow. Each
+     * name is one line: it travels in a unit's acceptance and in intake's answers (RELE-52).
+     */
+    required_checks: z.array(untrustedLine(200)).min(1).max(80),
     diff_budget_lines: z.object({ warmup: budget, solid: budget, hard: budget }).strict(),
-    /** I11: proposals waiting for the human, per repo. */
+    /** I11: proposals waiting for the human, per repo and proposer (RELE-52). */
     max_pending_proposals: z.int().min(1).max(50).default(5),
   })
   .strict()

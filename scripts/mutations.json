@@ -703,14 +703,14 @@
     "id": "RI17",
     "what": "I11 — intake runs the test before counting the pending queue",
     "file": "src/desk/intake.ts",
-    "from": "  if (store.pendingProposals(config.repo) < config.max_pending_proposals) return null;",
+    "from": "  if (pending < config.max_pending_proposals) return null;",
     "to": "  return null;"
   },
   {
     "id": "RI18",
     "what": "I11 — the store does not count the queue inside its transaction",
     "file": "src/desk/store/publish-ops.ts",
-    "from": "  if (pendingCount(db, draft.repo) >= maxPending) return",
+    "from": "  if (pendingCount(db, draft.repo, by) >= maxPending) return",
     "to": "  if (false as boolean) return"
   },
   {
@@ -1445,7 +1445,7 @@
     "id": "RH35",
     "what": "RELE-9 — join is only served to agent tokens",
     "file": "src/http/routes.ts",
-    "from": "{ scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }",
+    "from": "{ scopes: JOIN_SCOPES, body: null, agentHeaders: false, run: joinHandler }",
     "to": "{ scopes: AGENT, body: null, agentHeaders: false, run: joinHandler }"
   },
   {
@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 8\"",
-    "to": "\"PRAGMA user_version = 9\""
+    "from": "\"PRAGMA user_version = 9\"",
+    "to": "\"PRAGMA user_version = 10\""
   },
   {
     "id": "RH84",
@@ -3944,14 +3944,14 @@
     "id": "DS110",
     "what": "RELE-13 — an adversary token carries no handle in the CHECK",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "(scope IN ('agent', 'adversary')) = (handle IS NOT NULL)",
-    "to": "(scope = 'agent') = (handle IS NOT NULL)"
+    "from": "(scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)",
+    "to": "(scope IN ('agent', 'proposer')) = (handle IS NOT NULL)"
   },
   {
     "id": "DS111",
     "what": "RELE-13 — a version-3 file keeps the old tokens CHECK",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "    if (version >= 1 && version < 4) db.exec(V3_TO_V4_TOKENS);\n",
+    "from": "    if (version >= 1 && version < 9) db.exec(REBUILD_TOKENS);\n",
     "to": ""
   },
   {
@@ -4028,15 +4028,15 @@
     "id": "RH95",
     "what": "RELE-13 — an adversary token authenticates as an agent",
     "file": "src/desk/store/token-store.ts",
-    "from": "return row.handle === null ? null : { scope: row.scope, handle: row.handle };",
-    "to": "return row.handle === null ? null : { scope: \"agent\", handle: row.handle };"
+    "from": "return handle === null ? null : { scope, handle };",
+    "to": "return handle === null ? null : { scope: \"agent\", handle };"
   },
   {
     "id": "RH96",
     "what": "RELE-13 — the adversary scope mints without a handle",
     "file": "src/desk/store/token-store.ts",
-    "from": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\", \"adversary\"]);",
-    "to": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\"agent\"]);"
+    "from": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\n  \"agent\",\n  \"adversary\",\n",
+    "to": "const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([\n  \"agent\",\n"
   },
   {
     "id": "RC10",
@@ -4343,8 +4343,8 @@
     "id": "RD3",
     "what": "RELE-33 — the README gives a route the wrong scopes",
     "file": "README.md",
-    "from": "| `GET /desk/v1/join` | agent, reader, human |",
-    "to": "| `GET /desk/v1/join` | agent, reader |"
+    "from": "| `GET /desk/v1/join` | agent, reader, human, proposer |",
+    "to": "| `GET /desk/v1/join` | agent, reader, human |"
   },
   {
     "id": "RD4",
@@ -5913,5 +5913,96 @@
     "file": "src/http/web.ts",
     "from": "return relative(dir, file).split(sep)[0] === \"assets\";",
     "to": "return file.includes(`${sep}assets${sep}`);"
+  },
+  {
+    "id": "RP1",
+    "what": "RELE-52 — an agent token may propose",
+    "file": "src/http/routes.ts",
+    "from": "  scopes: PROPOSER,\n  body: ProposalRequestSchema,",
+    "to": "  scopes: [\"proposer\", \"agent\"],\n  body: ProposalRequestSchema,"
+  },
+  {
+    "id": "RP2",
+    "what": "RELE-52 — the body's proposed_by.handle signs the unit, whatever the token",
+    "file": "src/http/propose-handler.ts",
+    "from": "  if (named !== ctx.who.handle) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RP3",
+    "what": "RELE-52 — a desk with no runner does not answer 503 before intake",
+    "file": "src/http/propose-handler.ts",
+    "from": "  if (ctx.intake === null) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RP4",
+    "what": "RELE-52 — a full queue is a 409 instead of the 429 of back-pressure",
+    "file": "src/http/propose-handler.ts",
+    "from": "    return failure(\"rate_limited\", `queue_full: ${detail}`);",
+    "to": "    return failure(\"proposal_refused\", `queue_full: ${detail}`, { reason });"
+  },
+  {
+    "id": "RP5",
+    "what": "RELE-52 — a proposer reads units by id",
+    "file": "src/http/routes.ts",
+    "from": "const UNIT_ROUTE: Route = { scopes: ANY_SCOPE,",
+    "to": "const UNIT_ROUTE: Route = { scopes: JOIN_SCOPES,"
+  },
+  {
+    "id": "RP6",
+    "what": "RELE-52 I11 — the queue counts the whole repo, not the proposer",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "       AND json_extract(body, '$.proposed_by.handle') = lower(?)`,",
+    "to": "       AND ? IS NOT NULL`,"
+  },
+  {
+    "id": "RP7",
+    "what": "RELE-52 — a glob segment carries any number of stars",
+    "file": "src/desk/primitives.ts",
+    "from": "RepoGlobSchema.refine(starsWithinCap, {",
+    "to": "RepoGlobSchema.refine(() => true, {"
+  },
+  {
+    "id": "RP8",
+    "what": "RELE-52 — the tokens CHECK has no proposer scope",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),",
+    "to": "scope IN ('agent', 'reader', 'human', 'adversary')),"
+  },
+  {
+    "id": "RP9",
+    "what": "RELE-52 — proposal_refused goes out without intake's reason",
+    "file": "src/http/reply.ts",
+    "from": "  if (extras.reason !== undefined) body.reason = extras.reason;\n",
+    "to": ""
+  },
+  {
+    "id": "RP10",
+    "what": "RELE-52 — propose_unit takes the desk's 201 as outside the contract",
+    "file": "src/mcp/tools.ts",
+    "from": "        201: ProposalResponseSchema,",
+    "to": "        200: ProposalResponseSchema,"
+  },
+  {
+    "id": "RP11",
+    "what": "RELE-52 — a proposer token authenticates with no handle",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (scope === \"agent\" || scope === \"adversary\" || scope === \"proposer\") {",
+    "to": "if (scope === \"agent\" || scope === \"adversary\") {"
+  },
+  {
+    "id": "RP12",
+    "what": "RELE-52 — braces hide stars: the cap reads the glob before expanding it",
+    "file": "src/desk/primitives.ts",
+    "from": "  expansions(glob).every((pattern) =>",
+    "to": "  [glob].every((pattern) =>"
+  },
+  {
+    "id": "RP13",
+    "what": "RELE-52 — join is not served to a proposer, whose MCP reads it first",
+    "file": "src/http/routes.ts",
+    "from": "const JOIN_SCOPES = [...ANY_SCOPE, \"proposer\"] as const;",
+    "to": "const JOIN_SCOPES = ANY_SCOPE;"
   }
 ]

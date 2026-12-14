@@ -1,14 +1,14 @@
 /**
  * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39, RELE-40,
- * RELE-30, RELE-41) and who may
+ * RELE-30, RELE-41, RELE-52) and who may
  * call each.
- * `POST /units` (needs a real runner) comes later.
  */
 
 import { UnitIdSchema } from "../desk/primitives.js";
 import {
   BeatRequestSchema,
   NextRequestSchema,
+  ProposalRequestSchema,
   ReleaseRequestSchema,
   ReproDeliverySchema,
   StatusResponseSchema,
@@ -26,6 +26,7 @@ import { decisionsHandler } from "./decisions-handler.js";
 import { reproDecisionHandler, reprosHandler } from "./dispute-handlers.js";
 import { inboxHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
+import { proposeHandler } from "./propose-handler.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
 import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
@@ -36,6 +37,17 @@ const AGENT = ["agent"] as const;
 const ANY_SCOPE = ["agent", "reader", "human"] as const;
 const ADVERSARY = ["adversary"] as const;
 const HUMAN = ["human"] as const;
+/**
+ * The agent that proposes units (RELE-52): `POST /desk/v1/units` and
+ * `join`, nothing else. It reads no unit, not even its own: a proposal is
+ * unapproved text, for a person to read.
+ */
+const PROPOSER = ["proposer"] as const;
+/**
+ * JOIN.md is the desk's only instructions; the MCP reads it before any
+ * tool call, a proposer's too.
+ */
+const JOIN_SCOPES = [...ANY_SCOPE, "proposer"] as const;
 /** What a person decided is read by people and by any client with a read token, never by agents. */
 const READERS = ["reader", "human"] as const;
 
@@ -71,6 +83,13 @@ function joinHandler(ctx: HandlerContext): Reply {
   };
 }
 
+const PROPOSE_ROUTE: Route = {
+  scopes: PROPOSER,
+  body: ProposalRequestSchema,
+  agentHeaders: false,
+  run: proposeHandler,
+};
+
 const lease = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: AGENT, body, agentHeaders: true, run });
 /** A person's own session (RELE-38): only a session cookie reaches it, never a `desk-token` human token. */
 const session = (run: TokenRoute["run"]): Route => ({ scopes: HUMAN, body: null, agentHeaders: false, sessionOnly: true, run });
@@ -81,7 +100,8 @@ const ROUTES = new Map<string, Route>([
   ["POST /desk/v1/release", lease(ReleaseRequestSchema, releaseHandler)],
   ["POST /desk/v1/submit", lease(SubmitRequestSchema, submitHandler)],
   ["GET /desk/v1/status", lease(null, statusHandler)],
-  ["GET /desk/v1/join", { scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }],
+  ["GET /desk/v1/join", { scopes: JOIN_SCOPES, body: null, agentHeaders: false, run: joinHandler }],
+  ["POST /desk/v1/units", PROPOSE_ROUTE],
   ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
   ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
   ["GET /desk/v1/decisions", { scopes: READERS, body: null, agentHeaders: false, run: decisionsHandler }],

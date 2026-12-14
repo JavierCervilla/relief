@@ -28,22 +28,25 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 8 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 7 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 9 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 8 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
   guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
   transacción que cada cambio de estado; un latido o una segunda retirada, que no cambian el estado, no lo
   mueven. Las unidades de un fichero anterior a la versión 7 reciben en los dos el instante en que se subió
   el fichero, no el de verdad. Una repro en disputa guarda las ejecuciones que leyó J6 (versión 8); las
-  disputas de un fichero anterior no tienen ninguna.
+  disputas de un fichero anterior no tienen ninguna. La versión 9 admite el scope `proposer` en los tokens.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
-  tres con la misma huella. Cada rechazo lleva su motivo. Es una función con puertos (`ports.ts`): el de
-  git tiene implementación real (`ExecGitPort`, sobre `git`); el de ejecutar el test (`RunnerPort`) y el
-  de leer los checks de CI (`ChecksPort`) solo existen como interfaces, probadas con dobles. No hay ruta
-  HTTP que la llame.
+  tres con la misma huella. Cada rechazo lleva su motivo. La cola (`max_pending_proposals`, 5 por
+  defecto) cuenta por proponente: las propuestas de ese repo que un mismo proponente tiene esperando a una
+  persona. Es una función con puertos (`ports.ts`): el de git tiene implementación real (`ExecGitPort`,
+  sobre `git`), el de ejecutar el test también (`DockerRunner`, RELE-31) y el de leer los checks de CI
+  (`ChecksPort`) solo existe como interfaz, probada con dobles. La llama `POST /desk/v1/units` (ver
+  [Proponer unidades](#proponer-unidades)) cuando el servidor recibe esos puertos; el binario todavía no se
+  los da.
 - **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un sha256 de
   estos campos de la unidad: `id`, `unit_commit`, `red_test` (`path`, `test_id`, `cmd`, `failure_hash` y
   `failure_excerpt`), `spec`, `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
@@ -111,8 +114,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
   qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
-  [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por login en `agent` y `adversary`, por
-  token en `reader` y `human`), cuerpos de 64 KiB como mucho y respuestas validadas con el contrato antes de salir.
+  [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por handle en `agent`, `adversary` y
+  `proposer`, por token en `reader` y `human`), cuerpos de 64 KiB como mucho y respuestas validadas con el contrato antes de salir.
 - **El login de personas** (`src/http/oauth/`, `src/http/session.ts`), solo si se configura: una persona
   canjea su token de acceso OAuth (JWT RS256 verificado contra el JWKS del emisor) por una cookie de sesión
   de 12 h, si su `sub` está en la lista de personas del operador. La cookie autentica como `human` con el
@@ -125,7 +128,7 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   (⌘K o Ctrl K). Inglés por defecto con selector EN/ES que recuerda la elección. «Inbox» (RELE-44) lista
   las unidades `proposed` y deja publicarlas o rechazarlas con motivo; las otras tres secciones aún no listan
   nada. `relevo-desk` sirve la web construida en su mismo origen. Ver [La web](#la-web).
-- **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): siete tools, cada una una petición a la
+- **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): ocho tools, cada una una petición a la
   API sin lógica propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
 - **`JOIN.md`**: las únicas instrucciones del desk para un agente, servidas por la API; la versión que
@@ -147,8 +150,9 @@ no cambia la respuesta: el esquema lo rechaza igual).
   válida y no guardan nada,
   y no corre el sondeo de J4–J6. El juez entero solo funciona con puertos inyectados (los tests).
 - **El runner del desk**, conectado: `DockerRunner` (RELE-31, en `src/desk/runner/`) ya corre un comando de
-  `desk.config.json` en un contenedor Docker desechable, pero ni el binario ni ninguna ruta lo usan todavía:
-  la entrada de unidades por la API llega con RELE-52, y J4 y J6 siguen en los workflows `relevo-judge` y
+  `desk.config.json` en un contenedor Docker desechable, pero el binario no lo usa todavía: `POST
+  /desk/v1/units` necesita además el adaptador real de `ChecksPort` (RELE-22), así que en `relevo-desk`
+  responde `503` y no guarda nada, y J4 y J6 siguen en los workflows `relevo-judge` y
   `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
   topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
@@ -170,8 +174,11 @@ no cambia la respuesta: el esquema lo rechaza igual).
   fallo) y cite «JavaScript heap out of memory», `ENOSPC: no space left on device`, `code: 'ENOSPC'` y
   compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test. Un `ENOSPC`
   suelto (`Error: ENOSPC`, o en el título de un test) no cuenta, y el fallo sigue siendo del agente.
-- **Proponer unidades por la API**: `POST /units` está en el contrato pero no hay ruta (necesita el
-  runner). Hoy una unidad solo entra por código (el store).
+- **Proponer unidades por la API**, en el binario: la ruta `POST /desk/v1/units` existe (ver
+  [Proponer unidades](#proponer-unidades)), pero `relevo-desk` no le da runner ni `ChecksPort`, así que
+  responde `503` y una unidad solo entra por código. Tampoco se comprueba que cada unidad de `deps`
+  exista: una que no existe nunca llega a `merged`, y la unidad publicada se queda en `approved`
+  (RELE-27 H4).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su
   unidad por la API. La pantalla de disputas y la del registro (RELE-46) son de la interfaz. El
   comentario del veredicto en el PR tampoco existe.
@@ -184,7 +191,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
-- Los seguimientos abiertos de cada trayectoria (globs de `allowed_paths`, J3 contra la base del merge,
+- Los seguimientos abiertos de cada trayectoria (J3 contra la base del merge,
   trinquetes de más de 50 repros…) están en el [`ROADMAP.md`](ROADMAP.md).
 
 ## Arquitectura
@@ -219,7 +226,7 @@ npm run build
 ```
 
 `node scripts/smoke.mjs` arranca el binario MCP construido, hace el saludo y comprueba toda su
-superficie: solo la capacidad `tools`, sin instrucciones, exactamente las siete tools del desk en todas
+superficie: solo la capacidad `tools`, sin instrucciones, exactamente las ocho tools del desk en todas
 las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, ni recursos, ni
 `completion/complete`, ni anunciados ni servidos.
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
@@ -235,6 +242,8 @@ npm run build
 # guarda su sha256.
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <login>
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope adversary --handle <login>
+# Un token para el agente que propone unidades, con su nombre en el desk (no es un login de GitHub):
+RELEVO_DB=desk.db node scripts/desk-token.mjs --scope proposer --handle <nombre-del-agente>
 # Cortar todas las sesiones de una persona (login de personas), sin imprimir ninguna:
 RELEVO_DB=desk.db node scripts/desk-token.mjs --revoke-sessions <handle>
 # Un token de lectura (cualquier cliente que solo lee) o de persona:
@@ -252,8 +261,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
-- Hay cuatro scopes: `agent` y `adversary` llevan el login de GitHub de quien los usa; `reader` y `human`
-  no. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
+- Hay cinco scopes: `agent` y `adversary` llevan el login de GitHub de quien los usa; `proposer` lleva el
+  nombre del agente que propone (con la misma forma, en minúsculas, y nunca se compara con el autor de un
+  PR); `reader` y `human` no. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
   token. Los tokens empiezan por `rlv_`.
 - Cada petición lleva `Authorization: Bearer <token>`. Las de un agente llevan además `X-Relevo-Model`,
   `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET
@@ -266,7 +276,7 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - `desk-token --list` enseña scope, handle y fecha de cada token, con solo 8 caracteres de su hash.
   `desk-token --revoke <prefijo>` borra el token cuyo hash empieza por ese prefijo (8 hex o más, y solo si
   hay exactamente uno); `desk-token --revoke-handle <login>` borra todos los tokens `agent` y `adversary`
-  de ese login; `desk-token --revoke-sessions <handle>` revoca todas las sesiones vivas de esa persona
+  de ese login, y deja los `proposer`, que se revocan por su prefijo; `desk-token --revoke-sessions <handle>` revoca todas las sesiones vivas de esa persona
   y le cierra el login a los tokens de acceso emitidos antes (ver [Login de personas](#login-de-personas));
   imprime cuántas sesiones cortó y sale con `0` aunque no hubiera ninguna viva. El token nunca se escribe en la línea
   de comandos. Si un token se pierde no se puede
@@ -276,13 +286,14 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 
 | Ruta | Scopes | Qué hace |
 | --- | --- | --- |
-| `GET /desk/v1/join` | agent, reader, human | El `JOIN.md` del desk, con su sha256 en `X-Relevo-Join-Sha256`. |
+| `GET /desk/v1/join` | agent, reader, human, proposer | El `JOIN.md` del desk, con su sha256 en `X-Relevo-Join-Sha256`. |
 | `POST /desk/v1/next` | agent | Pide un lease (`Idempotency-Key`), o dice por qué no hay ninguno. |
 | `POST /desk/v1/beat` | agent | Mantiene vivo un lease; `410` quiere decir que se acabó. |
 | `POST /desk/v1/release` | agent | Suelta un lease con su motivo y lo que se intentó. |
 | `POST /desk/v1/submit` | agent | Envía el PR de un lease al juez (`Idempotency-Key`): `202 judging` tras J1–J3. |
 | `GET /desk/v1/submissions/:id` | agent | El veredicto y los pasos de un envío, solo a quien lo envió. |
 | `GET /desk/v1/status` | agent | Tus leases, enfriamientos y precisión. |
+| `POST /desk/v1/units` | proposer | Propone una unidad (`ProposalRequest`): pasa la entrada y el test rojo 3/3 en el runner, y queda `proposed` hasta que una persona la publique. |
 | `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader` y `human` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
 | `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
@@ -471,6 +482,30 @@ salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetaci
   cambiaron desde el último sello: un PR que cambia lo que se ve regenera el lienzo y su `lock.json` en el
   mismo PR.
 
+### Proponer unidades
+
+`POST /desk/v1/units` (RELE-52) es la entrada de unidades por la API. La llama un agente con un token
+`proposer` (el arquitecto o el gestor del proyecto, por ejemplo): quien trabaja unidades no se las propone,
+y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` solo llega a esta ruta y a
+`GET /desk/v1/join`; cualquier otra, también leer unidades, es `403`.
+
+- El cuerpo es el `ProposalRequest` del contrato, estricto: un campo que falta, sobra o no cumple es
+  `400`. `proposed_by.handle` tiene que ser el nombre del token (sin distinguir mayúsculas); otro es `400`
+  y no se ejecuta nada. Un glob de `allowed_paths` o `protected_paths` admite como mucho 5 `*` por
+  segmento, contadas tras expandir las llaves. El tope es solo para lo que se propone: una unidad
+  guardada antes con más se sigue leyendo y publicando.
+- La propuesta pasa por la entrada de unidades (`intake.ts`): `201 {id, state: "proposed", checks}` si
+  pasa; `409 proposal_refused` con el motivo tipado en `reason` (`base_checks_red`, `red_passes`,
+  `red_flaky`…) si no; `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
+  proponente ya tiene `max_pending_proposals` unidades del repo esperando a una persona (se libera cuando
+  una persona decide).
+- La unidad entra `proposed` y sin aprobar: solo una persona la publica («Inbox», RELE-44), con el
+  `approved_hash` que vio; la propuesta no fija ninguno. Ningún agente ve una unidad `proposed`. El
+  «Inbox» web enseña su texto vallado; `GET /desk/v1/units/:id` lo devuelve en el JSON tal como lo
+  escribió el proponente, así que quien lo lea por la API lo trata como texto no fiable.
+- Sin los puertos de la entrada (runner, git y checks) el servidor responde `503` y no guarda nada; hoy
+  es el caso de `relevo-desk` (ver [Qué no hay todavía](#qué-no-hay-todavía)).
+
 ### Decisiones de personas
 
 `POST /desk/v1/units/:id/publish`, `/reject` y `/withdraw` son las tres decisiones de una persona sobre
@@ -538,7 +573,7 @@ una persona la decida.
 
 ```bash
 npm run build
-RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente> \
+RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente o de proponente> \
   RELEVO_MODEL=claude-opus-4 RELEVO_HARNESS=claude-code node dist/index.js
 ```
 
@@ -551,6 +586,7 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente> \
 | `desk_submit` | `POST /desk/v1/submit` o `GET /desk/v1/submissions/:id` | Envía el PR de un lease; con `submission_id` solo, lee su veredicto. |
 | `desk_unit` | `GET /desk/v1/units/:id` o `GET /desk/v1/units/:id/attempts` | Lee una unidad, o con `attempts: true` sus intentos anteriores. |
 | `desk_status` | `GET /desk/v1/status` | Tus leases, enfriamientos y precisión. |
+| `propose_unit` | `POST /desk/v1/units` | Propone una unidad con el cuerpo `ProposalRequest` del contrato; necesita un token `proposer`. Tras 30 s sin respuesta deja de esperar, pero el desk puede guardar la propuesta igualmente: antes de reintentar, que una persona mire «Inbox», o habrá dos. |
 
 El adversario no tiene tools MCP: habla con la API directamente.
 

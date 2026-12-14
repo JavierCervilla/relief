@@ -1,6 +1,7 @@
 /**
- * The seven desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
- * `desk_release`, `desk_submit`, `desk_unit` and `desk_status`. Each is one request to the desk HTTP
+ * The eight desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
+ * `desk_release`, `desk_submit`, `desk_unit`, `desk_status` and, for a proposer token, `propose_unit`
+ * (RELE-52). Each is one request to the desk HTTP
  * API and decides nothing: its input schema is the contract's request body, and its output is the
  * desk's answer, as data, checked against the contract before any of it is shown.
  */
@@ -18,6 +19,8 @@ import {
   IdempotencyKeySchema,
   NextRequestSchema,
   NextResponseSchema,
+  ProposalRequestSchema,
+  ProposalResponseSchema,
   ReleasedResponseSchema,
   ReleaseRequestSchema,
   StatusResponseSchema,
@@ -205,6 +208,28 @@ const registerStatus: Register = (server, desk) =>
     async () => fromDesk(await desk.call("GET", "/desk/v1/status"), "GET /desk/v1/status", { 200: StatusResponseSchema }),
   );
 
+/**
+ * `POST /desk/v1/units` (RELE-52): the contract's proposal, as is. The
+ * answer carries only the desk's own words: the unit's id, its state and
+ * the repo's required checks.
+ */
+const registerPropose: Register = (server, desk) =>
+  server.registerTool(
+    "propose_unit",
+    {
+      description:
+        "POST /desk/v1/units: propose a unit (proposer token). It waits in " +
+        "proposed until a person publishes it.",
+      inputSchema: ProposalRequestSchema,
+    },
+    async (body) => {
+      const answer = await desk.call("POST", "/desk/v1/units", body);
+      return fromDesk(answer, "POST /desk/v1/units", {
+        201: ProposalResponseSchema,
+      });
+    },
+  );
+
 export const DESK_TOOLS = [
   "desk_join",
   "desk_next",
@@ -213,12 +238,22 @@ export const DESK_TOOLS = [
   "desk_submit",
   "desk_unit",
   "desk_status",
+  "propose_unit",
 ] as const;
 
-/** Registers the seven tools, all talking to the desk through one client. */
+/** Registers the eight tools, all talking to the desk through one client. */
 export function registerDeskTools(server: McpServer, config: McpConfig, client: Partial<ClientOptions> = {}): void {
   const desk = new DeskClient(config, client.fetchImpl, client.timeoutMs, client.now);
-  const all = [registerJoin, registerNext, registerBeat, registerRelease, registerSubmit, registerUnit, registerStatus];
+  const all = [
+    registerJoin,
+    registerNext,
+    registerBeat,
+    registerRelease,
+    registerSubmit,
+    registerUnit,
+    registerStatus,
+    registerPropose,
+  ];
   for (const register of all) {
     register(server, desk);
   }

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/desk/json-schema.js";
-import { GitRefSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
+import { canNameGitDir, tokenize } from "../../src/desk/glob-match.js";
+import { GitRefSchema, MAX_GLOB_STARS_PER_SEGMENT, ProposalGlobSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { DecisionKindSchema, ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
 import { LINEAR_AT_4X, growth } from "../support/growth.js";
@@ -213,12 +214,34 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
   });
 
+  // The .git walk read on its own: a proposal's schema refuses that many stars (RELE-52).
+  const namesGit = (segment: string): boolean => canNameGitDir(tokenize(segment) ?? []);
+
   it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
-    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}x`).success).toBe(true);
-    expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
-    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
-    const check = (glob: string) => () => void RepoGlobSchema.safeParse(glob);
+    expect(namesGit(`${".*".repeat(140)}x`)).toBe(false);
+    expect(namesGit(`${".?*".repeat(90)}x`)).toBe(false);
+    expect(namesGit(`${".*".repeat(140)}`)).toBe(true);
+    const check = (segment: string) => () => void namesGit(segment);
     expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(LINEAR_AT_4X);
+  });
+
+  it(`a proposal's glob segment carries at most ${MAX_GLOB_STARS_PER_SEGMENT} stars, braces expanded (RELE-52)`, () => {
+    for (const glob of ["src/*_*_*_*_*.ts", "**/*.test.ts", "a/*****", "{*_*,b}/*_*_*_*_*"]) {
+      expect({ glob, ok: ProposalGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: true });
+    }
+    for (const glob of ["src/*_*_*_*_*_*.ts", "******", "a/{b,*_*_*_*_*_*}", "**{/,}****"]) {
+      expect({ glob, ok: ProposalGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: false });
+      // A stored glob keeps the rule it was written under: a unit from before the cap still reads.
+      expect({ glob, stored: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, stored: true });
+    }
+  });
+
+  it("a glob with many stars is read in linear time, stored or refused as a proposal", () => {
+    const check = (stars: number) => () => {
+      const glob = `src/.${"*.".repeat(stars)}q`;
+      expect([RepoGlobSchema.safeParse(glob).success, ProposalGlobSchema.safeParse(glob).success]).toEqual([true, false]);
+    };
+    expect(growth(check(35), check(140))).toBeLessThan(LINEAR_AT_4X);
   });
 
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
@@ -391,6 +414,7 @@ describe("errors", () => {
       stale_hash: 409,
       already_decided: 409,
       wrong_state: 409,
+      proposal_refused: 409,
       rate_limited: 429,
       unavailable: 503,
       internal_error: 500,
@@ -407,6 +431,14 @@ describe("errors", () => {
     expect(parse("ErrorResponse", { ...base, error: "not_found", approval_hash: hash }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "not_found", decision_id: id }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "not_found", state: "open" }).success).toBe(false);
+  });
+
+  it("proposal_refused carries intake's reason, a closed code, and only it does (RELE-52)", () => {
+    const base = { message: "m" };
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused", reason: "red_flaky" }).success).toBe(true);
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "proposal_refused", reason: "because" }).success).toBe(false);
+    expect(parse("ErrorResponse", { ...base, error: "bad_request", reason: "red_flaky" }).success).toBe(false);
   });
 
   it("a decision's reason is a closed code: a reject or withdraw one, nothing else", () => {

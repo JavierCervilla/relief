@@ -28,14 +28,14 @@
   },
   "components": [
     { "id": "persona", "type": "external", "label": "Persona", "sublabel": "en su navegador", "pos": [40, 110], "size": [150, 60] },
-    { "id": "mcp", "type": "backend", "label": "relevo-mcp", "sublabel": "7 tools, stdio", "pos": [700, 110], "size": [150, 60] },
+    { "id": "mcp", "type": "backend", "label": "relevo-mcp", "sublabel": "8 tools, stdio", "pos": [700, 110], "size": [150, 60] },
     { "id": "agente", "type": "external", "label": "Agente", "sublabel": "token agent", "pos": [920, 110], "size": [150, 60] },
     { "id": "web", "type": "frontend", "label": "Web", "sublabel": "web/dist, CSP estricta", "pos": [40, 300], "size": [150, 60] },
     { "id": "api", "type": "security", "label": "API /desk/v1", "sublabel": "scopes, sesion, CSRF", "pos": [480, 300], "size": [150, 60] },
     { "id": "adversario", "type": "external", "label": "Adversario", "sublabel": "token adversary", "pos": [920, 300], "size": [150, 60] },
     { "id": "authkit", "type": "external", "label": "WorkOS AuthKit", "sublabel": "emisor OAuth", "pos": [40, 490], "size": [150, 60] },
     { "id": "tokens", "type": "backend", "label": "desk-token", "sublabel": "CLI de tokens", "pos": [260, 490], "size": [150, 60] },
-    { "id": "store", "type": "database", "label": "Desk store", "sublabel": "SQLite v8", "pos": [480, 490], "size": [150, 60] },
+    { "id": "store", "type": "database", "label": "Desk store", "sublabel": "SQLite v9", "pos": [480, 490], "size": [150, 60] },
     { "id": "juez", "type": "backend", "label": "Juez J1-J6", "sublabel": "veredicto del envio", "pos": [700, 490], "size": [150, 60] },
     { "id": "puertos", "type": "external", "label": "Git, forge, checks", "sublabel": "puertos del juez", "pos": [920, 490], "size": [150, 60] }
   ],

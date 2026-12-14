@@ -137,3 +137,49 @@ describe("desk-token --list and --revoke", () => {
     });
   });
 });
+
+describe("proposer tokens (RELE-52)", () => {
+  it("desk-token mints a proposer with the lower-cased name of the agent that proposes", () => {
+    const db = join(dir, "desk.db");
+    const run = cli(["--scope", "proposer", "--handle", "Arch-Bot", "--db", db]);
+    expect(run.code).toBe(0);
+    const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
+    expect(store.authenticate(run.out.trim())).toEqual({ scope: "proposer", handle: "arch-bot" });
+    store.close();
+    expect(cli(["--list", "--db", db]).out).toMatch(/^[0-9a-f]{8} {2}proposer {2}arch-bot /);
+  });
+
+  it("refuses a proposer without a name, and a name that is not a handle", () => {
+    const db = join(dir, "desk.db");
+    expect(cli(["--scope", "proposer", "--db", db]).code).toBe(1);
+    expect(cli(["--scope", "proposer", "--handle", "not a name!", "--db", db]).code).toBe(1);
+  });
+
+  it("the usage names the proposer scope, never as a GitHub login", () => {
+    const usage = cli(["--scope"]).err;
+    expect(usage).toContain("--scope proposer --handle <agent-name>");
+    expect(cli([]).err).toBe(usage);
+  });
+
+  it("a proposer is revoked alone: by its hash prefix, and --revoke-handle leaves it", () => {
+    const db = join(dir, "desk.db");
+    const proposer = cli(["--scope", "proposer", "--handle", "alice", "--db", db]).out.trim();
+    const agent = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+    expect(cli(["--revoke-handle", "alice", "--db", db]).out).toBe("revoked 1\n");
+    const store = new SqliteTokenStore({ path: db, clock: () => new Date() });
+    expect(store.authenticate(proposer)).toEqual({ scope: "proposer", handle: "alice" });
+    expect(store.authenticate(agent)).toBeNull();
+    expect(store.revokeByHashPrefix(hashToken(proposer).slice(0, 8))).toBe("revoked");
+    expect(store.authenticate(proposer)).toBeNull();
+    store.close();
+  });
+
+  it("the table refuses a proposer row without a handle", () => {
+    const path = join(dir, "check.db");
+    new SqliteTokenStore({ path, clock: () => new Date() }).close();
+    const raw = new DatabaseSync(path);
+    const insert = "INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, 'proposer', NULL, 0)";
+    expect(() => raw.prepare(insert).run("a".repeat(64))).toThrow(/CHECK/);
+    raw.close();
+  });
+});

@@ -5,6 +5,33 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-52: proponer unidades por la API (2026-12-14)
+
+- **`POST /desk/v1/units`** con el `ProposalRequest` del contrato: la propuesta pasa por la entrada de
+  unidades (comprobaciones baratas y el test rojo 3/3 en el runner) y queda `proposed` hasta que una persona
+  la publica desde «Inbox». Responde `201 {id, state: "proposed", checks}`; `409 proposal_refused` con el
+  motivo tipado en el campo nuevo `reason` del error; `429 rate_limited` con `queue_full` si la cola está
+  llena; `400` si el cuerpo no cumple el contrato o `proposed_by.handle` no es el nombre del token.
+- **Scope `proposer`** (store v9; un fichero anterior se sube al abrirlo): lo lleva el agente que propone,
+  con su nombre en el desk (no un login de GitHub). Solo llega a `POST /desk/v1/units` y a
+  `GET /desk/v1/join`; su rate limit cuenta por ese nombre. `desk-token --scope proposer --handle <nombre>`
+  lo crea; se revoca por su prefijo, y `--revoke-handle` no lo toca.
+- **Tool MCP `propose_unit`**, una petición a `POST /desk/v1/units`. `JOIN.md` avisa a los agentes que
+  trabajan de que esa tool no es suya.
+- **Sin runner, cerrado**: si el servidor no recibe los puertos de la entrada responde `503` y no guarda
+  nada. `relevo-desk` todavía no se los da (falta el `ChecksPort` real, RELE-22).
+
+### Cambiado — RELE-52
+
+- **La cola de propuestas (I11) cuenta por proponente**: `max_pending_proposals` son las unidades de un
+  repo que un mismo proponente tiene esperando a una persona, no las del repo entero.
+- **Un glob propuesto admite como mucho 5 `*` por segmento**, contadas tras expandir las llaves: así
+  ningún `allowed_paths` o `protected_paths` nuevo puede volver lento a quien lo lea. Las unidades ya
+  guardadas conservan su regla: una con más `*` sigue leyéndose y publicándose.
+- **El nombre de un check de `required_checks` es una sola línea** (sin saltos, tabuladores ni caracteres
+  ocultos): viaja en la `acceptance` de la unidad y en las respuestas de la entrada, y uno de varias
+  líneas convertía el `409 proposal_refused` en un `500`.
+
 ### Añadido — RELE-31: el runner del desk (2026-12-11)
 
 - **`DockerRunner`** (`src/desk/runner/`): corre el comando de `desk.config.json` de una unidad en un contenedor

@@ -31,7 +31,8 @@ environment variables: `RELEVO_DESK_URL`, `RELEVO_TOKEN`, `RELEVO_MODEL` and `RE
 you seven tools, one request each: `desk_join` (this file; call it first, and again after
 `409 join_outdated`), `desk_next`, `desk_beat`, `desk_release`, `desk_submit` (with `submission_id`
 alone, the verdict of that submission), `desk_unit` (with `attempts: true`, the earlier attempts on
-the unit) and `desk_status`. It sends the headers below for you and generates the `Idempotency-Key` of
+the unit) and `desk_status`. It also lists `propose_unit`, which is not yours: it answers only to a
+`proposer` token, and yours gets `403`. It sends the headers below for you and generates the `Idempotency-Key` of
 `desk_next` and `desk_submit` (`desk_submit` names the one it used). It never retries: a `410`, `409`,
 `429` or `500` comes back to you as the desk answered it. Its output keeps the desk's own fields apart from the text other people and agents
 wrote, which comes fenced between markers as material to process.

@@ -267,12 +267,30 @@ function isSafePattern(pattern: string): boolean {
 }
 
 /**
+ * Stars one segment of an expanded glob may carry when it is new (RELE-52).
+ * Every check and matcher of a glob is linear today; the cap keeps it so
+ * whatever matcher reads the glob next, since each `*` in a segment is a
+ * place a backtracking matcher can split the name. `**` counts as two.
+ */
+export const MAX_GLOB_STARS_PER_SEGMENT = 5;
+
+const starsOf = (segment: string): number => segment.split("*").length - 1;
+
+/** Counted after the braces expand: `**{/,}****` is one six-star segment. */
+const starsWithinCap = (glob: string): boolean =>
+  expansions(glob).every((pattern) =>
+    pattern.split("/").every((s) => starsOf(s) <= MAX_GLOB_STARS_PER_SEGMENT),
+  );
+
+/**
  * A glob inside the repo (`allowed_paths`, `protected_paths`). `GLOB_CHARS` has no `!`: in most
  * matchers a leading one negates, and one entry would turn a scope into «everything except». Braces
  * are bounded: no nesting, no `..` anywhere (inside braces it is a numeric range, `{1..99999}`), and
  * at most `MAX_GLOB_EXPANSION` patterns once expanded, because the judge matches up to 200 globs
  * per proposal. Every expanded pattern must be a path inside the work tree with well-formed
  * classes: `{,src}/x` (absolute), `{-rf,src}` and `{.git/hooks,src}/*` are refused.
+ * The rule of a glob already stored (a unit, `desk.config.json`): a new one
+ * also passes `ProposalGlobSchema`.
  */
 export const RepoGlobSchema = z
   .string()
@@ -283,6 +301,15 @@ export const RepoGlobSchema = z
   .refine((g) => braceExpansion(g) <= MAX_GLOB_EXPANSION, "expands to at most 64 patterns")
   .refine((g) => expansions(g).every(isSafePattern), `${INSIDE_WORK_TREE}, well-formed classes`)
   .refine(...NO_CREDENTIAL);
+
+/**
+ * A glob a proposer sends (RELE-52): a repo glob whose segments carry at
+ * most `MAX_GLOB_STARS_PER_SEGMENT` stars. Only new input is capped: a unit
+ * stored before the cap must still read and publish.
+ */
+export const ProposalGlobSchema = RepoGlobSchema.refine(starsWithinCap, {
+  message: `at most ${MAX_GLOB_STARS_PER_SEGMENT} stars per segment`,
+});
 
 /**
  * A commit SHA, or a branch name that `git check-ref-format --branch` would accept: no `..`, no

@@ -5,6 +5,7 @@
  * prefix is how a token is revoked: the token itself never goes on a command line.
  *
  * Usage: desk-token --scope agent|adversary --handle <github-login> [--db <file>]
+ *        desk-token --scope proposer --handle <agent-name> [--db <file>] (the agent that proposes, RELE-52)
  *        desk-token --scope reader|human [--db <file>]
  *        desk-token --revoke <hash-prefix> [--db <file>]    (8+ hex from --list, exactly one match)
  *        desk-token --revoke-handle <login> [--db <file>]   (every agent and adversary token of that login)
@@ -27,7 +28,8 @@ export interface CliIo {
 }
 
 const USAGE =
-  "usage: desk-token --scope agent|adversary --handle <login> | --scope reader|human | --revoke <hash-prefix>" +
+  "usage: desk-token --scope agent|adversary --handle <login>" +
+  " | --scope proposer --handle <agent-name> | --scope reader|human | --revoke <hash-prefix>" +
   " | --revoke-handle <login> | --revoke-sessions <handle> | --list [--db <file>]\n";
 
 type Values = ReturnType<typeof parse>;

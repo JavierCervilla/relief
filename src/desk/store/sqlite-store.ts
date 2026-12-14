@@ -170,9 +170,10 @@ export class SqliteDeskStore implements DeskStore {
     });
   }
 
-  pendingProposals(repo: string): number {
+  pendingProposals(repo: string, handle: string): number {
     const checked = RepoSchema.parse(repo);
-    return this.#tx(() => pendingCount(this.#db, checked));
+    const by = HandleSchema.parse(handle);
+    return this.#tx(() => pendingCount(this.#db, checked, by));
   }
 
   propose(draft: UnitDraft, maxPending: number): ProposeResult {

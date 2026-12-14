@@ -24,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => w.store.close());
 
+const handleOf = (p: Record<string, unknown>): string => (p.proposed_by as { handle: string }).handle;
 const reasonOf = (result: IntakeResult): string => (result.accepted ? "accepted" : result.reason);
 
 describe("intake — a valid proposal becomes a proposed, unapproved unit", () => {
@@ -89,7 +90,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     const result = await intake(arrange(w, proposal()), w);
     expect(reasonOf(result)).toBe(reason);
     expect(w.runner.requests).toHaveLength(0);
-    expect(w.store.pendingProposals(w.config.repo)).toBe(0);
+    expect(w.store.pendingProposals(w.config.repo, handleOf(proposal()))).toBe(0);
   });
 
   it("schema and config failures do not even reach git or the checks", async () => {
@@ -145,7 +146,7 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     w.runner.results = results;
     expect(reasonOf(await intake(proposal(), w))).toBe(reason);
     expect(w.runner.requests).toHaveLength(3);
-    expect(w.store.pendingProposals(w.config.repo)).toBe(0);
+    expect(w.store.pendingProposals(w.config.repo, handleOf(proposal()))).toBe(0);
   });
 
   it("a case inside describes is named by its path joined with \" > \", the form -t matches", async () => {
@@ -171,13 +172,20 @@ describe("intake — rejected, each with its reason, and nothing stored", () => 
     const before = w.runner.requests.length;
     expect(reasonOf(await intake(proposal(), w))).toBe("queue_full");
     expect(w.runner.requests.length).toBe(before);
-    expect(w.store.pendingProposals(w.config.repo)).toBe(5);
+    expect(w.store.pendingProposals(w.config.repo, handleOf(proposal()))).toBe(5);
+  });
+
+  it("the queue is per proposer: a full one does not stop another (I11, RELE-52)", async () => {
+    for (let i = 0; i < 5; i++) await intake(proposal(), w);
+    const other = { ...proposal(), proposed_by: { handle: "arch-bot", model: "m", harness: "h" } };
+    expect(reasonOf(await intake(other, w))).toBe("accepted");
+    expect(w.store.pendingProposals(w.config.repo, "arch-bot")).toBe(1);
   });
 
   it("the store counts again inside its own transaction (two racing proposals)", async () => {
     for (let i = 0; i < 4; i++) await intake(proposal(), w);
     const racing = [intake(proposal(), w), intake(proposal(), w)];
     expect((await Promise.all(racing)).map(reasonOf).sort()).toEqual(["accepted", "queue_full"]);
-    expect(w.store.pendingProposals(w.config.repo)).toBe(5);
+    expect(w.store.pendingProposals(w.config.repo, handleOf(proposal()))).toBe(5);
   });
 });

@@ -1615,6 +1615,7 @@
             "stale_hash",
             "already_decided",
             "wrong_state",
+            "proposal_refused",
             "rate_limited",
             "unavailable",
             "internal_error"
@@ -1706,6 +1707,36 @@
             "merged",
             "withdrawn",
             "needs_review"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "schema",
+            "repo_mismatch",
+            "unknown_command",
+            "unsafe_test_id",
+            "queue_full",
+            "unknown_commit",
+            "parent_mismatch",
+            "mode_change",
+            "not_add_only",
+            "special_file",
+            "file_too_large",
+            "binary_file",
+            "not_a_test",
+            "red_test_missing",
+            "diff_too_large",
+            "base_checks_red",
+            "runner_error",
+            "load_error",
+            "red_not_isolated",
+            "red_wrong_file",
+            "test_id_mismatch",
+            "red_passes",
+            "red_flaky",
+            "failure_unstable",
+            "invalid_unit"
           ]
         }
       },

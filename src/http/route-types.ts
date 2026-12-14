@@ -2,6 +2,7 @@
 
 import type { z } from "zod";
 
+import type { IntakePorts } from "../desk/intake.js";
 import type { JudgeDeps } from "../desk/judge/judge.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
 import type { SessionAuthority } from "../desk/store/session-store.js";
@@ -42,6 +43,11 @@ export interface HandlerContext {
   join: Join;
   /** What the judge reads; null on a desk with no judge configured, where `submit` is closed. */
   judge: JudgeDeps | null;
+  /**
+   * What intake runs a proposal with (RELE-52); null on a desk with no
+   * runner configured, where proposing is closed.
+   */
+  intake: IntakePorts | null;
   who: Caller;
   /** Set for agent callers on every route but `join`. */
   agent: AgentContext | null;

@@ -1,6 +1,6 @@
 /**
- * Bearer tokens of the desk API (RELE-9, design doc RELE-4 §3): four scopes, and an agent or
- * adversary (RELE-13) token names its handle. The store keeps only the sha256 of each token; the token itself is shown once,
+ * Bearer tokens of the desk API (RELE-9, design doc RELE-4 §3): five scopes, and an agent,
+ * adversary (RELE-13) or proposer (RELE-52) token names its handle. The store keeps only the sha256 of each token; the token itself is shown once,
  * when it is minted, and never again.
  */
 
@@ -12,22 +12,34 @@ import { z } from "zod";
 import { HandleSchema, TokenFormatSchema } from "../primitives.js";
 import { openDeskDb } from "./sqlite-schema.js";
 
-export const TokenScopeSchema = z.enum(["agent", "reader", "human", "adversary"]);
+export const TokenScopeSchema = z.enum([
+  "agent",
+  "reader",
+  "human",
+  "adversary",
+  "proposer",
+]);
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
 /**
- * Who a token speaks for. `handle` is set exactly for the `agent` and `adversary` scopes, in lower
- * case. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6). A
+ * Who a token speaks for. `handle` is set exactly for the `agent`, `adversary` and `proposer`
+ * scopes, in lower case. An adversary is our own `qa-adversario`, minted only by whoever runs the
+ * desk (J6). A proposer (RELE-52) is the agent that proposes units: its handle is that agent's
+ * name on the desk, never matched against a pull request's author. A
  * `human` carries a handle only when it is a person's session (RELE-38): a `desk-token` human
  * token names nobody, so it stays null.
  */
 export type TokenRecord =
-  | { scope: "agent" | "adversary"; handle: string }
+  | { scope: "agent" | "adversary" | "proposer"; handle: string }
   | { scope: "reader"; handle: null }
   | { scope: "human"; handle: string | null };
 
-/** The scopes whose token names a GitHub login. */
-const WITH_HANDLE: ReadonlySet<TokenScope> = new Set(["agent", "adversary"]);
+/** The scopes whose token names a handle. */
+const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([
+  "agent",
+  "adversary",
+  "proposer",
+]);
 
 /** 32 random bytes in base64url: 43 characters. */
 export const TOKEN_BYTES = 32;
@@ -68,11 +80,14 @@ export class SqliteTokenStore {
     this.#clock = options.clock;
   }
 
-  /** A new token for `scope` (an agent or adversary token needs its handle). Returns the token: keep it now. */
+  /**
+   * A new token for `scope` (an agent, adversary or proposer token needs its
+   * handle). Returns the token: keep it now.
+   */
   mint(scope: TokenScope, handle?: string): string {
     const checked = TokenScopeSchema.parse(scope);
     if (WITH_HANDLE.has(checked) !== (handle !== undefined)) {
-      throw new Error("a handle goes with the agent and adversary scopes only");
+      throw new Error("a handle goes with the agent, adversary and proposer scopes only");
     }
     const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
     const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
@@ -95,10 +110,11 @@ export class SqliteTokenStore {
       | undefined;
     if (row === undefined) return null;
     if (!timingSafeEqual(Buffer.from(row.hash, "hex"), Buffer.from(presented, "hex"))) return null;
-    if (row.scope === "agent" || row.scope === "adversary") {
-      return row.handle === null ? null : { scope: row.scope, handle: row.handle };
+    const { scope, handle } = row;
+    if (scope === "agent" || scope === "adversary" || scope === "proposer") {
+      return handle === null ? null : { scope, handle };
     }
-    return { scope: row.scope, handle: null };
+    return { scope, handle: null };
   }
 
   /**

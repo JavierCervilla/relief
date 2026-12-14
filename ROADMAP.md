@@ -42,8 +42,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-28 · Workflow `relevo-judge` en `relief`**: el job que produce el informe que lee J4 (los
       tests añadidos por el PR, 3 veces, en el artefacto `relevo-judge-report` del run del head; solo
       `pull_request`, `contents: read`, sin secretos, la salida de vitest tras `::stop-commands::`)
-- [ ] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
-      (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga)
+- [x] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
+      (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga) *(RELE-52: 5 por
+      segmento, contadas tras expandir las llaves)*
 - [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal (hasta
       entonces, tras un `base_red` el agente no puede mergear `main`); acotar los envíos sobre leases
       desconocidos o ajenos más allá del rate limit (L2)
@@ -90,6 +91,14 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       `desk-token`
 - [x] RELE-31 · El runner del desk: `DockerRunner`, una implementación real de `RunnerPort` que corre cada
       comando en un contenedor Docker desechable, sin red y con límites de CPU, memoria, procesos y tiempo
+- [x] **RELE-52 · Proponer unidades por la API**: `POST /desk/v1/units` con un scope `proposer` propio
+      (store v9), que solo llega a esa ruta y a `join`; la propuesta pasa por la entrada de unidades y
+      queda `proposed` hasta que una persona la publica; `409 proposal_refused` con el motivo tipado, la
+      cola (I11) por proponente, y la tool MCP `propose_unit`
+- [ ] Seguimiento de RELE-52: `relevo-desk` no conecta todavía el runner ni los checks a la ruta (sin
+      `ChecksPort` real, responde `503`; va con RELE-22, que también debe acotar el tiempo de la entrada
+      o dar un recibo duradero, porque `propose_unit` deja de esperar a los 30 s y un reintento puede
+      crear una segunda propuesta); comprobar que cada unidad de `deps` existe (RELE-27 H4)
 - [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
       solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
