@@ -7,9 +7,10 @@
  * web's public client (RELE-41), `RELEVO_OAUTH_CLIENT_ID`. `RELEVO_WEB_DIR` names the built web it
  * serves outside `/desk/` (default: `web/dist`, when built). It prints the port it listens on to stdout.
  *
- * It starts with no judge, so `POST /desk/v1/submit` answers 503 and stores nothing. The desk's
- * GitHub credential, `RELEVO_GITHUB_TOKEN`, is validated here (RELE-22), but the judge also needs the
- * desk's clone and its `desk.config.json`, which this entry point does not take yet.
+ * With `RELEVO_GITHUB_TOKEN` and `RELEVO_RUNNER_URL` it builds the judge and proposal intake
+ * (RELE-57, `judge-wiring.ts`, which names the variables they need too); with neither it starts
+ * without them, and `POST /desk/v1/submit` and `POST /desk/v1/units` answer 503; with one alone it
+ * does not start.
  */
 
 import { fileURLToPath } from "node:url";
@@ -19,6 +20,7 @@ import { SqliteDeskStore } from "../desk/store/sqlite-store.js";
 import { SqliteTokenStore } from "../desk/store/token-store.js";
 import { resolveConfig } from "./config.js";
 import { loadJoin } from "./join.js";
+import { judgePorts } from "./judge-wiring.js";
 import { createAccessTokenVerifier } from "./oauth/access-token.js";
 import type { LoginConfig } from "./oauth/login-config.js";
 import type { Login } from "./route-types.js";
@@ -31,6 +33,11 @@ if (!resolved.ok) {
   process.exit(1);
 }
 const { config } = resolved;
+const ports = judgePorts(process.env, config.github);
+if (!ports.ok) {
+  process.stderr.write(`relevo-desk: ${ports.error}\n`);
+  process.exit(1);
+}
 const clock = (): Date => new Date();
 
 function personLogin(login: LoginConfig): Login {
@@ -49,6 +56,7 @@ const deps = {
   join: loadJoin(config.joinPath),
   clock,
   ...(webDir === null ? {} : { web: { dir: webDir } }),
+  ...(ports.value ?? {}),
 };
 const server = createDeskHttpServer(config.login === null ? deps : { ...deps, login: personLogin(config.login) });
 server.listen(config.port, config.host, () => {
