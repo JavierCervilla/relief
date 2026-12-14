@@ -794,8 +794,8 @@
     "id": "RI30",
     "what": "intake — the test runs before the cheap checks",
     "file": "src/desk/intake.ts",
-    "from": "  const problem = await cheapProblem(proposal, deps);\n  if (problem !== null) return problem;\n  const red = await redEvidence(proposal, deps.runner, deps.config);",
-    "to": "  const red = await redEvidence(proposal, deps.runner, deps.config);\n  const problem = await cheapProblem(proposal, deps);\n  if (problem !== null) return problem;"
+    "from": "  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;\n  const red = await redEvidence(proposal, deps.runner, deps.config, signal);",
+    "to": "  const red = await redEvidence(proposal, deps.runner, deps.config, signal);\n  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;"
   },
   {
     "id": "RI31",
