@@ -277,7 +277,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. De un run
   solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
   informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de
-  inicio ya no son los del listado, RELE-58) se queda sin decidir y se vuelve a leer más tarde. Cada página
+  inicio ya no son los del listado, RELE-58), o del que solo hay el artefacto de un intento anterior (un
+  rerun en curso), se queda sin decidir: la consulta falla y el juez la repite en su siguiente pasada, en vez
+  de anotarlo como informe que falta. Cada página
   del listado de runs de workflow puede pesar hasta 32 MiB, porque cada run lleva el mensaje entero del
   commit (cabe uno de unos 300 KB en 100 runs). La descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
   (`*.actions.githubusercontent.com` y `*.blob.core.windows.net`), sin el token. Solo se lee

@@ -11,9 +11,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   cada run trae el mensaje entero del commit y GitHub no deja filtrar campos. Un commit con 100 runs y un
   mensaje de unos 75 KB (un squash largo) ya no deja la página sin leer; cabe uno de unos 300 KB.
 - **El run elegido se vuelve a leer** (`GET /actions/runs/{id}`) con su artefacto ya descargado: si su
-  intento (`run_attempt`) o su hora de inicio han cambiado desde el listado, el informe queda sin decidir
-  (`null`, se vuelve a leer más tarde). Así se ve también un rerun que cae en la página 2 o siguientes. El
-  informe sigue atado al último intento.
+  intento (`run_attempt`) o su hora de inicio han cambiado desde el listado, el informe queda sin decidir.
+  Así se ve también un rerun que cae en la página 2 o siguientes. El informe sigue atado al último intento.
+- **Un rerun ya no se anota como informe que falta**: si el run ha vuelto a empezar, o si de él solo hay el
+  artefacto de un intento anterior (un rerun en curso), la consulta falla en vez de devolver `null`, y el
+  juez la repite en su siguiente pasada. Antes el juez anotaba `FAULT no_test_report` y no volvía a leer
+  esa entrega (CodeRabbit, PR #37).
 - **Un reintento con el runner ocupado espera en vez de rechazarse**: `HttpRunner` toma el `503 busy` de
   `relevo-runner` como «espera y vuelve a pedir» (cada segundo), hasta que el sitio quede libre o hasta que
   se acabe el plazo de quien llama. Una propuesta que llega mientras una ejecución cancelada sigue

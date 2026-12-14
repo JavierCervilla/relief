@@ -87,6 +87,19 @@ function madeAfter(created: string | null | undefined, started: string | null | 
   return made > start;
 }
 
+/** Made by an earlier attempt: both dates readable, the artifact no later than the latest start. */
+function madeBefore(created: string | null | undefined, started: string | null | undefined): boolean {
+  const made = Date.parse(created ?? "");
+  const start = Date.parse(started ?? "");
+  return made <= start;
+}
+
+/**
+ * A rerun is under way: the report is neither there nor missing yet. Thrown, not null, because the
+ * judge records a null report as a terminal FAULT, and a throw is retried on its next pass.
+ */
+const rerunning = (): GithubError => new GithubError("github: workflow run: rerun while its report was read");
+
 interface Listing<T> {
   what: string;
   path: string;
@@ -203,18 +216,23 @@ export class GithubChecks implements ChecksPort {
     if (run === undefined) return null;
     const named = new URLSearchParams({ name: artifact });
     const listed = await this.api.json(await this.api.get(`${base}/actions/runs/${run.id}/artifacts?${named.toString()}`), "artifacts");
-    const found = newest(shaped(ArtifactsSchema, listed, "artifacts").artifacts
-      .filter((a) => a.name === artifact && !a.expired && madeAfter(a.created_at, run.run_started_at)));
+    const live = shaped(ArtifactsSchema, listed, "artifacts").artifacts.filter((a) => a.name === artifact && !a.expired);
+    const found = newest(live.filter((a) => madeAfter(a.created_at, run.run_started_at)));
+    // Only an earlier attempt's report: the latest attempt (a rerun) has not uploaded yet. A null here
+    // would be recorded as a missing report for good; a throw leaves the lookup for the next pass.
+    if (found === undefined && live.some((a) => madeBefore(a.created_at, run.run_started_at))) throw rerunning();
     if (found === undefined || found.size_in_bytes > MAX_ARTIFACT_BYTES) return null;
     const zip = await this.api.download(`${base}/actions/artifacts/${found.id}/zip`, MAX_ARTIFACT_BYTES, "artifact");
-    if (zip === null || await this.#rerun(base, run)) return null;
+    if (zip === null) return null;
+    if (await this.#rerun(base, run)) throw rerunning();
     return readZipEntry(zip, REPORT_FILE, MAX_REPORT_BYTES);
   }
 
   /**
    * Whether `run` was rerun since it was listed (RELE-58): the listing was read at several
    * instants and only page 1 twice, so a rerun that landed on a later page is seen here, by
-   * reading the run itself once its artifact is in hand. A rerun is undecided (null), read later.
+   * reading the run itself once its artifact is in hand. A rerun is undecided: the caller throws,
+   * and the judge reads it again on its next pass.
    */
   async #rerun(base: string, run: WorkflowRun): Promise<boolean> {
     // The same run object the listing allowed: a long commit message must not fail here (H10).

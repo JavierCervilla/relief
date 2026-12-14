@@ -108,11 +108,12 @@ describe("A3 · a rerun that moves the judge run's start while later pages are r
 
   it("control (the round's fix): the judge run on page 1, rerun after page 1 is served, the old report is refused", async () => {
     const { checks } = commit(50, 1);
-    expect(await checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    await expect(checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(/rerun/);
   });
 
   it("H9: the judge run on page 2 of 3, rerun after page 2 is served, the old report is refused", async () => {
     const { checks } = commit(150, 2);
-    expect(await checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    // Refused by a throw, not a null: the judge records a null report as a terminal FAULT (RELE-58).
+    await expect(checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(/rerun/);
   });
 });

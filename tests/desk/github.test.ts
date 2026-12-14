@@ -357,8 +357,17 @@ describe("GithubChecks reports", () => {
     expect(await ports(reportRoutes(new FakeFetch(), new Response(null, { status: 410 }))).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
   });
 
-  it("an artifact made before the run's latest attempt started (a rerun's previous attempt) is not its report: null", async () => {
-    for (const created_at of ["2026-12-14T09:59:00Z", STARTED, null, "not a date"]) {
+  it("only an artifact made before the run's latest attempt started: a rerun under way, a throw the judge retries", async () => {
+    // A null would be recorded as a missing report for good (FAULT); the rerun's report is still to come.
+    for (const created_at of ["2026-12-14T09:59:00Z", STARTED]) {
+      const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { created_at });
+      await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(/rerun/);
+      expect(fake.seen.some((s) => s.url.includes("/zip"))).toBe(false);
+    }
+  });
+
+  it("an artifact with no readable date is bound to no attempt: null", async () => {
+    for (const created_at of [null, "not a date"]) {
       const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { created_at });
       expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
       expect(fake.seen.some((s) => s.url.includes("/zip"))).toBe(false);
@@ -420,7 +429,7 @@ describe("GithubChecks reports", () => {
     expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(3);
   });
 
-  it("a rerun that moves the run's start while the pages are read is seen: the old attempt's report is refused", async () => {
+  it("a rerun that moves the run's start while the pages are read is seen: the old attempt's report is refused, retried later", async () => {
     // Same run id, new start: comparing ids alone would keep the old start and admit the old artifact.
     const others = Array.from({ length: 99 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
     let reads = 0;
@@ -434,7 +443,7 @@ describe("GithubChecks reports", () => {
       [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, async () => page1()],
       [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, async () => json({ workflow_runs: [{ id: 999, name: "ci", head_sha: SHA }] })],
     );
-    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(/rerun/);
     // Read, re-read (moved), read again, re-read (still): four reads of page 1.
     expect(reads).toBe(4);
   });
@@ -442,14 +451,14 @@ describe("GithubChecks reports", () => {
   it.each([
     ["its attempt", { run_attempt: 2, run_started_at: STARTED }],
     ["its start", { run_attempt: 1, run_started_at: "2026-12-14T11:00:00Z" }],
-  ])("a run rerun after it was listed (%s moved) is undecided: null, read again later (RELE-58)", async (_what, now) => {
+  ])("a run rerun after it was listed (%s moved) is undecided: a throw, read again on the next pass (RELE-58)", async (_what, now) => {
     const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
     fake.routes.unshift(
       [`${API}/actions/runs?head_sha=${SHA}`, async () => json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED, run_attempt: 1 }] })],
       [`${API}/actions/runs/12/artifacts`, async () => json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: CREATED }] })],
       [`${API}/actions/runs/12`, async () => json({ id: 12, ...now })],
     );
-    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(/rerun/);
     expect(fake.seen.filter((s) => s.url === `${API}/actions/runs/12`)).toHaveLength(1);
   });
 

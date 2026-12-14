@@ -6436,8 +6436,8 @@
     "id": "GH46",
     "what": "RELE-56 CodeRabbit — a rerun's report is not bound to its latest attempt: an earlier attempt's artifact is read",
     "file": "src/desk/github/checks.ts",
-    "from": " && madeAfter(a.created_at, run.run_started_at)",
-    "to": ""
+    "from": "    const found = newest(live.filter((a) => madeAfter(a.created_at, run.run_started_at)));",
+    "to": "    const found = newest(live);"
   },
   {
     "id": "GH47",
@@ -6674,8 +6674,8 @@
     "id": "GH52",
     "what": "RELE-58 H9 — the chosen run is never read again: a rerun past page 1 admits the old attempt's report",
     "file": "src/desk/github/checks.ts",
-    "from": "    if (zip === null || await this.#rerun(base, run)) return null;\n",
-    "to": "    if (zip === null) return null;\n"
+    "from": "    if (await this.#rerun(base, run)) throw rerunning();\n",
+    "to": ""
   },
   {
     "id": "GH53",
@@ -6697,6 +6697,20 @@
     "file": "src/desk/github/checks.ts",
     "from": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\", MAX_RUN_PAGE_BYTES), \"workflow run\");",
     "to": "    const now = shaped(RunSchema, await this.api.json(res, \"workflow run\"), \"workflow run\");"
+  },
+  {
+    "id": "GH56",
+    "what": "RELE-58 CodeRabbit — a rerun under way (only an earlier attempt's artifact) reads as a missing report, a terminal FAULT",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (found === undefined && live.some((a) => madeBefore(a.created_at, run.run_started_at))) throw rerunning();\n",
+    "to": ""
+  },
+  {
+    "id": "GH57",
+    "what": "RELE-58 CodeRabbit — a rerun seen on the re-read reads as a missing report, a terminal FAULT",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (await this.#rerun(base, run)) throw rerunning();\n",
+    "to": "    if (await this.#rerun(base, run)) return null;\n"
   },
   {
     "id": "RN21",
