@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { GithubApi, GithubError, MAX_JSON_BYTES } from "../../src/desk/github/api.js";
 import {
-  GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGE_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGES,
+  GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGE_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGE_BYTES, MAX_RUN_PAGES,
 } from "../../src/desk/github/checks.js";
 import { GithubForge } from "../../src/desk/github/forge.js";
 import { readZipEntry } from "../../src/desk/github/zip.js";
@@ -328,6 +328,9 @@ function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<
     ] }))
     .on(`${API}/actions/runs/12/artifacts?name=relevo-judge-report`, json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: CREATED, ...artifact }] }))
     .on(`${API}/actions/runs/14/artifacts?name=relevo-repro-report`, json({ artifacts: [{ id: 78, name: "relevo-repro-report", size_in_bytes: 200, expired: false, created_at: CREATED }] }))
+    // Each run read again once its artifact is in hand (RELE-58): not rerun since it was listed.
+    .on(`${API}/actions/runs/12`, async () => json({ id: 12, run_started_at: STARTED }))
+    .on(`${API}/actions/runs/14`, async () => json({ id: 14, run_started_at: STARTED }))
     .on(`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location: STORAGE } }))
     .on(`${API}/actions/artifacts/78/zip`, new Response(zipOf("report.json", "repro"), { status: 200 }))
     .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
@@ -434,6 +437,48 @@ describe("GithubChecks reports", () => {
     expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
     // Read, re-read (moved), read again, re-read (still): four reads of page 1.
     expect(reads).toBe(4);
+  });
+
+  it.each([
+    ["its attempt", { run_attempt: 2, run_started_at: STARTED }],
+    ["its start", { run_attempt: 1, run_started_at: "2026-12-14T11:00:00Z" }],
+  ])("a run rerun after it was listed (%s moved) is undecided: null, read again later (RELE-58)", async (_what, now) => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}`, async () => json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED, run_attempt: 1 }] })],
+      [`${API}/actions/runs/12/artifacts`, async () => json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: CREATED }] })],
+      [`${API}/actions/runs/12`, async () => json({ id: 12, ...now })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(fake.seen.filter((s) => s.url === `${API}/actions/runs/12`)).toHaveLength(1);
+  });
+
+  it("a run read again with the same attempt and start gives its report", async () => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}`, async () => json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED, run_attempt: 3 }] })],
+      [`${API}/actions/runs/12/artifacts`, async () => json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: CREATED }] })],
+      [`${API}/actions/runs/12`, async () => json({ id: 12, run_attempt: 3, run_started_at: STARTED })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+  });
+
+  it("a page of workflow runs has its own budget past the 8 MiB of other answers, and a page past it throws (RELE-58)", async () => {
+    const message = "x".repeat(90_000);
+    const runs = Array.from({ length: 99 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA, head_commit: { message } }));
+    const page = { workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA, run_started_at: STARTED, head_commit: { message } }, ...runs] };
+    expect(JSON.stringify(page).length).toBeGreaterThan(MAX_JSON_BYTES);
+    const big = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    big.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, async () => json(page)],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, async () => json({ workflow_runs: [] })],
+    );
+    expect(await ports(big).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+    // Finite (one byte past the budget), so a mutant without the budget fails here instead of exhausting memory.
+    const head = '{"workflow_runs":[],"pad":"';
+    const over = head + "x".repeat(MAX_RUN_PAGE_BYTES + 1 - head.length - 2) + '"}';
+    const huge = new FakeFetch().on(API, new Response(over, { status: 200 }));
+    await expect(ports(huge).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow("workflow runs: the answer is too large");
   });
 
   it(`a commit with more than ${MAX_RUN_PAGES} full pages of workflow runs throws, never «no report»`, async () => {

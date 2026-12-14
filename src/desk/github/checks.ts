@@ -7,7 +7,8 @@
  * (`relevo-judge-report` of `relevo-judge`, `relevo-repro-report` of `relevo-repro`, permission
  * `actions: read`), its runs paged up to a cap like the check runs: its zip is downloaded under a cap and only its `report.json` is read, as text the
  * desk parses as untrusted. Only an artifact made after the run's latest attempt started is its
- * report (RELE-56): a rerun that left none never reads the one of an earlier attempt. No run, no
+ * report (RELE-56): a rerun that left none never reads the one of an earlier attempt, and a run
+ * rerun while it was read (its attempt or start moved since it was listed) is null (RELE-58). No run, no
  * artifact, an expired or oversized one is null; any call that fails throws.
  */
 
@@ -15,7 +16,7 @@ import { z } from "zod";
 
 import { MAX_REPORT_CHARS } from "../judge/report.js";
 import type { ChecksPort } from "../ports.js";
-import { GithubError, MAX_JSON_BYTES, repoPath, type GithubApi } from "./api.js";
+import { GithubError, repoPath, type GithubApi } from "./api.js";
 import { readZipEntry } from "./zip.js";
 
 /** A UTF-8 character is at most 4 bytes: no report the desk could accept is cut. */
@@ -38,6 +39,13 @@ export const MAX_RUN_PAGES = 10;
  * Past it the page throws, never a partial read.
  */
 export const MAX_CHECK_PAGE_BYTES = 32 * 1024 * 1024;
+/**
+ * The most one page of workflow runs may weigh (RELE-58). Each run carries the commit's whole
+ * message (`head_commit.message`) and two full repository objects, and the API has no field
+ * filter: a run without its message is about 15 KB, so 100 runs fit a message of about 300 KB,
+ * four times the 75 KB squash that filled the 8 MiB of other answers. Past it the page throws.
+ */
+export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;
 
 /** A commit SHA or a branch name without `/` (the desk asks for `main`): nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
@@ -49,9 +57,11 @@ type CheckRun = z.infer<typeof CheckRunsSchema>["check_runs"][number];
 const RunsSchema = z.object({
   workflow_runs: z.array(z.object({
     id: z.number(), name: z.string().nullable(), head_sha: z.string(), run_started_at: z.string().nullish(),
+    run_attempt: z.number().nullish(),
   })),
 });
 type WorkflowRun = z.infer<typeof RunsSchema>["workflow_runs"][number];
+const RunSchema = z.object({ run_started_at: z.string().nullish(), run_attempt: z.number().nullish() });
 const ArtifactsSchema = z.object({
   artifacts: z.array(z.object({
     id: z.number(), name: z.string(), size_in_bytes: z.number(), expired: z.boolean(), created_at: z.string().nullish(),
@@ -170,7 +180,7 @@ export class GithubChecks implements ChecksPort {
       path: `${repo}/actions/runs`,
       query: { head_sha: sha },
       maxPages: MAX_RUN_PAGES,
-      maxBytes: MAX_JSON_BYTES,
+      maxBytes: MAX_RUN_PAGE_BYTES,
       items: (body) => shaped(RunsSchema, body, "workflow runs").workflow_runs,
       // A rerun keeps the run's id and moves its start: an old start would admit the old report.
       version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,
@@ -197,6 +207,17 @@ export class GithubChecks implements ChecksPort {
       .filter((a) => a.name === artifact && !a.expired && madeAfter(a.created_at, run.run_started_at)));
     if (found === undefined || found.size_in_bytes > MAX_ARTIFACT_BYTES) return null;
     const zip = await this.api.download(`${base}/actions/artifacts/${found.id}/zip`, MAX_ARTIFACT_BYTES, "artifact");
-    return zip === null ? null : readZipEntry(zip, REPORT_FILE, MAX_REPORT_BYTES);
+    if (zip === null || await this.#rerun(base, run)) return null;
+    return readZipEntry(zip, REPORT_FILE, MAX_REPORT_BYTES);
+  }
+
+  /**
+   * Whether `run` was rerun since it was listed (RELE-58): the listing was read at several
+   * instants and only page 1 twice, so a rerun that landed on a later page is seen here, by
+   * reading the run itself once its artifact is in hand. A rerun is undecided (null), read later.
+   */
+  async #rerun(base: string, run: WorkflowRun): Promise<boolean> {
+    const now = shaped(RunSchema, await this.api.json(await this.api.get(`${base}/actions/runs/${run.id}`), "workflow run"), "workflow run");
+    return (now.run_attempt ?? null) !== (run.run_attempt ?? null) || (now.run_started_at ?? null) !== (run.run_started_at ?? null);
   }
 }

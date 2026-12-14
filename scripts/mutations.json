@@ -6655,5 +6655,40 @@
     "file": "src/runner-service/server.ts",
     "from": "  const body = await readJsonBody(req, MAX_RUN_BODY_BYTES);",
     "to": "  const body = await readJsonBody(req);"
+  },
+  {
+    "id": "GH50",
+    "what": "RELE-58 H8 — a page of workflow runs falls back to the 8 MiB of other answers",
+    "file": "src/desk/github/checks.ts",
+    "from": "maxBytes: MAX_RUN_PAGE_BYTES,",
+    "to": "maxBytes: 8 * 1024 * 1024,"
+  },
+  {
+    "id": "GH51",
+    "what": "RELE-58 H8 — a page of workflow runs has no byte budget",
+    "file": "src/desk/github/checks.ts",
+    "from": "export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;",
+    "to": "export const MAX_RUN_PAGE_BYTES = Infinity;"
+  },
+  {
+    "id": "GH52",
+    "what": "RELE-58 H9 — the chosen run is never read again: a rerun past page 1 admits the old attempt's report",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (zip === null || await this.#rerun(base, run)) return null;\n",
+    "to": "    if (zip === null) return null;\n"
+  },
+  {
+    "id": "GH53",
+    "what": "RELE-58 H9 — a rerun that moved only the run's attempt is not seen",
+    "file": "src/desk/github/checks.ts",
+    "from": "return (now.run_attempt ?? null) !== (run.run_attempt ?? null) || ",
+    "to": "return "
+  },
+  {
+    "id": "GH54",
+    "what": "RELE-58 H9 — a rerun that moved only the run's start is not seen",
+    "file": "src/desk/github/checks.ts",
+    "from": " || (now.run_started_at ?? null) !== (run.run_started_at ?? null);",
+    "to": ";"
   }
 ]

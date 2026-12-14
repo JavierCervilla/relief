@@ -67,6 +67,8 @@ function github(total: number): GithubChecks {
       const body = { total_count: total, workflow_runs: runs.slice((page - 1) * PAGE, page * PAGE) };
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     }
+    // The run read again once its artifact is in hand (RELE-58): not rerun.
+    if (url.pathname.endsWith("/actions/runs/7000")) return Promise.resolve(new Response(JSON.stringify(runs[250]), { status: 200 }));
     if (url.pathname.endsWith("/actions/runs/7000/artifacts")) {
       const artifacts = [{ id: 55, name: "relevo-judge-report", size_in_bytes: 200, expired: false, created_at: "2026-12-14T10:05:00Z" }];
       return Promise.resolve(new Response(JSON.stringify({ artifacts }), { status: 200 }));
