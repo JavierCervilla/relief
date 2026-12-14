@@ -31,11 +31,19 @@ describe("intake's time budget", () => {
   });
 
   it("runs that end after the budget store nothing, and no run starts past it", async () => {
-    w.runner.hold = () => sleep(40);
-    const started = Date.now();
-    await expect(intake(proposal(), w, AbortSignal.timeout(60))).rejects.toBeInstanceOf(IntakeTimeout);
-    expect(Date.now() - started).toBeLessThan(100);
-    await sleep(150);
+    // The budget fires while the second run is held, then that run ends: no wall-clock race.
+    const budget = new AbortController();
+    let release = (): void => undefined;
+    w.runner.hold = () => {
+      if (w.runner.requests.length < 2) return Promise.resolve();
+      budget.abort();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    };
+    await expect(intake(proposal(), w, budget.signal)).rejects.toBeInstanceOf(IntakeTimeout);
+    release();
+    await sleep(20);
     expect(w.runner.answered).toBe(2);
     expect(w.runner.requests).toHaveLength(2);
     expect(stored()).toBe(0);

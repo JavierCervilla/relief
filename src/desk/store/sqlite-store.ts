@@ -151,15 +151,20 @@ export class SqliteDeskStore implements DeskStore {
       return;
     }
     const left = Math.max(0, Math.min(this.#busyTimeoutMs, Math.trunc(deadline - Date.now())));
-    this.#db.exec(`PRAGMA busy_timeout = ${String(left)}`);
+    this.#setBusyTimeout(left);
     try {
       this.#db.exec("BEGIN IMMEDIATE");
     } catch (error) {
       if (Date.now() >= deadline) throw new IntakeTimeout();
       throw error;
     } finally {
-      this.#db.exec(`PRAGMA busy_timeout = ${String(this.#busyTimeoutMs)}`);
+      this.#setBusyTimeout(this.#busyTimeoutMs);
     }
+  }
+
+  /** `ms` is a whole number of milliseconds computed here, never input: PRAGMA takes no bound value. */
+  #setBusyTimeout(ms: number): void {
+    this.#db.prepare(`PRAGMA busy_timeout = ${String(ms)}`).get();
   }
 
   /**

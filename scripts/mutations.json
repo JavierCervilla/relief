@@ -6317,14 +6317,14 @@
     "id": "IB15",
     "what": "RELE-22 intake budget — the lock wait is not cut to the budget left",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "    this.#db.exec(`PRAGMA busy_timeout = ${String(left)}`);\n",
+    "from": "    this.#setBusyTimeout(left);\n",
     "to": ""
   },
   {
     "id": "IB16",
     "what": "RELE-22 intake budget — the cut lock wait stays for every later operation",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "    } finally {\n      this.#db.exec(`PRAGMA busy_timeout = ${String(this.#busyTimeoutMs)}`);\n    }",
+    "from": "    } finally {\n      this.#setBusyTimeout(this.#busyTimeoutMs);\n    }",
     "to": "    } finally {\n      // restored nowhere\n    }"
   },
   {
