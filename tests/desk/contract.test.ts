@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/desk/json-schema.js";
-import { GitRefSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
+import { canNameGitDir, tokenize } from "../../src/desk/glob-match.js";
+import { GitRefSchema, MAX_GLOB_STARS_PER_SEGMENT, RepoGlobSchema } from "../../src/desk/primitives.js";
 import { DecisionKindSchema, ERROR_STATUS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
 import { LINEAR_AT_4X, growth } from "../support/growth.js";
@@ -213,12 +214,31 @@ describe("refs, globs and commands that reach git or a shell", () => {
     expect(RepoGlobSchema.safeParse("{a,b").success).toBe(false);
   });
 
+  // The schema refuses a segment with that many stars (RELE-52), so the .git walk is read on its own.
+  const namesGit = (segment: string): boolean => canNameGitDir(tokenize(segment) ?? []);
+
   it("the .git check is linear: a dotted wildcard run does not backtrack", () => {
-    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}x`).success).toBe(true);
-    expect(RepoGlobSchema.safeParse(`${".?*".repeat(90)}x`).success).toBe(true);
-    expect(RepoGlobSchema.safeParse(`${".*".repeat(140)}`).success).toBe(false);
-    const check = (glob: string) => () => void RepoGlobSchema.safeParse(glob);
+    expect(namesGit(`${".*".repeat(140)}x`)).toBe(false);
+    expect(namesGit(`${".?*".repeat(90)}x`)).toBe(false);
+    expect(namesGit(`${".*".repeat(140)}`)).toBe(true);
+    const check = (segment: string) => () => void namesGit(segment);
     expect(growth(check(`${".*".repeat(35)}x`), check(`${".*".repeat(140)}x`))).toBeLessThan(LINEAR_AT_4X);
+  });
+
+  it(`a glob segment carries at most ${MAX_GLOB_STARS_PER_SEGMENT} stars, braces expanded (RELE-52)`, () => {
+    for (const glob of ["src/*_*_*_*_*.ts", "**/*.test.ts", "a/*****", "{*_*,b}/*_*_*_*_*"]) {
+      expect({ glob, ok: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: true });
+    }
+    for (const glob of ["src/*_*_*_*_*_*.ts", "******", "a/{b,*_*_*_*_*_*}", "**{/,}****"]) {
+      expect({ glob, ok: RepoGlobSchema.safeParse(glob).success }).toEqual({ glob, ok: false });
+    }
+  });
+
+  it("a glob with too many stars is refused before the .git walk, in linear time", () => {
+    const check = (stars: number) => () => {
+      expect(RepoGlobSchema.safeParse(`src/.${"*.".repeat(stars)}q`).success).toBe(false);
+    };
+    expect(growth(check(35), check(140))).toBeLessThan(LINEAR_AT_4X);
   });
 
   it.each(["[z-a]", "a[z-a]b", "src/[9-0]/x"])("a malformed class %s is an issue, not a throw", (glob) => {
