@@ -98,7 +98,8 @@ describe("A3 · Node's real fetch against a local server", () => {
         return;
       }
       if (req.url === "/to-storage") {
-        res.writeHead(302, { location: "https://storage.example.invalid/blob?sig=secret" }).end();
+        // On GitHub's artifact storage: since RELE-56 a redirect anywhere else throws.
+        res.writeHead(302, { location: "https://productionresultssa0.blob.core.windows.net/blob?sig=secret" }).end();
         return;
       }
       res.writeHead(404).end();

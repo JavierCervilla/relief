@@ -13,6 +13,9 @@
  * Triage: ENDURECIMIENTO. The input is a real repo's (a reporter per matrix job), but uncommon, the
  * failure is closed (a throw, then FAULT at the judge's deadline), and at 48d84ea nothing builds
  * `GithubChecks` into a running desk.
+ *
+ * Fixed in RELE-56: a page of check runs is read under its own budget (`MAX_CHECK_PAGE_BYTES`, sized
+ * for 100 runs with outputs at the limit). H4 passes and stays as a permanent gate (ratchet).
  */
 
 import { describe, expect, it } from "vitest";
@@ -46,7 +49,7 @@ describe("A5 · a page of check runs with their outputs against the JSON cap", (
     expect(await onePage(70, false).conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
   });
 
-  it.fails("H4: 70 reporter runs with outputs at GitHub's limit, one page, are read", async () => {
+  it("H4: 70 reporter runs with outputs at GitHub's limit, one page, are read", async () => {
     expect(await onePage(70, true).conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
   });
 });

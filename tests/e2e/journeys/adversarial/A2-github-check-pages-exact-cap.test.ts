@@ -9,6 +9,9 @@
  *
  * Triage: ENDURECIMIENTO. Exactly 1 000 runs is a count one has to aim for, the failure is closed (a
  * throw, never a wrong conclusion), and at 48d84ea nothing builds `GithubChecks` into a running desk.
+ *
+ * Fixed in RELE-56: a full page 10 asks for page 11, and an empty one ends the listing. H3 passes and
+ * stays as a permanent gate (ratchet).
  */
 
 import { describe, expect, it } from "vitest";
@@ -44,7 +47,7 @@ describe("A2 · the page cap at its exact edge", () => {
     expect(await checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
   });
 
-  it.fails("H3: exactly 1 000 runs are 10 pages, within the cap, and are read", async () => {
+  it("H3: exactly 1 000 runs are 10 pages, within the cap, and are read", async () => {
     const { checks } = listing(MAX_CHECK_PAGES * PAGE);
     expect(await checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
   });
