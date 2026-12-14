@@ -2,12 +2,16 @@
  * `POST /desk/v1/units` (RELE-52, design doc RELE-4 §5 steps 1-2): a
  * proposer agent's proposal goes through intake, which runs the red test 3
  * times on the desk's runner, and lands in `proposed`. Only a person
- * publishes it (I1); nothing here fixes its approval hash (I2).
+ * publishes it (I1); nothing here fixes its approval hash (I2). Intake has
+ * a time budget under the 30 s `propose_unit` waits (RELE-22): past it the
+ * answer is 503 and nothing was stored, so a retry never makes a second unit
+ * of a proposal the proposer was not told about.
  */
 
 import type { z } from "zod";
 
-import { intake } from "../desk/intake.js";
+import { INTAKE_BUDGET_MS, IntakeTimeout } from "../desk/budget.js";
+import { intake, type IntakeResult } from "../desk/intake.js";
 import type { Rejection } from "../desk/intake-checks.js";
 import {
   ProposalResponseSchema,
@@ -17,6 +21,9 @@ import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
 
 type Proposal = z.infer<typeof ProposalRequestSchema>;
+
+/** When to try again after intake ran out of its budget. */
+const BUDGET_RETRY_S = 60;
 
 /**
  * Intake's typed refusal. A full queue (I11) is back-pressure, the 429 of
@@ -47,7 +54,14 @@ export async function proposeHandler(
     const why = "proposed_by.handle must be the name your token names";
     return failure("bad_request", why);
   }
-  const result = await intake(proposal, { ...ctx.intake, store: ctx.store });
+  const budget = AbortSignal.timeout(ctx.intake.budgetMs ?? INTAKE_BUDGET_MS);
+  let result: IntakeResult;
+  try {
+    result = await intake(proposal, { ...ctx.intake, store: ctx.store }, budget);
+  } catch (error) {
+    if (!(error instanceof IntakeTimeout)) throw error;
+    return failure("unavailable", error.message, { retryAfterS: BUDGET_RETRY_S });
+  }
   if (!result.accepted) return refused(result);
   return json(201, result.response, ProposalResponseSchema);
 }

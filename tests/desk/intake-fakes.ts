@@ -100,9 +100,15 @@ export class FakeRunner implements RunnerPort {
   /** Answers in order; the last one repeats. */
   results: RunResult[] = [run("failed", RED_OUTPUT, { root: "/tmp/run-1" })];
   requests: RunRequest[] = [];
+  /** Awaited before each answer: a slow run, or one that never ends on its own (RELE-22). */
+  hold: ((request: RunRequest) => Promise<void>) | null = null;
+  /** How many runs answered, the late ones included. */
+  answered = 0;
 
   async run(request: RunRequest): Promise<RunResult> {
     this.requests.push(request);
+    if (this.hold !== null) await this.hold(request);
+    this.answered += 1;
     return this.results[Math.min(this.requests.length - 1, this.results.length - 1)] as RunResult;
   }
 }

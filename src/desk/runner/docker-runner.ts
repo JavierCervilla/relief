@@ -44,7 +44,10 @@ const INSPECT_TIMEOUT_MS = 30_000;
 const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-type RunContext = DepsContext & GitContext;
+/** `signal`: the caller stopped waiting (RELE-22); the test step is not started, or is killed. */
+type RunContext = DepsContext & GitContext & { signal?: AbortSignal | undefined };
+
+const CANCELLED = "runner: cancelled: the caller stopped waiting";
 
 /**
  * The containers docker kept, told beside the output, never in it: intake
@@ -77,7 +80,8 @@ export class DockerRunner implements RunnerPort {
     if (!commit.success || (request.argv[0] ?? "") === "") {
       return lost("runner: the request has no full commit SHA or no program");
     }
-    const ctx: RunContext = { ...this.#ctx, retained: [] };
+    if (request.signal?.aborted === true) return lost(CANCELLED);
+    const ctx: RunContext = { ...this.#ctx, retained: [], signal: request.signal };
     return withRetained(await this.#inRunDir(ctx, commit.data, request.argv),
       ctx.retained);
   }
@@ -104,6 +108,8 @@ export class DockerRunner implements RunnerPort {
     if (gitError !== null) return lost(`runner: checkout failed: ${gitError}`);
     const deps = await ensureDeps(ctx, checkout);
     if ("fault" in deps) return lost(deps.fault);
+    // The install is not cut short (the next run reuses it); only the test step is skipped.
+    if (ctx.signal?.aborted === true) return lost(CANCELLED);
     // The mount point of the modules. Not recursive: a node_modules the
     // commit carries (a symlink, say) fails here, never mounted or followed.
     await mkdir(join(checkout, "node_modules"));
@@ -126,7 +132,7 @@ export class DockerRunner implements RunnerPort {
       use: async () => {
         const nonce = randomBytes(16).toString("hex");
         const ran = await exec.exec("docker", testArgs(name, argv, nonce), {
-          env, timeoutMs, maxOutputBytes, watch: EXHAUSTED,
+          env, timeoutMs, maxOutputBytes, watch: EXHAUSTED, signal: ctx.signal,
         });
         const read: ReportRead = ran.timedOut || ran.error !== null
           ? { report: null }

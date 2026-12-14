@@ -86,6 +86,11 @@ export interface RunRequest {
   command: string;
   /** That entry's template with `<path>` and `<test_id>` filled in. Never through a shell. */
   argv: string[];
+  /**
+   * Fires when the caller stops waiting (intake's time budget, RELE-22): the run should stop, and
+   * whatever it answers after is not read.
+   */
+  signal?: AbortSignal;
 }
 
 export type CaseStatus = "passed" | "failed" | "skipped";

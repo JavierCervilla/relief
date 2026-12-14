@@ -5,6 +5,7 @@
  * one case runs, it is in `red_test.path`, its path (describe titles and its own, joined by " > ") is `red_test.test_id`, and that case is the one that fails.
  */
 
+import { within } from "./budget.js";
 import { resolveCommand, type DeskConfig } from "./config.js";
 import { failureExcerpt, failureHash, normalizeFailureOutput } from "./failure-output.js";
 import { reject, type ProposalRequest, type Rejection } from "./intake-checks.js";
@@ -17,13 +18,19 @@ export interface RedEvidence {
   failure_excerpt: string;
 }
 
-async function runAll(proposal: ProposalRequest, runner: RunnerPort, config: DeskConfig): Promise<RunResult[]> {
+async function runAll(
+  proposal: ProposalRequest,
+  runner: RunnerPort,
+  config: DeskConfig,
+  signal: AbortSignal,
+): Promise<RunResult[]> {
   const { path, test_id, cmd } = proposal.red_test;
   const argv = resolveCommand(config.commands[cmd] ?? [], path, test_id);
   const results: RunResult[] = [];
   // One after the other: the runs share one checkout, and a parallel run would race it.
   for (let i = 0; i < RED_RUNS; i++) {
-    results.push(await runner.run({ repo: config.repo, commit: proposal.unit_commit, command: cmd, argv }));
+    const request = { repo: config.repo, commit: proposal.unit_commit, command: cmd, argv, signal };
+    results.push(await within(runner.run(request), signal));
   }
   return results;
 }
@@ -48,8 +55,10 @@ export async function redEvidence(
   proposal: ProposalRequest,
   runner: RunnerPort,
   config: DeskConfig,
+  /** Intake's time budget (`budget.ts`); none, no budget. */
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<RedEvidence | Rejection> {
-  const results = await runAll(proposal, runner, config);
+  const results = await runAll(proposal, runner, config, signal);
   for (const run of results) {
     const problem = runProblem(run, proposal.red_test);
     if (problem !== null) return problem;

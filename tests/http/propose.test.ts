@@ -248,6 +248,37 @@ describe("I11: the queue is per proposer", () => {
   });
 });
 
+describe("intake's time budget (RELE-22): stored within it or not at all", () => {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  it("a run still alive at the budget: 503 with Retry-After, the run aborted, nothing stored then or later", async () => {
+    let release = (): void => undefined;
+    ports.runner.hold = () => new Promise((resolve) => {
+      release = resolve;
+    });
+    ports.budgetMs = 50;
+    const answer = await propose(proposer);
+    const refused = expectError(answer, 503, "unavailable");
+    expect(refused.message).toMatch(/time budget: nothing was stored/);
+    expect({ header: answer.headers["retry-after"], body: refused.retry_after_s }).toEqual({ header: "60", body: 60 });
+    expect(ports.runner.requests[0]?.signal?.aborted).toBe(true);
+    release();
+    await wait(20);
+    expect({ runs: ports.runner.requests.length, stored: stored() }).toEqual({ runs: 1, stored: 0 });
+  });
+
+  it("runs that end after the budget store nothing; the retry within it stores one unit", async () => {
+    ports.runner.hold = () => wait(30);
+    ports.budgetMs = 50;
+    expectError(await propose(proposer), 503, "unavailable");
+    await wait(100);
+    expect(stored()).toBe(0);
+    ports.runner.hold = null;
+    expect((await propose(proposer)).status).toBe(201);
+    expect(stored()).toBe(1);
+  });
+});
+
 describe("journey: a proposal waits for a person (I1)", () => {
   it("it shows in a person's inbox, and an agent never sees it", async () => {
     const { id } = ProposalResponseSchema.parse((await propose(proposer)).body);
