@@ -1445,7 +1445,7 @@
     "id": "RH35",
     "what": "RELE-9 — join is only served to agent tokens",
     "file": "src/http/routes.ts",
-    "from": "{ scopes: ANY_SCOPE, body: null, agentHeaders: false, run: joinHandler }",
+    "from": "{ scopes: JOIN_SCOPES, body: null, agentHeaders: false, run: joinHandler }",
     "to": "{ scopes: AGENT, body: null, agentHeaders: false, run: joinHandler }"
   },
   {
@@ -4343,8 +4343,8 @@
     "id": "RD3",
     "what": "RELE-33 — the README gives a route the wrong scopes",
     "file": "README.md",
-    "from": "| `GET /desk/v1/join` | agent, reader, human |",
-    "to": "| `GET /desk/v1/join` | agent, reader |"
+    "from": "| `GET /desk/v1/join` | agent, reader, human, proposer |",
+    "to": "| `GET /desk/v1/join` | agent, reader, human |"
   },
   {
     "id": "RD4",
@@ -5913,5 +5913,96 @@
     "file": "src/http/web.ts",
     "from": "return relative(dir, file).split(sep)[0] === \"assets\";",
     "to": "return file.includes(`${sep}assets${sep}`);"
+  },
+  {
+    "id": "RP1",
+    "what": "RELE-52 — an agent token may propose",
+    "file": "src/http/routes.ts",
+    "from": "  scopes: PROPOSER,\n  body: ProposalRequestSchema,",
+    "to": "  scopes: [\"proposer\", \"agent\"],\n  body: ProposalRequestSchema,"
+  },
+  {
+    "id": "RP2",
+    "what": "RELE-52 — the body's proposed_by.handle signs the unit, whatever the token",
+    "file": "src/http/propose-handler.ts",
+    "from": "  if (named !== ctx.who.handle) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RP3",
+    "what": "RELE-52 — a desk with no runner does not answer 503 before intake",
+    "file": "src/http/propose-handler.ts",
+    "from": "  if (ctx.intake === null) {",
+    "to": "  if (false as boolean) {"
+  },
+  {
+    "id": "RP4",
+    "what": "RELE-52 — a full queue is a 409 instead of the 429 of back-pressure",
+    "file": "src/http/propose-handler.ts",
+    "from": "    return failure(\"rate_limited\", `queue_full: ${detail}`);",
+    "to": "    return failure(\"proposal_refused\", `queue_full: ${detail}`, { reason });"
+  },
+  {
+    "id": "RP5",
+    "what": "RELE-52 — a proposer reads units by id",
+    "file": "src/http/routes.ts",
+    "from": "const UNIT_ROUTE: Route = { scopes: ANY_SCOPE,",
+    "to": "const UNIT_ROUTE: Route = { scopes: JOIN_SCOPES,"
+  },
+  {
+    "id": "RP6",
+    "what": "RELE-52 I11 — the queue counts the whole repo, not the proposer",
+    "file": "src/desk/store/publish-ops.ts",
+    "from": "       AND json_extract(body, '$.proposed_by.handle') = lower(?)`,",
+    "to": "       AND ? IS NOT NULL`,"
+  },
+  {
+    "id": "RP7",
+    "what": "RELE-52 — a glob segment carries any number of stars",
+    "file": "src/desk/primitives.ts",
+    "from": "  .refine(starsWithinCap, {",
+    "to": "  .refine(() => true, {"
+  },
+  {
+    "id": "RP8",
+    "what": "RELE-52 — the tokens CHECK has no proposer scope",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),",
+    "to": "scope IN ('agent', 'reader', 'human', 'adversary')),"
+  },
+  {
+    "id": "RP9",
+    "what": "RELE-52 — proposal_refused goes out without intake's reason",
+    "file": "src/http/reply.ts",
+    "from": "  if (extras.reason !== undefined) body.reason = extras.reason;\n",
+    "to": ""
+  },
+  {
+    "id": "RP10",
+    "what": "RELE-52 — propose_unit takes the desk's 201 as outside the contract",
+    "file": "src/mcp/tools.ts",
+    "from": "        201: ProposalResponseSchema,",
+    "to": "        200: ProposalResponseSchema,"
+  },
+  {
+    "id": "RP11",
+    "what": "RELE-52 — a proposer token authenticates with no handle",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (scope === \"agent\" || scope === \"adversary\" || scope === \"proposer\") {",
+    "to": "if (scope === \"agent\" || scope === \"adversary\") {"
+  },
+  {
+    "id": "RP12",
+    "what": "RELE-52 — braces hide stars: the cap reads the glob before expanding it",
+    "file": "src/desk/primitives.ts",
+    "from": "  expansions(glob).every((pattern) =>",
+    "to": "  [glob].every((pattern) =>"
+  },
+  {
+    "id": "RP13",
+    "what": "RELE-52 — join is not served to a proposer, whose MCP reads it first",
+    "file": "src/http/routes.ts",
+    "from": "const JOIN_SCOPES = [...ANY_SCOPE, \"proposer\"] as const;",
+    "to": "const JOIN_SCOPES = ANY_SCOPE;"
   }
 ]
