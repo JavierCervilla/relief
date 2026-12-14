@@ -5,6 +5,27 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-56: adaptadores de GitHub endurecidos antes de conectar el juez (2026-12-14)
+
+- **El informe va atado al último intento del run**: de un run `relevo-judge` o `relevo-repro` solo vale el
+  artefacto creado después de que empezara su último intento (`run_started_at`). Un rerun que no dejó
+  `report.json` ya no lee el del intento anterior: es «sin informe». Un artefacto sin hora legible, o un run
+  que no dice cuándo empezó, también.
+- **La redirección de descarga del artefacto solo va al almacenamiento de GitHub**: https, puerto por defecto,
+  sin credenciales en la URL, y bajo `*.actions.githubusercontent.com` o `*.blob.core.windows.net` (los
+  hosts que documenta GitHub para los artefactos). Cualquier otra lanza un error y no se sigue.
+- **Una página de check runs tiene su propio tope de tamaño** (32 MiB, no los 8 MiB de las demás respuestas):
+  cada run trae su `output`, y 64 runs con salida larga ya pasaban de 8 MiB. Pasado el tope, lanza un error.
+- **Un solo plazo para todas las páginas de un listado** (check runs y runs de workflow), no 10 s por página.
+- **Exactamente 10 páginas llenas caben**: se pregunta por la página 11, y si viene vacía el listado está
+  completo; si trae algo, lanza «more than 10 pages».
+- **Un listado de varias páginas se comprueba al final**: se vuelve a leer la página 1, y si cambió (un rerun
+  entre páginas) se lee el listado entero otra vez; si vuelve a cambiar, lanza. Un rerun entre la página 1 y
+  la 2 ya no deja que decida el run viejo de otra suite.
+- **El runner Docker comparte la instalación en curso**: un reintento tras el `503` de la entrada que llega
+  mientras el `npm ci` de la misma clave sigue en marcha espera a ese, en vez de empezar otro.
+- Los recorridos rojos del adversario de RELE-22 (H3, H4, H5, H6 y H7) pasan y se quedan como gates.
+
 ### Añadido — RELE-22: adaptadores de GitHub y plazo de la entrada de propuestas (2026-12-14)
 
 - **Adaptadores de GitHub de `ForgePort` y `ChecksPort`** (`src/desk/github/`), con `fetch` y sin
