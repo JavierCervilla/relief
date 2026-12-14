@@ -134,7 +134,7 @@ export interface AgentIdentity {
 }
 
 export interface NextInput {
-  /** The authenticated GitHub login of the agent. */
+  /** The agent's Relevo name, from its token (not a GitHub account, RELE-54). */
   handle: string;
   idempotencyKey: string;
   request: NextRequest;
@@ -155,7 +155,7 @@ export const COOLDOWN_MS = 60 * 60_000;
 export const HOUR_MS = 3_600_000;
 
 export interface SubmitInput {
-  /** The authenticated GitHub login of the agent. */
+  /** The agent's Relevo name, from its token (not a GitHub account, RELE-54). */
   handle: string;
   idempotencyKey: string;
   request: SubmitRequest;
@@ -217,6 +217,11 @@ export interface PendingVerdict {
 
 /** Design §4, J6: how long the adversarial pass has to deliver, from J4-J5 green (30 min + margin). */
 export const ADVERSARY_DELIVERY_MS = 45 * 60_000;
+/**
+ * The head branch of a lease's pull request (RELE-54): J1 attributes a pull request to the lease its
+ * branch names, so every agent can open pull requests from one shared GitHub account.
+ */
+export const leaseBranch = (leaseId: string): string => `relevo/leases/${leaseId}`;
 /** The branch the adversary pushes a submission's repros to: `relevo-repro` runs on it. */
 export const reproBranch = (submissionId: string): string => `relevo/repros/${submissionId}`;
 
@@ -282,7 +287,7 @@ export interface AdversarialTarget {
 }
 
 export interface DeliverInput {
-  /** The adversary's login, lower case, from its token. */
+  /** The adversary's Relevo name, lower case, from its token. */
   adversary: string;
   delivery: ReproDelivery;
   /** The blob id of each new repro's path in `repro_commit`. */

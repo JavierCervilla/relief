@@ -15,7 +15,7 @@ import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
 import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
-import type { Judgement, SubmissionCase } from "../../../src/desk/store/desk-store.js";
+import { leaseBranch, type Judgement, type SubmissionCase } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built, type Scenario } from "./scenarios.js";
 
@@ -32,6 +32,9 @@ beforeEach(() => {
   deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
 });
 
+/** The head branch of the lease `caseFor` names (RELE-54). */
+const BRANCH = leaseBranch("L-0123456789");
+
 function caseFor(head: string, extra: Partial<SubmissionCase> = {}): SubmissionCase {
   return {
     id: "S-0123456789",
@@ -45,10 +48,10 @@ function caseFor(head: string, extra: Partial<SubmissionCase> = {}): SubmissionC
   };
 }
 
-/** Judges `scenario` with an honest pull request (alice's, head = the scenario's commit). */
+/** Judges `scenario` with an honest pull request (on the lease's branch, head = the scenario's commit). */
 async function judged(scenario: Scenario, unit?: Unit): Promise<Judgement> {
   const head = built.heads[scenario];
-  forge.open(PR_URL, "alice", head);
+  forge.open(PR_URL, BRANCH, head);
   const result = await judge(caseFor(head, unit === undefined ? {} : { unit }), deps);
   const wire = { ...result, head_sha: head };
   expect(SubmissionResponseSchema.safeParse(wire).error?.issues ?? []).toEqual([]);
@@ -72,32 +75,36 @@ describe("J1-J3 all green", () => {
 
 describe("J1 lease_invalid", () => {
   it("a lease that is not the sender's live lease (the store says so with unit null)", async () => {
-    forge.open(PR_URL, "alice", built.heads.good);
+    forge.open(PR_URL, BRANCH, built.heads.good);
     const result = await judge(caseFor(built.heads.good, { unit: null }), deps);
     expect(verdictOf(result)).toBe("REJECTED lease_invalid");
     expect(statuses(result)).toBe("J1:fail J2:skipped J3:skipped J4:skipped J5:skipped J6:skipped");
   });
 
-  it("a pull request opened by another handle", async () => {
-    forge.open(PR_URL, "mallory", built.heads.good);
-    expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
+  it("a pull request whose head branch carries another lease (RELE-54: not the sender's work)", async () => {
+    forge.open(PR_URL, leaseBranch("L-9876543210"), built.heads.good);
+    const result = await judge(caseFor(built.heads.good), deps);
+    expect(verdictOf(result)).toBe("REJECTED lease_invalid");
+    expect(result.steps[0]?.detail).toBe("the pull request's head branch is not relevo/leases/L-0123456789");
   });
 
-  it("the author check ignores case (logins are case-insensitive)", async () => {
-    forge.open(PR_URL, "Alice", built.heads.good);
-    expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("judging");
+  it("the branch is matched whole and exactly: no other name, prefix, suffix or case", async () => {
+    for (const ref of ["main", "L-0123456789", "relevo/leases/L-01234567890", "x/relevo/leases/L-0123456789", "relevo/leases/l-0123456789"]) {
+      forge.open(PR_URL, ref, built.heads.good);
+      expect(verdictOf(await judge(caseFor(built.heads.good), deps)), ref).toBe("REJECTED lease_invalid");
+    }
   });
 
   it("a pull request whose head is not head_sha", async () => {
-    forge.open(PR_URL, "alice", built.heads.outside);
+    forge.open(PR_URL, BRANCH, built.heads.outside);
     expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
   });
 
   it("a pull request in another repo, by its URL or by what the forge says", async () => {
     const elsewhere = "https://github.com/someone/fork/pull/7";
-    forge.open(elsewhere, "alice", built.heads.good);
+    forge.open(elsewhere, BRANCH, built.heads.good);
     expect(verdictOf(await judge(caseFor(built.heads.good, { pr_url: elsewhere }), deps))).toBe("REJECTED lease_invalid");
-    forge.open(PR_URL, "alice", built.heads.good, "someone/fork");
+    forge.open(PR_URL, BRANCH, built.heads.good, "someone/fork");
     expect(verdictOf(await judge(caseFor(built.heads.good), deps))).toBe("REJECTED lease_invalid");
   });
 
@@ -106,7 +113,7 @@ describe("J1 lease_invalid", () => {
   });
 
   it("a lease bound to another pull request (one PR per lease)", async () => {
-    forge.open(PR_URL, "alice", built.heads.good);
+    forge.open(PR_URL, BRANCH, built.heads.good);
     expect(verdictOf(await judge(caseFor(built.heads.good, { prConflict: true }), deps))).toBe("REJECTED lease_invalid");
   });
 });
@@ -145,7 +152,7 @@ describe("J3 protected_path", () => {
 
   it("a lockfile under a dot directory the unit allows is protected (dot: true)", async () => {
     const head = built.repo.commitOn(built.unitCommit, () => built.repo.write(".config/package.json", "{}\n"));
-    forge.open(PR_URL, "alice", head);
+    forge.open(PR_URL, BRANCH, head);
     const unit = { ...unitOf(built), allowed_paths: [".config/**"] };
     expect(verdictOf(await judge(caseFor(head, { unit }), deps))).toBe("REJECTED protected_path");
   });
@@ -202,13 +209,13 @@ describe("infrastructure failures are not verdicts", () => {
 
   it("a head the desk's clone does not have throws", async () => {
     const missing = "0123456789012345678901234567890123456789";
-    forge.open(PR_URL, "alice", missing);
+    forge.open(PR_URL, BRANCH, missing);
     await expect(judge(caseFor(missing), deps)).rejects.toThrow(/clone/);
   });
 
   it("a unit of a repo this desk has no clone of throws", async () => {
     const other = "https://github.com/other/repo/pull/7";
-    forge.open(other, "alice", built.heads.good, "other/repo");
+    forge.open(other, BRANCH, built.heads.good, "other/repo");
     const unit = { ...unitOf(built), repo: "other/repo" };
     await expect(judge(caseFor(built.heads.good, { unit, pr_url: other }), deps)).rejects.toThrow(/clone/);
   });

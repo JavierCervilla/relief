@@ -14,7 +14,7 @@ import type { HandlerContext } from "./route-types.js";
 
 const OWN = "you sent this submission: another adversary attacks it";
 
-/** The adversary's login, from its token record. Routes that call this admit the adversary scope only. */
+/** The adversary's Relevo name, from its token record. Routes that call this admit the adversary scope only. */
 function adversaryHandle(ctx: HandlerContext): string {
   if (ctx.who.scope !== "adversary") throw new Error("an adversary route was reached by another scope");
   return ctx.who.handle;

@@ -11,6 +11,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp, type Answer } from "./helpers.js";
 
@@ -37,8 +38,8 @@ class GatedForge implements ForgePort {
     return this.prs.get(url) ?? null;
   }
 
-  pr(url: string, author: string, headSha: string): void {
-    this.prs.set(url, { author, repo: "javiercervilla/relief", headSha });
+  pr(url: string, headRef: string, headSha: string): void {
+    this.prs.set(url, { headRef, repo: "javiercervilla/relief", headSha });
   }
 }
 
@@ -101,8 +102,8 @@ describe("A1 one pull request per lease, under concurrency", () => {
   // Finding: `prConflict` is read when the submission is stored and a row only becomes `bound` when
   // its judgement is recorded, after the forge answers; two submissions in flight see no binding.
   it("two pull requests judged at the same time on one lease: one of them is lease_invalid", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
-    forge.pr(PR_8, "alice", built.heads.atBudget);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
+    forge.pr(PR_8, leaseBranch(lease), built.heads.atBudget);
     const ids = await overlapping(
       () => submit(alice, { lease, pr: PR_URL, head: built.heads.good }),
       () => submit(alice, { lease, pr: PR_8, head: built.heads.atBudget }),
@@ -113,7 +114,7 @@ describe("A1 one pull request per lease, under concurrency", () => {
 
   it("one pull request judged at the same time on two leases: one of them is lease_invalid", async () => {
     const second = LeasedUnitSchema.parse((await desk.next(alice, { another: true })).body).lease.id;
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     const ids = await overlapping(
       () => submit(alice, { lease, pr: PR_URL, head: built.heads.good }),
       () => submit(alice, { lease: second, pr: PR_URL, head: built.heads.good }),
@@ -123,8 +124,8 @@ describe("A1 one pull request per lease, under concurrency", () => {
   });
 
   it("held: the same two pull requests one after the other: the second is lease_invalid", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
-    forge.pr(PR_8, "alice", built.heads.atBudget);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
+    forge.pr(PR_8, leaseBranch(lease), built.heads.atBudget);
     const one = await submit(alice, { lease, pr: PR_URL, head: built.heads.good });
     const two = await submit(alice, { lease, pr: PR_8, head: built.heads.atBudget });
     expect(await reasonOf(SubmitResponseSchema.parse(one.body).submission_id)).toBe("judging");
@@ -132,7 +133,7 @@ describe("A1 one pull request per lease, under concurrency", () => {
   });
 
   it("held: the same key sent twice at the same time is one submission", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     const body = { lease, pr: PR_URL, head: built.heads.good };
     const ids = await overlapping(
       () => submit(alice, body, "same-key-adv-1"),
@@ -154,7 +155,7 @@ describe("A9 a failed judge must not take the unit out of circulation", () => {
     expect(failed.status).toBe(500);
     forge.down = false;
     desk.clock.advance(16);
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     const again = await submit(alice, { lease, pr: PR_URL, head: built.heads.good }, "outage-adv-1");
     expect(await reasonOf(SubmitResponseSchema.parse(again.body).submission_id)).toBe("REJECTED lease_invalid");
     const bob = desk.agent("bob");
@@ -166,7 +167,7 @@ describe("A9 a failed judge must not take the unit out of circulation", () => {
   });
 
   it("held: a REJECTED on a live lease gives the unit back to it", async () => {
-    forge.pr(PR_URL, "alice", built.heads.github);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.github);
     await submit(alice, { lease, pr: PR_URL, head: built.heads.github });
     expect(desk.store.unit("U-relief-0001")?.state).toBe("leased");
   });

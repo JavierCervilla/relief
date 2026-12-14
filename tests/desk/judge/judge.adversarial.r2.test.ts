@@ -15,7 +15,7 @@ import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
-import type { Judgement } from "../../../src/desk/store/desk-store.js";
+import { leaseBranch, type Judgement } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
 
@@ -35,7 +35,7 @@ beforeEach(() => {
 /** A head on unit_commit made by `change`, judged with alice's honest pull request on it. */
 async function judgeHead(change: () => void, unit: Unit = unitOf(built)): Promise<Judgement> {
   const head = built.repo.commitOn(built.unitCommit, change);
-  forge.open(PR_URL, "alice", head);
+  forge.open(PR_URL, leaseBranch("L-0123456789"), head);
   const c = { id: "S-adversarial2", handle: "alice", lease_id: "L-0123456789", pr_url: PR_URL, head_sha: head };
   return judge({ ...c, unit, prConflict: false }, deps);
 }

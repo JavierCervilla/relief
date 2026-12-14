@@ -13,7 +13,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadDeskConfig } from "../../../src/desk/config.js";
 import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
-import type { Judgement } from "../../../src/desk/store/desk-store.js";
+import { leaseBranch, type Judgement } from "../../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, SOURCE, unitOf, type Built } from "./scenarios.js";
 
 let built: Built;
@@ -41,7 +41,7 @@ function writeRawName(name: number[], content: string): void {
 /** A head on unit_commit made by `change`, judged with alice's honest pull request on it. */
 async function judgeHead(change: () => void): Promise<Judgement> {
   const head = built.repo.commitOn(built.unitCommit, change);
-  forge.open(PR_URL, "alice", head);
+  forge.open(PR_URL, leaseBranch("L-0123456789"), head);
   const c = { id: "S-adversarial1", handle: "alice", lease_id: "L-0123456789", pr_url: PR_URL, head_sha: head };
   return judge({ ...c, unit: unitOf(built), prConflict: false }, deps);
 }

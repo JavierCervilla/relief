@@ -133,7 +133,7 @@ describe("desk-token --list and --revoke", () => {
     expect(cli(["--revoke-handle", "alice", "--db", db]).code).toBe(1);
     expect(cli(["--revoke-handle", "not a login!", "--db", db])).toMatchObject({
       code: 2,
-      err: "desk-token: not a GitHub login\n",
+      err: "desk-token: not a handle\n",
     });
   });
 });
@@ -153,6 +153,13 @@ describe("proposer tokens (RELE-52)", () => {
     const db = join(dir, "desk.db");
     expect(cli(["--scope", "proposer", "--db", db]).code).toBe(1);
     expect(cli(["--scope", "proposer", "--handle", "not a name!", "--db", db]).code).toBe(1);
+  });
+
+  it("the usage names every handle as a Relevo name, never a login (RELE-54: one GitHub account for all)", () => {
+    const usage = cli(["--scope"]).err;
+    expect(usage).toContain("--scope agent|adversary --handle <agent-name>");
+    expect(usage).toContain("--revoke-handle <agent-name>");
+    expect(usage).not.toMatch(/login/i);
   });
 
   it("the usage names the proposer scope, never as a GitHub login", () => {

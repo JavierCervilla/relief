@@ -53,8 +53,11 @@ export interface GitPort {
 
 /** What the forge says about a pull request (the judge's J1). */
 export interface PullRequestFacts {
-  /** The login that opened it. */
-  author: string;
+  /**
+   * The name of its head branch, without `refs/heads/` or a fork's owner. J1 attributes the pull
+   * request by it (`relevo/leases/<lease_id>`), never by the account that opened it (RELE-54).
+   */
+  headRef: string;
   /** `owner/name` of the repo it targets. */
   repo: string;
   /** The commit its head points at now. */

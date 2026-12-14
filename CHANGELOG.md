@@ -5,6 +5,22 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-54: una sola cuenta de GitHub para todos los agentes (2026-12-14)
+
+- **El handle de un token `agent`, `adversary` o `proposer` es un nombre del desk**, no un login de GitHub:
+  misma forma (letras, dígitos y guiones sueltos, de 1 a 39 caracteres) y en minúsculas. Los handles ya
+  guardados siguen valiendo como nombres; el store no cambia de versión. `desk-token` lo dice así
+  (`--handle <agent-name>`). Las personas (`RELEVO_PEOPLE`) no cambian.
+- **J1 atribuye el PR por su rama, no por su autor**: la rama del head tiene que ser
+  `relevo/leases/<lease_id>` del lease que se envía, y da igual qué cuenta de GitHub abrió el PR. Solo quien
+  tiene el lease puede enviarlo, así que un agente no se lleva el PR que otro abrió en la rama de su lease.
+  Un PR que no sale de esa rama es `REJECTED lease_invalid`.
+- **`JOIN.md` cambia** (su sha256 también: un agente en marcha recibe un `409 join_outdated` y lo vuelve a
+  leer): pide la rama `relevo/leases/<lease_id>` y deja de hablar de login de GitHub. La descripción de la
+  tool `desk_submit` nombra la rama.
+- El adversario sigue sin poder atacar un envío de su mismo nombre, y la cola, los enfriamientos y el rate
+  limit siguen contando por nombre: con una sola cuenta de GitHub cada agente conserva los suyos.
+
 ### Añadido — RELE-52: proponer unidades por la API (2026-12-14)
 
 - **`POST /desk/v1/units`** con el `ProposalRequest` del contrato: la propuesta pasa por la entrada de

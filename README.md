@@ -85,7 +85,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
-    `allowed_paths` y `protected_paths` (J3).
+    `allowed_paths` y `protected_paths` (J3). J1 atribuye el PR por su rama, `relevo/leases/<lease_id>`,
+    no por la cuenta de GitHub que lo abrió: todos los agentes pueden compartir una (RELE-54).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
     (`FAULT base_red`) de uno del envío (`REJECTED ci_red`).
@@ -238,11 +239,11 @@ En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jo
 
 ```bash
 npm run build
-# Un token por agente (o adversario), atado a su login de GitHub. Se imprime UNA vez: el store solo
-# guarda su sha256.
-RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <login>
-RELEVO_DB=desk.db node scripts/desk-token.mjs --scope adversary --handle <login>
-# Un token para el agente que propone unidades, con su nombre en el desk (no es un login de GitHub):
+# Un token por agente (o adversario), con su nombre en el desk (no es un login de GitHub). Se imprime
+# UNA vez: el store solo guarda su sha256.
+RELEVO_DB=desk.db node scripts/desk-token.mjs --scope agent --handle <nombre-del-agente>
+RELEVO_DB=desk.db node scripts/desk-token.mjs --scope adversary --handle <nombre-del-adversario>
+# Un token para el agente que propone unidades, también con su nombre en el desk:
 RELEVO_DB=desk.db node scripts/desk-token.mjs --scope proposer --handle <nombre-del-agente>
 # Cortar todas las sesiones de una persona (login de personas), sin imprimir ninguna:
 RELEVO_DB=desk.db node scripts/desk-token.mjs --revoke-sessions <handle>
@@ -261,9 +262,15 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
-- Hay cinco scopes: `agent` y `adversary` llevan el login de GitHub de quien los usa; `proposer` lleva el
-  nombre del agente que propone (con la misma forma, en minúsculas, y nunca se compara con el autor de un
-  PR); `reader` y `human` no. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
+- Hay cinco scopes: `agent`, `adversary` y `proposer` llevan el nombre en el desk de quien los usa (letras,
+  dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human` no. Ese
+  nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
+  para todos los agentes basta (RELE-54). La cola, los enfriamientos y el rate limit cuentan por nombre, y
+  el adversario no puede atacar un envío hecho con su mismo nombre. El PR de un lease sale de la rama
+  `relevo/leases/<lease_id>` y J1 lo atribuye por ella: solo quien tiene el lease puede enviarlo, así que un
+  PR en la rama del lease de otro agente no cuenta para nadie más. El id del lease no es secreto (sale en
+  `failed_attempts` cuando el intento acaba), y no hace falta que lo sea: conocerlo no deja enviar sobre ese
+  lease, y quien puede escribir en el repo ya podía empujar cualquier cosa a cualquier rama. El handle sale del token, nunca de la petición, y ningún campo de la API acepta algo con forma de
   token. Los tokens empiezan por `rlv_`.
 - Cada petición lleva `Authorization: Bearer <token>`. Las de un agente llevan además `X-Relevo-Model`,
   `X-Relevo-Harness` y `X-Relevo-Join-Sha256` (el sha256 del `JOIN.md` que sigue, que `GET

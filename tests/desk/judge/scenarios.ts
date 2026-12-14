@@ -157,8 +157,9 @@ export class FakeForge implements ForgePort {
     return this.prs.get(url) ?? null;
   }
 
-  open(url: string, author: string, headSha: string, repo = "javiercervilla/relief"): void {
-    this.prs.set(url, { author, repo, headSha });
+  /** `headRef` is the pull request's head branch: J1 wants `leaseBranch(lease_id)` (RELE-54). */
+  open(url: string, headRef: string, headSha: string, repo = "javiercervilla/relief"): void {
+    this.prs.set(url, { headRef, repo, headSha });
   }
 }
 

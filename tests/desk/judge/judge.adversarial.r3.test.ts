@@ -14,6 +14,7 @@ import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
+import { leaseBranch } from "../../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
 
 let built: Built;
@@ -47,7 +48,7 @@ describe("A10 judging one submission must not stall the desk", () => {
       const head = built.repo.commitOn(built.unitCommit, () => {
         built.repo.write(`${STORE}${"_".repeat(180)}`, "x\n");
       });
-      forge.open(PR_URL, "alice", head);
+      forge.open(PR_URL, leaseBranch("L-0123456789"), head);
       const c = { id: "S-adversarial3", handle: "alice", lease_id: "L-0123456789", pr_url: PR_URL, head_sha: head };
       const started = Date.now();
       await judge({ ...c, unit, prConflict: false }, deps);

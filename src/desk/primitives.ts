@@ -140,10 +140,14 @@ export const RepoSchema = z
   .refine((r) => !r.split("/").some((seg) => seg === "." || seg === ".."), "no . or .. segment")
   .refine(...NO_CREDENTIAL);
 
-/** A GitHub login: what the judge compares with the PR author (J1). */
+/**
+ * A handle: the name a token carries (an agent, adversary or proposer of Relevo, RELE-54) or a person
+ * has on the desk. Same form as a GitHub login, lower-cased by the store, but it is never compared with
+ * a GitHub account: every agent can share one.
+ */
 export const HandleSchema = z
   .string()
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/, "a GitHub login");
+  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/, "a handle: letters, digits, single hyphens, 1-39 characters");
 
 export const UnitIdSchema = z.string().regex(/^U-[a-z0-9][a-z0-9-]{0,60}-\d{4,6}$/, "U-<repo>-NNNN");
 export const LeaseIdSchema = z.string().regex(/^L-[0-9A-Za-z]{8,40}$/, "L-<id>");

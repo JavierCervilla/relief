@@ -4,11 +4,11 @@
  * and revoke the lost one). `--list` never prints a token, only a short prefix of its hash, and that
  * prefix is how a token is revoked: the token itself never goes on a command line.
  *
- * Usage: desk-token --scope agent|adversary --handle <github-login> [--db <file>]
+ * Usage: desk-token --scope agent|adversary --handle <agent-name> [--db <file>] (a Relevo name, RELE-54)
  *        desk-token --scope proposer --handle <agent-name> [--db <file>] (the agent that proposes, RELE-52)
  *        desk-token --scope reader|human [--db <file>]
  *        desk-token --revoke <hash-prefix> [--db <file>]    (8+ hex from --list, exactly one match)
- *        desk-token --revoke-handle <login> [--db <file>]   (every agent and adversary token of that login)
+ *        desk-token --revoke-handle <name> [--db <file>]    (every agent and adversary token of that name)
  *        desk-token --revoke-sessions <handle> [--db <file>] (every live person session of that handle, RELE-38)
  *        desk-token --list [--db <file>]
  * `--db` defaults to `RELEVO_DB`.
@@ -28,9 +28,9 @@ export interface CliIo {
 }
 
 const USAGE =
-  "usage: desk-token --scope agent|adversary --handle <login>" +
+  "usage: desk-token --scope agent|adversary --handle <agent-name>" +
   " | --scope proposer --handle <agent-name> | --scope reader|human | --revoke <hash-prefix>" +
-  " | --revoke-handle <login> | --revoke-sessions <handle> | --list [--db <file>]\n";
+  " | --revoke-handle <agent-name> | --revoke-sessions <handle> | --list [--db <file>]\n";
 
 type Values = ReturnType<typeof parse>;
 
@@ -66,17 +66,17 @@ function revoke(store: SqliteTokenStore, prefix: string, io: CliIo): number {
   return 2;
 }
 
-/** A login for `--revoke-handle` and `--revoke-sessions`; otherwise says so on stderr and returns false. */
-function isLogin(handle: string, io: CliIo): boolean {
+/** A handle for `--revoke-handle` and `--revoke-sessions`; otherwise says so on stderr and returns false. */
+function isHandle(handle: string, io: CliIo): boolean {
   if (!HandleSchema.safeParse(handle).success) {
-    io.err("desk-token: not a GitHub login\n");
+    io.err("desk-token: not a handle\n");
     return false;
   }
   return true;
 }
 
 function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): number {
-  if (!isLogin(handle, io)) return 2;
+  if (!isHandle(handle, io)) return 2;
   const count = store.revokeHandle(handle);
   io.out(`revoked ${count}\n`);
   return count > 0 ? 0 : 1;
@@ -89,7 +89,7 @@ function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): numbe
  * Prints the count only; a session cookie is never stored, so there is nothing else it could print.
  */
 function revokeSessions(db: string, handle: string, io: CliIo): number {
-  if (!isLogin(handle, io)) return 2;
+  if (!isHandle(handle, io)) return 2;
   const sessions = new SqliteSessionStore({ path: db, clock: () => new Date() });
   try {
     const count = sessions.revokeHandle(handle);

@@ -110,7 +110,7 @@ const ReproRunsSchema = z.array(ReproRunRecordSchema).max(MAX_REPRO_RUNS).option
 const newDecisionId = (): string => `D-${randomBytes(16).toString("hex")}`;
 const AgentIdentitySchema = AgentContextSchema.pick({ model: true, harness: true });
 const iso = (ms: number): string => new Date(ms).toISOString();
-/** GitHub logins are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
+/** Handles are case-insensitive: one agent, one key, or I4 and I14 are a case change away. */
 const handleOf = (h: string): string => HandleSchema.parse(h).toLowerCase();
 
 /** J1-J6, in that order, every one `pass` (H5). */

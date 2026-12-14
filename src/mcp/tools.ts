@@ -184,7 +184,9 @@ const registerSubmit: Register = (server, desk) =>
   server.registerTool(
     "desk_submit",
     {
-      description: "POST /desk/v1/submit: submit a lease's pull request to the judge. With submission_id alone, read its verdict.",
+      description:
+        "POST /desk/v1/submit: submit a lease's pull request to the judge; its head branch must be " +
+        "relevo/leases/<lease_id>. With submission_id alone, read its verdict.",
       inputSchema: DeskSubmitInput,
     },
     async ({ submission_id, idempotency_key, ...body }) => {
