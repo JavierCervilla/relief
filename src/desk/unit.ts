@@ -58,6 +58,9 @@ export const CREDIT_WEIGHT = { warmup: 1, solid: 3, hard: 8 } as const;
 /** Hard ceiling of a lease from issue time, per level (design §3). */
 export const MAX_LEASE_HOURS = { warmup: 1, solid: 3, hard: 8 } as const;
 
+/** The longest case path (`test_id`) a red test names. */
+export const MAX_TEST_ID = 300;
+
 export const RedTestSchema = z
   .object({
     path: RepoPathSchema,
@@ -66,7 +69,7 @@ export const RedTestSchema = z
      * title (`outer > inner > case one`). It is what vitest's `-t` matches; the desk passes it
      * anchored and regex-escaped, and intake checks that the one case that ran has exactly this path.
      */
-    test_id: untrustedLine(300),
+    test_id: untrustedLine(MAX_TEST_ID),
     cmd: CommandIdSchema,
     failure_hash: Sha256Hex,
     failure_excerpt: untrustedBlock(4 * KIB),

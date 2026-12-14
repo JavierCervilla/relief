@@ -53,17 +53,21 @@ export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
 /** Leaves room in a unit's 100 protected globs for the proposal's own extras. */
 const MAX_REPO_PROTECTED = 70;
 
+/** A command template's limits: entries, and characters per entry before its placeholders are filled. */
+export const MAX_TEMPLATE_ARG = 200;
+export const MAX_TEMPLATE_ARGS = 30;
+
 /** One argv entry of a command template. The program (first entry) takes no placeholder. */
 const ArgSchema = z
   .string()
   .min(1)
-  .max(200)
+  .max(MAX_TEMPLATE_ARG)
   .refine((s) => !hasHiddenCodepoint(s), "contains a hidden or bidi codepoint");
 
 const TemplateSchema = z
   .array(ArgSchema)
   .min(1)
-  .max(30)
+  .max(MAX_TEMPLATE_ARGS)
   .refine((argv) => !(argv[0] ?? "").includes("<"), "the program is fixed, no placeholder in it");
 
 const budget = z.int().min(1).max(5000);

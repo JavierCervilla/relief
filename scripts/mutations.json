@@ -6634,5 +6634,26 @@
     "file": "src/http/judge-wiring.ts",
     "from": "  const plain = url.username === \"\" && url.password === \"\" &&",
     "to": "  const plain = "
+  },
+  {
+    "id": "DW6",
+    "what": "RELE-57 — plain http to any runner host carries the secret in clear",
+    "file": "src/http/judge-wiring.ts",
+    "from": "    (url.protocol === \"http:\" && cleartextAllowed(url.hostname));",
+    "to": "    url.protocol === \"http:\";"
+  },
+  {
+    "id": "RN19",
+    "what": "RELE-57 — the runner refuses an argv entry a valid desk config makes",
+    "file": "src/desk/runner/wire.ts",
+    "from": "  filled(TEST_ID_PLACEHOLDER, 2 * MAX_TEST_ID + 2),",
+    "to": "  filled(TEST_ID_PLACEHOLDER, MAX_TEST_ID),"
+  },
+  {
+    "id": "RN20",
+    "what": "RELE-57 — the runner service reads its body under the desk's 64 KiB cap",
+    "file": "src/runner-service/server.ts",
+    "from": "  const body = await readJsonBody(req, MAX_RUN_BODY_BYTES);",
+    "to": "  const body = await readJsonBody(req);"
   }
 ]

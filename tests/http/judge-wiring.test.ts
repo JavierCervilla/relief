@@ -81,9 +81,19 @@ describe("with both, every other variable must hold", () => {
     ["a query", "http://relevo-runner:8788/?x=1"],
     ["an empty query", "http://relevo-runner:8788?"],
     ["a fragment", "http://relevo-runner:8788#x"],
+    ["http to a dotted name", "http://runner.internal:8788"],
+    ["http to a public name", "http://runner.example.com"],
+    ["http to an IP address", "http://10.0.1.5:8788"],
+    ["http to an IPv6 address", "http://[fd00::5]:8788"],
   ])("a runner URL with %s does not start", (_what, url) => {
     expect(refusal({ ...env, RELEVO_RUNNER_URL: url })).toMatch(/^RELEVO_RUNNER_URL must be/);
   });
+
+  it.each(["http://relevo-runner:8788", "http://localhost:8788", "http://127.0.0.1:8788", "http://[::1]:8788"])(
+    "plain http to %s, a host no public route reaches, starts", (url) => {
+      const resolved = resolveJudgeWiring({ ...env, RELEVO_RUNNER_URL: url }, GITHUB);
+      expect(resolved.ok && resolved.value?.runner.url).toBe(url);
+    });
 
   it("an https URL with a trailing slash is its origin", () => {
     const resolved = resolveJudgeWiring({ ...env, RELEVO_RUNNER_URL: "https://runner.internal/" }, GITHUB);

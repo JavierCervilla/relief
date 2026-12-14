@@ -10,7 +10,12 @@ import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunRequest } from "../../src/desk/ports.js";
-import { MAX_RESULT_BYTES } from "../../src/desk/runner/wire.js";
+import {
+  MAX_TEMPLATE_ARGS, PATH_PLACEHOLDER, TEST_ID_PLACEHOLDER, resolveCommand,
+} from "../../src/desk/config.js";
+import {
+  MAX_RESULT_BYTES, MAX_RUN_BODY_BYTES, MAX_WIRE_ARG,
+} from "../../src/desk/runner/wire.js";
 import { createRunnerServer } from "../../src/runner-service/server.js";
 import { FakeRunner, run } from "../desk/intake-fakes.js";
 import { REQUEST, SECRET } from "./fixtures.js";
@@ -100,9 +105,25 @@ describe("POST /run — auth", () => {
 
 describe("POST /run — the body", () => {
   it("a body over the cap is 413, and nothing runs", async () => {
-    const res = await post({ ...REQUEST, argv: ["x".repeat(70 * 1024)] });
+    const res = await post({ ...REQUEST, argv: ["x".repeat(MAX_RUN_BODY_BYTES)] });
     expect(res.status).toBe(413);
     expect(runner.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ["<test_id>", TEST_ID_PLACEHOLDER.repeat(22) + "xx"],
+    ["<path>", PATH_PLACEHOLDER.repeat(33) + "xx"],
+  ])("the longest argv a valid desk config makes from %s runs", async (_what, entry) => {
+    // A 300-character id of regex metacharacters doubles when escaped.
+    const testId = "(".repeat(300);
+    const path = `tests/${"a".repeat(286)}.test.ts`;
+    const argv = resolveCommand(
+      ["npx", ...Array<string>(MAX_TEMPLATE_ARGS - 1).fill(entry)], path, testId,
+    );
+    expect(Math.max(...argv.map((a) => a.length))).toBeLessThanOrEqual(MAX_WIRE_ARG);
+    const res = await post({ ...REQUEST, argv });
+    expect(res.status).toBe(200);
+    expect(runner.requests).toHaveLength(1);
   });
 
   it.each([
@@ -110,6 +131,7 @@ describe("POST /run — the body", () => {
     ["a short commit", { ...REQUEST, commit: "abc" }],
     ["an unknown key", { ...REQUEST, env: { X: "1" } }],
     ["no argv", { ...REQUEST, argv: [] }],
+    ["an argv entry no desk config makes", { ...REQUEST, argv: ["x".repeat(MAX_WIRE_ARG + 1)] }],
     ["a repo that is not owner/name", { ...REQUEST, repo: "../x" }],
   ])("%s is 400, and nothing runs", async (_what, body) => {
     const res = await post(body);

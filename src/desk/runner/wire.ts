@@ -2,13 +2,19 @@
  * What travels between the desk's `HttpRunner` and the `relevo-runner`
  * service (RELE-57): a `RunRequest` without its signal, and the `RunResult`.
  * Both sides validate with these schemas, strict, and cap the bytes: the
- * request under the desk's body cap, the answer under MAX_RESULT_BYTES.
+ * request under MAX_RUN_BODY_BYTES, the answer under MAX_RESULT_BYTES.
  */
 
 import { z } from "zod";
 
 import type { RunResult } from "../ports.js";
-import { CommandIdSchema, RepoSchema, Sha1Hex } from "../primitives.js";
+import {
+  MAX_TEMPLATE_ARG, MAX_TEMPLATE_ARGS, PATH_PLACEHOLDER, TEST_ID_PLACEHOLDER,
+} from "../config.js";
+import {
+  CommandIdSchema, KIB, MAX_REPO_PATH, RepoSchema, Sha1Hex,
+} from "../primitives.js";
+import { MAX_TEST_ID } from "../unit.js";
 
 export const RUN_PATH = "/run";
 export const HEALTH_PATH = "/health";
@@ -29,15 +35,39 @@ export const SECRET_ERROR =
  */
 export const MAX_RESULT_BYTES = 16 * 1024 * 1024;
 
-/** One argv entry: a template's (200) with a path and a test id filled in. */
-const Arg = z.string().max(1024);
+/**
+ * The longest entry one placeholder can make of a template entry: the entry
+ * all copies of it, each filled with the longest value, plus the leftover
+ * characters.
+ */
+function filled(placeholder: string, value: number): number {
+  const copies = Math.floor(MAX_TEMPLATE_ARG / placeholder.length);
+  return copies * value + (MAX_TEMPLATE_ARG % placeholder.length);
+}
+
+/**
+ * The longest argv entry `resolveCommand` can produce from a valid desk
+ * config: `<test_id>` receives the id anchored (`^…$`) with every character
+ * possibly regex-escaped. Mixing both placeholders in one entry yields less
+ * than the worse of the two alone.
+ */
+export const MAX_WIRE_ARG = Math.max(
+  filled(PATH_PLACEHOLDER, MAX_REPO_PATH),
+  filled(TEST_ID_PLACEHOLDER, 2 * MAX_TEST_ID + 2),
+);
+
+/**
+ * The runner service's body cap: every entry at its longest, each UTF-16
+ * unit as a six-byte JSON escape at worst, plus the other fields.
+ */
+export const MAX_RUN_BODY_BYTES = MAX_TEMPLATE_ARGS * MAX_WIRE_ARG * 6 + 4 * KIB;
 
 export const RunRequestWireSchema = z
   .object({
     repo: RepoSchema,
     commit: Sha1Hex,
     command: CommandIdSchema,
-    argv: z.array(Arg).min(1).max(30),
+    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),
   })
   .strict();
 

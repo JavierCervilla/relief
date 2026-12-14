@@ -40,8 +40,20 @@ const TOGETHER =
   "RELEVO_GITHUB_TOKEN and RELEVO_RUNNER_URL go together: set both to " +
   "build the judge and intake, or neither";
 const URL_ERROR =
-  "RELEVO_RUNNER_URL must be an http(s) base URL with no credentials, " +
-  "path, query or fragment";
+  "RELEVO_RUNNER_URL must be an https base URL, or http to a loopback or " +
+  "single-label internal host, with no credentials, path, query or fragment";
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * Plain http carries the runner secret in clear, so it goes only where no
+ * public route reaches: loopback, or a single-label name (`relevo-runner`)
+ * that only the internal network's DNS resolves. A dotted name or an IP
+ * literal needs https.
+ */
+function cleartextAllowed(hostname: string): boolean {
+  return LOOPBACK.has(hostname) || /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(hostname);
+}
 
 /** The service's base URL: nothing in it but scheme, host and port. */
 function runnerUrl(raw: string): string | null {
@@ -54,8 +66,9 @@ function runnerUrl(raw: string): string | null {
   const plain = url.username === "" && url.password === "" &&
     url.pathname === "/" && url.search === "" && url.hash === "" &&
     !raw.includes("?") && !raw.includes("#");
-  const http = url.protocol === "http:" || url.protocol === "https:";
-  return plain && http ? url.origin : null;
+  const secure = url.protocol === "https:" ||
+    (url.protocol === "http:" && cleartextAllowed(url.hostname));
+  return plain && secure ? url.origin : null;
 }
 
 function absolute(env: Env, name: string): Result<string> {

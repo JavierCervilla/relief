@@ -17,8 +17,8 @@ import {
 import type { RunnerPort, RunResult } from "../desk/ports.js";
 import { lost } from "../desk/runner/result.js";
 import {
-  HEALTH_PATH, MAX_RESULT_BYTES, RUN_PATH, RunRequestWireSchema,
-  RunResultSchema,
+  HEALTH_PATH, MAX_RESULT_BYTES, MAX_RUN_BODY_BYTES, RUN_PATH,
+  RunRequestWireSchema, RunResultSchema,
 } from "../desk/runner/wire.js";
 import { readJsonBody } from "../http/body.js";
 
@@ -73,7 +73,7 @@ async function runFor(
   res: ServerResponse,
   runner: RunnerPort,
 ): Promise<void> {
-  const body = await readJsonBody(req);
+  const body = await readJsonBody(req, MAX_RUN_BODY_BYTES);
   if (!body.ok) {
     res.setHeader("Connection", "close");
     return reply(res, body.why === "too_large" ? 413 : 400, { error: body.why });

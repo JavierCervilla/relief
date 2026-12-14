@@ -284,8 +284,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - **El juez y la entrada de propuestas** (RELE-57) se construyen cuando están `RELEVO_GITHUB_TOKEN` y
   `RELEVO_RUNNER_URL`, las dos; sin ninguna el desk arranca como antes (`submit`, las repros del adversario
   y `POST /desk/v1/units` responden `503`), y con una sola no arranca. Con las dos hacen falta además:
-  `RELEVO_RUNNER_URL`, la URL base de `relevo-runner` (http o https, sin credenciales, ruta, query ni
-  fragmento; por la red interna); `RELEVO_RUNNER_SECRET`, el mismo secreto que tiene el runner (de 32 a 512
+  `RELEVO_RUNNER_URL`, la URL base de `relevo-runner` (https, o http solo hacia loopback o hacia un nombre
+  interno de una sola etiqueta como `relevo-runner`, que solo resuelve el DNS de la red interna: el secreto
+  viaja en claro con http, así que un nombre con puntos o una IP necesitan https; sin credenciales, ruta,
+  query ni fragmento); `RELEVO_RUNNER_SECRET`, el mismo secreto que tiene el runner (de 32 a 512
   caracteres imprimibles, sin espacios); `RELEVO_CLONE_DIR`, la ruta absoluta del clon del repo que lee
   `git`; y `RELEVO_DESK_CONFIG`, la ruta absoluta de su `desk.config.json`, que se valida al arrancar. Un
   valor que no cumple no arranca, y ningún error repite un secreto. Cualquier fallo al hablar con el runner
@@ -623,7 +625,9 @@ envuelve `DockerRunner` y el desk le pide cada ejecución con `HttpRunner`. Sus 
 API pública del desk ni van en su tabla de rutas:
 
 - `POST /run`, con `Authorization: Bearer <RELEVO_RUNNER_SECRET>`: el cuerpo es un `RunRequest` sin su
-  señal (`repo`, `commit` de 40 hex, `command` y `argv`), estricto y de 64 KiB como mucho; la respuesta,
+  señal (`repo`, `commit` de 40 hex, `command` y `argv`), estricto, con cada entrada de `argv` dentro de la
+  más larga que puede salir de un `desk.config.json` válido con la ruta y el caso ya puestos (13 246
+  caracteres) y unos 2,3 MiB como mucho en total; la respuesta,
   el `RunResult`, también validado y de 16 MiB como mucho (uno mayor vuelve como ejecución perdida). El
   secreto se compara en tiempo constante; uno que falta o no coincide es `401` sin más detalle. Un cuerpo
   demasiado grande es `413`, y uno que no cumple, `400`. Si el cliente corta la conexión (la entrada agotó
