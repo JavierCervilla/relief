@@ -6739,5 +6739,26 @@
     "file": ".github/relevo/judge-run.mjs",
     "from": "  template.map((arg) => arg.replace(/<path>|<test_id>/g, (found) => (found === \"<path>\" ? path : pattern)));",
     "to": "  template.map((arg) => arg.replaceAll(\"<path>\", () => path).replaceAll(\"<test_id>\", () => pattern));"
+  },
+  {
+    "id": "DW7",
+    "what": "RELE-58 A6 — a single-label runner name with `_` (a Swarm service) is refused plain http",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/"
+  },
+  {
+    "id": "DW8",
+    "what": "RELE-58 A6 — a runner name may start or end with `_`",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9_])?$/"
+  },
+  {
+    "id": "DW9",
+    "what": "RELE-58 A6 — accepting `_` lets a dotted name through plain http",
+    "file": "src/http/judge-wiring.ts",
+    "from": "/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/",
+    "to": "/^[a-z0-9](?:[a-z0-9_.-]*[a-z0-9])?$/"
   }
 ]
