@@ -20,6 +20,11 @@ export interface ExecOptions {
    * maxOutputBytes included: a match the cap cut is still seen. No `g`.
    */
   watch?: RegExp;
+  /**
+   * Kills the process group when it fires, as the timeout does (the caller stopped waiting,
+   * RELE-22); the result then has no exit code and is not `timedOut`.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 export interface ExecResult {
@@ -129,9 +134,14 @@ export class SpawnExecPort implements ExecPort {
       timedOut = true;
       killGroup(child);
     }, options.timeoutMs);
+    const { signal } = options;
+    const abort = (): void => killGroup(child);
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
     return new Promise<ExecResult>((resolve) => {
       const settle = (exitCode: number | null, error: string | null) => {
         clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
         const { truncated } = sink;
         const output = sink.text();
         const seen = watched === undefined ? {} : { watched };

@@ -50,14 +50,40 @@ describe("relevo-desk configuration", () => {
   });
 
   it("unset takes the defaults and an explicit value wins", () => {
-    expect(config({})).toEqual({ db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md", login: null });
+    expect(config({})).toEqual({ db: "d.db", port: 8787, host: "127.0.0.1", joinPath: "/j.md", login: null, github: null });
     expect(config({ RELEVO_HOST: "0.0.0.0", RELEVO_PORT: "0", RELEVO_JOIN_PATH: "/x.md" })).toEqual({
       db: "d.db",
       port: 0,
       host: "0.0.0.0",
       joinPath: "/x.md",
       login: null,
+      github: null,
     });
+  });
+});
+
+describe("RELEVO_GITHUB_TOKEN (RELE-22)", () => {
+  const TOKEN = "github_pat_0123456789abcdefghij_ABCDEFGHIJ";
+
+  it.each(BLANKS)("%s is no credential: the desk starts as without one", (_what, blank) => {
+    expect(config({ RELEVO_GITHUB_TOKEN: blank }).github).toBeNull();
+  });
+
+  it("a token of GitHub's shape is the desk's credential", () => {
+    expect(config({ RELEVO_GITHUB_TOKEN: TOKEN }).github).toEqual({ token: TOKEN });
+    expect(config({ RELEVO_GITHUB_TOKEN: "ghs_0123456789abcdefghij" }).github).toEqual({ token: "ghs_0123456789abcdefghij" });
+  });
+
+  it.each([
+    ["spaces around it", ` ${TOKEN} `],
+    ["a newline in it", `${TOKEN}\nx`],
+    ["too short", "ghp_123"],
+    ["a character outside letters, digits and _", `${TOKEN}-`],
+    ["too long", "a".repeat(256)],
+  ])("%s does not start, and the error never echoes it", (_what, bad) => {
+    const resolved = resolveConfig({ RELEVO_DB: "d.db", RELEVO_GITHUB_TOKEN: bad }, "/j.md");
+    expect(resolved.ok).toBe(false);
+    expect(resolved.ok ? "" : resolved.error).toBe("RELEVO_GITHUB_TOKEN must be a GitHub token: 20 to 255 letters, digits or _");
   });
 });
 

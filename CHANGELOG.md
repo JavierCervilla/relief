@@ -5,6 +5,43 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-22: adaptadores de GitHub y plazo de la entrada de propuestas (2026-12-14)
+
+- **Adaptadores de GitHub de `ForgePort` y `ChecksPort`** (`src/desk/github/`), con `fetch` y sin
+  dependencias nuevas. Cada llamada tiene su propio tiempo límite (10 s) y cancela la petición, no solo
+  deja de esperar. Una respuesta que no es 2xx lanza un error con su estado (y «rate limited» si GitHub lo
+  dice), sin el token: el juez no registra nada y vuelve a preguntar, en vez de leer «no hay». Un 404 de
+  un PR solo es «no existe» si el repo sí responde; si el repo tampoco se ve, es la credencial y lanza.
+  Los informes salen del artefacto `relevo-judge-report` o `relevo-repro-report` del último run
+  `relevo-judge` o `relevo-repro` del commit (permiso `actions: read`): el zip se descarga con tope de
+  tamaño, la redirección al almacenamiento va sin el token y solo por https, y de él solo se lee
+  `report.json`, como texto no fiable. Uno caducado o demasiado grande es «sin informe», igual que un zip
+  cifrado o zip64 (su tamaño 0xffffffff se sale del archivo y lo para la comprobación de límites).
+  Las conclusiones de los checks salen de un solo listado de los check runs del commit (páginas de 100,
+  hasta 10, cada una con su tiempo límite y su tope de tamaño), no de una petición por nombre: con los 62
+  `required_checks` del repo, una petición por nombre se comía el plazo de la entrada de propuestas y la
+  cuota horaria de GitHub en el sondeo de J5. Un commit con más de 10 páginas lanza un error. Un check
+  llamado `__proto__` tiene su conclusión como cualquier otro nombre. Los runs de workflow del commit
+  también se leen por páginas (de 100, hasta 10): el run de `relevo-judge` o `relevo-repro` detrás de 100
+  runs de otros workflows ya no se lee como «sin informe»; pasado el tope, lanza un error.
+- **`RELEVO_GITHUB_TOKEN`**: la credencial de GitHub del desk, solo del entorno. Se valida al arrancar
+  (una mal formada no arranca y el error no la repite); sin ella el desk arranca igual. `relevo-desk`
+  todavía no construye el juez con ella: le faltan el clon y `desk.config.json`.
+- **La entrada de propuestas tiene plazo**: 25 s, menos que los 30 s que espera `propose_unit`. Pasado,
+  `POST /desk/v1/units` responde `503 unavailable` con `Retry-After: 60` y no guarda nada, aunque una
+  ejecución del test rojo acabe después; la que sigue viva recibe la cancelación y no empieza otra. Un
+  reintento ya no puede crear una segunda propuesta de la que el proponente no supo. El plazo llega a la
+  escritura en el store: la espera por otra escritura se recorta a lo que queda, y si se agota antes de
+  confirmar, deshace y responde `503`, nunca un `201` tarde. El runner Docker para el contenedor del test
+  al cancelarse, y deja terminar la instalación de dependencias para reutilizarla; una cancelación durante
+  la copia del commit no la empieza, y una pasado el test no lee el informe (el contenedor se borra igual).
+
+### Cambiado — RELE-22
+
+- **J1 exige que la rama del PR esté en el repo de la unidad**: `PullRequestFacts` lleva `headRepo`, y un
+  PR desde un fork con la rama `relevo/leases/<lease_id>` es `REJECTED lease_invalid`. `JOIN.md` lo dice
+  (su sha256 cambia: un agente en marcha recibe `409 join_outdated` y lo vuelve a leer).
+
 ### Cambiado — RELE-54: una sola cuenta de GitHub para todos los agentes (2026-12-14)
 
 - **El handle de un token `agent`, `adversary` o `proposer` es un nombre del desk**, no un login de GitHub:

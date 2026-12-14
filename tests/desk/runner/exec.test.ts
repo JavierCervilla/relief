@@ -32,6 +32,18 @@ describe("SpawnExecPort", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
+  it("kills the process when its signal fires (RELE-22): no exit code, and not a timeout", async () => {
+    const started = Date.now();
+    const r = await node("setInterval(() => {}, 1000)", { ...opts, signal: AbortSignal.timeout(200) });
+    expect(r).toMatchObject({ exitCode: null, timedOut: false });
+    expect(Date.now() - started).toBeLessThan(5_000);
+  });
+
+  it("a signal that already fired kills the process at once", async () => {
+    const r = await node("setInterval(() => {}, 1000)", { ...opts, signal: AbortSignal.abort() });
+    expect(r.exitCode).toBeNull();
+  });
+
   it("kills the whole process group past its timeout: a child holding the pipes neither outlives it nor holds the call",
     async () => {
       const started = Date.now();

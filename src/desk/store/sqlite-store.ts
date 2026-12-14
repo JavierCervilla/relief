@@ -9,6 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
+import { IntakeTimeout } from "../budget.js";
 import { MAX_REPRO_RUNS, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
 import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
@@ -132,24 +133,54 @@ function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): str
 export class SqliteDeskStore implements DeskStore {
   readonly #db: DatabaseSync;
   readonly #clock: () => Date;
+  readonly #busyTimeoutMs: number;
 
   constructor(options: SqliteDeskStoreOptions) {
-    this.#db = openDeskDb(options.path, options.busyTimeoutMs ?? 5000, options.clock().getTime());
+    this.#busyTimeoutMs = options.busyTimeoutMs ?? 5000;
+    this.#db = openDeskDb(options.path, this.#busyTimeoutMs, options.clock().getTime());
     this.#clock = options.clock;
   }
 
   /**
-   * One transaction: lock, expire what lapsed (I5), open the approved units whose deps merged, run
-   * `fn`, commit; roll back on any throw.
+   * `BEGIN IMMEDIATE`. With a `deadline` (epoch ms, wall time), the wait for another writer's lock
+   * is cut to what is left of it, and a wait that ran out past it is IntakeTimeout.
    */
-  #tx<T>(fn: (now: number) => T): T {
-    this.#db.exec("BEGIN IMMEDIATE");
+  #begin(deadline: number | undefined): void {
+    if (deadline === undefined) {
+      this.#db.exec("BEGIN IMMEDIATE");
+      return;
+    }
+    const left = Math.max(0, Math.min(this.#busyTimeoutMs, Math.trunc(deadline - Date.now())));
+    this.#setBusyTimeout(left);
+    try {
+      this.#db.exec("BEGIN IMMEDIATE");
+    } catch (error) {
+      if (Date.now() >= deadline) throw new IntakeTimeout();
+      throw error;
+    } finally {
+      this.#setBusyTimeout(this.#busyTimeoutMs);
+    }
+  }
+
+  /** `ms` is a whole number of milliseconds computed here, never input: PRAGMA takes no bound value. */
+  #setBusyTimeout(ms: number): void {
+    this.#db.prepare(`PRAGMA busy_timeout = ${String(ms)}`).get();
+  }
+
+  /**
+   * One transaction: lock, expire what lapsed (I5), open the approved units whose deps merged, run
+   * `fn`, commit; roll back on any throw. Past `deadline` before the commit, rolls back and throws
+   * IntakeTimeout: the caller was already told the work did not happen.
+   */
+  #tx<T>(fn: (now: number) => T, deadline?: number): T {
+    this.#begin(deadline);
     try {
       const now = this.#clock().getTime();
       setTxClock(this.#db, now);
       expireLapsed(this.#db, now);
       promoteReady(this.#db);
       const result = fn(now);
+      if (deadline !== undefined && Date.now() > deadline) throw new IntakeTimeout();
       this.#db.exec("COMMIT");
       return result;
     } catch (error) {
@@ -176,9 +207,9 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx(() => pendingCount(this.#db, checked, by));
   }
 
-  propose(draft: UnitDraft, maxPending: number): ProposeResult {
+  propose(draft: UnitDraft, maxPending: number, deadline?: number): ProposeResult {
     if (!Number.isInteger(maxPending) || maxPending < 1) throw new RangeError("maxPending");
-    return this.#tx((now) => proposeUnit(this.#db, draft, maxPending, now));
+    return this.#tx((now) => proposeUnit(this.#db, draft, maxPending, now), deadline);
   }
 
   publish(unitId: string, publisher: Publisher): PublishResult {

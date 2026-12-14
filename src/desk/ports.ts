@@ -58,6 +58,11 @@ export interface PullRequestFacts {
    * request by it (`relevo/leases/<lease_id>`), never by the account that opened it (RELE-54).
    */
   headRef: string;
+  /**
+   * `owner/name` of the repo its head branch lives in: a fork's for a pull request from a fork. J1
+   * wants the unit's repo, so a fork's branch with the lease's name does not count (RELE-22).
+   */
+  headRepo: string;
   /** `owner/name` of the repo it targets. */
   repo: string;
   /** The commit its head points at now. */
@@ -81,6 +86,11 @@ export interface RunRequest {
   command: string;
   /** That entry's template with `<path>` and `<test_id>` filled in. Never through a shell. */
   argv: string[];
+  /**
+   * Fires when the caller stops waiting (intake's time budget, RELE-22): the run should stop, and
+   * whatever it answers after is not read.
+   */
+  signal?: AbortSignal;
 }
 
 export type CaseStatus = "passed" | "failed" | "skipped";

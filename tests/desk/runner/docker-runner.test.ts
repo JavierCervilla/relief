@@ -324,6 +324,80 @@ describe("DockerRunner", () => {
     expect(fake.docker("removed").map((c) => c.args)).toContainEqual(["rm", "--force", named]);
   });
 
+  it("a run whose caller already stopped waiting runs nothing: a runner fault (RELE-22)", async () => {
+    const r = await runner.run({ ...request("ok"), signal: AbortSignal.abort() });
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("the caller's signal reaches the test step, which it stops (RELE-22)", async () => {
+    const signal = new AbortController().signal;
+    await runner.run({ ...request("ok"), signal });
+    expect(fake.docker("test")[0]?.options.signal).toBe(signal);
+  });
+
+  it("a signal that fires during the install starts no test container; the install still ends (RELE-22)", async () => {
+    const controller = new AbortController();
+    const install = fake.onDeps;
+    fake.onDeps = (dir) => {
+      controller.abort();
+      return install(dir);
+    };
+    const r = await runner.run({ ...request("ok"), signal: controller.signal });
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/cancelled/);
+    expect(fake.docker("deps")).toHaveLength(1);
+    expect(fake.testContainers()).toEqual([]);
+  });
+
+  it("a signal that fires during the checkout starts no install (RELE-22)", async () => {
+    const controller = new AbortController();
+    const exec = fake.exec.bind(fake);
+    fake.exec = async (file, args, options) => {
+      const r = await exec(file, args, options);
+      if (file === "git" && args[0] === "worktree" && args[1] === "add") controller.abort();
+      return r;
+    };
+    const r = await runner.run({ ...request("ok"), signal: controller.signal });
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/cancelled/);
+    expect(fake.docker("start")).toEqual([]);
+  });
+
+  it("a signal that fires during the test step reads no report; the container is still removed (RELE-22)", async () => {
+    const controller = new AbortController();
+    let reads = 0;
+    fake.onInspect = (real) => {
+      reads += 1;
+      return real;
+    };
+    fake.onReport = (real) => {
+      reads += 1;
+      return real;
+    };
+    fake.onRun = (dir) => {
+      writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));
+      controller.abort();
+      return { ...OK, exitCode: 1, output: "FAIL m > fails" };
+    };
+    const r = await runner.run({ ...request("ok"), signal: controller.signal });
+    expect(r).toMatchObject({ exitCode: null, loadError: true, cases: [] });
+    expect(r.output).toMatch(/cancelled/);
+    expect(reads).toBe(0);
+    const named = nameOf(fake.testContainers()[0]);
+    expect(fake.docker("removed").map((c) => c.args)).toContainEqual(["rm", "--force", named]);
+  });
+
+  it("the caller's signal reaches the report reads after the test step (RELE-22)", async () => {
+    const signal = new AbortController().signal;
+    await runner.run({ ...request("ok"), signal });
+    const named = nameOf(fake.testContainers()[0]);
+    const after = fake.calls.filter((c) => c.args.includes(named) && ["inspect", "exec"].includes(c.args[0] ?? "") && !FakeDocker.isTest(c.args));
+    expect(after).toHaveLength(2);
+    expect(after.every((c) => c.options.signal === signal)).toBe(true);
+    expect(fake.docker("removed").every((c) => c.options.signal === undefined)).toBe(true);
+  });
+
   it("marks output cut at the cap", async () => {
     fake.onRun = (dir) => {
       writeFileSync(join(dir, "report.json"), JSON.stringify(REPORT));

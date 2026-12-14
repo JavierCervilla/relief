@@ -39,7 +39,7 @@ class GatedForge implements ForgePort {
   }
 
   pr(url: string, headRef: string, headSha: string): void {
-    this.prs.set(url, { headRef, repo: "javiercervilla/relief", headSha });
+    this.prs.set(url, { headRef, headRepo: "javiercervilla/relief", repo: "javiercervilla/relief", headSha });
   }
 }
 

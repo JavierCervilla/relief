@@ -1,0 +1,388 @@
+/**
+ * The GitHub adapters of `ForgePort` and `ChecksPort` (RELE-22) against a fake `fetch`, no network:
+ * what each answer of GitHub becomes (facts, null or a throw the judge does not record), that every
+ * call aborts its request past its own time limit, that the token goes only to the API, and that an
+ * artifact is read as untrusted bytes under a cap.
+ */
+
+import { deflateRawSync } from "node:zlib";
+
+import { describe, expect, it } from "vitest";
+
+import { GithubApi, GithubError } from "../../src/desk/github/api.js";
+import { GithubChecks, MAX_ARTIFACT_BYTES, MAX_CHECK_PAGES, MAX_REPORT_BYTES, MAX_RUN_PAGES } from "../../src/desk/github/checks.js";
+import { GithubForge } from "../../src/desk/github/forge.js";
+import { readZipEntry } from "../../src/desk/github/zip.js";
+
+const TOKEN = "ghs_0123456789abcdefghijABCDEFGHIJ";
+const SHA = "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d";
+const PR = "https://github.com/javiercervilla/relief/pull/7";
+const API = "https://api.github.com/repos/javiercervilla/relief";
+
+interface Seen {
+  url: string;
+  headers: Record<string, string>;
+  signal: AbortSignal | undefined;
+}
+
+type Answer = Response | ((seen: Seen) => Promise<Response>);
+
+/** A fetch that answers by URL prefix (the first route that matches), and records every request. */
+class FakeFetch {
+  readonly seen: Seen[] = [];
+  readonly routes: Array<[string, Answer]> = [];
+
+  on(prefix: string, answer: Answer): this {
+    this.routes.push([prefix, answer]);
+    return this;
+  }
+
+  fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    const seen = { url, headers: { ...(init?.headers as Record<string, string>) }, signal: init?.signal ?? undefined };
+    this.seen.push(seen);
+    const route = this.routes.find(([prefix]) => url.startsWith(prefix));
+    if (route === undefined) return new Response("{}", { status: 599 });
+    const [, answer] = route;
+    // Each answer is read once: a clone would tee its body, and a tee's cancel waits for both halves.
+    return typeof answer === "function" ? answer(seen) : answer;
+  };
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+function ports(fake: FakeFetch, timeoutMs?: number) {
+  const api = new GithubApi({ token: TOKEN, fetch: fake.fetch, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
+  return { forge: new GithubForge(api), checks: new GithubChecks(api) };
+}
+
+const pull = (over: Record<string, unknown> = {}) => ({
+  head: { ref: "relevo/leases/L-0123456789", sha: SHA, repo: { full_name: "javiercervilla/relief" } },
+  base: { repo: { full_name: "javiercervilla/relief" } },
+  ...over,
+});
+
+/** A zip of one deflated file, as upload-artifact makes them (the reader does not check the CRC). */
+function zipOf(name: string, text: string | Buffer, sizeOverride?: number, stored = false): Buffer {
+  const data = typeof text === "string" ? Buffer.from(text, "utf8") : text;
+  const packed = stored ? data : deflateRawSync(data);
+  const method = stored ? 0 : 8;
+  const fileName = Buffer.from(name, "utf8");
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(method, 8);
+  local.writeUInt32LE(packed.length, 18);
+  local.writeUInt32LE(sizeOverride ?? data.length, 22);
+  local.writeUInt16LE(fileName.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(method, 10);
+  central.writeUInt32LE(packed.length, 20);
+  central.writeUInt32LE(sizeOverride ?? data.length, 24);
+  central.writeUInt16LE(fileName.length, 28);
+  central.writeUInt32LE(0, 42);
+  const body = Buffer.concat([local, fileName, packed]);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(central.length + fileName.length, 12);
+  end.writeUInt32LE(body.length, 16);
+  return Buffer.concat([body, central, fileName, end]);
+}
+
+describe("GithubForge", () => {
+  it("reads the head branch bare, the head's repo and the base's repo", async () => {
+    const fake = new FakeFetch().on(`${API}/pulls/7`, json(pull({ head: { ref: "relevo/leases/L-0123456789", sha: SHA, repo: { full_name: "someone/relief" } } })));
+    expect(await ports(fake).forge.pullRequest(PR)).toEqual({
+      headRef: "relevo/leases/L-0123456789",
+      headRepo: "someone/relief",
+      repo: "javiercervilla/relief",
+      headSha: SHA,
+    });
+    expect(fake.seen[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("a fork that was deleted has no head repo: it matches no unit", async () => {
+    const fake = new FakeFetch().on(`${API}/pulls/7`, json(pull({ head: { ref: "x", sha: SHA, repo: null } })));
+    expect((await ports(fake).forge.pullRequest(PR))?.headRepo).toBe("");
+  });
+
+  it("404 on the pull request of a repo the credential sees: there is no such pull request", async () => {
+    const fake = new FakeFetch().on(`${API}/pulls/7`, json({ message: "Not Found" }, 404)).on(API, json({ full_name: "javiercervilla/relief" }));
+    expect(await ports(fake).forge.pullRequest(PR)).toBeNull();
+    expect(fake.seen.map((s) => s.url)).toEqual([`${API}/pulls/7`, API]);
+  });
+
+  it("404 on the repo too (a credential that cannot see it): throws, never null", async () => {
+    const fake = new FakeFetch().on(API, json({ message: "Not Found" }, 404));
+    await expect(ports(fake).forge.pullRequest(PR)).rejects.toThrow("github: repo: HTTP 404");
+  });
+
+  it.each([
+    [401, {}, "HTTP 401"],
+    [403, {}, "HTTP 403"],
+    [403, { "x-ratelimit-remaining": "0" }, "HTTP 403 (rate limited)"],
+    [403, { "retry-after": "60" }, "HTTP 403 (rate limited)"],
+    [429, {}, "HTTP 429 (rate limited)"],
+    [500, {}, "HTTP 500"],
+  ] as const)("%i %o throws %s, without the token", async (status, headers, message) => {
+    const fake = new FakeFetch().on(API, json({ message: `bad ${TOKEN}` }, status, headers));
+    const error = await ports(fake).forge.pullRequest(PR).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GithubError);
+    expect((error as Error).message).toBe(`github: pull request: ${message}`);
+    expect((error as Error).message).not.toContain(TOKEN);
+  });
+
+  it("an answer of another shape throws", async () => {
+    const fake = new FakeFetch().on(API, json({ head: {} }));
+    await expect(ports(fake).forge.pullRequest(PR)).rejects.toThrow(GithubError);
+  });
+
+  it("a URL that is not a GitHub pull request asks nothing: there is none", async () => {
+    const fake = new FakeFetch();
+    for (const url of ["https://gitlab.com/a/b/pull/1", "https://github.com/a/../pull/1", "https://github.com/a/b/pull/0"]) {
+      expect(await ports(fake).forge.pullRequest(url)).toBeNull();
+    }
+    expect(fake.seen).toEqual([]);
+  });
+
+  it("aborts the request past its time limit: the call throws and the signal fired", async () => {
+    let aborted = false;
+    const fake = new FakeFetch().on(API, (seen) => new Promise<Response>((_, reject) => {
+      seen.signal?.addEventListener("abort", () => {
+        aborted = true;
+        reject(seen.signal?.reason as Error);
+      });
+    }));
+    await expect(ports(fake, 30).forge.pullRequest(PR)).rejects.toThrow();
+    expect(aborted).toBe(true);
+  });
+});
+
+const checkRuns = (runs: Array<{ id: number; name: string; status: string; conclusion: string | null }>) => json({ total_count: runs.length, check_runs: runs });
+
+describe("GithubChecks.conclusions", () => {
+  it("the latest run of each name; a run not completed is null, a name with no run null", async () => {
+    const fake = new FakeFetch().on(`${API}/commits/${SHA}/check-runs?`, checkRuns([
+      { id: 1, name: "build", status: "completed", conclusion: "failure" },
+      { id: 3, name: "build", status: "completed", conclusion: "success" },
+      { id: 4, name: "e2e", status: "in_progress", conclusion: null },
+      { id: 2, name: "build", status: "completed", conclusion: "failure" },
+      { id: 5, name: "lint-other", status: "completed", conclusion: "success" },
+    ]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build", "e2e", "lint"])).toEqual({ build: "success", e2e: null, lint: null });
+  });
+
+  it("one listing of the commit's latest runs answers every name: one request, not one per name", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]));
+    const names = Array.from({ length: 62 }, (_, i) => `check-${i}`);
+    await ports(fake).checks.conclusions("javiercervilla/relief", SHA, names);
+    expect(fake.seen).toHaveLength(1);
+    const url = new URL(fake.seen[0]?.url ?? "");
+    expect(url.pathname).toBe(`/repos/javiercervilla/relief/commits/${SHA}/check-runs`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({ filter: "latest", per_page: "100", page: "1" });
+  });
+
+  it("follows the pages: a full page asks for the next, and a run on page 2 decides", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: 10 + i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "failure" }, ...full.slice(1)]))
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=2`, checkRuns([{ id: 500, name: "build", status: "completed", conclusion: "success" }]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: "success" });
+    expect(fake.seen).toHaveLength(2);
+  });
+
+  it(`a commit with more than ${MAX_CHECK_PAGES} full pages throws after asking exactly that many`, async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch().on(API, async () => checkRuns(full));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow(`more than ${MAX_CHECK_PAGES} pages`);
+    expect(fake.seen).toHaveLength(MAX_CHECK_PAGES);
+  });
+
+  it("a failed page after a good one throws: a partial listing is never read as «no run»", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ id: i, name: `other-${i}`, status: "completed", conclusion: "success" }));
+    const fake = new FakeFetch()
+      .on(`${API}/commits/${SHA}/check-runs?filter=latest&per_page=100&page=1`, checkRuns(full))
+      .on(API, json({}, 502));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow("HTTP 502");
+  });
+
+  it("a check named __proto__ is an own entry with its conclusion, like any other name", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "__proto__", status: "completed", conclusion: "success" }]));
+    const got = await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["__proto__", "constructor"]);
+    expect(Object.hasOwn(got, "__proto__")).toBe(true);
+    expect(got["__proto__"]).toBe("success");
+    expect(got["constructor"]).toBeNull();
+  });
+
+  it("no names, no request", async () => {
+    const fake = new FakeFetch();
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, [])).toEqual({});
+    expect(fake.seen).toEqual([]);
+  });
+
+  it("a run not completed is null, whatever conclusion it carries", async () => {
+    const fake = new FakeFetch().on(API, checkRuns([{ id: 1, name: "build", status: "queued", conclusion: "success" }]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).toEqual({ build: null });
+  });
+
+  it("asks for a branch by its name (main)", async () => {
+    const fake = new FakeFetch().on(`${API}/commits/main/check-runs`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]));
+    expect(await ports(fake).checks.conclusions("javiercervilla/relief", "main", ["build"])).toEqual({ build: "success" });
+  });
+
+  it.each([404, 401, 403, 422, 429])("%i throws: no answer is read as «no runs»", async (status) => {
+    const fake = new FakeFetch().on(API, json({}, status));
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", SHA, ["build"])).rejects.toThrow(`HTTP ${status}`);
+  });
+
+  it("a ref or repo that would change the path throws before any request", async () => {
+    const fake = new FakeFetch();
+    await expect(ports(fake).checks.conclusions("javiercervilla/relief", "../x", ["build"])).rejects.toThrow(GithubError);
+    await expect(ports(fake).checks.conclusions("a/b/c", SHA, ["build"])).rejects.toThrow(GithubError);
+    expect(fake.seen).toEqual([]);
+  });
+});
+
+const REPORT = JSON.stringify({ schema: "relevo.judge-report/v1", head_sha: SHA, runs: [] });
+const STORAGE = "https://storage.example/zip?sig=1";
+
+function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<string, unknown> = {}): FakeFetch {
+  return fake
+    .on(`${API}/actions/runs?head_sha=${SHA}`, json({ workflow_runs: [
+      { id: 10, name: "relevo-judge", head_sha: SHA },
+      { id: 12, name: "relevo-judge", head_sha: SHA },
+      { id: 13, name: "ci", head_sha: SHA },
+      { id: 14, name: "relevo-repro", head_sha: SHA },
+    ] }))
+    .on(`${API}/actions/runs/12/artifacts?name=relevo-judge-report`, json({ artifacts: [{ id: 77, name: "relevo-judge-report", size_in_bytes: 200, expired: false, ...artifact }] }))
+    .on(`${API}/actions/runs/14/artifacts?name=relevo-repro-report`, json({ artifacts: [{ id: 78, name: "relevo-repro-report", size_in_bytes: 200, expired: false }] }))
+    .on(`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location: STORAGE } }))
+    .on(`${API}/actions/artifacts/78/zip`, new Response(zipOf("report.json", "repro"), { status: 200 }))
+    .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
+}
+
+describe("GithubChecks reports", () => {
+  it("the report.json of the latest relevo-judge run's artifact; the storage gets no token", async () => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+    const storage = fake.seen.find((s) => s.url === STORAGE);
+    expect(storage?.headers.authorization).toBeUndefined();
+    expect(fake.seen.filter((s) => s.url.startsWith("https://api.github.com")).every((s) => s.headers.authorization === `Bearer ${TOKEN}`)).toBe(true);
+  });
+
+  it("reproReport reads relevo-repro-report of the relevo-repro run", async () => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    expect(await ports(fake).checks.reproReport("javiercervilla/relief", SHA)).toBe("repro");
+  });
+
+  it("no run, no artifact, an expired artifact or a 410: null", async () => {
+    const none = new FakeFetch().on(`${API}/actions/runs`, json({ workflow_runs: [] }));
+    expect(await ports(none).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(await ports(reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { expired: true })).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(await ports(reportRoutes(new FakeFetch(), new Response(null, { status: 410 }))).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+  });
+
+  it("an artifact over the cap is never downloaded: null", async () => {
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT), { size_in_bytes: MAX_ARTIFACT_BYTES + 1 });
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(fake.seen.some((s) => s.url.includes("/zip"))).toBe(false);
+  });
+
+  it("a download that grows past the cap (whatever the listing said) is cut: null", async () => {
+    // Finite (4 caps), so a mutant that drops the cap fails this test instead of exhausting the
+    // CI runner's memory; the cut is seen as a cancel well before the end.
+    const chunk = 1024 * 1024;
+    let sent = 0;
+    let cancelled = false;
+    const huge = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= 4 * MAX_ARTIFACT_BYTES) {
+          controller.close();
+          return;
+        }
+        sent += chunk;
+        controller.enqueue(new Uint8Array(chunk));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const fake = reportRoutes(new FakeFetch(), new Response(huge, { status: 200 }));
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThan(2 * MAX_ARTIFACT_BYTES);
+  });
+
+  it("a zip without report.json, or with one that is not what it says: null", async () => {
+    for (const zip of [zipOf("other.json", REPORT), zipOf("report.json", REPORT, REPORT.length + 1), Buffer.from("not a zip at all, long enough")]) {
+      expect(await ports(reportRoutes(new FakeFetch(), zip)).checks.judgeReport("javiercervilla/relief", SHA)).toBeNull();
+    }
+  });
+
+  it("follows the pages of workflow runs: the relevo-judge run past 100 runs of other workflows is found", async () => {
+    const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    const fake = reportRoutes(new FakeFetch(), zipOf("report.json", REPORT));
+    fake.routes.unshift(
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=1`, json({ workflow_runs: others })],
+      [`${API}/actions/runs?head_sha=${SHA}&per_page=100&page=2`, json({ workflow_runs: [{ id: 12, name: "relevo-judge", head_sha: SHA }] })],
+    );
+    expect(await ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).toBe(REPORT);
+    expect(fake.seen.filter((s) => s.url.includes("/actions/runs?"))).toHaveLength(2);
+  });
+
+  it(`a commit with more than ${MAX_RUN_PAGES} full pages of workflow runs throws, never «no report»`, async () => {
+    const others = Array.from({ length: 100 }, (_, i) => ({ id: 1000 + i, name: "ci", head_sha: SHA }));
+    const fake = new FakeFetch().on(`${API}/actions/runs?`, async () => json({ workflow_runs: others }));
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(`more than ${MAX_RUN_PAGES} pages`);
+    expect(fake.seen).toHaveLength(MAX_RUN_PAGES);
+  });
+
+  it("a redirect that is not https throws", async () => {
+    const fake = reportRoutes(new FakeFetch(), Buffer.alloc(0));
+    fake.routes.unshift([`${API}/actions/artifacts/77/zip`, new Response(null, { status: 302, headers: { location: "http://storage.example/zip" } })]);
+    await expect(ports(fake).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow("not https");
+  });
+
+  it.each([401, 403, 404, 429])("%i on the runs or the artifacts throws (actions: read missing is not «no report»)", async (status) => {
+    const runs = new FakeFetch().on(API, json({}, status));
+    await expect(ports(runs).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(`HTTP ${status}`);
+    const artifacts = reportRoutes(new FakeFetch(), Buffer.alloc(0));
+    artifacts.routes.unshift([`${API}/actions/runs/12/artifacts`, json({}, status)]);
+    await expect(ports(artifacts).checks.judgeReport("javiercervilla/relief", SHA)).rejects.toThrow(`HTTP ${status}`);
+  });
+});
+
+describe("readZipEntry", () => {
+  it("reads a file under the cap, and refuses one over it before inflating", () => {
+    expect(readZipEntry(zipOf("report.json", "hello"), "report.json", 5)).toBe("hello");
+    expect(readZipEntry(zipOf("report.json", "hello"), "report.json", 4)).toBeNull();
+    expect(readZipEntry(zipOf("report.json", "hello", undefined, true), "report.json", 5)).toBe("hello");
+    expect(readZipEntry(zipOf("report.json", "hello", undefined, true), "report.json", 4)).toBeNull();
+  });
+
+  it("a size that lies smaller than the data is cut by the inflate cap: null", () => {
+    expect(readZipEntry(zipOf("report.json", "x".repeat(10_000), 10), "report.json", 100)).toBeNull();
+  });
+
+  it("bytes that are not UTF-8, or a zip cut short: null", () => {
+    expect(readZipEntry(zipOf("report.json", Buffer.from([0x7b, 0xff, 0x7d])), "report.json", 100)).toBeNull();
+    const bad = zipOf("report.json", "ab");
+    expect(readZipEntry(bad.subarray(0, bad.length - 1), "report.json", 100)).toBeNull();
+  });
+
+  it("an entry flagged encrypted (general-purpose bit 0) is null, its bytes never inflated", () => {
+    const zip = zipOf("report.json", "hello");
+    const central = zip.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+    zip.writeUInt16LE(1, central + 8);
+    expect(readZipEntry(zip, "report.json", 100)).toBeNull();
+    zip.writeUInt16LE(0, central + 8);
+    expect(readZipEntry(zip, "report.json", 100)).toBe("hello");
+  });
+
+  it("the report cap admits any report the parser could accept", () => {
+    expect(MAX_REPORT_BYTES).toBeGreaterThanOrEqual(4 * 2_000_000);
+  });
+});

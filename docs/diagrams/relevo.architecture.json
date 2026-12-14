@@ -56,7 +56,7 @@
   ],
   "cards": [
     { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Leases, envios, juez J1-J6 y adversario", "Sesiones, lecturas, decisiones y disputas de personas", "La web: entrar y el armazon"] },
-    { "dot": "amber", "title": "Lo que aun no", "items": ["Adaptadores reales de forge y checks (RELE-22)", "Runner del desk (RELE-31) y pantallas de colas"] },
+    { "dot": "amber", "title": "Lo que aun no", "items": ["El juez en el binario: clon y config (RELE-22)", "Runner del desk (RELE-31) y pantallas de colas"] },
     { "dot": "cyan", "title": "La flecha que no existe", "items": ["El desk no llama a ningun modelo", "No recibe ni enruta credenciales de modelos"] }
   ]
 }

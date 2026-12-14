@@ -7,6 +7,7 @@
 
 import type { z } from "zod";
 
+import { within } from "./budget.js";
 import { DEFAULT_PROTECTED_PATHS, type DeskConfig } from "./config.js";
 import {
   baseChecksProblem,
@@ -33,8 +34,11 @@ export interface IntakeDeps {
   store: Pick<DeskStore, "pendingProposals" | "propose">;
 }
 
-/** What intake needs besides the store: the desk's own ports (RELE-52). */
-export type IntakePorts = Omit<IntakeDeps, "store">;
+/**
+ * What intake needs besides the store: the desk's own ports (RELE-52), and its time budget
+ * (`INTAKE_BUDGET_MS` when absent; a test shortens it).
+ */
+export type IntakePorts = Omit<IntakeDeps, "store"> & { budgetMs?: number };
 
 export interface Accepted {
   accepted: true;
@@ -101,19 +105,29 @@ async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promis
   );
 }
 
-export async function intake(input: unknown, deps: IntakeDeps): Promise<IntakeResult> {
+/**
+ * `signal` is the time budget (`budget.ts`): once it fires, intake throws IntakeTimeout at once,
+ * having stored nothing, and the run in flight gets the abort. With none, intake has no budget.
+ * `deadline` is the same budget's end (epoch ms) for the store: a commit past it does not happen.
+ */
+export async function intake(
+  input: unknown,
+  deps: IntakeDeps,
+  signal: AbortSignal = new AbortController().signal,
+  deadline?: number,
+): Promise<IntakeResult> {
   const parsed = ProposalRequestSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return reject("schema", issue === undefined ? "invalid" : `${issue.path.map(String).join(".")}: ${issue.code}`);
   }
   const proposal = parsed.data;
-  const problem = await cheapProblem(proposal, deps);
+  const problem = await within(cheapProblem(proposal, deps), signal);
   if (problem !== null) return problem;
-  const red = await redEvidence(proposal, deps.runner, deps.config);
+  const red = await redEvidence(proposal, deps.runner, deps.config, signal);
   if ("accepted" in red) return red;
   // The store counts again inside its transaction: two proposals racing past queueProblem stop here.
-  const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals);
+  const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals, deadline);
   if ("error" in stored) {
     return stored.error === "queue_full"
       ? reject("queue_full", QUEUE_FULL)

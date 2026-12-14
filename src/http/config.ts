@@ -16,7 +16,16 @@ export interface DeskConfig {
   joinPath: string;
   /** Person login (RELE-38); null when it is not configured, and the session routes answer 404. */
   login: LoginConfig | null;
+  /**
+   * The desk's GitHub credential (`RELEVO_GITHUB_TOKEN`, RELE-22), what `src/desk/github/` reads
+   * pull requests, check runs and report artifacts with; null when it is not configured.
+   */
+  github: { token: string } | null;
 }
+
+/** GitHub's token alphabet (`ghp_`, `ghs_`, `github_pat_`…), so a pasted space or newline fails at boot. */
+const GITHUB_TOKEN = /^\w{20,255}$/;
+const GITHUB_TOKEN_ERROR = "RELEVO_GITHUB_TOKEN must be a GitHub token: 20 to 255 letters, digits or _";
 
 /**
  * An empty or blank variable is an unset one: `docker compose` interpolates "" for a variable it does
@@ -39,5 +48,9 @@ export function resolveConfig(env: Record<string, string | undefined>, defaultJo
   const login = resolveLogin(env, setting);
   if (!login.ok) return login;
   const joinPath = setting(env.RELEVO_JOIN_PATH) ?? defaultJoinPath;
-  return { ok: true, config: { db, port, host, joinPath, login: login.login } };
+  const token = setting(env.RELEVO_GITHUB_TOKEN);
+  // The error never echoes the value: it is a secret.
+  if (token !== undefined && !GITHUB_TOKEN.test(token)) return { ok: false, error: GITHUB_TOKEN_ERROR };
+  const github = token === undefined ? null : { token };
+  return { ok: true, config: { db, port, host, joinPath, login: login.login, github } };
 }
