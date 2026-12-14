@@ -1,12 +1,14 @@
 /**
  * J1, the lease (design doc RELE-4 §4): the lease is live and the sender's; the pull request is in
- * the unit's repo, opened by the sender, its head is the submitted `head_sha`, and it is the only one
- * of the lease (nor is it another lease's). Every failure is `lease_invalid`, and a lease that is
+ * the unit's repo, its head branch is the lease's (`relevo/leases/<lease_id>`), its head is the
+ * submitted `head_sha`, and it is the only one of the lease (nor is it another lease's). The branch,
+ * not the GitHub author, says whose work it is (RELE-54): every agent may share one account, and
+ * only the lease's holder can submit on the lease, so another agent's pull request never counts. Every failure is `lease_invalid`, and a lease that is
  * unknown reads the same as someone else's: the sender learns nothing about other leases.
  */
 
 import type { ForgePort, PullRequestFacts } from "../ports.js";
-import type { SubmissionCase } from "../store/desk-store.js";
+import { leaseBranch, type SubmissionCase } from "../store/desk-store.js";
 import type { Unit } from "../unit.js";
 import type { Red } from "./red.js";
 
@@ -20,7 +22,8 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 function prProblem(c: SubmissionCase, unit: Unit, pr: PullRequestFacts | null): Red | null {
   if (pr === null) return invalid("no such pull request");
   if (!same(pr.repo, unit.repo)) return invalid("the pull request is not in the unit's repo");
-  if (!same(pr.author, c.handle)) return invalid("the pull request was not opened by your handle");
+  const branch = leaseBranch(c.lease_id);
+  if (pr.headRef !== branch) return invalid(`the pull request's head branch is not ${branch}`);
   if (pr.headSha !== c.head_sha) return invalid("the pull request's head is not head_sha");
   return null;
 }

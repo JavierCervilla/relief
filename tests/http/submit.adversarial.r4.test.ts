@@ -13,6 +13,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { UnitSchema } from "../../src/desk/unit.js";
 import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import { judgeTick } from "../../src/desk/judge/tick.js";
@@ -41,8 +42,8 @@ class GatedForge implements ForgePort {
     return this.prs.get(url) ?? null;
   }
 
-  pr(url: string, author: string, headSha: string): void {
-    this.prs.set(url, { author, repo: "javiercervilla/relief", headSha });
+  pr(url: string, headRef: string, headSha: string): void {
+    this.prs.set(url, { headRef, repo: "javiercervilla/relief", headSha });
   }
 }
 
@@ -100,7 +101,7 @@ async function bobsUnits(): Promise<Array<string | null>> {
 
 /** alice's submission of PR #7 at `good`, J1-J3 green: the unit is held for its verdict. */
 async function judging(): Promise<void> {
-  forge.pr(PR_URL, "alice", built.heads.good);
+  forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
   expect(await read(await submit(PR_URL, built.heads.good, "adv4-judging-1"))).toBe("judging");
   expect(state()).toBe("submitted");
 }
@@ -136,8 +137,8 @@ describe("A9 a judging unit must not reach another agent", () => {
   });
 
   it("held: the winner is held, then the loser (PR #8, same lease) is REJECTED: giveBack leaves it submitted", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
-    forge.pr(PR_8, "alice", built.heads.atBudget);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
+    forge.pr(PR_8, leaseBranch(lease), built.heads.atBudget);
     forge.close();
     const winner = submit(PR_URL, built.heads.good);
     await until(() => forge.calls === 1);
@@ -152,7 +153,7 @@ describe("A9 a judging unit must not reach another agent", () => {
 
   it("held: a later head on the same PR REJECTED at J3 leaves the held unit submitted", async () => {
     await judging();
-    forge.pr(PR_URL, "alice", built.heads.github);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.github);
     expect(await read(await submit(PR_URL, built.heads.github))).toBe("REJECTED protected_path");
     expect(state()).toBe("submitted");
   });
@@ -183,7 +184,7 @@ describe("A9 a judging unit must not reach another agent", () => {
 
 describe("A9 the hold must not move a unit that left the lease while the judge worked", () => {
   async function inFlight(during: () => Promise<void>): Promise<string> {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     forge.close();
     const pending = submit(PR_URL, built.heads.good);
     await until(() => forge.calls === 1);

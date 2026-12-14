@@ -217,6 +217,11 @@ export interface PendingVerdict {
 
 /** Design §4, J6: how long the adversarial pass has to deliver, from J4-J5 green (30 min + margin). */
 export const ADVERSARY_DELIVERY_MS = 45 * 60_000;
+/**
+ * The head branch of a lease's pull request (RELE-54): J1 attributes a pull request to the lease its
+ * branch names, so every agent can open pull requests from one shared GitHub account.
+ */
+export const leaseBranch = (leaseId: string): string => `relevo/leases/${leaseId}`;
 /** The branch the adversary pushes a submission's repros to: `relevo-repro` runs on it. */
 export const reproBranch = (submissionId: string): string => `relevo/repros/${submissionId}`;
 

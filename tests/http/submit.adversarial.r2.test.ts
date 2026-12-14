@@ -11,6 +11,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp, type Answer } from "./helpers.js";
 
@@ -35,8 +36,8 @@ class GatedForge implements ForgePort {
     return this.prs.get(url) ?? null;
   }
 
-  pr(url: string, author: string, headSha: string): void {
-    this.prs.set(url, { author, repo: "javiercervilla/relief", headSha });
+  pr(url: string, headRef: string, headSha: string): void {
+    this.prs.set(url, { headRef, repo: "javiercervilla/relief", headSha });
   }
 }
 
@@ -99,7 +100,7 @@ describe("A7 a reservation must not lock someone else's pull request", () => {
   // the sender's lease lives, and prConflict honours it: mallory names alice's PR #7 during a forge
   // outage, and alice's own submission of #7 is REJECTED lease_invalid (and its head is spent).
   it("mallory's 500 on alice's PR does not make alice's submission of it lease_invalid", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     forge.down = true;
     expect((await submit(mallory, malloryLease, built.heads.good)).status).toBe(500);
     forge.down = false;
@@ -110,7 +111,7 @@ describe("A7 a reservation must not lock someone else's pull request", () => {
   // Same reservation, no outage: mallory's submission of alice's PR is waiting on the forge when
   // alice submits it; alice's J1 reads that reservation and refuses her own pull request.
   it("mallory's in-flight submission of alice's PR does not make alice's submission lease_invalid", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     forge.close();
     const theirs = submit(mallory, malloryLease, built.heads.good);
     await until(() => forge.calls === 1);
@@ -123,18 +124,19 @@ describe("A7 a reservation must not lock someone else's pull request", () => {
   });
 
   it("held: once mallory's submission is judged, the reservation goes and alice's PR is hers", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     expect(await read(mallory, await submit(mallory, malloryLease, built.heads.good))).toBe("REJECTED lease_invalid");
     expect(await read(alice, await submit(alice, aliceLease, built.heads.good))).toBe("judging");
   });
 
   it("held: a reservation left by a 500 stops counting once its lease lapses", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     forge.down = true;
     expect((await submit(mallory, malloryLease, built.heads.good)).status).toBe(500);
     forge.down = false;
     desk.clock.advance(16);
     const fresh = LeasedUnitSchema.parse((await desk.next(alice, { another: true })).body).lease.id;
+    forge.pr(PR_URL, leaseBranch(fresh), built.heads.good);
     expect(await read(alice, await submit(alice, fresh, built.heads.good))).toBe("judging");
   });
 });
@@ -144,7 +146,7 @@ describe("A9 a unit goes back to the queue only when no submission of it is judg
   // `submitted` and its submission is judging, which `reopenOrphans` says keeps the unit until its
   // verdict. A release (an agent told to stop) hands it to the next agent while it is being judged.
   it("a release after J1-J3 passed does not give the unit to another agent", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     expect(await read(alice, await submit(alice, aliceLease, built.heads.good))).toBe("judging");
     const released = await desk.call("POST", "/desk/v1/release", {
       token: alice,
@@ -159,7 +161,7 @@ describe("A9 a unit goes back to the queue only when no submission of it is judg
   // J1-J3 green on alice's submission (its unit was read at submit). The unit ends leased to bob with
   // a submission of alice's judging on it.
   it("a lease that lapses while J1-J3 run: the unit is not both leased to bob and judging alice's", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     forge.close();
     const pending = submit(alice, aliceLease, built.heads.good);
     await until(() => forge.calls === 1);
@@ -172,7 +174,7 @@ describe("A9 a unit goes back to the queue only when no submission of it is judg
   });
 
   it("held: J1-J3 green and then a lapse keep the unit submitted; bob does not get it", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.good);
     expect(await read(alice, await submit(alice, aliceLease, built.heads.good))).toBe("judging");
     desk.clock.advance(16);
     expect(await bobsUnits()).not.toContain("U-relief-0001");
@@ -180,7 +182,7 @@ describe("A9 a unit goes back to the queue only when no submission of it is judg
   });
 
   it("held: a REJECTED on a lapsed lease leaves the unit open, and alice's beat cannot take it back once bob has it", async () => {
-    forge.pr(PR_URL, "alice", built.heads.github);
+    forge.pr(PR_URL, leaseBranch(aliceLease), built.heads.github);
     forge.down = true;
     expect((await submit(alice, aliceLease, built.heads.github, "adv2-outage-1")).status).toBe(500);
     forge.down = false;

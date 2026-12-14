@@ -23,9 +23,9 @@ export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
 /**
  * Who a token speaks for. `handle` is set exactly for the `agent`, `adversary` and `proposer`
- * scopes, in lower case. An adversary is our own `qa-adversario`, minted only by whoever runs the
- * desk (J6). A proposer (RELE-52) is the agent that proposes units: its handle is that agent's
- * name on the desk, never matched against a pull request's author. A
+ * scopes, in lower case: a Relevo name, never a GitHub account (RELE-54), so every agent can share
+ * one. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6). A
+ * proposer (RELE-52) is the agent that proposes units: its handle is that agent's name on the desk. A
  * `human` carries a handle only when it is a person's session (RELE-38): a `desk-token` human
  * token names nobody, so it stays null.
  */

@@ -12,6 +12,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { ForgePort, PullRequestFacts } from "../../src/desk/ports.js";
 import { LeasedUnitSchema, SubmissionResponseSchema, SubmitResponseSchema } from "../../src/desk/protocol.js";
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp, type Answer } from "./helpers.js";
 
@@ -36,8 +37,8 @@ class GatedForge implements ForgePort {
     return this.prs.get(url) ?? null;
   }
 
-  pr(url: string, author: string, headSha: string): void {
-    this.prs.set(url, { author, repo: "javiercervilla/relief", headSha });
+  pr(url: string, headRef: string, headSha: string): void {
+    this.prs.set(url, { headRef, repo: "javiercervilla/relief", headSha });
   }
 }
 
@@ -97,7 +98,7 @@ const beat = (token: string, leaseId: string) => desk.call("POST", "/desk/v1/bea
  * `leased`. The judge records J1-J3 green on a live lease.
  */
 async function judgedAfterRevive(): Promise<string> {
-  forge.pr(PR_URL, "alice", built.heads.good);
+  forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
   forge.close();
   const pending = submit(alice, lease, PR_URL, built.heads.good);
   await until(() => forge.calls === 1);
@@ -136,7 +137,7 @@ describe("A9 a revived lease while J1-J3 run", () => {
   });
 
   it("held: a lapse while J1-J3 run with no revive: J1 is recorded lease_invalid and the unit goes to bob", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     forge.close();
     const pending = submit(alice, lease, PR_URL, built.heads.good);
     await until(() => forge.calls === 1);
@@ -150,7 +151,7 @@ describe("A9 a revived lease while J1-J3 run", () => {
 
 describe("the declared limit (confirmed, not counted)", () => {
   it("held: J1-J3 green, then a release or a lapse: the unit stays submitted and bob does not get it", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     expect(await read(alice, await submit(alice, lease, PR_URL, built.heads.good))).toBe("judging");
     await desk.call("POST", "/desk/v1/release", { token: alice, body: { lease_id: lease, reason: "out_of_time" } });
     desk.clock.advance(16);
@@ -161,8 +162,8 @@ describe("the declared limit (confirmed, not counted)", () => {
 
 describe("A1 bindings settled when J1 is recorded", () => {
   it("held: the forge answers the second submission first; the first recorded wins, the other is lease_invalid", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
-    forge.pr(PR_8, "alice", built.heads.atBudget);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
+    forge.pr(PR_8, leaseBranch(lease), built.heads.atBudget);
     forge.close();
     const first = submit(alice, lease, PR_URL, built.heads.good);
     await until(() => forge.calls === 1);
@@ -176,7 +177,7 @@ describe("A1 bindings settled when J1 is recorded", () => {
   it("held: mallory naming alice's PR in flight binds nothing; alice's own submission passes", async () => {
     const mallory = desk.agent("mallory");
     const theirLease = LeasedUnitSchema.parse((await desk.next(mallory)).body).lease.id;
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     forge.close();
     const theirs = submit(mallory, theirLease, PR_URL, built.heads.good);
     await until(() => forge.calls === 1);
@@ -187,13 +188,13 @@ describe("A1 bindings settled when J1 is recorded", () => {
     expect(await read(alice, await mine)).toBe("judging");
   });
 
-  it("held: a login in another case is the same author (Alice's PR, alice's token)", async () => {
-    forge.pr(PR_URL, "Alice", built.heads.good);
-    expect(await read(alice, await submit(alice, lease, PR_URL, built.heads.good))).toBe("judging");
+  it("held: the lease's branch in another case is another branch (RELE-54: matched exactly)", async () => {
+    forge.pr(PR_URL, leaseBranch(lease).toUpperCase(), built.heads.good);
+    expect(await read(alice, await submit(alice, lease, PR_URL, built.heads.good))).toBe("REJECTED lease_invalid");
   });
 
   it("held: a PR bound on one lease is lease_invalid on alice's second lease, sent after", async () => {
-    forge.pr(PR_URL, "alice", built.heads.good);
+    forge.pr(PR_URL, leaseBranch(lease), built.heads.good);
     expect(await read(alice, await submit(alice, lease, PR_URL, built.heads.good))).toBe("judging");
     const second = LeasedUnitSchema.parse((await desk.next(alice, { another: true })).body).lease.id;
     expect(await read(alice, await submit(alice, second, PR_URL, built.heads.good))).toBe("REJECTED lease_invalid");

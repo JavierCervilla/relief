@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { noncesOf, splitFences } from "../support/fences.js";
 import { McpHarness } from "./harness.js";
@@ -36,7 +37,7 @@ const submissionOf = (text: string): string => /"submission_id": "(S-[0-9A-Za-z]
 
 describe("desk_submit", () => {
   it("submits with an Idempotency-Key it names, and repeating that key gives the same submission", async () => {
-    forge.open(PR_URL, "alice", built.heads.good);
+    forge.open(PR_URL, leaseBranch(lease), built.heads.good);
     const out = await h.call("desk_submit", { lease_id: lease, pr_url: PR_URL, head_sha: built.heads.good });
     expect(out.isError).toBe(false);
     expect(out.text).toMatch(/^The desk answered HTTP 202 to POST \/desk\/v1\/submit with Idempotency-Key [0-9a-f-]{36}\./);
@@ -47,7 +48,7 @@ describe("desk_submit", () => {
   });
 
   it("with submission_id alone reads the verdict, every step detail fenced with one nonce", async () => {
-    forge.open(PR_URL, "alice", built.heads.github);
+    forge.open(PR_URL, leaseBranch(lease), built.heads.github);
     const sent = await h.call("desk_submit", { lease_id: lease, pr_url: PR_URL, head_sha: built.heads.github });
     const out = await h.call("desk_submit", { submission_id: submissionOf(sent.text) });
     expect(out.isError).toBe(false);

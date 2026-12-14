@@ -43,9 +43,9 @@ export function rowById(db: DatabaseSync, id: string): SubmissionRow | undefined
 }
 
 /**
- * Only a submission that passed J1 ties its pull request to its lease (`bound` = 1). J1 checked the
- * forge's author against the sender first, so nobody binds a pull request they did not open: no
- * one can lock someone else's pull request or lease by naming it.
+ * Only a submission that passed J1 ties its pull request to its lease (`bound` = 1). J1 checked that
+ * the pull request's head branch names the sender's own lease first (RELE-54), so nobody binds a
+ * pull request of another lease: no one can lock someone else's pull request or lease by naming it.
  */
 function prConflict(db: DatabaseSync, row: SubmissionRow): boolean {
   const hit = db
@@ -131,7 +131,7 @@ function leaseInvalid(detail: string): Judgement {
  * transaction that records it: the lease must still be the sender's and live, and no other
  * submission may have been bound since to this lease with another pull request, or to this pull
  * request on another lease. The first to record wins; the other is lease_invalid. Bindings only come
- * from J1 passes, which need the sender to be the pull request's author: authorship decides.
+ * from J1 passes, which need the pull request's head branch to name the sender's lease (RELE-54).
  */
 function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement): Judgement {
   if (judgement.steps[0]?.status !== "pass") return judgement;

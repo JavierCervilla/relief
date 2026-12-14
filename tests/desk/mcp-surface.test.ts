@@ -5,12 +5,15 @@
  * the same on the built binary; this is the fast copy the mutation battery runs.
  */
 
+import { readFileSync } from "node:fs";
+
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ErrorCode, McpError, type Tool } from "@modelcontextprotocol/sdk/types.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { createDeskServer } from "../../src/server.js";
 
 const EIGHT = [
@@ -75,6 +78,15 @@ describe("desk MCP surface", () => {
     }
     const out = await client.callTool({ name: "desk_status", arguments: { handle: "alice" } });
     expect(out.isError).toBe(true);
+  });
+
+  it("desk_submit and JOIN.md name the lease's head branch, and JOIN.md no GitHub login (RELE-54)", async () => {
+    const branch = leaseBranch("<lease_id>");
+    const submit = (await allTools()).find((tool) => tool.name === "desk_submit");
+    expect(submit?.description).toContain(branch);
+    const join = readFileSync("JOIN.md", "utf8");
+    expect(join).toContain(branch);
+    expect(join).not.toMatch(/github login/i);
   });
 
   it("an unlisted tool cannot be called", async () => {
