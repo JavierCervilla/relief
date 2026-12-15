@@ -5,6 +5,7 @@
  * tests/integration/judge-run*.test.ts.
  */
 
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -56,6 +57,14 @@ afterAll(() => {
   rmSync(repo.dir, { recursive: true, force: true });
   rmSync(outDir, { recursive: true, force: true });
 });
+
+// A fixture process that vitestJson starts gets the worker's stdout and stderr, and lives in its
+// own group, so it outlives a worker killed mid-test. Holding those pipes, it kept vitest from
+// exiting after --bail cut a run (RELE-62); it lets go of them and ends within 30 s on its own.
+const SELF_LIMIT = "setTimeout(() => process.exit(0), 30000); ";
+// Each closed fd is reopened on /dev/null at once, which takes the lowest free number: node aborts
+// when fd 1 or 2 is left closed and it spawns.
+const QUIET = `for (const fd of [1, 2]) { require("node:fs").closeSync(fd); require("node:fs").openSync("/dev/null", "w"); } ${SELF_LIMIT}`;
 
 type Titles = { ancestorTitles: string[]; title: string };
 /** One case of the fake repo: its file, its titles, its vitest status in each run (null: no report). */
@@ -330,7 +339,7 @@ describe("a clean copy of the head for every process (H3)", () => {
       write: () => undefined,
       exec: (cwd, _argv, _timeout, env) => {
         hung.push(cwd);
-        return script.vitestJson(cwd, [process.execPath, "-e", "setInterval(() => {}, 1000)"], 200, env);
+        return script.vitestJson(cwd, [process.execPath, "-e", `${QUIET}setInterval(() => {}, 1000)`], 200, env);
       },
     });
     expect(parseJudgeReport(readFileSync(join(outDir, "hung", "report.json"), "utf8"), head)?.runs.map((r) => r.load_error)).toEqual([true, true, true]);
@@ -497,10 +506,11 @@ describe("no process outlives its case (RELE-29, F2)", () => {
   };
   /**
    * A leader that starts a looping child in its group, writes its own pid and the child's, then
-   * loops or exits.
+   * loops or exits. It closes the stdout and stderr vitestJson hands it, and both end within 30 s,
+   * so a run cut mid-test leaves nothing that holds vitest open (RELE-62).
    */
   const leader = (then: string) =>
-    `const c = require("node:child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    `${QUIET}const c = require("node:child_process").spawn(process.execPath, ["-e", "${SELF_LIMIT}setInterval(() => {}, 1000)"], { stdio: "ignore" });
 require("node:fs").writeFileSync("pids", process.pid + " " + c.pid); ${then}`;
   const kill = (pid: number) => {
     try {
@@ -528,6 +538,26 @@ require("node:fs").writeFileSync("pids", process.pid + " " + c.pid); ${then}`;
     rmSync(cwd, { recursive: true, force: true });
     return result;
   }
+
+  it("the fixtures hold none of the worker's pipes: a cut run still exits (RELE-62)", async () => {
+    // vitestJson gives a case the worker's stdout. A leader that kept it outlived a worker that
+    // --bail had killed mid-test and held vitest open: 43 hung mutant runs in one CI battery.
+    const cwd = mkdtempSync(join(tmpdir(), "relevo-judge-pipe-"));
+    const proc = spawn(process.execPath, ["-e", leader("setInterval(() => {}, 1000);")], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const released = new Promise<boolean>((done) => {
+      proc.stdout.on("data", () => undefined);
+      proc.stdout.on("end", () => done(true));
+      setTimeout(() => done(false), 3_000);
+    });
+    const result = await released;
+    for (let wait = 0; wait < 100 && !existsSync(join(cwd, "pids")); wait++) await new Promise((tick) => setTimeout(tick, 20));
+    const pids = existsSync(join(cwd, "pids")) ? readFileSync(join(cwd, "pids"), "utf8").split(" ").map(Number) : [];
+    const leaderAlive = alive(pids[0] ?? 0);
+    pids.forEach(kill);
+    proc.kill("SIGKILL");
+    rmSync(cwd, { recursive: true, force: true });
+    expect({ released: result, leaderAlive }).toEqual({ released: true, leaderAlive: true });
+  });
 
   it("a case killed at its timeout takes every process of its group with it", async () => {
     expect(await childAlive("setInterval(() => {}, 1000);", 500)).toBe(false);
