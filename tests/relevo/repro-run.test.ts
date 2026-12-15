@@ -278,6 +278,8 @@ describe("no report", () => {
     expect(MAX_FILES).toBe(MAX_LOAD_ERRORS);
   });
 
+  // Two commits of over 50 files and two runs take under 0.5 s alone and passed the 5 s default in a
+  // loaded mutation shard (RELE-61). The case is about the cap, not about speed.
   it(`more than ${MAX_FILES} added test files: nothing runs, no report`, async () => {
     const many = repo.commitOn(head, () => {
       for (let i = 0; i <= MAX_FILES; i++) repo.write(`tests/many-${i}.test.ts`, "x\n");
@@ -288,7 +290,7 @@ describe("no report", () => {
       for (let i = 0; i < MAX_FILES; i++) repo.write(`tests/many-${i}.test.ts`, "x\n");
     });
     expect((await run([], { to: enough })).report?.head_runs[0]?.load_errors).toEqual([]);
-  });
+  }, 30_000);
 
   it(`more than ${MAX_CASES} cases on the base side: no report`, async () => {
     const extra = Array.from({ length: MAX_CASES }, (_, i) => planned(R2, `base only ${i}`, [], GREEN3));

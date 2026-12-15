@@ -22,6 +22,9 @@
  *
  * Fixed in RELE-22 round 1: `conclusions` reads the commit's check runs in one paged listing and
  * resolves every name from it, so H1 and H2 now pass and stay as permanent gates (ratchet).
+ *
+ * RELE-61 made the battery one required check (three in all), so the ratchet keeps its N-large
+ * input itself: the 62 names the config required until then.
  */
 
 import { setTimeout as sleep } from "node:timers/promises";
@@ -70,14 +73,22 @@ function githubChecks(
   return { checks: new GithubChecks(new GithubApi({ token: TOKEN, fetch })), requests };
 }
 
+/** The 62 `required_checks` of `desk.config.json` before RELE-61. */
+const REQUIRED_62 = [
+  "Gate · typecheck + lint + tests",
+  "Guardián · escalera de seguridad (secretos + SAST + deps)",
+  ...Array.from({ length: 60 }, (_, i) => `Gate · la batería sabe ponerse roja (${String(i + 1)}/60)`),
+];
+
 let w: World;
 beforeEach(() => {
   w = world();
+  w.config = { ...w.config, required_checks: REQUIRED_62 };
   w.runner.hold = () => sleep(RUN_MS);
 });
 afterEach(() => w.store.close());
 
-describe("A5 · one GitHub request per check name, against the shipped 62 required checks", () => {
+describe("A5 · one GitHub request per check name, against 62 required checks", () => {
   it("control: the same proposal and the same runs fit the budget when the checks answer at once", async () => {
     expect(w.config.required_checks).toHaveLength(62);
     const result = await intake(proposal(), w, AbortSignal.timeout(BUDGET_MS));

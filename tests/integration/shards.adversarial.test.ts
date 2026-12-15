@@ -1,7 +1,8 @@
 /**
  * Adversarial pass on RELE-40, round 3 (qa-adversario): the mutation battery split by hand into CI
  * shards (40 then, 50 since RELE-30, 60 since RELE-42). The shard count is written in ci.yml four times (the matrix, the
- * job name, the step name and `--shard=K/N`) and in desk.config.json once per shard. `it.fails` is a reproduced break left for fix
+ * job name, the step name and `--shard=K/N`); desk.config.json named every shard until RELE-61 made the
+ * battery one aggregate check. `it.fails` is a reproduced break left for fix
  * forward: its body asserts the wanted behaviour and turns red once fixed, to be flipped to `it`
  * (H5 was, in RELE-30).
  */
@@ -36,13 +37,13 @@ function suiteOnDriftedShardArg(): number | null {
 }
 
 describe("A11 · the shard count copied by hand", () => {
-  it("held: today the four copies in ci.yml and the sixty names in desk.config.json agree", () => {
+  it("held: today the four copies in ci.yml agree, and desk.config.json names no shard", () => {
     const ci = readFileSync(".github/workflows/ci.yml", "utf8");
     const matrix = /shard: \[([\d, ]+)\]/.exec(ci)?.[1]?.split(",").length;
     const arg = /--shard=\$\{\{ matrix\.shard \}\}\/(\d+)/.exec(ci)?.[1];
     const config = JSON.parse(readFileSync("desk.config.json", "utf8")) as { required_checks: string[] };
     const shards = config.required_checks.filter((c) => c.startsWith("Gate · la batería sabe ponerse roja ("));
-    expect({ matrix, arg: Number(arg), shards: shards.length }).toEqual({ matrix: 60, arg: 60, shards: 60 });
+    expect({ matrix, arg: Number(arg), shards: shards.length }).toEqual({ matrix: 60, arg: 60, shards: 0 });
   });
 
   it(

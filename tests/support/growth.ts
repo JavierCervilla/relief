@@ -43,8 +43,23 @@ function perCall(run: () => void, repeats: number): number {
   return (used.user + used.system) / 1000 / repeats;
 }
 
+/**
+ * Measurements of a ratio above the bound before it counts. Load only adds noise, so a linear
+ * ratio is rarely high twice in a row, while a quadratic one is above 16 every time. One
+ * measurement read 10.5 on linear code inside a loaded CI mutation shard (RELE-61).
+ */
+const ATTEMPTS = 3;
+
 /** How much slower one call of `large` is than one of `small`. Infinity if either one hangs. */
 export function growth(small: () => void, large: () => void): number {
+  let best = measure(small, large);
+  for (let i = 1; i < ATTEMPTS && best >= LINEAR_AT_4X && best !== Infinity; i += 1) {
+    best = Math.min(best, measure(small, large));
+  }
+  return best;
+}
+
+function measure(small: () => void, large: () => void): number {
   // Warm-up, so the first samples do not pay for the JIT compiling the code under test.
   if (perCall(large, 1) > HANG_GUARD_MS) return Infinity;
   if (perCall(small, WARM_UP) * WARM_UP > HANG_GUARD_MS * 4) return Infinity;

@@ -7,12 +7,16 @@
  * parche. Cada mutación de `mutations.json` desactiva UN invariante; si los tests siguen verdes, ese
  * invariante no está protegido por nadie y el fallo es del test, no del código.
  *
- * Uso:  node scripts/mutate.mjs [--only M3,M7] [--shard=K/N] [--self-test]
+ * Uso:  node scripts/mutate.mjs [--only M3,M7] [--shard=K/N] [--no-baseline] [--self-test]
  *
  * `--shard=K/N` corre solo las mutaciones cuyo índice i cumple `i % N === K - 1`. Existe porque la batería
  * entera llegó a 14 de los 15 minutos del job de CI (RELE-7): el CI la reparte en N jobs paralelos, y entre
  * los N cubren cada mutación exactamente una vez. Con `--only`, el reparto se hace sobre las elegidas.
  * Sale con código 1 si alguna mutación sobrevive, y con 2 si la suite ya estaba roja sin mutar.
+ *
+ * `--no-baseline` skips the unmutated run. Only for a caller that gates on a run of the whole suite
+ * on the same commit: CI's shards, whose aggregate check needs the `gate` job (RELE-61). Sixty
+ * baselines a PR were sixty chances for a load flake to turn the verdict red (RELE-23 H1).
  *
  * `--self-test` comprueba que la guarda del baseline SABE ponerse roja. Existe porque esa guarda es el
  * arreglo de «el verificador contaba suite-en-rojo como mutación-cazada», y sin un test se puede borrar
@@ -129,7 +133,7 @@ if (selected.length === 0) {
 // porque la suite sale roja — por el fallo que ya había, no por la mutación. Pasó: M41 se reportó
 // cazada con un test en rojo por otro motivo, y sobrevivía. Un verificador que no se verifica a sí
 // mismo miente en la dirección cómoda.
-{
+if (!process.argv.includes("--no-baseline")) {
   const baseline = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
   if (baseline.status !== 0) {
     console.error("la suite ya está ROJA sin mutar: arréglala antes, o cada mutación saldrá 'cazada' por el fallo que ya hay");

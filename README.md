@@ -91,7 +91,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
-    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`).
+    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). Antes de cobrar un `ci_red`, el juez pide a
+    GitHub que repita una vez los jobs fallidos del run de ese check (RELE-61) y espera: mientras el run
+    tiene jobs en marcha y mientras se repite. Solo cobra el rojo de un run que ya va por su segundo
+    intento, o el de uno que no se puede repetir (el token sin `actions: write`).
   - J6, el pase adversario: un adversario entrega repros contra el head y el desk las lee re-ejecutadas
     en el informe `relevo.repro-report/v1`. Rotura (`REJECTED adversarial_break`, y la repro pasa al
     trinquete de la unidad) solo con la repro 3 de 3 en verde en la base y 3 de 3 en rojo en el head, o
@@ -244,7 +247,11 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos.
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos. Ninguno corre
+la suite sin mutar (`--no-baseline`): la corre una sola vez el job «Gate · typecheck + lint + tests». El job
+«Gate · mutation battery (all shards)» depende de ese y de los 60, y es el único check de la batería que
+piden las unidades (`required_checks`): si uno de ellos falla o se cancela, queda `skipped` y el juez lo
+lee como rojo.
 
 ## Servidor HTTP del desk
 
@@ -273,8 +280,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
-- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22), de solo lectura: lee PRs, check
-  runs y, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. De un run
+- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs, check runs y, con
+  `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Lo único que escribe es
+  la repetición de los jobs fallidos de J5 (RELE-61), que necesita `actions: write`; sin ese permiso
+  GitHub la rechaza y el rojo se cobra como antes. De un run
   solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
   informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de
   inicio ya no son los del listado, RELE-58), o del que solo hay el artefacto de un intento anterior (un

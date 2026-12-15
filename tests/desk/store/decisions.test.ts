@@ -176,6 +176,8 @@ describe("reading the decisions", () => {
     expect(page().decisions.map((d) => d.unit_id)).toEqual(units.map((u) => u.id).reverse());
   });
 
+  // Publishing 120 units takes under 0.8 s alone and passed the 5 s default in a loaded mutation
+  // shard (RELE-61). The case is about the cursor, not about speed.
   it("50 a page, and the cursor walks every decision once, also across ties of `at`", () => {
     publishMany(120, 0);
     const seen: string[] = [];
@@ -190,7 +192,7 @@ describe("reading the decisions", () => {
     expect(cursor).toBeNull();
     expect(new Set(seen).size).toBe(120);
     expect(seen).toEqual([...seen].sort().reverse());
-  });
+  }, 30_000);
 
   it("exactly 50 decisions: one page, no cursor", () => {
     publishMany(50);

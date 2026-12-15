@@ -76,8 +76,14 @@ describe("token store", () => {
 
 describe("desk-token --list and --revoke", () => {
   it("lists scope, handle and date with only a short hash prefix, and revokes by that prefix", () => {
-    const db = join(dir, "desk.db");
-    const token = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+    // The upper-case --revoke below only tells the two cases apart if the prefix has a letter:
+    // an all-digit prefix (about 2 % of tokens) let mutation RH80 survive by chance (RELE-61).
+    let db = "";
+    let token = "";
+    for (let n = 0; token === "" || !/[a-f]/.test(hashToken(token).slice(0, 8)); n += 1) {
+      db = join(dir, `desk-${n}.db`);
+      token = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+    }
     const listed = cli(["--list", "--db", db]);
     expect(listed.code).toBe(0);
     const [prefix, scope, handle] = listed.out.trim().split(/\s+/);
