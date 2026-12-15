@@ -78,6 +78,32 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     expect({ code, nested, fixture: existsSync(fixture) }).toEqual({ code: 143, nested: "", fixture: false });
   }, 120_000);
 
+  it("a mutant run that never ends is killed and fails the battery, never counted as caught (RELE-62)", () => {
+    // CI shards hung for their whole 15 minutes on one mutant. A hang is not a red test: it proves
+    // nothing about the mutant, so it is retried without --bail and then reported, not caught.
+    dir = mkdtempSync(join(tmpdir(), "rele62-hang-"));
+    for (const sub of ["scripts", "src", "tests"]) mkdirSync(join(dir, sub));
+    for (const file of ["scripts/mutate.mjs", "scripts/mutant-targets.mjs", "vitest.config.ts"]) cpSync(file, join(dir, file));
+    writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
+    writeFileSync(join(dir, "src/probe.ts"), "export const spin = false;\n");
+    writeFileSync(join(dir, "scripts/mutations.json"), JSON.stringify([{ id: "HANG", what: "spins", file: "src/probe.ts", from: "false", to: "true" }]));
+    writeFileSync(join(dir, "tests/probe.test.ts"),
+      'import { it } from "vitest";\nimport { spin } from "../src/probe";\nit("spins", () => { while (spin) {} });\n');
+    const started = Date.now();
+    const run = spawnSync("node", ["scripts/mutate.mjs", "--no-baseline"], {
+      cwd: dir, encoding: "utf8", env: { ...process.env, MUTANT_TIMEOUT_MS: "4000" },
+    });
+    const left = spawnSync("pgrep", ["-f", `${dir}/node_modules`], { encoding: "utf8" }).stdout.trim();
+    expect({
+      status: run.status,
+      timedOut: run.stdout.includes("HANG  TIMEOUT"),
+      probe: readFileSync(join(dir, "src/probe.ts"), "utf8"),
+      left,
+      quick: Date.now() - started < 60_000,
+    }).toEqual({ status: 1, timedOut: true, probe: "export const spin = false;\n", left: "", quick: true });
+  }, 120_000);
+
   it("every test outside tests/integration that reads mutations.json is out of the mutant runs", () => {
     // Such a test goes red under every mutant (applying one changes what it reads), and the battery
     // then counts every mutant as caught: A12 did that from #45 to RELE-65.

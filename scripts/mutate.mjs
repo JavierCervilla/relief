@@ -80,19 +80,38 @@ for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]
       putBack();
       process.exit(code);
     });
-    child.kill("SIGTERM");
+    killTree(child, "SIGTERM");
   });
 }
 
-/** Exit status and output of `command args`; a child that cannot start rejects instead of crashing. */
-const run = (command, args, capture = false) =>
+// Each child leads its own process group, so a stop reaches vitest's workers and whatever a test
+// spawned: a grandchild holding a pipe kept a cancelled vitest from ever exiting (RELE-62).
+function killTree(proc, signal) {
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    proc.kill(signal);
+  }
+}
+
+/**
+ * Exit status and output of `command args`; a child that cannot start rejects instead of crashing.
+ * Past `timeoutMs` the whole group is killed and the status is null with `timedOut` set.
+ */
+const run = (command, args, capture = false, timeoutMs = 0) =>
   new Promise((resolve, reject) => {
-    child = spawn(command, args, { cwd: ROOT, stdio: capture ? ["ignore", "pipe", "pipe"] : "ignore" });
+    child = spawn(command, args, { cwd: ROOT, detached: true, stdio: capture ? ["ignore", "pipe", "pipe"] : "ignore" });
     let output = "";
-    child.stdout?.on("data", (chunk) => (output += chunk));
-    child.stderr?.on("data", (chunk) => (output += chunk));
-    child.on("error", reject);
-    child.on("close", (status) => resolve(capture ? { status, output } : status));
+    let timedOut = false;
+    const proc = child;
+    const timer = timeoutMs > 0 ? setTimeout(() => ((timedOut = true), killTree(proc, "SIGKILL")), timeoutMs) : undefined;
+    proc.stdout?.on("data", (chunk) => (output += chunk));
+    proc.stderr?.on("data", (chunk) => (output += chunk));
+    proc.on("error", (error) => (clearTimeout(timer), reject(error)));
+    proc.on("close", (status) => {
+      clearTimeout(timer);
+      resolve(capture ? { status: timedOut ? null : status, output, timedOut } : status);
+    });
   });
 
 if (process.argv.includes("--self-test")) {
@@ -166,10 +185,27 @@ const MUTANT_VITEST_ARGS = [
   ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file]),
 ];
 let testTexts;
-const mutantArgs = (file) => {
+const mutantArgs = (file, bail = true) => {
   testTexts ??= testTreeTexts(ROOT);
-  return ["vitest", "related", ...mutantTargets(file, testTexts), ...MUTANT_VITEST_ARGS];
+  const flags = bail ? MUTANT_VITEST_ARGS : MUTANT_VITEST_ARGS.filter((flag) => flag !== "--bail=1");
+  return ["vitest", "related", ...mutantTargets(file, testTexts), ...flags];
 };
+// A mutant run past this is killed: CI shards hung on one for their whole 15 minutes (RELE-62).
+const MUTANT_TIMEOUT_MS = Number(process.env.MUTANT_TIMEOUT_MS ?? 180_000);
+
+/**
+ * Status of a mutant run: 0 survives, non-zero caught, "timeout" when it never ended. A hang
+ * proves nothing about the mutant, so it is retried once without --bail, then reported.
+ */
+async function mutantStatus(file) {
+  for (const bail of [true, false]) {
+    const result = await run("npx", mutantArgs(file, bail), true, MUTANT_TIMEOUT_MS);
+    if (!result.timedOut) return result.status;
+    console.log(`  … killed after ${MUTANT_TIMEOUT_MS} ms${bail ? ", retrying without --bail" : ""}:`);
+    console.log(result.output.split("\n").slice(-30).join("\n"));
+  }
+  return "timeout";
+}
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
@@ -226,7 +262,7 @@ for (const mutation of selected) {
   try {
     let status;
     try {
-      status = await run("npx", mutantArgs(mutation.file));
+      status = await mutantStatus(mutation.file);
     } catch (error) {
       // Restored just below, not by `finally`: process.exit does not run `finally` blocks.
       console.error(`vitest could not start: ${error.message}`);
@@ -237,7 +273,10 @@ for (const mutation of selected) {
       live = undefined;
       process.exit(2);
     }
-    if (status === 0) {
+    if (status === "timeout") {
+      console.log(`✗ ${mutation.id}  TIMEOUT — its run never ended, so nothing showed it caught — ${mutation.what}`);
+      survivors.push(mutation.id);
+    } else if (status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);
     } else {

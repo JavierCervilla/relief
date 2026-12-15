@@ -10,6 +10,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Cada mutante corre solo los tests relacionados con su fichero** y se para en el primer rojo. En cinco
   mutaciones de muestra, de unos 41 s por mutante a unos 8 s, todas siguen cazadas. Un mutante sin tests
   relacionados cuenta como superviviente, nunca como cazado.
+- **Un mutante cuya ejecución no termina ya no cuelga el shard.** Pasados 3 minutos se mata con sus procesos
+  hijos, se repite sin `--bail` y, si sigue colgado, sale como `TIMEOUT` y la batería falla.
 - **Interrumpir `--self-test` espera a que la batería anidada pare** antes de salir, así que ya no puede
   escribir un mutante en un árbol que parecía restaurado.
 - **La guarda de A12 ya no tiene los dos puntos ciegos** del pase adversario de RELE-65: rechaza un helper que

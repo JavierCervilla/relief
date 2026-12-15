@@ -264,6 +264,9 @@ fichero y sobre todo fichero de `tests/` que nombre su basename, que es como se 
 leen como texto o lo lanzan como CLI. Se para en el primer test rojo (`--bail=1`). Las dos cosas solo pueden
 convertir una mutación cazada en superviviente, nunca al revés: un mutante sin ningún test relacionado corre
 con `--passWithNoTests` y sobrevive. La suite sin mutar sigue corriendo entera y sin `--bail`.
+Una ejecución con mutante que pasa de 3 minutos (`MUTANT_TIMEOUT_MS`) se mata con todo su grupo de procesos,
+se repite una vez sin `--bail` y, si vuelve a colgarse, la batería la da como `TIMEOUT` y sale en rojo: un
+cuelgue no demuestra que ningún test cace la mutación.
 
 ## Servidor HTTP del desk
 
