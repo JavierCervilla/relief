@@ -1,0 +1,76 @@
+/**
+ * RELE-65, fix forward of #45: two ways the mutation battery could lie, each run in a copy of the
+ * repo whose only tests are A12 and one that checks nothing, so no behavioral test can catch M10.
+ *
+ * 1. A12 (every `from` occurs once) ran under every mutant. Applying a mutation removes its own
+ *    `from`, A12 went red, and the battery counted the mutant as caught (CodeRabbit on #45).
+ * 2. An interrupted run left the live mutant in the tree (verificador on #45, round 4): the loop
+ *    used spawnSync, which blocks the signal handlers, and `finally` never ran.
+ */
+
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+const ROOT = resolve(".");
+const A12 = "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts";
+const M10 = (JSON.parse(readFileSync("scripts/mutations.json", "utf8")) as { id: string }[]).filter((m) => m.id === "M10");
+
+let dir = "";
+
+afterEach(() => {
+  if (dir !== "") rmSync(dir, { recursive: true, force: true });
+  dir = "";
+});
+
+/** A copy of the repo with A12 and one empty test as its whole suite, and M10 as its battery. */
+function copyWithNoBehavioralTests(): string {
+  dir = mkdtempSync(join(tmpdir(), "rele65-"));
+  cpSync(ROOT, dir, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|dist|tests)$/.test(src) });
+  symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
+  mkdirSync(join(dir, "tests/e2e/journeys/adversarial"), { recursive: true });
+  cpSync(A12, join(dir, A12));
+  writeFileSync(join(dir, "tests/empty.test.ts"), 'import { it } from "vitest";\nit("checks nothing", () => {});\n');
+  writeFileSync(join(dir, "scripts/mutations.json"), JSON.stringify(M10));
+  return dir;
+}
+
+describe("RELE-65 · the mutation battery tells the truth", () => {
+  it("a mutant no behavioral test catches survives, though A12 is in the suite", () => {
+    const copy = copyWithNoBehavioralTests();
+    const run = spawnSync("node", ["scripts/mutate.mjs"], { cwd: copy, encoding: "utf8", env: { ...process.env, CI: "1" } });
+    expect({ status: run.status, survived: run.stdout.includes("M10  SOBREVIVE") }).toEqual({ status: 1, survived: true });
+  }, 120_000);
+
+  it("SIGTERM in the middle of a mutant writes the original file back", async () => {
+    const copy = copyWithNoBehavioralTests();
+    const target = join(copy, "src/desk/fence.ts");
+    const original = readFileSync(target, "utf8");
+    const battery = spawn("node", ["scripts/mutate.mjs", "--no-baseline"], { cwd: copy, stdio: "ignore" });
+    const exited = new Promise<number | null>((done) => battery.on("close", (code) => done(code)));
+    const deadline = Date.now() + 60_000;
+    while (readFileSync(target, "utf8") === original && Date.now() < deadline) {
+      await new Promise((tick) => setTimeout(tick, 20));
+    }
+    expect(readFileSync(target, "utf8")).not.toBe(original);
+    battery.kill("SIGTERM");
+    expect({ code: await exited, restored: readFileSync(target, "utf8") === original }).toEqual({ code: 143, restored: true });
+  }, 120_000);
+
+  it("every test outside tests/integration that reads mutations.json is out of the mutant runs", () => {
+    // Such a test goes red under every mutant (applying one changes what it reads), and the battery
+    // then counts every mutant as caught: A12 did that from #45 to RELE-65.
+    const source = readFileSync("scripts/mutate.mjs", "utf8");
+    const listed = /const MUTANT_RUN_EXCLUDES = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    const excluded = new Set([...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+    const readers = (readdirSync("tests", { recursive: true }) as string[])
+      .map((file) => join("tests", file))
+      .filter((file) => file.endsWith(".ts") && !file.startsWith(join("tests", "integration")))
+      .filter((file) => readFileSync(file, "utf8").includes("mutations.json"));
+    expect(readers.filter((file) => !excluded.has(file))).toEqual([]);
+    expect(readers).toContain("tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts");
+  });
+});

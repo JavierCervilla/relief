@@ -80,9 +80,14 @@ describe("desk-token --list and --revoke", () => {
     // an all-digit prefix (about 2 % of tokens) let mutation RH80 survive by chance (RELE-61).
     let db = "";
     let token = "";
+    // A failed mint stops the test at once: it used to leave `token` empty and loop for ever, out
+    // of reach of the timeout (RELE-65, CodeRabbit on #45). 50 all-digit prefixes: about 1e-82.
     for (let n = 0; token === "" || !/[a-f]/.test(hashToken(token).slice(0, 8)); n += 1) {
+      if (n === 50) throw new Error("50 tokens without an a-f letter in the hash prefix");
       db = join(dir, `desk-${n}.db`);
-      token = cli(["--scope", "agent", "--handle", "alice", "--db", db]).out.trim();
+      const minted = cli(["--scope", "agent", "--handle", "alice", "--db", db]);
+      if (minted.code !== 0) throw new Error(`desk-token exited ${String(minted.code)}: ${minted.err}`);
+      token = minted.out.trim();
     }
     const listed = cli(["--list", "--db", db]);
     expect(listed.code).toBe(0);

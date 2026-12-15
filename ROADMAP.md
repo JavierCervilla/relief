@@ -140,6 +140,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-61 · Que un flake no decida el veredicto**: tres tests sensibles a la carga arreglados (dos
       timeouts y el ratio de A6), la prueba de RH80 que sobrevivía por azar, la batería con una sola pasada
       sin mutar por PR y un único check obligatorio, y J5 que repite una vez los jobs fallidos antes de cobrar
+- [x] **RELE-65 · Fix forward de #45**: la batería vuelve a medir (A12 fuera de las ejecuciones con mutante), se
+      restaura sola al interrumpirla, y J5 no cobra un rojo que la repetición ya ha arreglado
 - [ ] RELE-62 · Mutar solo lo que cambia el PR y la rama `staging`: la batería entera y el CI completo al
       promocionar `staging` a `main`, con bisección si algo se rompe
 

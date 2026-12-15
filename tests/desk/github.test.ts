@@ -350,6 +350,12 @@ describe("GithubChecks.retryRed (RELE-61)", () => {
       .on(`${API}/actions/runs?`, json({ workflow_runs: [{ id: 3, name: "relevo-judge", head_sha: SHA, check_suite_id: 8 }, { ...run, ...over }] }));
   }
   const posts = (fake: FakeFetch) => fake.seen.filter((s) => s.method === "POST");
+  /** The check's newest run is the second attempt's, shaped by `over`. */
+  const rerunAs = (over: Record<string, unknown>) =>
+    new FakeFetch()
+      .on(CHECKS, json({ check_runs: [{ ...red, id: 10, ...over }] }))
+      .on(RERUN, new Response(null, { status: 201 }))
+      .on(`${API}/actions/runs?`, json({ workflow_runs: [{ ...run, run_attempt: 2 }] }));
 
   it("a finished first attempt: one POST to rerun the failed jobs of the check's own run, with the token", async () => {
     const fake = github();
@@ -363,6 +369,16 @@ describe("GithubChecks.retryRed (RELE-61)", () => {
     const going = github({ status: "in_progress" });
     expect(await ports(going).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("running");
     expect([...posts(again), ...posts(going)]).toEqual([]);
+  });
+
+  it("a second attempt that already passed is running, not spent: J5 rereads the head (RELE-65)", async () => {
+    // CodeRabbit on #45: J5 read the check red, the rerun went green before this lookup, and
+    // `spent` let the same tick charge ci_red on a red that the rerun had replaced.
+    const passed = rerunAs({ conclusion: "success" });
+    expect(await ports(passed).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("running");
+    const going = rerunAs({ status: "in_progress", conclusion: null });
+    expect(await ports(going).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("running");
+    expect([...posts(passed), ...posts(going)]).toEqual([]);
   });
 
   it("no workflow run of the check's suite is spent: nothing to rerun", async () => {

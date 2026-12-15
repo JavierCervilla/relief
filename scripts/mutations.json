@@ -6811,6 +6811,13 @@
     "what": "RELE-61 — retryRed puts a ref with path characters into the URL"
   },
   {
+    "id": "JR6",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (check !== undefined && (check.status !== \"completed\" || check.conclusion === \"success\")) return \"running\";\n",
+    "to": "",
+    "what": "RELE-65 — retryRed charges a red the rerun has already turned green"
+  },
+  {
     "id": "JR1",
     "file": "src/desk/judge/checks-step.ts",
     "from": "    if ((await checks.retryRed(unit.repo, headSha, ours)) !== \"spent\") return \"pending\";\n",
