@@ -10,8 +10,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La batería de mutaciones daba todas las mutaciones por cazadas.** Desde RELE-61, el recorrido A12 (cada
   ancla de `mutations.json` aparece una vez) corría bajo cada mutante. Aplicar una mutación borra su ancla,
   así que A12 salía rojo siempre y ningún mutante sobrevivía. Ahora solo lo corre la suite sin mutar.
-- **Interrumpir la batería ya no deja un fichero mutado.** Ante Ctrl-C o `kill`, devuelve el fichero que
-  estaba mutando a su contenido original antes de salir.
+- **Interrumpir la batería ya no deja un fichero mutado.** Ante Ctrl-C, `kill` o un cierre de terminal, o si
+  vitest no llega a arrancar, devuelve el fichero que estaba mutando a su contenido original antes de salir;
+  y un Ctrl-C durante `--self-test` ya no deja en `tests/` el test roto a propósito.
 - **J5 no cobra un `ci_red` que la repetición ya ha arreglado.** Si al ir a repetir el check este ya está en
   verde o en marcha, el juez espera y relee el head en el siguiente sondeo.
 - El README explica el caso de un check sin workflow run y que las unidades aprobadas antes de RELE-61

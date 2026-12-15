@@ -56,6 +56,33 @@ function patternProblems(list, read) {
 
 const readRepoFile = (file) => readFileSync(join(ROOT, file), "utf8");
 
+// What an interrupted run must put back: the file under mutation, and the self-test's broken
+// fixture. spawnSync blocks the signal handlers, so a child that runs while one of them is in the
+// tree goes through `run` (RELE-65: an interrupted battery left a live mutant in the tree, and
+// Ctrl-C in --self-test left the fixture).
+let live;
+let fixtureLeft;
+let child;
+const putBack = () => {
+  if (live !== undefined) writeFileSync(live.path, live.original);
+  if (fixtureLeft !== undefined) rmSync(fixtureLeft, { force: true });
+};
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
+  process.on(signal, () => {
+    child?.kill("SIGTERM");
+    putBack();
+    process.exit(code);
+  });
+}
+
+/** Exit status of `command args`; a child that cannot start rejects instead of crashing. */
+const run = (command, args) =>
+  new Promise((resolve, reject) => {
+    child = spawn(command, args, { cwd: ROOT, stdio: "ignore" });
+    child.on("error", reject);
+    child.on("close", (status) => resolve(status));
+  });
+
 if (process.argv.includes("--self-test")) {
   // The pattern check must be able to go red: a missing and a duplicated pattern, each named.
   const files = { "a.ts": "one two one" };
@@ -84,6 +111,7 @@ if (process.argv.includes("--self-test")) {
   console.log(`self-test: every one of the ${mutations.length} patterns occurs exactly once in its file.`);
   // Rompe un test a propósito en una copia del árbol y exige que el baseline lo cace con exit 2.
   const fixture = join(ROOT, "tests/__self-test-roto.test.ts");
+  fixtureLeft = fixture;
   writeFileSync(
     fixture,
     'import { expect, it } from "vitest";\nit("roto a propósito", () => { expect(1).toBe(2); });\n',
@@ -91,13 +119,11 @@ if (process.argv.includes("--self-test")) {
   // La limpieza va ANTES de cada `process.exit`, nunca en un `finally`: `process.exit` no ejecuta los
   // `finally`, así que el fixture roto se quedaba en el árbol y dejaba la suite en rojo. Lo encontró el
   // propio gate al correr `npm run mutate` justo después.
-  const run = spawnSync("node", [join(ROOT, "scripts/mutate.mjs"), "--only=M10"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  });
+  const status = await run("node", [join(ROOT, "scripts/mutate.mjs"), "--only=M10"]).catch(() => null);
   rmSync(fixture, { force: true });
-  if (run.status !== 2) {
-    console.error(`self-test: con la suite rota esperaba exit 2 y salió ${run.status}`);
+  fixtureLeft = undefined;
+  if (status !== 2) {
+    console.error(`self-test: con la suite rota esperaba exit 2 y salió ${status}`);
     process.exit(1);
   }
   console.log("self-test: con la suite rota, la batería se niega a correr (exit 2). Correcto.");
@@ -113,7 +139,13 @@ const VITEST_ARGS = ["vitest", "run", "--silent", "--exclude", "tests/integratio
 // Under a mutant, A12 goes red for every mutation (applying one removes its own `from`), so the
 // battery counted every mutant as caught without any behavioral test (RELE-65, CodeRabbit on
 // #45). The baseline and `npm test` still run it; only the runs with a mutant leave it out.
-const MUTANT_RUN_EXCLUDES = ["tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts"];
+// A3 tests the battery itself in a sandbox, and no mutant touches mutate.mjs: under each mutant it
+// would only add seconds to every shard. tests/integration/mutate-battery.test.ts fails if a test
+// outside tests/integration reads mutations.json and is not listed here.
+const MUTANT_RUN_EXCLUDES = [
+  "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts",
+  "tests/e2e/journeys/adversarial/A3-mutate-interrupted-leaves-tree-dirty.test.ts",
+];
 const MUTANT_VITEST_ARGS = [...VITEST_ARGS, ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file])];
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
@@ -154,25 +186,6 @@ if (!process.argv.includes("--no-baseline")) {
 
 const survivors = [];
 
-// The file under mutation and the vitest run on it. spawnSync would block the signal handlers, so
-// an interrupted run (Ctrl-C, pkill) left a live mutant in the tree that could get committed
-// (RELE-65, verificador on #45, round 4). The handler writes the original back before exiting.
-let live;
-let child;
-for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
-  process.on(signal, () => {
-    child?.kill("SIGTERM");
-    if (live !== undefined) writeFileSync(live.path, live.original);
-    process.exit(code);
-  });
-}
-
-const runVitest = () =>
-  new Promise((resolve) => {
-    child = spawn("npx", MUTANT_VITEST_ARGS, { cwd: ROOT, stdio: "ignore" });
-    child.on("close", (status) => resolve(status));
-  });
-
 for (const mutation of selected) {
   const path = join(ROOT, mutation.file);
   const original = readFileSync(path, "utf8");
@@ -188,7 +201,19 @@ for (const mutation of selected) {
   live = { path, original };
   writeFileSync(path, original.replace(mutation.from, mutation.to));
   try {
-    const status = await runVitest();
+    let status;
+    try {
+      status = await run("npx", MUTANT_VITEST_ARGS);
+    } catch (error) {
+      // `finally` below writes the original back before the exit runs.
+      console.error(`vitest could not start: ${error.message}`);
+      status = undefined;
+    }
+    if (status === undefined) {
+      writeFileSync(path, original);
+      live = undefined;
+      process.exit(2);
+    }
     if (status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);

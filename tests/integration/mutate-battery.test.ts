@@ -9,7 +9,7 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -59,4 +59,18 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     battery.kill("SIGTERM");
     expect({ code: await exited, restored: readFileSync(target, "utf8") === original }).toEqual({ code: 143, restored: true });
   }, 120_000);
+
+  it("every test outside tests/integration that reads mutations.json is out of the mutant runs", () => {
+    // Such a test goes red under every mutant (applying one changes what it reads), and the battery
+    // then counts every mutant as caught: A12 did that from #45 to RELE-65.
+    const source = readFileSync("scripts/mutate.mjs", "utf8");
+    const listed = /const MUTANT_RUN_EXCLUDES = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    const excluded = new Set([...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+    const readers = (readdirSync("tests", { recursive: true }) as string[])
+      .map((file) => join("tests", file))
+      .filter((file) => file.endsWith(".ts") && !file.startsWith(join("tests", "integration")))
+      .filter((file) => readFileSync(file, "utf8").includes("mutations.json"));
+    expect(readers.filter((file) => !excluded.has(file))).toEqual([]);
+    expect(readers).toContain("tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts");
+  });
 });
