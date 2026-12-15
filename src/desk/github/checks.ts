@@ -185,7 +185,11 @@ export class GithubChecks implements ChecksPort {
   async retryRed(repo: string, sha: string, name: string): Promise<RetryRed> {
     if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
     const path = repoPath(repo);
-    const suite = newest((await this.#checkRuns(path, sha)).filter((r) => r.name === name))?.check_suite?.id;
+    const check = newest((await this.#checkRuns(path, sha)).filter((r) => r.name === name));
+    // The red J5 read may be stale: a rerun that finished green since then, or one still going,
+    // keeps J5 pending so the next tick reads the head again (RELE-65, CodeRabbit on #45).
+    if (check !== undefined && (check.status !== "completed" || check.conclusion === "success")) return "running";
+    const suite = check?.check_suite?.id;
     const run = suite === undefined ? undefined : (await this.#workflowRuns(path, sha)).find((r) => r.check_suite_id === suite);
     if (run === undefined) return "spent";
     if (run.status !== "completed") return "running";

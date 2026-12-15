@@ -25,7 +25,7 @@
  */
 
 import { readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -110,6 +110,12 @@ if (process.argv.includes("--self-test")) {
 // fast unit test. `npm test`, in the CI gate job, still runs it on every push.
 const VITEST_ARGS = ["vitest", "run", "--silent", "--exclude", "tests/integration/**"];
 
+// Under a mutant, A12 goes red for every mutation (applying one removes its own `from`), so the
+// battery counted every mutant as caught without any behavioral test (RELE-65, CodeRabbit on
+// #45). The baseline and `npm test` still run it; only the runs with a mutant leave it out.
+const MUTANT_RUN_EXCLUDES = ["tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts"];
+const MUTANT_VITEST_ARGS = [...VITEST_ARGS, ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file])];
+
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
 const chosen = only ? mutations.filter((m) => only.has(m.id)) : mutations;
@@ -148,6 +154,25 @@ if (!process.argv.includes("--no-baseline")) {
 
 const survivors = [];
 
+// The file under mutation and the vitest run on it. spawnSync would block the signal handlers, so
+// an interrupted run (Ctrl-C, pkill) left a live mutant in the tree that could get committed
+// (RELE-65, verificador on #45, round 4). The handler writes the original back before exiting.
+let live;
+let child;
+for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+  process.on(signal, () => {
+    child?.kill("SIGTERM");
+    if (live !== undefined) writeFileSync(live.path, live.original);
+    process.exit(code);
+  });
+}
+
+const runVitest = () =>
+  new Promise((resolve) => {
+    child = spawn("npx", MUTANT_VITEST_ARGS, { cwd: ROOT, stdio: "ignore" });
+    child.on("close", (status) => resolve(status));
+  });
+
 for (const mutation of selected) {
   const path = join(ROOT, mutation.file);
   const original = readFileSync(path, "utf8");
@@ -160,10 +185,11 @@ for (const mutation of selected) {
     continue;
   }
 
+  live = { path, original };
   writeFileSync(path, original.replace(mutation.from, mutation.to));
   try {
-    const run = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
-    if (run.status === 0) {
+    const status = await runVitest();
+    if (status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);
     } else {
@@ -171,6 +197,7 @@ for (const mutation of selected) {
     }
   } finally {
     writeFileSync(path, original);
+    live = undefined;
   }
 }
 

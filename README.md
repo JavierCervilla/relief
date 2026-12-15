@@ -93,8 +93,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
     (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). Antes de cobrar un `ci_red`, el juez pide a
     GitHub que repita una vez los jobs fallidos del run de ese check (RELE-61) y espera: mientras el run
-    tiene jobs en marcha y mientras se repite. Solo cobra el rojo de un run que ya va por su segundo
-    intento, o el de uno que no se puede repetir (el token sin `actions: write`).
+    tiene jobs en marcha y mientras se repite. Si al ir a repetirlo el check ya está en verde o en marcha,
+    espera y relee el head en el siguiente sondeo (RELE-65). Solo cobra el rojo de un run que ya va por su
+    segundo intento, el de uno que no se puede repetir (el token sin `actions: write`) o el de un check que
+    no tiene workflow run en GitHub: ahí no pide la repetición y cobra el `ci_red` sin más.
   - J6, el pase adversario: un adversario entrega repros contra el head y el desk las lee re-ejecutadas
     en el informe `relevo.repro-report/v1`. Rotura (`REJECTED adversarial_break`, y la repro pasa al
     trinquete de la unidad) solo con la repro 3 de 3 en verde en la base y 3 de 3 en rojo en el head, o
@@ -250,8 +252,12 @@ guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticion
 En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos. Ninguno corre
 la suite sin mutar (`--no-baseline`): la corre una sola vez el job «Gate · typecheck + lint + tests». El job
 «Gate · mutation battery (all shards)» depende de ese y de los 60, y es el único check de la batería que
-piden las unidades (`required_checks`): si uno de ellos falla o se cancela, queda `skipped` y el juez lo
-lee como rojo.
+piden las unidades creadas desde RELE-61 (`required_checks`): si uno de ellos falla o se cancela, queda
+`skipped` y el juez lo lee como rojo. Una unidad aprobada antes conserva en `acceptance.checks` los nombres
+de los 60 shards con que se congeló, y J5 sigue leyendo esos. Las ejecuciones con mutante no corren A12, el
+recorrido que exige cada ancla de `mutations.json` una vez: bajo cualquier mutante se pone rojo y la batería
+habría contado como cazadas mutaciones que ningún test de comportamiento caza (RELE-65). Lo corre la suite
+sin mutar.
 
 ## Servidor HTTP del desk
 
