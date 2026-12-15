@@ -15,6 +15,8 @@ import { join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { mutantTargets, testTreeTexts } from "../../scripts/mutant-targets.mjs";
+
 const ROOT = resolve(".");
 const A12 = "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts";
 const M10 = (JSON.parse(readFileSync("scripts/mutations.json", "utf8")) as { id: string }[]).filter((m) => m.id === "M10");
@@ -81,5 +83,30 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     const baseline = /const VITEST_ARGS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
     const mutant = /const MUTANT_VITEST_ARGS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
     expect({ baseline: baseline.includes("--bail"), mutant: mutant.includes('"--bail=1"') }).toEqual({ baseline: false, mutant: true });
+  });
+
+  it("a mutant starts from its file and the test-tree files that name it (RELE-62)", () => {
+    const texts = new Map([
+      ["tests/a.test.ts", 'readFileSync("desk.config.json")'],
+      ["tests/b.test.ts", "nothing here"],
+      ["tests/support/spawn.ts", 'spawn("node", [".github/relevo/judge-run.mjs"])'],
+    ]);
+    expect(mutantTargets("desk.config.json", texts)).toEqual(["desk.config.json", "tests/a.test.ts"]);
+    expect(mutantTargets(".github/relevo/judge-run.mjs", texts)).toEqual([".github/relevo/judge-run.mjs", "tests/support/spawn.ts"]);
+  });
+
+  it("every mutated file that no test imports is named by a test (RELE-62)", () => {
+    // vitest related finds a module through its importers; anything else needs a test that names it.
+    const files = new Set((JSON.parse(readFileSync("scripts/mutations.json", "utf8")) as { file: string }[]).map((m) => m.file));
+    const texts = testTreeTexts(ROOT);
+    const orphans = [...files].filter((file) => !/\.(ts|mjs|js)$/.test(file) && mutantTargets(file, texts).length < 2);
+    expect(orphans).toEqual([]);
+  });
+
+  it("mutant runs use vitest related with --passWithNoTests (RELE-62)", () => {
+    // Without it, a mutant with no related test exits 1 («no test files») and counts as caught.
+    const source = readFileSync("scripts/mutate.mjs", "utf8");
+    const mutant = /const MUTANT_VITEST_ARGS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    expect({ related: source.includes('"related"'), pass: mutant.includes('"--passWithNoTests"') }).toEqual({ related: true, pass: true });
   });
 });

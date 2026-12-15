@@ -29,6 +29,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+import { mutantTargets, testTreeTexts } from "./mutant-targets.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mutations = JSON.parse(readFileSync(join(ROOT, "scripts/mutations.json"), "utf8"));
 
@@ -146,13 +148,18 @@ const MUTANT_RUN_EXCLUDES = [
   "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts",
   "tests/e2e/journeys/adversarial/A3-mutate-interrupted-leaves-tree-dirty.test.ts",
 ];
-// --bail=1: a caught mutant stops at its first red test (RELE-62, about 25 % less per mutant).
-// It only shortens a run that is already red, so it cannot make a survivor look caught.
+// A mutant runs only the tests related to its file (RELE-62; see mutant-targets.mjs), and stops at
+// its first red test (--bail=1). Both can only turn a caught mutant into a survivor, never the
+// reverse; --passWithNoTests makes a mutant with no selected test survive instead of exiting 1.
 const MUTANT_VITEST_ARGS = [
-  ...VITEST_ARGS,
-  "--bail=1",
+  "--run", "--silent", "--passWithNoTests", "--bail=1", "--exclude", "tests/integration/**",
   ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file]),
 ];
+let testTexts;
+const mutantArgs = (file) => {
+  testTexts ??= testTreeTexts(ROOT);
+  return ["vitest", "related", ...mutantTargets(file, testTexts), ...MUTANT_VITEST_ARGS];
+};
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
@@ -209,7 +216,7 @@ for (const mutation of selected) {
   try {
     let status;
     try {
-      status = await run("npx", MUTANT_VITEST_ARGS);
+      status = await run("npx", mutantArgs(mutation.file));
     } catch (error) {
       // `finally` below writes the original back before the exit runs.
       console.error(`vitest could not start: ${error.message}`);
