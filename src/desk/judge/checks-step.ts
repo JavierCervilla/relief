@@ -5,7 +5,9 @@
  * is green on `main`, FAULT base_red when every red check is red on `main` too (the same red set: the
  * base is broken, not the fix). While a red check's run on `main` has not finished (or was cancelled),
  * J5 stays `pending`, and the judge's deadline bounds the wait (runner_lost). A red decides before a
- * cancelled run, and a cancelled run before one still running.
+ * cancelled run, and a cancelled run before one still running. Before ci_red, the red check's
+ * workflow run is rerun once (RELE-61, `ChecksPort.retryRed`): J5 stays `pending` while that run
+ * still has jobs going and while its rerun runs, and charges only the red of a run already retried.
  *
  * `gate_red` is never emitted: `desk.config.json` does not tell gates from tests, and a rule built on
  * a check's name would be invented.
@@ -19,10 +21,13 @@ import { CANCELLED, WAITING } from "./red-step.js";
 const isRed = (conclusion: string | null): boolean =>
   conclusion !== "success" && !WAITING.has(conclusion) && !CANCELLED.has(conclusion);
 
-async function redOutcome(unit: Unit, reds: readonly string[], checks: ChecksPort): Promise<LaterOutcome> {
+async function redOutcome(unit: Unit, headSha: string, reds: readonly string[], checks: ChecksPort): Promise<LaterOutcome> {
   const onMain = await checks.conclusions(unit.repo, "main", reds);
   const ours = reds.find((name) => onMain[name] === "success");
-  if (ours !== undefined) return { reason: "ci_red", detail: `check not green on head_sha: ${ours}` };
+  if (ours !== undefined) {
+    if ((await checks.retryRed(unit.repo, headSha, ours)) !== "spent") return "pending";
+    return { reason: "ci_red", detail: `check not green on head_sha: ${ours}` };
+  }
   if (!reds.every((name) => isRed(onMain[name] ?? null))) return "pending";
   return fault("base_red", `check red on main too: ${reds[0] ?? ""}`);
 }
@@ -32,7 +37,7 @@ export async function checksStep(unit: Unit, headSha: string, checks: ChecksPort
   const got = await checks.conclusions(unit.repo, headSha, names);
   const conclusion = (name: string): string | null => got[name] ?? null;
   const reds = names.filter((name) => isRed(conclusion(name)));
-  if (reds.length > 0) return redOutcome(unit, reds, checks);
+  if (reds.length > 0) return redOutcome(unit, headSha, reds, checks);
   const cancelled = names.find((name) => CANCELLED.has(conclusion(name)));
   if (cancelled !== undefined) return fault("job_cancelled", `check cancelled: ${cancelled}`);
   return names.some((name) => WAITING.has(conclusion(name))) ? "pending" : "pass";

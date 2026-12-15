@@ -61,10 +61,13 @@ export function repoPath(repo: string): string {
   return path;
 }
 
+/** GitHub says the call was refused for its rate limit, not for what it asked. */
+export const rateLimited = (res: Response): boolean => res.status === 429 ||
+  (res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")));
+
 /** A status that is not 2xx, as an error that names the call and never the token. */
-function refusal(res: Response, what: string): GithubError {
-  const limited = res.status === 429 ||
-    (res.status === 403 && (res.headers.get("x-ratelimit-remaining") === "0" || res.headers.has("retry-after")));
+export function refusal(res: Response, what: string): GithubError {
+  const limited = rateLimited(res);
   return new GithubError(`github: ${what}: HTTP ${res.status}${limited ? " (rate limited)" : ""}`);
 }
 
@@ -125,6 +128,23 @@ export class GithubApi {
     if (auth) headers.authorization = `Bearer ${this.#token}`;
     const target = url.startsWith("/") ? `${API}${url}` : url;
     return this.#fetch(target, { headers, redirect: "manual", signal });
+  }
+
+  /** A POST with no body to an API path, under its own time limit; the answer is not read. */
+  async post(path: string): Promise<Response> {
+    const res = await this.#fetch(`${API}${path}`, {
+      method: "POST",
+      headers: {
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "relevo-desk",
+        authorization: `Bearer ${this.#token}`,
+      },
+      redirect: "manual",
+      signal: this.deadline(),
+    });
+    discard(res);
+    return res;
   }
 
   /** The JSON of a 2xx answer of at most `max` bytes; anything else throws. */

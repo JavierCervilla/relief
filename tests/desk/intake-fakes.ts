@@ -129,6 +129,11 @@ export class FakeChecks implements ChecksPort {
   async reproReport(): Promise<string | null> {
     return null;
   }
+
+  /** Intake never reruns a check; J5 alone does. */
+  async retryRed(): Promise<"spent"> {
+    return "spent";
+  }
 }
 
 export interface World extends IntakeDeps {

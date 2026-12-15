@@ -141,6 +141,14 @@ export interface RunnerPort {
 }
 
 /** The latest conclusion of each named check run on `sha`; null when it has none. */
+/**
+ * What asking to run a red check again did (RELE-61): `retried` when GitHub was asked to run the
+ * failed jobs of its workflow run again, `running` while that run has jobs still going (it can
+ * only be rerun once finished), `spent` when the run is past its first attempt or cannot be rerun
+ * (no run found, or the token lacks `actions: write`): the red stands.
+ */
+export type RetryRed = "retried" | "running" | "spent";
+
 export interface ChecksPort {
   /** `sha` is a commit, or a branch name (`main`) for the latest commit of that branch. */
   conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>>;
@@ -150,6 +158,11 @@ export interface ChecksPort {
    * untrusted (`judge/report.ts`).
    */
   judgeReport(repo: string, sha: string): Promise<string | null>;
+  /**
+   * Runs again, once, the failed jobs of the workflow run behind check `name` on `sha` (a commit).
+   * The latest attempt of that run decides: only a first attempt is rerun.
+   */
+  retryRed(repo: string, sha: string, name: string): Promise<RetryRed>;
   /**
    * The raw text of the report of the latest `relevo-repro` run on `sha` (the `report.json` of its
    * `relevo-repro-report` artifact), or null. Parsed as untrusted by `judge/repro-report.ts` (J6).

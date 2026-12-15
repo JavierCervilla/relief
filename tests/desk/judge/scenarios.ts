@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { JUDGE_REPORT_SCHEMA } from "../../../src/desk/judge/report.js";
-import { MAX_BLOB_BYTES, type ChecksPort, type ForgePort, type PullRequestFacts } from "../../../src/desk/ports.js";
+import { MAX_BLOB_BYTES, type ChecksPort, type ForgePort, type PullRequestFacts, type RetryRed } from "../../../src/desk/ports.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { unitFixture } from "../store/helpers.js";
 
@@ -206,6 +206,17 @@ export class FakeJudgeChecks implements ChecksPort {
   async judgeReport(_repo: string, sha: string): Promise<string | null> {
     if (this.down) throw new Error("checks unreachable");
     return this.reports.has(sha) ? (this.reports.get(sha) ?? null) : reportOf(sha);
+  }
+
+  /** `<sha> <check name>` → what `retryRed` answers; a missing key reads `spent` (no retry left). */
+  readonly retries = new Map<string, RetryRed>();
+  /** Every `<sha> <check name>` J5 asked to run again, in order. */
+  readonly retried: string[] = [];
+
+  async retryRed(_repo: string, sha: string, name: string): Promise<RetryRed> {
+    if (this.down) throw new Error("checks unreachable");
+    this.retried.push(`${sha} ${name}`);
+    return this.retries.get(`${sha} ${name}`) ?? "spent";
   }
 
   /** `relevo.repro-report/v1` per `repro_commit`; none unless the test sets it. */

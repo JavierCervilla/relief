@@ -6802,5 +6802,33 @@
     "file": "deploy/entrypoint.sh",
     "from": "  git -C \"$sync_dir\" config remote.origin.url \"$url\"",
     "to": "  true"
+  },
+  {
+    "id": "JR1",
+    "file": "src/desk/judge/checks-step.ts",
+    "from": "    if ((await checks.retryRed(unit.repo, headSha, ours)) !== \"spent\") return \"pending\";\n",
+    "to": "",
+    "what": "RELE-61 — J5 charges the fix's first red without asking for a rerun"
+  },
+  {
+    "id": "JR2",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (run.status !== \"completed\") return \"running\";\n",
+    "to": "",
+    "what": "RELE-61 — a red check whose run is still going is rerun (GitHub refuses) instead of waited for"
+  },
+  {
+    "id": "JR3",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if ((run.run_attempt ?? 1) !== 1) return \"spent\";\n",
+    "to": "",
+    "what": "RELE-61 — a run past its first attempt is rerun again: a real red is never charged"
+  },
+  {
+    "id": "JR4",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if ((res.status === 403 || res.status === 404) && !rateLimited(res)) return \"spent\";\n",
+    "to": "",
+    "what": "RELE-61 — a token without actions: write throws on every pass until the deadline instead of charging"
   }
 ]

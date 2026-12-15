@@ -15,8 +15,8 @@
 import { z } from "zod";
 
 import { MAX_REPORT_CHARS } from "../judge/report.js";
-import type { ChecksPort } from "../ports.js";
-import { GithubError, repoPath, type GithubApi } from "./api.js";
+import type { ChecksPort, RetryRed } from "../ports.js";
+import { GithubError, rateLimited, refusal, repoPath, type GithubApi } from "./api.js";
 import { readZipEntry } from "./zip.js";
 
 /** A UTF-8 character is at most 4 bytes: no report the desk could accept is cut. */
@@ -51,13 +51,16 @@ export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
 
 const CheckRunsSchema = z.object({
-  check_runs: z.array(z.object({ id: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable() })),
+  check_runs: z.array(z.object({
+    id: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable(),
+    check_suite: z.object({ id: z.number() }).nullish(),
+  })),
 });
 type CheckRun = z.infer<typeof CheckRunsSchema>["check_runs"][number];
 const RunsSchema = z.object({
   workflow_runs: z.array(z.object({
     id: z.number(), name: z.string().nullable(), head_sha: z.string(), run_started_at: z.string().nullish(),
-    run_attempt: z.number().nullish(),
+    run_attempt: z.number().nullish(), status: z.string().nullish(), check_suite_id: z.number().nullish(),
   })),
 });
 type WorkflowRun = z.infer<typeof RunsSchema>["workflow_runs"][number];
@@ -171,6 +174,26 @@ export class GithubChecks implements ChecksPort {
       out[name] = run?.status === "completed" ? run.conclusion : null;
     }
     return out;
+  }
+
+  /**
+   * RELE-61. The workflow run of check `name` is the one of its check suite. Only a finished first
+   * attempt is rerun (`rerun-failed-jobs`, which also runs again the jobs that need the failed
+   * ones). 403 or 404 without a rate limit is a token without `actions: write` or a run GitHub no
+   * longer reruns: `spent`, so the red is charged as before instead of waiting for the deadline.
+   */
+  async retryRed(repo: string, sha: string, name: string): Promise<RetryRed> {
+    if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
+    const path = repoPath(repo);
+    const suite = newest((await this.#checkRuns(path, sha)).filter((r) => r.name === name))?.check_suite?.id;
+    const run = suite === undefined ? undefined : (await this.#workflowRuns(path, sha)).find((r) => r.check_suite_id === suite);
+    if (run === undefined) return "spent";
+    if (run.status !== "completed") return "running";
+    if ((run.run_attempt ?? 1) !== 1) return "spent";
+    const res = await this.api.post(`${path}/actions/runs/${String(run.id)}/rerun-failed-jobs`);
+    if (res.ok) return "retried";
+    if ((res.status === 403 || res.status === 404) && !rateLimited(res)) return "spent";
+    throw refusal(res, "rerun failed jobs");
   }
 
   /** Every check run of `ref`, each page under the check-run budget. */

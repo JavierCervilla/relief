@@ -5,6 +5,22 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-61: que un flake no decida el veredicto (2026-12-15)
+
+- **La batería de mutaciones corre la suite sin mutar una vez por PR, no 60.** Cada reparto la corría antes
+  de sus mutantes, y cada una de esas 60 pasadas podía salir roja por carga y costarle el envío al agente.
+  Ahora los repartos usan `--no-baseline` y la pasada la hace el job «Gate · typecheck + lint + tests».
+- **Un solo check obligatorio para la batería**: «Gate · mutation battery (all shards)», que depende de ese
+  job y de los 60 repartos. `required_checks` pasa de 62 a 3 nombres, y cambiar el número de repartos ya
+  no cambia los checks de ninguna unidad.
+- **J5 repite una vez los jobs fallidos antes de cobrar un `ci_red`.** Espera a que el run termine, pide a
+  GitHub que repita sus jobs fallidos y solo cobra si el segundo intento también sale rojo. Necesita
+  `actions: write` en `RELEVO_GITHUB_TOKEN`; sin él, el rojo se cobra como antes.
+- **Cuatro tests que fallaban por azar o por carga**: RH80 sobrevivía cuando el prefijo del hash salía sin
+  letras (un 2 % de los tokens); los casos «50 a page» de decisiones y «more than 50 added test files»
+  tienen su propio plazo de 30 s; y la medida de crecimiento lineal se repite, hasta tres veces, solo
+  cuando sale por encima del límite.
+
 ### Añadido — RELE-59: imagen y compose para Dokploy (2026-12-14)
 
 - **`Dockerfile` con dos targets**, `desk` y `runner`, desde una sola construcción y con cada imagen base

@@ -159,6 +159,29 @@ describe("J5 the acceptance checks", () => {
     expect(statuses(result)).toBe("J1:pass J2:pass J3:pass J4:pass J5:fail J6:skipped");
   });
 
+  // RELE-61: a flake charged as REJECTED costs the agent a submission and precision. The first red
+  // that is the fix's (green on main) asks GitHub to run the failed jobs again; only the red of a
+  // run already retried, or one that cannot be (`spent`), is charged.
+  it("red on head_sha, green on main, first attempt: J5 asks for a rerun and stays pending", async () => {
+    checks.set(HEAD, GATE, "failure");
+    checks.retries.set(`${HEAD} ${GATE}`, "retried");
+    expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pass J5:pending J6:pending");
+    expect(checks.retried).toEqual([`${HEAD} ${GATE}`]);
+  });
+
+  it("red on head_sha while its workflow run is still running: pending, no verdict before it ends", async () => {
+    checks.set(HEAD, GATE, "failure");
+    checks.retries.set(`${HEAD} ${GATE}`, "running");
+    expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pass J5:pending J6:pending");
+  });
+
+  it("red on head_sha and on main: no rerun is asked, the base is broken", async () => {
+    checks.set(HEAD, GATE, "failure").set("main", GATE, "failure");
+    checks.retries.set(`${HEAD} ${GATE}`, "retried");
+    expect(verdictOf(await judged())).toBe("FAULT base_red");
+    expect(checks.retried).toEqual([]);
+  });
+
   it("red on head_sha and red on main: FAULT base_red", async () => {
     checks.set(HEAD, GATE, "failure").set("main", GATE, "failure");
     const result = await judged();

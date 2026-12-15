@@ -137,6 +137,11 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] Seguimiento de RELE-57, antes de conectar el juez: topes de `DockerRunner` configurables en
       `relevo-runner`; mantener al día los clones del desk y del runner
 - [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
+- [x] **RELE-61 · Que un flake no decida el veredicto**: tres tests sensibles a la carga arreglados (dos
+      timeouts y el ratio de A6), la prueba de RH80 que sobrevivía por azar, la batería con una sola pasada
+      sin mutar por PR y un único check obligatorio, y J5 que repite una vez los jobs fallidos antes de cobrar
+- [ ] RELE-62 · Mutar solo lo que cambia el PR y la rama `staging`: la batería entera y el CI completo al
+      promocionar `staging` a `main`, con bisección si algo se rompe
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del

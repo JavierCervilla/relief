@@ -23,6 +23,7 @@ const API = "https://api.github.com/repos/javiercervilla/relief";
 
 interface Seen {
   url: string;
+  method: string;
   headers: Record<string, string>;
   signal: AbortSignal | undefined;
 }
@@ -41,7 +42,7 @@ class FakeFetch {
 
   fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = String(input);
-    const seen = { url, headers: { ...(init?.headers as Record<string, string>) }, signal: init?.signal ?? undefined };
+    const seen = { url, method: init?.method ?? "GET", headers: { ...(init?.headers as Record<string, string>) }, signal: init?.signal ?? undefined };
     this.seen.push(seen);
     const route = this.routes.find(([prefix]) => url.startsWith(prefix));
     if (route === undefined) return new Response("{}", { status: 599 });
@@ -335,6 +336,59 @@ function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<
     .on(`${API}/actions/artifacts/78/zip`, new Response(zipOf("report.json", "repro"), { status: 200 }))
     .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
 }
+
+describe("GithubChecks.retryRed (RELE-61)", () => {
+  const CHECKS = `${API}/commits/${SHA}/check-runs`;
+  const RERUN = `${API}/actions/runs/41/rerun-failed-jobs`;
+  const red = { id: 9, name: "Gate", status: "completed", conclusion: "failure", check_suite: { id: 7 } };
+  const run = { id: 41, name: "CI", head_sha: SHA, run_attempt: 1, status: "completed", check_suite_id: 7 };
+
+  function github(over: Record<string, unknown> = {}, rerun: Response = new Response(null, { status: 201 })) {
+    return new FakeFetch()
+      .on(CHECKS, json({ check_runs: [red] }))
+      .on(RERUN, rerun)
+      .on(`${API}/actions/runs?`, json({ workflow_runs: [{ id: 3, name: "relevo-judge", head_sha: SHA, check_suite_id: 8 }, { ...run, ...over }] }));
+  }
+  const posts = (fake: FakeFetch) => fake.seen.filter((s) => s.method === "POST");
+
+  it("a finished first attempt: one POST to rerun the failed jobs of the check's own run, with the token", async () => {
+    const fake = github();
+    expect(await ports(fake).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("retried");
+    expect(posts(fake).map((s) => [s.url, s.headers.authorization])).toEqual([[RERUN, `Bearer ${TOKEN}`]]);
+  });
+
+  it("a run past its first attempt is spent, and a run still going is running: no POST", async () => {
+    const again = github({ run_attempt: 2 });
+    expect(await ports(again).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("spent");
+    const going = github({ status: "in_progress" });
+    expect(await ports(going).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("running");
+    expect([...posts(again), ...posts(going)]).toEqual([]);
+  });
+
+  it("no workflow run of the check's suite is spent: nothing to rerun", async () => {
+    const fake = github({ check_suite_id: 99 });
+    expect(await ports(fake).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("spent");
+    expect(posts(fake)).toEqual([]);
+  });
+
+  it.each([403, 404])("%i without a rate limit (no actions: write) is spent: the red is charged as before", async (status) => {
+    const fake = github({}, json({ message: "Resource not accessible" }, status));
+    expect(await ports(fake).checks.retryRed("javiercervilla/relief", SHA, "Gate")).toBe("spent");
+  });
+
+  it("a rate limit or a server error throws: the judge asks again on its next pass", async () => {
+    const limited = github({}, json({}, 403, { "x-ratelimit-remaining": "0" }));
+    await expect(ports(limited).checks.retryRed("javiercervilla/relief", SHA, "Gate")).rejects.toThrow(/rate limited/);
+    const down = github({}, json({}, 502));
+    await expect(ports(down).checks.retryRed("javiercervilla/relief", SHA, "Gate")).rejects.toThrow(GithubError);
+  });
+
+  it("a ref that would change the path throws before any request", async () => {
+    const fake = github();
+    await expect(ports(fake).checks.retryRed("javiercervilla/relief", "../x", "Gate")).rejects.toThrow(GithubError);
+    expect(fake.seen).toEqual([]);
+  });
+});
 
 describe("GithubChecks reports", () => {
   it("the report.json of the latest relevo-judge run's artifact; the storage gets no token", async () => {
