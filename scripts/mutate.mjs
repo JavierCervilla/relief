@@ -146,7 +146,13 @@ const MUTANT_RUN_EXCLUDES = [
   "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts",
   "tests/e2e/journeys/adversarial/A3-mutate-interrupted-leaves-tree-dirty.test.ts",
 ];
-const MUTANT_VITEST_ARGS = [...VITEST_ARGS, ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file])];
+// --bail=1: a caught mutant stops at its first red test (RELE-62, about 25 % less per mutant).
+// It only shortens a run that is already red, so it cannot make a survivor look caught.
+const MUTANT_VITEST_ARGS = [
+  ...VITEST_ARGS,
+  "--bail=1",
+  ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file]),
+];
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;

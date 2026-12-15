@@ -73,4 +73,13 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     expect(readers.filter((file) => !excluded.has(file))).toEqual([]);
     expect(readers).toContain("tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts");
   });
+
+  it("mutant runs stop at the first red test; the baseline runs the whole suite (RELE-62)", () => {
+    // --bail=1 only shortens a run that is already red, so it cannot turn a survivor into a caught
+    // mutant. The baseline must not bail: it has to name every test that is already red.
+    const source = readFileSync("scripts/mutate.mjs", "utf8");
+    const baseline = /const VITEST_ARGS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    const mutant = /const MUTANT_VITEST_ARGS = \[([^\]]*)\]/.exec(source)?.[1] ?? "";
+    expect({ baseline: baseline.includes("--bail"), mutant: mutant.includes('"--bail=1"') }).toEqual({ baseline: false, mutant: true });
+  });
 });
