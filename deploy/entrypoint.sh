@@ -36,7 +36,9 @@ if [ -n "$sync_dir" ]; then
   then
     fetch || {
       status=$?
-      # A closed or broken stderr must not change the exit status.
+      # A closed or broken stderr must not change the exit status: `|| :`
+      # covers a failed write, ignoring PIPE covers a reader that is gone.
+      trap '' PIPE
       echo "relevo-entrypoint: first git fetch failed or timed out" \
         "(exit $status); stopping" >&2 || :
       exit "$status"
