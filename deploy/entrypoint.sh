@@ -36,8 +36,9 @@ if [ -n "$sync_dir" ]; then
   then
     fetch || {
       status=$?
+      # A closed or broken stderr must not change the exit status.
       echo "relevo-entrypoint: first git fetch failed or timed out" \
-        "(exit $status); stopping" >&2
+        "(exit $status); stopping" >&2 || :
       exit "$status"
     }
   fi
