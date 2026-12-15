@@ -8,7 +8,7 @@ set -eu
 
 # The runner makes each run's directory inside these and never makes them:
 # on a fresh host volume they do not exist yet.
-for dir in "${RELEVO_RUNNER_WORK_DIR:-}"; do
+for dir in "${RELEVO_RUNNER_CACHE_DIR:-}" "${RELEVO_RUNNER_WORK_DIR:-}"; do
   if [ -n "$dir" ]; then mkdir -p "$dir"; fi
 done
 
