@@ -5,6 +5,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-62: una batería de mutaciones más barata (2026-12-15)
+
+- **Cada mutante corre solo los tests relacionados con su fichero** y se para en el primer rojo. En cinco
+  mutaciones de muestra, de unos 41 s por mutante a unos 8 s, todas siguen cazadas. Un mutante sin tests
+  relacionados cuenta como superviviente, nunca como cazado.
+- **Interrumpir `--self-test` espera a que la batería anidada pare** antes de salir, así que ya no puede
+  escribir un mutante en un árbol que parecía restaurado.
+- **La guarda de A12 ya no tiene los dos puntos ciegos** del pase adversario de RELE-65: rechaza un helper que
+  lea la lista de mutaciones y no confunde `tests/integration-*` con `tests/integration/`.
+
 ### Arreglado — RELE-65: la batería vuelve a medir (2026-12-15)
 
 - **La batería de mutaciones daba todas las mutaciones por cazadas.** Desde RELE-61, el recorrido A12 (cada

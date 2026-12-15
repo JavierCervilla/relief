@@ -259,6 +259,12 @@ recorrido que exige cada ancla de `mutations.json` una vez: bajo cualquier mutan
 habría contado como cazadas mutaciones que ningún test de comportamiento caza (RELE-65). Lo corre la suite
 sin mutar.
 
+Cada mutante corre solo los tests relacionados con el fichero que muta (RELE-62): `vitest related` sobre ese
+fichero y sobre todo fichero de `tests/` que nombre su basename, que es como se encuentran los tests que lo
+leen como texto o lo lanzan como CLI. Se para en el primer test rojo (`--bail=1`). Las dos cosas solo pueden
+convertir una mutación cazada en superviviente, nunca al revés: un mutante sin ningún test relacionado corre
+con `--passWithNoTests` y sobrevive. La suite sin mutar sigue corriendo entera y sin `--bail`.
+
 ## Servidor HTTP del desk
 
 ```bash
