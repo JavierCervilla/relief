@@ -10,6 +10,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Cada mutante corre solo los tests relacionados con su fichero** y se para en el primer rojo. En cinco
   mutaciones de muestra, de unos 41 s por mutante a unos 8 s, todas siguen cazadas. Un mutante sin tests
   relacionados cuenta como superviviente, nunca como cazado.
+- **La batería en CI pasa de 60 repartos a 15.** Con los tests relacionados, una mutación cuesta 5,8 s de media y
+  el reparto más lento queda en unos 7,5 minutos, la mitad del límite del job. La batería entera pasa de 10,5
+  horas de runner por revisión a menos de 2.
 - **Un mutante cuya ejecución no termina ya no cuelga el shard.** Pasados 3 minutos se mata con sus procesos
   hijos, se repite sin `--bail` y, si sigue colgado, sale como `TIMEOUT` y la batería falla.
 - **Interrumpir `--self-test` espera a que la batería anidada pare** antes de salir, así que ya no puede

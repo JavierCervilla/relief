@@ -249,7 +249,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos. Ninguno corre
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 15 jobs paralelos. Ninguno corre
 la suite sin mutar (`--no-baseline`): la corre una sola vez el job «Gate · typecheck + lint + tests». El job
 «Gate · mutation battery (all shards)» depende de ese y de los 60, y es el único check de la batería que
 piden las unidades creadas desde RELE-61 (`required_checks`): si uno de ellos falla o se cancela, queda
