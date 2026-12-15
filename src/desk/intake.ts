@@ -31,7 +31,7 @@ export interface IntakeDeps {
   git: GitPort;
   runner: RunnerPort;
   checks: ChecksPort;
-  store: Pick<DeskStore, "pendingProposals" | "propose">;
+  store: Pick<DeskStore, "pendingProposals" | "propose" | "unit">;
 }
 
 /**
@@ -80,9 +80,8 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
     deps: proposal.deps,
     source: proposal.source,
     // `POST /desk/v1/units` refuses a proposed_by.handle other than
-    // its proposer token's (RELE-10 H1, RELE-52). TODO(RELE-27 H4): each
-    // of `deps` must be a unit that exists; until then they are whatever
-    // the proposal body says.
+    // its proposer token's (RELE-10 H1, RELE-52); `depsProblem` already
+    // refused a dep that is not a unit (RELE-27 H4).
     proposed_by: proposal.proposed_by,
   };
 }
@@ -95,10 +94,17 @@ function queueProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | 
   return reject("queue_full", QUEUE_FULL);
 }
 
+/** RELE-27 H4: a dep that is not a unit would keep the published unit in `approved` for good. */
+function depsProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | null {
+  const missing = proposal.deps.find((id) => deps.store.unit(id) === null);
+  return missing === undefined ? null : reject("invalid_unit", `deps: ${missing} is not a unit of this desk`);
+}
+
 async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promise<Rejection | null> {
   return (
     configProblem(proposal, deps.config) ??
     queueProblem(proposal, deps) ??
+    depsProblem(proposal, deps) ??
     (await parentProblem(proposal, deps.git)) ??
     (await diffProblem(proposal, deps.git, deps.config)) ??
     (await baseChecksProblem(proposal, deps.checks, deps.config))
