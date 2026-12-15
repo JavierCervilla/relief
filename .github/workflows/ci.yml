@@ -105,7 +105,18 @@ jobs:
         if: matrix.shard == 1
         run: node scripts/mutate.mjs --self-test
       - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 60
-        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/60
+        # No unmutated run here: `battery` needs `gate`, whose `npm test` runs it once (RELE-61).
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/60 --no-baseline
+
+  battery:
+    name: Gate · mutation battery (all shards)
+    # The battery's one required check (desk.config.json). A shard or the gate red or cancelled
+    # leaves this job skipped, and J5 reads `skipped` as red. Its own unmutated run is the gate's.
+    needs: [gate, mutations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "the gate and every shard of the mutation battery are green"
 
   gates-honestos:
     name: Gate · los gates saben ponerse rojos
