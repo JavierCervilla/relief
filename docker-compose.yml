@@ -29,6 +29,8 @@ services:
       RELEVO_PEOPLE: ${RELEVO_PEOPLE:-}
       RELEVO_GITHUB_TOKEN: ${RELEVO_GITHUB_TOKEN:-}
       RELEVO_RUNNER_URL: ${RELEVO_RUNNER_URL:-}
+      RELEVO_OAUTH_JWKS_URL: ${RELEVO_OAUTH_JWKS_URL:-}
+      RELEVO_SYNC_SECONDS: ${RELEVO_SYNC_SECONDS:-}
       RELEVO_RUNNER_SECRET: ${RELEVO_RUNNER_SECRET:-}
     volumes:
       - relevo-desk-data:/data
@@ -50,6 +52,7 @@ services:
       RELEVO_RUNNER_USER: "1000:1000"
       RELEVO_SYNC_DIR: /srv/relevo-runner/clone
       RELEVO_SYNC_URL: https://github.com/javiercervilla/relief.git
+      RELEVO_SYNC_SECONDS: ${RELEVO_SYNC_SECONDS:-}
       RELEVO_RUNNER_CLONE_DIR: /srv/relevo-runner/clone
       RELEVO_RUNNER_CACHE_DIR: /srv/relevo-runner/cache
       RELEVO_RUNNER_WORK_DIR: /srv/relevo-runner/work
