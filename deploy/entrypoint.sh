@@ -34,7 +34,15 @@ if [ -n "$sync_dir" ]; then
   git -C "$sync_dir" config remote.origin.url "$url"
   if [ -z "$(git -C "$sync_dir" for-each-ref --count=1 refs/remotes/origin)" ]
   then
-    fetch
+    fetch || {
+      status=$?
+      # A closed or broken stderr must not change the exit status: `|| :`
+      # covers a failed write, ignoring PIPE covers a reader that is gone.
+      trap '' PIPE
+      echo "relevo-entrypoint: first git fetch failed or timed out" \
+        "(exit $status); stopping" >&2 || :
+      exit "$status"
+    }
   fi
   # shortcut(until 2027-03-31 T-RELE-59): a fetch every 60 s, not on
   # demand; a commit pushed just now can take a minute to be seen. Upgrade
