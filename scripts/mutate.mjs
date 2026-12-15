@@ -25,7 +25,7 @@
  */
 
 import { readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -69,20 +69,30 @@ const putBack = () => {
   if (live !== undefined) writeFileSync(live.path, live.original);
   if (fixtureLeft !== undefined) rmSync(fixtureLeft, { force: true });
 };
+// The exit waits for the child to close (RELE-62, CodeRabbit on #47): a nested battery that
+// outlived its parent could still write a mutant into a checkout that looked restored.
+const alive = () => child !== undefined && child.exitCode === null && child.signalCode === null;
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
   process.on(signal, () => {
-    child?.kill("SIGTERM");
     putBack();
-    process.exit(code);
+    if (!alive()) process.exit(code);
+    child.once("close", () => {
+      putBack();
+      process.exit(code);
+    });
+    child.kill("SIGTERM");
   });
 }
 
-/** Exit status of `command args`; a child that cannot start rejects instead of crashing. */
-const run = (command, args) =>
+/** Exit status and output of `command args`; a child that cannot start rejects instead of crashing. */
+const run = (command, args, capture = false) =>
   new Promise((resolve, reject) => {
-    child = spawn(command, args, { cwd: ROOT, stdio: "ignore" });
+    child = spawn(command, args, { cwd: ROOT, stdio: capture ? ["ignore", "pipe", "pipe"] : "ignore" });
+    let output = "";
+    child.stdout?.on("data", (chunk) => (output += chunk));
+    child.stderr?.on("data", (chunk) => (output += chunk));
     child.on("error", reject);
-    child.on("close", (status) => resolve(status));
+    child.on("close", (status) => resolve(capture ? { status, output } : status));
   });
 
 if (process.argv.includes("--self-test")) {
@@ -185,14 +195,14 @@ if (selected.length === 0) {
 // cazada con un test en rojo por otro motivo, y sobrevivía. Un verificador que no se verifica a sí
 // mismo miente en la dirección cómoda.
 if (!process.argv.includes("--no-baseline")) {
-  const baseline = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
+  // Async, like the mutant runs, so a signal during the baseline is handled at once.
+  const baseline = await run("npx", VITEST_ARGS, true).catch((error) => ({ status: null, output: error.message }));
   if (baseline.status !== 0) {
     console.error("la suite ya está ROJA sin mutar: arréglala antes, o cada mutación saldrá 'cazada' por el fallo que ya hay");
     // Which test and why: without it a red baseline in one CI shard (RELE-31's 21/60, RELE-44's
     // 18/60) left nothing to find the cause with.
-    const output = `${baseline.stdout ?? ""}${baseline.stderr ?? ""}`;
     // Written synchronously: process.exit drops what a piped stderr has not taken yet.
-    writeSync(2, `${output.split("\n").slice(-80).join("\n")}\n`);
+    writeSync(2, `${baseline.output.split("\n").slice(-80).join("\n")}\n`);
     process.exit(2);
   }
 }
@@ -218,7 +228,7 @@ for (const mutation of selected) {
     try {
       status = await run("npx", mutantArgs(mutation.file));
     } catch (error) {
-      // `finally` below writes the original back before the exit runs.
+      // Restored just below, not by `finally`: process.exit does not run `finally` blocks.
       console.error(`vitest could not start: ${error.message}`);
       status = undefined;
     }

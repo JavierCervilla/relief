@@ -9,9 +9,9 @@
  */
 
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -62,6 +62,22 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     expect({ code: await exited, restored: readFileSync(target, "utf8") === original }).toEqual({ code: 143, restored: true });
   }, 120_000);
 
+  it("SIGTERM to --self-test returns only once the nested battery has stopped (RELE-62)", async () => {
+    // CodeRabbit on #47: the parent exited at once while the nested battery, blocked in a
+    // synchronous baseline, could still write a mutant into a checkout that looked restored.
+    const copy = copyWithNoBehavioralTests();
+    const fixture = join(copy, "tests/__self-test-roto.test.ts");
+    const battery = spawn("node", ["scripts/mutate.mjs", "--self-test"], { cwd: copy, stdio: "ignore" });
+    const exited = new Promise<number | null>((done) => battery.on("close", (code) => done(code)));
+    const deadline = Date.now() + 60_000;
+    while (!existsSync(fixture) && Date.now() < deadline) await new Promise((tick) => setTimeout(tick, 20));
+    await new Promise((tick) => setTimeout(tick, 500));
+    battery.kill("SIGTERM");
+    const code = await exited;
+    const nested = spawnSync("pgrep", ["-f", `${copy}/scripts/mutate.mjs --only=M10`], { encoding: "utf8" }).stdout.trim();
+    expect({ code, nested, fixture: existsSync(fixture) }).toEqual({ code: 143, nested: "", fixture: false });
+  }, 120_000);
+
   it("every test outside tests/integration that reads mutations.json is out of the mutant runs", () => {
     // Such a test goes red under every mutant (applying one changes what it reads), and the battery
     // then counts every mutant as caught: A12 did that from #45 to RELE-65.
@@ -70,9 +86,11 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     const excluded = new Set([...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1]));
     const readers = (readdirSync("tests", { recursive: true }) as string[])
       .map((file) => join("tests", file))
-      .filter((file) => file.endsWith(".ts") && !file.startsWith(join("tests", "integration")))
+      .filter((file) => file.endsWith(".ts") && !file.startsWith(join("tests", "integration") + sep))
       .filter((file) => readFileSync(file, "utf8").includes("mutations.json"));
-    expect(readers.filter((file) => !excluded.has(file))).toEqual([]);
+    // A helper that reads it cannot be listed: vitest excludes test files, so the tests importing
+    // the helper would stay in. The read goes in the test itself (RELE-62, A12 round 2).
+    expect(readers.filter((file) => !excluded.has(file) || !file.endsWith(".test.ts"))).toEqual([]);
     expect(readers).toContain("tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts");
   });
 

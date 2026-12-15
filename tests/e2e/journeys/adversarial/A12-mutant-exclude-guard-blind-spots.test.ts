@@ -14,8 +14,8 @@
  *    by prefix, but the battery only excludes `tests/integration/**`.
  *
  * Each case runs the real guard on a throwaway copy holding only the guard, mutate.mjs and the
- * reader, so no mutant of the battery can turn this file red. Hardening, not a blocker: no reader
- * escapes on this head; it takes a later refactor. Marked `it.fails` until it is fixed.
+ * reader, so no mutant of the battery can turn this file red. Fixed in RELE-62: the guard refuses
+ * a reader that is not a test file and matches `tests/integration/` with its separator.
  */
 
 import { spawnSync } from "node:child_process";
@@ -47,7 +47,7 @@ function put(box: string, file: string, text: string): void {
 /** A copy with the guard, mutate.mjs (its list extended by `listed`) and the given files. */
 function sandbox(files: Record<string, string>, listed: string[] = []): string {
   dir = mkdtempSync(join(tmpdir(), "rele65-r2-"));
-  for (const file of [GUARD, "scripts/mutate.mjs", "vitest.config.ts"]) {
+  for (const file of [GUARD, "scripts/mutate.mjs", "scripts/mutant-targets.mjs", "vitest.config.ts"]) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     copyFileSync(join(ROOT, file), join(dir, file));
   }
@@ -81,7 +81,7 @@ describe("A12 · a reader of the battery's list cannot stay in the mutant runs w
     expect(guard(box)).toBe(1);
   }, 60_000);
 
-  it.fails("a test that reads the list through a shared helper", () => {
+  it("a test that reads the list through a shared helper", () => {
     const box = sandbox({
       "tests/support/battery.ts": `import { readFileSync } from "node:fs";\nexport const battery = () => ${READS};\n`,
       "tests/unit/anchors.test.ts":
@@ -91,7 +91,7 @@ describe("A12 · a reader of the battery's list cannot stay in the mutant runs w
     expect(guard(box)).not.toBe(0);
   }, 60_000);
 
-  it.fails("a test in a folder whose name starts with integration", () => {
+  it("a test in a folder whose name starts with integration", () => {
     const box = sandbox({
       "tests/integration-adv/anchors.test.ts":
         `import { readFileSync } from "node:fs";\nimport { expect, it } from "vitest";\n` +
