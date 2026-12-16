@@ -5,6 +5,18 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-64: el lienzo vivo solo vigila lo que pinta pantallas (2026-12-16)
+
+- **Un cambio del juez, del adaptador de GitHub, de la entrada de propuestas o del runner ya no pone rojo
+  el gate «Living canvas»**: antes contaba como interfaz todo `src/desk/**` y `src/http/**`, y cada unidad
+  del desk dejaba `main` en rojo al mergearse, porque una unidad no puede resellar el lienzo.
+- **Sigue vigilado todo lo que cambia una pantalla**: lo que importa la web (sus esquemas) y lo que importa,
+  directa o indirectamente, lo que contesta las rutas que la web llama (lecturas, detalle de una unidad con
+  su `approval_hash`, decisiones, sesión, store y servidor). Un test recorre los dos grafos y falla si la
+  lista vigilada no es exactamente lo alcanzado, y fija los scopes de cada ruta que llama la web.
+- El handler del detalle de una unidad (`GET /desk/v1/units/:id`) pasa de `src/http/routes.ts` a
+  `src/http/readings-handlers.ts`, junto a las demás lecturas, para que la tabla de rutas pueda quedar fuera.
+
 ### Cambiado — RELE-62: una batería de mutaciones más barata (2026-12-15)
 
 - **Cada mutante corre solo los tests relacionados con su fichero** y se para en el primer rojo. En cinco

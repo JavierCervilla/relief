@@ -4,7 +4,6 @@
  * call each.
  */
 
-import { UnitIdSchema } from "../desk/primitives.js";
 import {
   BeatRequestSchema,
   NextRequestSchema,
@@ -14,20 +13,17 @@ import {
   StatusResponseSchema,
   SubmitRequestSchema,
 } from "../desk/protocol.js";
-import { approvalHash } from "../desk/approval-hash.js";
 import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
-import { UnitViewSchema } from "../desk/readings.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
-import { unitForAgent } from "./agent-view.js";
 import { attemptsHandler } from "./attempts.js";
 import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
 import { decisionsHandler } from "./decisions-handler.js";
 import { reproDecisionHandler, reprosHandler } from "./dispute-handlers.js";
-import { inboxHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
+import { inboxHandler, unitHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { proposeHandler } from "./propose-handler.js";
-import { failure, json, type Reply } from "./reply.js";
+import { json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
 import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
@@ -50,24 +46,6 @@ const PROPOSER = ["proposer"] as const;
 const JOIN_SCOPES = [...ANY_SCOPE, "proposer"] as const;
 /** What a person decided is read by people and by any client with a read token, never by agents. */
 const READERS = ["reader", "human"] as const;
-
-/**
- * A unit by id. An agent never sees a `proposed` one: it is unapproved text (I1), and for an agent
- * it does not exist yet. A reader (any client with a read token) does. An agent gets the earlier
- * giveups without their free text (`agent-view.ts`). A reader or a person also gets the hash a publish
- * would have to carry today (RELE-39).
- */
-function unitHandler(ctx: HandlerContext): Reply {
-  const id = UnitIdSchema.safeParse(ctx.param);
-  if (!id.success) return failure("bad_request", "not a unit id");
-  const unit = ctx.store.unit(id.data);
-  if (unit === null || (ctx.who.scope === "agent" && unit.state === "proposed")) {
-    return failure("not_found", "no such unit");
-  }
-  const shown = ctx.who.scope === "agent" ? unitForAgent(unit) : unit;
-  const review = ctx.who.scope === "agent" ? {} : { approval_hash: approvalHash(unit) };
-  return json(200, { ...shown, ...review }, UnitViewSchema);
-}
 
 function statusHandler(ctx: HandlerContext): Reply {
   return json(200, ctx.store.status(agentHandle(ctx)), StatusResponseSchema);

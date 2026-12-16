@@ -1318,7 +1318,7 @@
   {
     "id": "RH17",
     "what": "RELE-9 I1 — an agent reads a proposed (unapproved) unit",
-    "file": "src/http/routes.ts",
+    "file": "src/http/readings-handlers.ts",
     "from": "(ctx.who.scope === \"agent\" && unit.state === \"proposed\")",
     "to": "(false)"
   },
@@ -1507,9 +1507,9 @@
   {
     "id": "RH44",
     "what": "RELE-9 — a malformed unit id is 404 instead of 400",
-    "file": "src/http/routes.ts",
-    "from": "if (!id.success) return failure(\"bad_request\", \"not a unit id\");",
-    "to": "if (!id.success) return failure(\"not_found\", \"not a unit id\");"
+    "file": "src/http/readings-handlers.ts",
+    "from": "export function unitHandler(ctx: HandlerContext): JsonReply {\n  const id = UnitIdSchema.safeParse(ctx.param);\n  if (!id.success) return failure(\"bad_request\", \"not a unit id\");",
+    "to": "export function unitHandler(ctx: HandlerContext): JsonReply {\n  const id = UnitIdSchema.safeParse(ctx.param);\n  if (!id.success) return failure(\"not_found\", \"not a unit id\");"
   },
   {
     "id": "RH45",
@@ -1528,7 +1528,7 @@
   {
     "id": "RH48",
     "what": "RELE-9 — an unknown unit id crashes instead of 404",
-    "file": "src/http/routes.ts",
+    "file": "src/http/readings-handlers.ts",
     "from": "if (unit === null || (ctx.who.scope",
     "to": "if ((ctx.who.scope"
   },
@@ -1584,7 +1584,7 @@
   {
     "id": "RH56",
     "what": "RELE-9 r3 I9 — units/:id hands an agent the giveup text of other agents",
-    "file": "src/http/routes.ts",
+    "file": "src/http/readings-handlers.ts",
     "from": "ctx.who.scope === \"agent\" ? unitForAgent(unit) : unit",
     "to": "unit"
   },
@@ -5434,7 +5434,7 @@
   {
     "id": "PR24",
     "what": "RELE-39 — an agent gets the approval hash",
-    "file": "src/http/routes.ts",
+    "file": "src/http/readings-handlers.ts",
     "from": "const review = ctx.who.scope === \"agent\" ? {} : { approval_hash: approvalHash(unit) };",
     "to": "const review = { approval_hash: approvalHash(unit) };"
   },
