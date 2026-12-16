@@ -64,7 +64,7 @@ class FakeGithub {
     });
   }
 
-  #put(init: RequestInit): Response {
+  #put(init: RequestInit | undefined): Response {
     this.puts.push(JSON.parse(String(init?.body)));
     if (this.merged) return json({ message: "Pull Request is not mergeable" }, 405);
     const answer = this.putAnswers.shift() ?? "merge";
