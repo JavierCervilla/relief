@@ -78,6 +78,26 @@ export interface ForgePort {
   pullRequest(url: string): Promise<PullRequestFacts | null>;
 }
 
+/**
+ * What the forge did with a squash merge of a judged head (RELE-63). Not merged is a closed reason:
+ * the head is no longer the one judged, the forge will not merge it (a conflict, a protection, a
+ * merge already done), or the credential may not merge. Each leaves the submission ACCEPTED and its
+ * pull request for a person.
+ */
+export type MergeOutcome =
+  | { merged: true; sha: string }
+  | { merged: false; reason: "head_moved" | "not_mergeable" | "forbidden" };
+
+/** The desk's merge of an ACCEPTED submission, with `auto_merge` on (RELE-63). */
+export interface MergePort {
+  /**
+   * Squash-merges the pull request at `url` only while its head is `headSha`, the commit the judge
+   * accepted. Throws when the forge cannot be reached or answers out of contract: the next pass
+   * tries again, and nothing is recorded.
+   */
+  merge(url: string, headSha: string): Promise<MergeOutcome>;
+}
+
 export interface RunRequest {
   repo: string;
   /** The commit to check out and run on. */

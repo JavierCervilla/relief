@@ -7,12 +7,16 @@
  * for CI for ever. A second round runs J6 (`adversarial-step.ts`, RELE-13) on every submission
  * whose J5 passed, the same way: past `ADVERSARY_DELIVERY_MS` from J4-J5 green with no delivery, or
  * past `ADVERSARY_DEADLINE_MS` with CI still waiting, it is FAULT runner_lost; a dispute has no
- * deadline (a person decides).
+ * deadline (a person decides). A third round (RELE-63), only with `auto_merge` on and a merge port,
+ * tries each queued merge at the head the judge accepted and records what the forge did; a forge that
+ * throws or does not answer leaves it queued for the next pass.
  *
  * No webhook: a pass every `JUDGE_EVERY_MS`, started by the server only when it has a judge.
  */
 
+import type { MergePort } from "../ports.js";
 import { ADVERSARY_DELIVERY_MS, readingOf, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
+import type { PendingMerge } from "../store/merge-ops.js";
 import { adversarialStep, adversaryLost, type AdversarialDecision } from "./adversarial-step.js";
 import { judgeLater, runnerLost, waiting, type JudgeDeps } from "./judge.js";
 
@@ -66,34 +70,53 @@ async function adversarialOrNull(p: PendingAdversarial, deps: JudgeDeps, limitMs
   }
 }
 
+/** The merge port, when this desk merges: `auto_merge` on and a port wired (RELE-63). */
+const mergerOf = (deps: JudgeDeps): MergePort | null => (deps.config.auto_merge === true ? (deps.merger ?? null) : null);
+
 async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdversarial): Promise<void> {
   const decision = await adversarialOrNull(p, deps, limitMs);
   // Recorded against what this pass read: a dispute decided meanwhile leaves it unwritten (RELE-30).
-  if (decision !== null) return store.recordAdversarial(p.id, decision.judgement, decision.repros, readingOf(p));
+  if (decision !== null) {
+    return store.recordAdversarial(p.id, decision.judgement, decision.repros, readingOf(p), mergerOf(deps) !== null);
+  }
   const limit = p.delivery === null ? ADVERSARY_DELIVERY_MS : ADVERSARY_DEADLINE_MS;
   // A dispute has no deadline: the store writes nothing over it (recordAdversarial).
   if (now.getTime() - p.j6Since >= limit) store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(p));
 }
 
+/**
+ * One queued merge: what the forge did is recorded once. A throw (the forge unreachable, rate
+ * limited, too slow) records nothing, so the next pass tries again. Not merged is said on stderr:
+ * the pull request waits for a person.
+ */
+async function mergeOne(store: DeskStore, merger: MergePort, limitMs: number, m: PendingMerge): Promise<void> {
+  const outcome = await withLimit(merger.merge(m.prUrl, m.headSha), limitMs);
+  store.recordMerge(m.id, outcome);
+  if (!outcome.merged) process.stderr.write(`relevo-desk: ${m.id} not merged (${outcome.reason}); its pull request waits for a person\n`);
+}
+
 /** Runs `one` on every item, oldest first; an item whose record throws is left for the next pass. */
-async function each<T>(items: readonly T[], one: (item: T) => Promise<void>): Promise<void> {
+async function each<T>(items: readonly T[], one: (item: T) => Promise<void>, what = "a verdict"): Promise<void> {
   for (const item of items) {
     try {
       await one(item);
     } catch {
-      process.stderr.write("relevo-desk: a verdict could not be recorded; the next pass retries\n");
+      process.stderr.write(`relevo-desk: ${what} could not be recorded; the next pass retries\n`);
     }
   }
 }
 
 /**
- * One pass over every pending submission, oldest first: J4-J5, then J6. A submission whose record
+ * One pass over every pending submission, oldest first: J4-J5, then J6, then the queued merges when
+ * this desk merges (RELE-63). A submission whose record
  * throws (a bad row, a busy store) is left for the next pass; the others go on.
  */
 export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, limitMs = JUDGE_CALL_LIMIT_MS): Promise<void> {
   const pass: Pass = { store, deps, now, limitMs };
   await each(store.pendingVerdicts(), (p) => judgeOne(pass, p));
   await each(store.pendingAdversarial(), (p) => adversarialOne(pass, p));
+  const merger = mergerOf(deps);
+  if (merger !== null) await each(store.pendingMerges(), (m) => mergeOne(store, merger, limitMs, m), "a merge");
 }
 
 /**

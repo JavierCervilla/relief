@@ -13,7 +13,7 @@
  */
 
 import type { DeskConfig } from "../config.js";
-import type { ChecksPort, ForgePort, GitPort } from "../ports.js";
+import type { ChecksPort, ForgePort, GitPort, MergePort } from "../ports.js";
 import type { Judgement, PendingVerdict, SubmissionCase, SubmissionResponse } from "../store/desk-store.js";
 import type { Unit } from "../unit.js";
 import { checksStep } from "./checks-step.js";
@@ -29,6 +29,8 @@ export interface JudgeDeps {
   forge: ForgePort;
   /** J4 and J5: check runs and the `relevo-judge` report, always read on the submission's head_sha. */
   checks: ChecksPort;
+  /** The desk's merge of an ACCEPTED submission, used only with `config.auto_merge` (RELE-63). */
+  merger?: MergePort;
 }
 
 type Step = SubmissionResponse["steps"][number];

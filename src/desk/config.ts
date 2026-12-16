@@ -90,6 +90,11 @@ export const DeskConfigSchema = z
     diff_budget_lines: z.object({ warmup: budget, solid: budget, hard: budget }).strict(),
     /** I11: proposals waiting for the human, per repo and proposer (RELE-52). */
     max_pending_proposals: z.int().min(1).max(50).default(5),
+    /**
+     * RELE-63: the desk squash-merges an ACCEPTED submission's pull request at the head it judged.
+     * Off unless a person turns it on for this repo; the token then needs `pull_requests: write`.
+     */
+    auto_merge: z.boolean().default(false),
   })
   .strict()
   // A unit holds at most 100 protected globs: the defaults, these two lists, then the proposal's.

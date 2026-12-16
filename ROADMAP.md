@@ -148,6 +148,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       decisión del 2026-12-16)
 - [x] RELE-64 · El lienzo vivo solo vigila lo que pinta pantallas: el juez, el adaptador de GitHub, la entrada y el
       runner fuera del gate «Living canvas», para que una unidad del desk no deje `main` en rojo
+- [x] RELE-63 · Merge automático al aceptar un envío: `auto_merge` por repo (apagado por defecto), squash merge del
+      commit juzgado, y un merge que no sale deja el PR para una persona con su motivo
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del

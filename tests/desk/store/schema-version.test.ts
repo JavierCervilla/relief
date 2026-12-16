@@ -301,6 +301,21 @@ describe("store schema version", () => {
     after.close();
   });
 
+  it("a version-9 file (before the desk's merges) is brought up to version 10: its data stays, merges are recorded", () => {
+    const path = join(dir, "v9.db");
+    const before = open(path);
+    before.seed(unitFixture(1));
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.exec("DROP TABLE merges; PRAGMA user_version = 9");
+    raw.close();
+    const after = open(path);
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(after.unit("U-relief-0001")?.id).toBe("U-relief-0001");
+    expect(after.pendingMerges()).toEqual([]);
+    after.close();
+  });
+
   it("a store from a newer desk is refused", () => {
     const path = join(dir, "new.db");
     open(path).close();

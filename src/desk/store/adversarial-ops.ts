@@ -25,6 +25,7 @@ import {
 } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
+import { queueMergeOp } from "./merge-ops.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
 import { J5_PASSED } from "./verdict-ops.js";
 import { settleAccepted, settleFault, settleRejected } from "./verdict-rules.js";
@@ -224,7 +225,9 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
  * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
- * Nothing is written when the submission changed since the pass read it (`unchanged`).
+ * Nothing is written when the submission changed since the pass read it (`unchanged`). With
+ * `queueMerge` (auto_merge on, RELE-63), an ACCEPTED written here queues its merge in the same
+ * transaction.
  */
 export function recordAdversarialOp(
   db: DatabaseSync,
@@ -233,6 +236,7 @@ export function recordAdversarialOp(
   repros: readonly ReproDecision[],
   seen: AdversarialReading,
   now: number,
+  queueMerge = false,
 ): void {
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
@@ -248,5 +252,6 @@ export function recordAdversarialOp(
   );
   for (const r of repros) decide.run(r.status, now, r.runs === undefined ? null : JSON.stringify(r.runs), r.id, id);
   settle(db, row, judgement, now);
+  if (queueMerge && judgement.verdict === "ACCEPTED") queueMergeOp(db, id, now);
   reopenOrphans(db);
 }

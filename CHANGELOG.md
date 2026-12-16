@@ -5,6 +5,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-63: merge automático al aceptar un envío (2026-12-16)
+
+- **`auto_merge` en `desk.config.json`**, apagado por defecto. Con él, el desk hace squash merge del PR de un
+  envío `ACCEPTED` en la misma pasada del juez, y solo del commit que juzgó: si la rama se movió, GitHub lo
+  rechaza y no se mergea.
+- **Un merge que no sale deja el envío `ACCEPTED`** y el PR para una persona, con el motivo (la rama se movió,
+  GitHub no lo mergea, o el token no tiene `pull_requests: write`). Si GitHub no contesta o pone límite, se
+  reintenta en la pasada siguiente; un merge ya cerrado no se vuelve a intentar.
+- **El store pasa a la versión 10 del esquema** (tabla `merges`); un fichero de la versión 9 se sube al abrirlo.
+
 ### Cambiado — RELE-64: el lienzo vivo solo vigila lo que pinta pantallas (2026-12-16)
 
 - **Un cambio del juez, del adaptador de GitHub, de la entrada de propuestas o del runner ya no pone rojo

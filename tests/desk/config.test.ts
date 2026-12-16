@@ -23,6 +23,15 @@ describe("desk.config.json", () => {
     expect(DeskConfigSchema.parse(rest).max_pending_proposals).toBe(5);
   });
 
+  // RELE-63: the desk merges only where a person turned it on.
+  it("auto_merge is off by default and takes only a boolean", () => {
+    const rest: Record<string, unknown> = { ...base() };
+    delete rest.auto_merge;
+    expect(DeskConfigSchema.parse(rest).auto_merge).toBe(false);
+    expect(DeskConfigSchema.parse({ ...rest, auto_merge: true }).auto_merge).toBe(true);
+    for (const bad of ["true", 1, null]) expect(DeskConfigSchema.safeParse({ ...rest, auto_merge: bad }).success, String(bad)).toBe(false);
+  });
+
   it("the default protected paths are exactly the design's §4 list, each a valid repo glob", () => {
     expect([...DEFAULT_PROTECTED_PATHS]).toEqual(DESIGN_PROTECTED_PATHS);
     for (const glob of DESIGN_PROTECTED_PATHS) expect(RepoGlobSchema.safeParse(glob).success, glob).toBe(true);

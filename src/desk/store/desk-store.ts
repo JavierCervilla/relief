@@ -25,8 +25,10 @@ import type {
   WithdrawReasonSchema,
 } from "../protocol.js";
 import type { DisputePageSchema, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
+import type { MergeOutcome } from "../ports.js";
 import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
+import type { PendingMerge } from "./merge-ops.js";
 
 export type Lease = z.infer<typeof LeaseSchema>;
 export type NextRequest = z.infer<typeof NextRequestSchema>;
@@ -421,8 +423,13 @@ export interface DeskStore {
    * and a dispute are refused while a repro of the submission is disputed. Repro decisions apply to
    * pending repros of the submission only. ACCEPTED ends the lease and accepts the unit. Nothing is
    * written when `seen`, what the pass read, no longer holds: the next pass reads again (RELE-30).
+   * With `queueMerge` (auto_merge on, RELE-63), an ACCEPTED it writes queues the merge too.
    */
-  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading): void;
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading, queueMerge?: boolean): void;
+  /** ACCEPTED submissions whose merge is queued and not yet tried to an end, oldest first (RELE-63). */
+  pendingMerges(): PendingMerge[];
+  /** Settles a queued merge once with what the forge did; nothing over a settled or unqueued one. */
+  recordMerge(id: string, outcome: MergeOutcome): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   close(): void;
