@@ -96,6 +96,9 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
       - uses: actions/checkout@v5
+        with:
+          # `--changed` needs the merge base with the PR's base, or HEAD^ on main.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
@@ -108,7 +111,12 @@ jobs:
         run: node scripts/mutate.mjs --self-test
       - name: Batería de mutaciones, reparto ${{ matrix.shard }} de 15
         # No unmutated run here: `battery` needs `gate`, whose `npm test` runs it once (RELE-61).
-        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/15 --no-baseline
+        # Only the mutations the diff can affect (RELE-62, scripts/mutant-select.mjs): a PR against
+        # its base, a push to main against the commit before. The whole battery runs every night on
+        # main (mutation-nightly.yml), which bisects a red to its commit.
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^' }}
+        run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/15 --no-baseline --changed="$BASE"
 
   battery:
     name: Gate · mutation battery (all shards)

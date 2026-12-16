@@ -24,11 +24,12 @@
  * precedente es `gate-lint --self-test`, en este mismo repo.
  */
 
-import { readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
+import { changedSelection } from "./mutant-select.mjs";
 import { mutantTargets, testTreeTexts } from "./mutant-targets.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -209,7 +210,37 @@ async function mutantStatus(file) {
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
-const chosen = only ? mutations.filter((m) => only.has(m.id)) : mutations;
+const changedFlag = process.argv.find((arg) => arg.startsWith("--changed="));
+const byDiff = changedFlag ? diffSelection(changedFlag.slice("--changed=".length)) : undefined;
+const chosen = mutations.filter((m) => (!only || only.has(m.id)) && (!byDiff || byDiff.has(m.id)));
+
+/**
+ * The ids `--changed=<ref>` selects (RELE-62; see mutant-select.mjs). Git failing is exit 2:
+ * reading no diff must never look like a diff that reaches no mutation.
+ */
+function diffSelection(ref) {
+  const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  let changed;
+  let baseList;
+  try {
+    const base = git("merge-base", ref, "HEAD").trim();
+    changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
+    baseList = changed.includes("scripts/mutations.json") ? git("show", `${base}:scripts/mutations.json`) : "[]";
+  } catch (error) {
+    console.error(`--changed: cannot read the diff against ${ref}: ${error.message}`);
+    process.exit(2);
+  }
+  const read = (file) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : undefined);
+  let baseMutations = [];
+  try {
+    baseMutations = JSON.parse(baseList);
+  } catch {
+    // An unreadable old list: every entry counts as changed, which over-selects.
+  }
+  const pick = changedSelection({ mutations, baseMutations, changed, texts: testTreeTexts(ROOT), read });
+  console.log(pick.all ? `--changed ${ref}: the diff touches what every run depends on; whole battery` : `--changed ${ref}: ${pick.ids.length} mutations reach the diff`);
+  return pick.all ? undefined : new Set(pick.ids);
+}
 
 const shardFlag = process.argv.find((arg) => arg.startsWith("--shard="));
 const shard = shardFlag ? /^--shard=(\d+)\/(\d+)$/.exec(shardFlag) : null;
@@ -221,6 +252,11 @@ const selected = shard
   ? chosen.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1)
   : chosen;
 
+if (selected.length === 0 && byDiff !== undefined) {
+  // The night runs the whole battery on main; on a PR nothing here can be caught or survive.
+  console.log("no mutation in this shard reaches the diff: nothing to run");
+  process.exit(0);
+}
 if (selected.length === 0) {
   console.error("ninguna mutación seleccionada");
   process.exit(2);

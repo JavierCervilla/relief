@@ -40,6 +40,7 @@ function sandbox(): string {
   for (const sub of ["scripts", "src", "tests"]) mkdirSync(join(dir, sub));
   copyFileSync(join(ROOT, "scripts/mutate.mjs"), join(dir, "scripts/mutate.mjs"));
   copyFileSync(join(ROOT, "scripts/mutant-targets.mjs"), join(dir, "scripts/mutant-targets.mjs"));
+  copyFileSync(join(ROOT, "scripts/mutant-select.mjs"), join(dir, "scripts/mutant-select.mjs"));
   copyFileSync(join(ROOT, "vitest.config.ts"), join(dir, "vitest.config.ts"));
   writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
   symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");

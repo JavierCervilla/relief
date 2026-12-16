@@ -83,7 +83,7 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     // nothing about the mutant, so it is retried without --bail and then reported, not caught.
     dir = mkdtempSync(join(tmpdir(), "rele62-hang-"));
     for (const sub of ["scripts", "src", "tests"]) mkdirSync(join(dir, sub));
-    for (const file of ["scripts/mutate.mjs", "scripts/mutant-targets.mjs", "vitest.config.ts"]) cpSync(file, join(dir, file));
+    for (const file of ["scripts/mutate.mjs", "scripts/mutant-targets.mjs", "scripts/mutant-select.mjs", "vitest.config.ts"]) cpSync(file, join(dir, file));
     writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
     symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
     writeFileSync(join(dir, "src/probe.ts"), "export const spin = false;\n");
