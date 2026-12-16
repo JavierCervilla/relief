@@ -7,11 +7,15 @@
  * its relative imports, or names (it reads the file as text or spawns it); and the entries of
  * mutations.json that are new or changed. A change to what every mutant run depends on selects
  * the whole battery.
+ *
+ * Both sides of the diff count (Guardián round 1 on #48): a changed test is read as it is on the
+ * head and as it was on the base, so a test the PR deletes, or weakens until it no longer imports
+ * or names its target, still selects what it used to catch, and the shard fails on the survivor.
+ * A changed helper under tests/ counts as a change to every test that imports it. An entry the PR
+ * removes from mutations.json cannot run: it is returned in `removed` for review to see.
  */
 
-import { dirname, join, normalize } from "node:path";
-
-import { mutantTargets } from "./mutant-targets.mjs";
+import { basename, dirname, join, normalize } from "node:path";
 
 export const GLOBAL = [
   "vitest.config.ts",
@@ -21,6 +25,9 @@ export const GLOBAL = [
   "scripts/mutant-targets.mjs",
   "scripts/mutant-select.mjs",
 ];
+
+/** The battery's list. Its tests name it through this, not by path: see the RELE-65 guard. */
+export const MUTATION_LIST = "scripts/mutations.json";
 
 const SPECIFIER = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["'](\.{1,2}\/[^"']+)["']/g;
 
@@ -52,17 +59,34 @@ export function importClosure(start, read) {
 
 const entryKey = (m) => JSON.stringify([m.file, m.from, m.to]);
 
-/** `{ all: true }` for the whole battery, else the ids of the mutations the diff can affect. */
-export function changedSelection({ mutations, baseMutations, changed, texts, read }) {
-  if (changed.some((file) => GLOBAL.includes(file))) return { all: true, ids: [] };
-  const tests = changed.filter((file) => file.startsWith("tests/"));
+/** The changed test-tree files, and every test-tree file that imports one of them on the head. */
+function affectedTests(changed, texts, read) {
+  const tests = new Set(changed.filter((file) => file.startsWith("tests/")));
+  if (tests.size === 0) return tests;
+  const touched = new Set(tests);
+  for (const path of texts.keys()) {
+    if (!tests.has(path) && importClosure(path, read).some((file) => touched.has(file))) tests.add(path);
+  }
+  return tests;
+}
+
+/**
+ * `{ all: true }` for the whole battery, else the ids of the mutations the diff can affect and the
+ * ids the PR removes from mutations.json. `read` gives a file on the head, `baseRead` on the base.
+ */
+export function changedSelection({ mutations, baseMutations, changed, texts, read, baseRead = () => undefined }) {
+  if (changed.some((file) => GLOBAL.includes(file))) return { all: true, ids: [], removed: [] };
+  const tests = affectedTests(changed, texts, read);
   const reached = new Set(changed);
-  for (const test of tests) for (const file of importClosure(test, read)) reached.add(file);
+  for (const test of tests) {
+    for (const file of [...importClosure(test, read), ...importClosure(test, baseRead)]) reached.add(file);
+  }
+  const sides = [...tests].flatMap((test) => [read(test), baseRead(test)].map((text) => [test, text]));
+  const names = (m) => sides.some(([test, text]) => test !== m.file && text?.includes(basename(m.file)) === true);
   const base = new Map(baseMutations.map((m) => [m.id, entryKey(m)]));
-  const listChanged = changed.includes("scripts/mutations.json");
-  const affected = (m) =>
-    reached.has(m.file) ||
-    (tests.length > 0 && mutantTargets(m.file, texts).some((target) => tests.includes(target))) ||
-    (listChanged && base.get(m.id) !== entryKey(m));
-  return { all: false, ids: mutations.filter(affected).map((m) => m.id) };
+  const listChanged = changed.includes(MUTATION_LIST);
+  const affected = (m) => reached.has(m.file) || names(m) || (listChanged && base.get(m.id) !== entryKey(m));
+  const kept = new Set(mutations.map((m) => m.id));
+  const removed = listChanged ? baseMutations.map((m) => m.id).filter((id) => !kept.has(id)) : [];
+  return { all: false, ids: mutations.filter(affected).map((m) => m.id), removed };
 }

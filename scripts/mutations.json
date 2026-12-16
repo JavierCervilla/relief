@@ -6114,7 +6114,7 @@
     "id": "GH13",
     "what": "RELE-22 GitHub — a ref with path characters goes into the URL",
     "file": "src/desk/github/checks.ts",
-    "from": "    if (!REF.test(sha)) throw new GithubError(\"github: check runs: not a commit or a branch name\");\n    // No prototype",
+    "from": "    if (!REF.test(sha) && !isBranch(sha)) throw new GithubError(\"github: check runs: not a commit or a branch name\");\n    // No prototype",
     "to": "    // No prototype"
   },
   {
@@ -6723,7 +6723,7 @@
     "id": "GH59",
     "what": "RELE-62 GitHub — a default branch that is not a branch name goes into the URL",
     "file": "src/desk/github/checks.ts",
-    "from": "    if (!REF.test(body.default_branch)) throw new GithubError(\"github: repo: the default branch is not a branch name\");\n",
+    "from": "    if (!isBranch(body.default_branch)) throw new GithubError(\"github: repo: the default branch is not a branch name\");\n",
     "to": ""
   },
   {
@@ -6858,5 +6858,40 @@
     "from": "    if ((res.status === 403 || res.status === 404) && !rateLimited(res)) return \"spent\";\n",
     "to": "",
     "what": "RELE-61 — a token without actions: write throws on every pass until the deadline instead of charging"
+  },
+  {
+    "id": "SEL1",
+    "what": "RELE-62 selection — a changed test's base side is not read: a deleted test selects nothing",
+    "file": "scripts/mutant-select.mjs",
+    "from": "[...importClosure(test, read), ...importClosure(test, baseRead)]",
+    "to": "[...importClosure(test, read)]"
+  },
+  {
+    "id": "SEL2",
+    "what": "RELE-62 selection — a weakened test no longer names its target on the head and nothing selects it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "[read(test), baseRead(test)].map(",
+    "to": "[read(test)].map("
+  },
+  {
+    "id": "SEL3",
+    "what": "RELE-62 selection — a changed helper does not bring in the tests that import it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "importClosure(path, read).some((file) => touched.has(file))",
+    "to": "false"
+  },
+  {
+    "id": "SEL4",
+    "what": "RELE-62 selection — an entry removed from mutations.json is not reported",
+    "file": "scripts/mutant-select.mjs",
+    "from": "baseMutations.map((m) => m.id).filter((id) => !kept.has(id))",
+    "to": "[]"
+  },
+  {
+    "id": "GH60",
+    "what": "RELE-62 GitHub — a default branch with `/` goes into the check-runs path unencoded",
+    "file": "src/desk/github/checks.ts",
+    "from": "commits/${encodeURIComponent(ref)}/check-runs",
+    "to": "commits/${ref}/check-runs"
   }
 ]

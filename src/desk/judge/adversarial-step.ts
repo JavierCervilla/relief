@@ -109,9 +109,9 @@ async function rerun(p: PendingAdversarial, delivery: Delivery, commit: string, 
 }
 
 /**
- * The base the repros ran against is the main side of the head: an ancestor of the head that
+ * The base the repros ran against is the default-branch side of the head: an ancestor of the head that
  * descends from the unit's `base_sha` and holds none of the unit's own commits (not `unit_commit`,
- * so none of the agent's either). That is the merge base of `repro_commit` and `main` the workflow
+ * so none of the agent's either). That is the merge base of `repro_commit` and the default branch the workflow
  * runs on; any other base (the head's own parent, say) would make the comparison mean nothing.
  */
 async function mainSideBase(base: string, p: PendingAdversarial, deps: JudgeDeps): Promise<boolean> {

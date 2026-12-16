@@ -152,7 +152,7 @@ export type RetryRed = "retried" | "running" | "spent";
 export interface ChecksPort {
   /** The branch a red is compared with (J5 `base_red`): the repo's default branch (RELE-62). */
   baseBranch(repo: string): Promise<string>;
-  /** `sha` is a commit, or a branch name (`main`) for the latest commit of that branch. */
+  /** `sha` is a commit, or a branch name (the default branch) for the latest commit of that branch. */
   conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>>;
   /**
    * The raw text of the report of the latest `relevo-judge` run on `sha` (the `report.json` of its

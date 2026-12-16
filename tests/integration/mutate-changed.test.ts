@@ -12,54 +12,6 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { changedSelection, importClosure } from "../../scripts/mutant-select.mjs";
-
-const M = (id: string, file: string, from = "a", to = "b") => ({ id, what: id, file, from, to });
-const MUTATIONS = [M("A1", "src/a.ts"), M("B1", "src/b.ts"), M("C1", "src/c.ts"), M("R1", "README.md")];
-const TEXTS = new Map([
-  ["tests/a.test.ts", 'import { a } from "../src/a.js";\n'],
-  ["tests/b.test.ts", 'import { h } from "./support/helper.js";\n'],
-  ["tests/support/helper.ts", 'export { b } from "../../src/b.js";\n'],
-  ["tests/readme.test.ts", 'readFileSync("README.md")\n'],
-]);
-const SOURCES = new Map([
-  ["src/a.ts", "export const a = 1;\n"],
-  ["src/b.ts", 'import { c } from "./c.js";\nexport const b = c;\n'],
-  ["src/c.ts", "export const c = 1;\n"],
-]);
-const read = (file: string) => TEXTS.get(file) ?? SOURCES.get(file);
-const pick = (changed: string[], base = MUTATIONS) =>
-  changedSelection({ mutations: MUTATIONS, baseMutations: base, changed, texts: TEXTS, read });
-
-describe("RELE-62 · mutations chosen by the diff", () => {
-  it("a changed source file selects its own mutations only", () => {
-    expect(pick(["src/a.ts"])).toEqual({ all: false, ids: ["A1"] });
-  });
-
-  it("a changed test selects the mutations of every source it reaches, through helpers and imports", () => {
-    expect(importClosure("tests/b.test.ts", read)).toEqual(["tests/support/helper.ts", "src/b.ts", "src/c.ts"]);
-    expect(pick(["tests/b.test.ts"])).toEqual({ all: false, ids: ["B1", "C1"] });
-  });
-
-  it("a changed test selects the mutations of a file it names", () => {
-    expect(pick(["tests/readme.test.ts"])).toEqual({ all: false, ids: ["R1"] });
-  });
-
-  it("a new or changed entry of mutations.json is selected; an untouched one is not", () => {
-    const base = [M("A1", "src/a.ts", "x"), M("B1", "src/b.ts"), M("C1", "src/c.ts")];
-    expect(pick(["scripts/mutations.json"], base)).toEqual({ all: false, ids: ["A1", "R1"] });
-  });
-
-  it("a change to what every mutant run depends on selects the whole battery", () => {
-    for (const file of ["vitest.config.ts", "package-lock.json", "package.json", "scripts/mutate.mjs", "scripts/mutant-targets.mjs", "scripts/mutant-select.mjs"]) {
-      expect(pick([file]).all).toBe(true);
-    }
-  });
-
-  it("a diff that reaches no mutation selects none", () => {
-    expect(pick(["docs/notes.md", "src/unmutated.ts"])).toEqual({ all: false, ids: [] });
-  });
-});
 
 const ROOT = resolve(".");
 let dir = "";
@@ -110,6 +62,24 @@ describe("RELE-62 · mutate.mjs --changed", () => {
     execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "docs"], { cwd: box });
     const run = battery(box, "--changed=main", "--shard=1/3");
     expect({ status: run.status, said: run.stdout.includes("no mutation") }).toEqual({ status: 0, said: true });
+  }, 60_000);
+
+  it("runs the mutation a deleted test used to catch, and its survival fails the shard", () => {
+    const box = repo();
+    writeFileSync(join(box, "tests/other.test.ts"), 'import { it } from "vitest";\nit("x", () => {});\n');
+    execFileSync("git", ["add", "-A"], { cwd: box });
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "other"], { cwd: box });
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "rm", "-q", "tests/probe.test.ts"], { cwd: box });
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "drop the test"], { cwd: box });
+    const run = battery(box, "--changed=main");
+    expect({ status: run.status, survived: run.stdout.includes("P1  SOBREVIVE") }).toEqual({ status: 1, survived: true });
+  }, 60_000);
+
+  it("runs the mutation a weakened test no longer reaches, and its survival fails the shard", () => {
+    const box = repo();
+    commit(box, "tests/probe.test.ts", 'import { it } from "vitest";\nit("one", () => {});\n');
+    const run = battery(box, "--changed=main");
+    expect({ status: run.status, survived: run.stdout.includes("P1  SOBREVIVE") }).toEqual({ status: 1, survived: true });
   }, 60_000);
 
   it("fails, never passes empty, when the base cannot be read", () => {

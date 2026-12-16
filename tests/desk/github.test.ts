@@ -349,6 +349,20 @@ describe("GithubChecks.baseBranch (RELE-62)", () => {
     const fake = new FakeFetch().on(API, json({ default_branch: "../../x y" }));
     await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
   });
+
+  it("takes a default branch with `/` and reads its checks with the name encoded", async () => {
+    const fake = new FakeFetch()
+      .on(`${API}/commits/release%2F2026/check-runs?`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]))
+      .on(API, json({ default_branch: "release/2026" }));
+    const { checks } = ports(fake);
+    const base = await checks.baseBranch("javiercervilla/relief");
+    expect(await checks.conclusions("javiercervilla/relief", base, ["build"])).toEqual({ build: "success" });
+  });
+
+  it.each(["a/../b", "a//b", "/a", "a/", "a/.b", "-a", "a b"])("refuses the default branch %j", async (name) => {
+    const fake = new FakeFetch().on(API, json({ default_branch: name }));
+    await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
+  });
 });
 
 describe("GithubChecks.retryRed (RELE-61)", () => {

@@ -222,23 +222,45 @@ function diffSelection(ref) {
   const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   let changed;
   let baseList;
+  let base;
+  let baseFiles;
   try {
-    const base = git("merge-base", ref, "HEAD").trim();
+    base = git("merge-base", ref, "HEAD").trim();
     changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
     baseList = changed.includes("scripts/mutations.json") ? git("show", `${base}:scripts/mutations.json`) : "[]";
+    baseFiles = new Set(git("ls-tree", "-r", "--name-only", base).split("\n").filter(Boolean));
   } catch (error) {
     console.error(`--changed: cannot read the diff against ${ref}: ${error.message}`);
     process.exit(2);
   }
-  const read = (file) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : undefined);
+  const cached = (load) => {
+    const memo = new Map();
+    return (file) => {
+      if (!memo.has(file)) memo.set(file, load(file));
+      return memo.get(file);
+    };
+  };
+  const read = cached((file) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : undefined));
+  // The base side of a changed test (Guardián round 1 on #48). A file the base tree lists but git
+  // cannot show is exit 2, like any other unreadable diff: never a smaller selection.
+  const baseRead = cached((file) => {
+    if (!baseFiles.has(file)) return undefined;
+    try {
+      return git("show", `${base}:${file}`);
+    } catch (error) {
+      console.error(`--changed: cannot read ${file} on ${base}: ${error.message}`);
+      process.exit(2);
+    }
+  });
   let baseMutations = [];
   try {
     baseMutations = JSON.parse(baseList);
   } catch {
     // An unreadable old list: every entry counts as changed, which over-selects.
   }
-  const pick = changedSelection({ mutations, baseMutations, changed, texts: testTreeTexts(ROOT), read });
+  const pick = changedSelection({ mutations, baseMutations, changed, texts: testTreeTexts(ROOT), read, baseRead });
   console.log(pick.all ? `--changed ${ref}: the diff touches what every run depends on; whole battery` : `--changed ${ref}: ${pick.ids.length} mutations reach the diff`);
+  if (pick.removed.length > 0) console.log(`--changed ${ref}: the PR removes ${pick.removed.join(", ")} from mutations.json; nothing runs them now, review why`);
   return pick.all ? undefined : new Set(pick.ids);
 }
 
