@@ -89,6 +89,7 @@ describe("queueing a merge", () => {
     const id = delivered(1);
     store.recordAdversarial(id, BREAK, [{ id: repro(id), status: "kept" }], seen(store, id), true);
     expect(store.submission("alice", id)?.verdict).toBe("REJECTED");
+    expect(mergeRow(id)).toBeUndefined();
     expect(store.pendingMerges()).toEqual([]);
   });
 
