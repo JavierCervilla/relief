@@ -94,6 +94,32 @@ describe("RELE-62 · the diff is read on both sides", () => {
     expect(both.ids).toEqual(["C1"]);
   });
 
+  // Guardián round 2 (qa-adversario): a changed test-tree file reached its tests only through imports.
+  const pickWith = (extra: Array<[string, string]>, changed: string[]) => {
+    const texts = new Map([...TEXTS, ...extra]);
+    const head = (file: string) => texts.get(file) ?? SOURCES.get(file);
+    return changedSelection({ mutations: MUTATIONS, baseMutations: MUTATIONS, changed, texts, read: head, baseRead: head }).ids;
+  };
+
+  it("a changed fixture selects what the tests that read it by path reach", () => {
+    const reader = 'import { c } from "../src/c.js";\nreadFileSync("tests/fixtures/report.json");\n';
+    expect(pickWith([["tests/fixtures/report.json", "{}"], ["tests/c.test.ts", reader]], ["tests/fixtures/report.json"])).toEqual(["C1"]);
+  });
+
+  it("a changed helper that a test spawns selects what that test reaches", () => {
+    const spawner = 'import { c } from "../src/c.js";\nspawnSync("node", ["tests/support/cli.mjs"]);\n';
+    expect(pickWith([["tests/support/cli.mjs", "x"], ["tests/c.test.ts", spawner]], ["tests/support/cli.mjs"])).toEqual(["C1"]);
+  });
+
+  it("a changed snapshot selects what its test reaches", () => {
+    const test = 'import { c } from "../src/c.js";\n';
+    expect(pickWith([["tests/c.test.ts", test]], ["tests/__snapshots__/c.test.ts.snap"])).toEqual(["C1"]);
+  });
+
+  it("a side-effect import is followed like any other", () => {
+    expect(importClosure("tests/s.test.ts", (file) => (file === "tests/s.test.ts" ? 'import "../src/c.js";\n' : read(file)))).toEqual(["src/c.ts"]);
+  });
+
   it("an entry removed from the list is reported, since it can no longer run", () => {
     const base = [...MUTATIONS, M("Z9", "src/z.ts")];
     expect(pick([MUTATION_LIST], base).removed).toEqual(["Z9"]);

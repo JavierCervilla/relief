@@ -274,8 +274,8 @@ En un PR la batería no corre entera: cada reparto usa `--changed=<base>` y muta
 (`scripts/mutant-select.mjs`): las mutaciones de los ficheros que cambia, las de todo fichero que alcanzan por imports
 los tests que cambia o que esos tests nombran, y las entradas nuevas o cambiadas de `mutations.json`. Cada test que
 cambia se lee en los dos lados del diff: un test que el PR borra, o que deja de importar o nombrar lo que probaba, sigue
-eligiendo lo que antes cazaba, y su superviviente pone el reparto en rojo. Un helper de `tests/` que cambia arrastra a
-todos los tests que lo importan. Una entrada que el PR quita de `mutations.json` ya no corre: el log la nombra para que
+eligiendo lo que antes cazaba, y su superviviente pone el reparto en rojo. Un fichero de `tests/` que cambia (helper, fixture
+leído por ruta, script que se lanza, snapshot) arrastra a todos los tests que lo importan o lo nombran. Una entrada que el PR quita de `mutations.json` ya no corre: el log la nombra para que
 la revisión lo vea. Si cambia algo de lo que depende toda ejecución (`vitest.config.ts`, `package.json`, `package-lock.json` o los scripts de la batería),
 corre entera. En `main`, cada push compara con el commit anterior. Si git no puede leer el diff, sale con error, nunca
 en verde. La batería entera corre cada noche sobre `main` (`.github/workflows/mutation-nightly.yml`); si sale roja,

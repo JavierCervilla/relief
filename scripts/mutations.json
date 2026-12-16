@@ -6893,5 +6893,26 @@
     "file": "src/desk/github/checks.ts",
     "from": "commits/${encodeURIComponent(ref)}/check-runs",
     "to": "commits/${ref}/check-runs"
+  },
+  {
+    "id": "SEL5",
+    "what": "RELE-62 selection — a changed fixture or spawned helper does not bring in the tests that name it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "names.some((name) => text.includes(name)) || ",
+    "to": ""
+  },
+  {
+    "id": "SEL6",
+    "what": "RELE-62 selection — a side-effect import is not followed",
+    "file": "scripts/mutant-select.mjs",
+    "from": "|import\\s+|require",
+    "to": "|require"
+  },
+  {
+    "id": "SEL7",
+    "what": "RELE-62 selection — a changed snapshot does not bring in its test",
+    "file": "scripts/mutant-select.mjs",
+    "from": "if (snap) tests.add(`${snap[1]}/${snap[2]}`);",
+    "to": ""
   }
 ]
