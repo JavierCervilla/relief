@@ -2822,10 +2822,10 @@
   },
   {
     "id": "RJ50",
-    "what": "RELE-12 J5 — base_red reads another branch than main",
+    "what": "RELE-12, RELE-62 J5 — base_red reads main instead of the repo's default branch",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "checks.conclusions(unit.repo, \"main\", reds)",
-    "to": "checks.conclusions(unit.repo, \"master\", reds)"
+    "from": "checks.conclusions(unit.repo, base, reds)",
+    "to": "checks.conclusions(unit.repo, \"main\", reds)"
   },
   {
     "id": "RJ51",
@@ -3039,17 +3039,17 @@
   },
   {
     "id": "RJ61",
-    "what": "RELE-12 fix 1 H1 — a red check whose run on main has not finished is FAULT base_red",
+    "what": "RELE-12 fix 1 H1 — a red check whose run on the base branch has not finished is FAULT base_red",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "  if (!reds.every((name) => isRed(onMain[name] ?? null))) return \"pending\";\n",
+    "from": "  if (!reds.every((name) => isRed(onBase[name] ?? null))) return \"pending\";\n",
     "to": ""
   },
   {
     "id": "RJ62",
-    "what": "RELE-12 fix 1 — ci_red only when every red check is green on main",
+    "what": "RELE-12 fix 1 — ci_red only when every red check is green on the base branch",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "const ours = reds.find((name) => onMain[name] === \"success\");",
-    "to": "const ours = reds.every((name) => onMain[name] === \"success\") ? reds[0] : undefined;"
+    "from": "const ours = reds.find((name) => onBase[name] === \"success\");",
+    "to": "const ours = reds.every((name) => onBase[name] === \"success\") ? reds[0] : undefined;"
   },
   {
     "id": "RJ63",
@@ -6711,6 +6711,20 @@
     "file": "src/desk/github/checks.ts",
     "from": "    if (await this.#rerun(base, run)) throw rerunning();\n",
     "to": "    if (await this.#rerun(base, run)) return null;\n"
+  },
+  {
+    "id": "GH58",
+    "what": "RELE-62 GitHub — the default branch is read again on every J5",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (known !== undefined) return known;\n",
+    "to": ""
+  },
+  {
+    "id": "GH59",
+    "what": "RELE-62 GitHub — a default branch that is not a branch name goes into the URL",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (!REF.test(body.default_branch)) throw new GithubError(\"github: repo: the default branch is not a branch name\");\n",
+    "to": ""
   },
   {
     "id": "RN21",

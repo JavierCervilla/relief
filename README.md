@@ -91,7 +91,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
-    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). Antes de cobrar un `ci_red`, el juez pide a
+    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). La base es la rama por defecto del repo que da
+    GitHub, no un `main` fijo: el desk no supone ni `main` ni `staging` (RELE-62), y el workflow de repros
+    compara con esa misma rama. Antes de cobrar un `ci_red`, el juez pide a
     GitHub que repita una vez los jobs fallidos del run de ese check (RELE-61) y espera: mientras el run
     tiene jobs en marcha y mientras se repite. Si al ir a repetirlo el check ya está en verde o en marcha,
     espera y relee el head en el siguiente sondeo (RELE-65). Solo cobra el rojo de un run que ya va por su

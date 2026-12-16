@@ -50,6 +50,8 @@ export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;
 /** A commit SHA or a branch name without `/` (the desk asks for `main`): nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
 
+const RepoSchema = z.object({ default_branch: z.string() });
+
 const CheckRunsSchema = z.object({
   check_runs: z.array(z.object({
     id: z.number(), name: z.string(), status: z.string(), conclusion: z.string().nullable(),
@@ -162,6 +164,21 @@ async function list<T extends { id: number }>(api: GithubApi, listing: Listing<T
 
 export class GithubChecks implements ChecksPort {
   constructor(private readonly api: GithubApi) {}
+
+  readonly #bases = new Map<string, string>();
+
+  /**
+   * RELE-62: the branch J5 compares a red with, the repo's default branch, read once per repo. A
+   * desk works on repos with no `main` and no `staging`; it assumes neither.
+   */
+  async baseBranch(repo: string): Promise<string> {
+    const known = this.#bases.get(repo);
+    if (known !== undefined) return known;
+    const body = shaped(RepoSchema, await this.api.json(await this.api.get(repoPath(repo)), "repo"), "repo");
+    if (!REF.test(body.default_branch)) throw new GithubError("github: repo: the default branch is not a branch name");
+    this.#bases.set(repo, body.default_branch);
+    return body.default_branch;
+  }
 
   async conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
     if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");

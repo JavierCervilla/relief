@@ -117,6 +117,10 @@ export class FakeChecks implements ChecksPort {
   red = new Set<string>();
   calls = 0;
 
+  async baseBranch(): Promise<string> {
+    return "main";
+  }
+
   async conclusions(_repo: string, _sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
     this.calls += 1;
     return Object.fromEntries(names.map((n) => [n, this.red.has(n) ? "failure" : "success"]));

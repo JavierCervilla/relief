@@ -337,6 +337,20 @@ function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<
     .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
 }
 
+describe("GithubChecks.baseBranch (RELE-62)", () => {
+  it("is the repo's default branch, read once", async () => {
+    const fake = new FakeFetch().on(API, json({ full_name: "javiercervilla/relief", default_branch: "trunk" }));
+    const { checks } = ports(fake);
+    expect([await checks.baseBranch("javiercervilla/relief"), await checks.baseBranch("javiercervilla/relief")]).toEqual(["trunk", "trunk"]);
+    expect(fake.seen.map((s) => s.url)).toEqual([API]);
+  });
+
+  it("refuses a default branch that is not a branch name", async () => {
+    const fake = new FakeFetch().on(API, json({ default_branch: "../../x y" }));
+    await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
+  });
+});
+
 describe("GithubChecks.retryRed (RELE-61)", () => {
   const CHECKS = `${API}/commits/${SHA}/check-runs`;
   const RERUN = `${API}/actions/runs/41/rerun-failed-jobs`;

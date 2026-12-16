@@ -75,10 +75,11 @@ describe("the relevo-repro workflow", () => {
     expect(checkout?.with).toEqual({ ref: "${{ github.sha }}", "fetch-depth": 0, "persist-credentials": false });
   });
 
-  it("puts no expression inside a run line; the commit and main reach the script by env", () => {
+  it("puts no expression inside a run line; the commit and the base branch reach the script by env", () => {
     expect(steps.every((step) => !(step.run ?? "").includes("${{"))).toBe(true);
     const script = steps.find((step) => step.run === SCRIPT_RUN);
-    expect(script?.env).toMatchObject({ REPRO_COMMIT: "${{ github.sha }}", MAIN_REF: "origin/main" });
+    // RELE-62: the repo's default branch, not a fixed `main`: a desk's repo may have neither main nor staging.
+    expect(script?.env).toMatchObject({ REPRO_COMMIT: "${{ github.sha }}", MAIN_REF: "origin/${{ github.event.repository.default_branch }}" });
   });
 
   it("uploads the report file as the relevo-repro-report artifact after the script, even when it failed", () => {
