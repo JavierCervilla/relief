@@ -91,7 +91,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
     `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
-    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). Antes de cobrar un `ci_red`, el juez pide a
+    (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). La base es la rama por defecto del repo que da
+    GitHub, no un `main` fijo: el desk no supone ni `main` ni `staging` (RELE-62), y el workflow de repros
+    compara con esa misma rama. Antes de cobrar un `ci_red`, el juez pide a
     GitHub que repita una vez los jobs fallidos del run de ese check (RELE-61) y espera: mientras el run
     tiene jobs en marcha y mientras se repite. Si al ir a repetirlo el check ya está en verde o en marcha,
     espera y relee el head en el siguiente sondeo (RELE-65). Solo cobra el rojo de un run que ya va por su
@@ -249,7 +251,7 @@ las páginas, ninguna tool sin listar que responda a una llamada, y ni prompts, 
 `node scripts/smoke-desk.mjs` crea un token con `scripts/desk-token.mjs`, comprueba que el store solo
 guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticiones reales.
 
-En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 60 jobs paralelos. Ninguno corre
+En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 15 jobs paralelos. Ninguno corre
 la suite sin mutar (`--no-baseline`): la corre una sola vez el job «Gate · typecheck + lint + tests». El job
 «Gate · mutation battery (all shards)» depende de ese y de los 60, y es el único check de la batería que
 piden las unidades creadas desde RELE-61 (`required_checks`): si uno de ellos falla o se cancela, queda
@@ -258,6 +260,27 @@ de los 60 shards con que se congeló, y J5 sigue leyendo esos. Las ejecuciones c
 recorrido que exige cada ancla de `mutations.json` una vez: bajo cualquier mutante se pone rojo y la batería
 habría contado como cazadas mutaciones que ningún test de comportamiento caza (RELE-65). Lo corre la suite
 sin mutar.
+
+Cada mutante corre solo los tests relacionados con el fichero que muta (RELE-62): `vitest related` sobre ese
+fichero y sobre todo fichero de `tests/` que nombre su basename, que es como se encuentran los tests que lo
+leen como texto o lo lanzan como CLI. Se para en el primer test rojo (`--bail=1`). Las dos cosas solo pueden
+convertir una mutación cazada en superviviente, nunca al revés: un mutante sin ningún test relacionado corre
+con `--passWithNoTests` y sobrevive. La suite sin mutar sigue corriendo entera y sin `--bail`.
+Una ejecución con mutante que pasa de 3 minutos (`MUTANT_TIMEOUT_MS`) se mata con todo su grupo de procesos,
+se repite una vez sin `--bail` y, si vuelve a colgarse, la batería la da como `TIMEOUT` y sale en rojo: un
+cuelgue no demuestra que ningún test cace la mutación.
+
+En un PR la batería no corre entera: cada reparto usa `--changed=<base>` y muta solo lo que el diff puede afectar
+(`scripts/mutant-select.mjs`): las mutaciones de los ficheros que cambia, las de todo fichero que alcanzan por imports
+los tests que cambia o que esos tests nombran, y las entradas nuevas o cambiadas de `mutations.json`. Cada test que
+cambia se lee en los dos lados del diff: un test que el PR borra, o que deja de importar o nombrar lo que probaba, sigue
+eligiendo lo que antes cazaba, y su superviviente pone el reparto en rojo. Un fichero de `tests/` que cambia (helper, fixture
+leído por ruta, script que se lanza, snapshot) arrastra a todos los tests que lo importan o lo nombran. Una entrada que el PR quita de `mutations.json` ya no corre: el log la nombra para que
+la revisión lo vea. Si cambia algo de lo que depende toda ejecución (`vitest.config.ts`, `package.json`, `package-lock.json` o los scripts de la batería),
+corre entera. En `main`, cada push compara con el commit anterior. Si git no puede leer el diff, sale con error, nunca
+en verde. La batería entera corre cada noche sobre `main` (`.github/workflows/mutation-nightly.yml`); si sale roja,
+biseca los commits desde la última noche verde con las mutaciones que sobrevivieron y abre un issue con el commit y el
+PR culpables, para arreglarlo hacia delante.
 
 ## Servidor HTTP del desk
 

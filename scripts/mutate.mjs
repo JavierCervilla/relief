@@ -24,10 +24,13 @@
  * precedente es `gate-lint --self-test`, en este mismo repo.
  */
 
-import { readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+
+import { changedSelection } from "./mutant-select.mjs";
+import { mutantTargets, testTreeTexts } from "./mutant-targets.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const mutations = JSON.parse(readFileSync(join(ROOT, "scripts/mutations.json"), "utf8"));
@@ -67,20 +70,49 @@ const putBack = () => {
   if (live !== undefined) writeFileSync(live.path, live.original);
   if (fixtureLeft !== undefined) rmSync(fixtureLeft, { force: true });
 };
+// The exit waits for the child to close (RELE-62, CodeRabbit on #47): a nested battery that
+// outlived its parent could still write a mutant into a checkout that looked restored.
+const alive = () => child !== undefined && child.exitCode === null && child.signalCode === null;
 for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]]) {
   process.on(signal, () => {
-    child?.kill("SIGTERM");
     putBack();
-    process.exit(code);
+    if (!alive()) process.exit(code);
+    child.once("close", () => {
+      putBack();
+      process.exit(code);
+    });
+    killTree(child, "SIGTERM");
   });
 }
 
-/** Exit status of `command args`; a child that cannot start rejects instead of crashing. */
-const run = (command, args) =>
+// Each child leads its own process group, so a stop reaches vitest's workers and whatever a test
+// spawned: a grandchild holding a pipe kept a cancelled vitest from ever exiting (RELE-62).
+function killTree(proc, signal) {
+  try {
+    process.kill(-proc.pid, signal);
+  } catch {
+    proc.kill(signal);
+  }
+}
+
+/**
+ * Exit status and output of `command args`; a child that cannot start rejects instead of crashing.
+ * Past `timeoutMs` the whole group is killed and the status is null with `timedOut` set.
+ */
+const run = (command, args, capture = false, timeoutMs = 0) =>
   new Promise((resolve, reject) => {
-    child = spawn(command, args, { cwd: ROOT, stdio: "ignore" });
-    child.on("error", reject);
-    child.on("close", (status) => resolve(status));
+    child = spawn(command, args, { cwd: ROOT, detached: true, stdio: capture ? ["ignore", "pipe", "pipe"] : "ignore" });
+    let output = "";
+    let timedOut = false;
+    const proc = child;
+    const timer = timeoutMs > 0 ? setTimeout(() => ((timedOut = true), killTree(proc, "SIGKILL")), timeoutMs) : undefined;
+    proc.stdout?.on("data", (chunk) => (output += chunk));
+    proc.stderr?.on("data", (chunk) => (output += chunk));
+    proc.on("error", (error) => (clearTimeout(timer), reject(error)));
+    proc.on("close", (status) => {
+      clearTimeout(timer);
+      resolve(capture ? { status: timedOut ? null : status, output, timedOut } : status);
+    });
   });
 
 if (process.argv.includes("--self-test")) {
@@ -146,11 +178,91 @@ const MUTANT_RUN_EXCLUDES = [
   "tests/e2e/journeys/adversarial/A12-battery-anchors-on-head.test.ts",
   "tests/e2e/journeys/adversarial/A3-mutate-interrupted-leaves-tree-dirty.test.ts",
 ];
-const MUTANT_VITEST_ARGS = [...VITEST_ARGS, ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file])];
+// A mutant runs only the tests related to its file (RELE-62; see mutant-targets.mjs), and stops at
+// its first red test (--bail=1). Both can only turn a caught mutant into a survivor, never the
+// reverse; --passWithNoTests makes a mutant with no selected test survive instead of exiting 1.
+const MUTANT_VITEST_ARGS = [
+  "--run", "--silent", "--passWithNoTests", "--bail=1", "--exclude", "tests/integration/**",
+  ...MUTANT_RUN_EXCLUDES.flatMap((file) => ["--exclude", file]),
+];
+let testTexts;
+const mutantArgs = (file, bail = true) => {
+  testTexts ??= testTreeTexts(ROOT);
+  const flags = bail ? MUTANT_VITEST_ARGS : MUTANT_VITEST_ARGS.filter((flag) => flag !== "--bail=1");
+  return ["vitest", "related", ...mutantTargets(file, testTexts), ...flags];
+};
+// A mutant run past this is killed: CI shards hung on one for their whole 15 minutes (RELE-62).
+const MUTANT_TIMEOUT_MS = Number(process.env.MUTANT_TIMEOUT_MS ?? 180_000);
+
+/**
+ * Status of a mutant run: 0 survives, non-zero caught, "timeout" when it never ended. A hang
+ * proves nothing about the mutant, so it is retried once without --bail, then reported.
+ */
+async function mutantStatus(file) {
+  for (const bail of [true, false]) {
+    const result = await run("npx", mutantArgs(file, bail), true, MUTANT_TIMEOUT_MS);
+    if (!result.timedOut) return result.status;
+    console.log(`  … killed after ${MUTANT_TIMEOUT_MS} ms${bail ? ", retrying without --bail" : ""}:`);
+    console.log(result.output.split("\n").slice(-30).join("\n"));
+  }
+  return "timeout";
+}
 
 const onlyFlag = process.argv.find((arg) => arg.startsWith("--only="));
 const only = onlyFlag ? new Set(onlyFlag.slice("--only=".length).split(",")) : undefined;
-const chosen = only ? mutations.filter((m) => only.has(m.id)) : mutations;
+const changedFlag = process.argv.find((arg) => arg.startsWith("--changed="));
+const byDiff = changedFlag ? diffSelection(changedFlag.slice("--changed=".length)) : undefined;
+const chosen = mutations.filter((m) => (!only || only.has(m.id)) && (!byDiff || byDiff.has(m.id)));
+
+/**
+ * The ids `--changed=<ref>` selects (RELE-62; see mutant-select.mjs). Git failing is exit 2:
+ * reading no diff must never look like a diff that reaches no mutation.
+ */
+function diffSelection(ref) {
+  const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  let changed;
+  let baseList;
+  let base;
+  let baseFiles;
+  try {
+    base = git("merge-base", ref, "HEAD").trim();
+    changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
+    baseList = changed.includes("scripts/mutations.json") ? git("show", `${base}:scripts/mutations.json`) : "[]";
+    baseFiles = new Set(git("ls-tree", "-r", "--name-only", base).split("\n").filter(Boolean));
+  } catch (error) {
+    console.error(`--changed: cannot read the diff against ${ref}: ${error.message}`);
+    process.exit(2);
+  }
+  const cached = (load) => {
+    const memo = new Map();
+    return (file) => {
+      if (!memo.has(file)) memo.set(file, load(file));
+      return memo.get(file);
+    };
+  };
+  const read = cached((file) => (existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : undefined));
+  // The base side of a changed test (Guardián round 1 on #48). A file the base tree lists but git
+  // cannot show is exit 2, like any other unreadable diff: never a smaller selection.
+  const baseRead = cached((file) => {
+    if (!baseFiles.has(file)) return undefined;
+    try {
+      return git("show", `${base}:${file}`);
+    } catch (error) {
+      console.error(`--changed: cannot read ${file} on ${base}: ${error.message}`);
+      process.exit(2);
+    }
+  });
+  let baseMutations = [];
+  try {
+    baseMutations = JSON.parse(baseList);
+  } catch {
+    // An unreadable old list: every entry counts as changed, which over-selects.
+  }
+  const pick = changedSelection({ mutations, baseMutations, changed, texts: testTreeTexts(ROOT), read, baseRead });
+  console.log(pick.all ? `--changed ${ref}: the diff touches what every run depends on; whole battery` : `--changed ${ref}: ${pick.ids.length} mutations reach the diff`);
+  if (pick.removed.length > 0) console.log(`--changed ${ref}: the PR removes ${pick.removed.join(", ")} from mutations.json; nothing runs them now, review why`);
+  return pick.all ? undefined : new Set(pick.ids);
+}
 
 const shardFlag = process.argv.find((arg) => arg.startsWith("--shard="));
 const shard = shardFlag ? /^--shard=(\d+)\/(\d+)$/.exec(shardFlag) : null;
@@ -162,6 +274,11 @@ const selected = shard
   ? chosen.filter((_, i) => i % Number(shard[2]) === Number(shard[1]) - 1)
   : chosen;
 
+if (selected.length === 0 && byDiff !== undefined) {
+  // The night runs the whole battery on main; on a PR nothing here can be caught or survive.
+  console.log("no mutation in this shard reaches the diff: nothing to run");
+  process.exit(0);
+}
 if (selected.length === 0) {
   console.error("ninguna mutación seleccionada");
   process.exit(2);
@@ -172,14 +289,14 @@ if (selected.length === 0) {
 // cazada con un test en rojo por otro motivo, y sobrevivía. Un verificador que no se verifica a sí
 // mismo miente en la dirección cómoda.
 if (!process.argv.includes("--no-baseline")) {
-  const baseline = spawnSync("npx", VITEST_ARGS, { cwd: ROOT, encoding: "utf8" });
+  // Async, like the mutant runs, so a signal during the baseline is handled at once.
+  const baseline = await run("npx", VITEST_ARGS, true).catch((error) => ({ status: null, output: error.message }));
   if (baseline.status !== 0) {
     console.error("la suite ya está ROJA sin mutar: arréglala antes, o cada mutación saldrá 'cazada' por el fallo que ya hay");
     // Which test and why: without it a red baseline in one CI shard (RELE-31's 21/60, RELE-44's
     // 18/60) left nothing to find the cause with.
-    const output = `${baseline.stdout ?? ""}${baseline.stderr ?? ""}`;
     // Written synchronously: process.exit drops what a piped stderr has not taken yet.
-    writeSync(2, `${output.split("\n").slice(-80).join("\n")}\n`);
+    writeSync(2, `${baseline.output.split("\n").slice(-80).join("\n")}\n`);
     process.exit(2);
   }
 }
@@ -203,9 +320,9 @@ for (const mutation of selected) {
   try {
     let status;
     try {
-      status = await run("npx", MUTANT_VITEST_ARGS);
+      status = await mutantStatus(mutation.file);
     } catch (error) {
-      // `finally` below writes the original back before the exit runs.
+      // Restored just below, not by `finally`: process.exit does not run `finally` blocks.
       console.error(`vitest could not start: ${error.message}`);
       status = undefined;
     }
@@ -214,7 +331,10 @@ for (const mutation of selected) {
       live = undefined;
       process.exit(2);
     }
-    if (status === 0) {
+    if (status === "timeout") {
+      console.log(`✗ ${mutation.id}  TIMEOUT — its run never ended, so nothing showed it caught — ${mutation.what}`);
+      survivors.push(mutation.id);
+    } else if (status === 0) {
       console.log(`✗ ${mutation.id}  SOBREVIVE — ${mutation.what}`);
       survivors.push(mutation.id);
     } else {

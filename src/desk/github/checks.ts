@@ -47,8 +47,16 @@ export const MAX_CHECK_PAGE_BYTES = 32 * 1024 * 1024;
  */
 export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;
 
-/** A commit SHA or a branch name without `/` (the desk asks for `main`): nothing else goes in the path. */
+/** A commit SHA or a branch name without `/`: nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
+/**
+ * A default branch may hold `/` (`release/2026`): segments of REF's characters, none empty or
+ * starting with `.` or `-`, no `..`. It goes in the path URL-encoded (GitHub takes both forms).
+ */
+const BRANCH = /^(?!.*\.\.)(?:(?![-.])[A-Za-z0-9._-]+)(?:\/(?![-.])[A-Za-z0-9._-]+)*$/;
+const isBranch = (name: string): boolean => name.length <= 100 && BRANCH.test(name);
+
+const RepoSchema = z.object({ default_branch: z.string() });
 
 const CheckRunsSchema = z.object({
   check_runs: z.array(z.object({
@@ -163,8 +171,23 @@ async function list<T extends { id: number }>(api: GithubApi, listing: Listing<T
 export class GithubChecks implements ChecksPort {
   constructor(private readonly api: GithubApi) {}
 
+  readonly #bases = new Map<string, string>();
+
+  /**
+   * RELE-62: the branch J5 compares a red with, the repo's default branch, read once per repo. A
+   * desk works on repos with no `main` and no `staging`; it assumes neither.
+   */
+  async baseBranch(repo: string): Promise<string> {
+    const known = this.#bases.get(repo);
+    if (known !== undefined) return known;
+    const body = shaped(RepoSchema, await this.api.json(await this.api.get(repoPath(repo)), "repo"), "repo");
+    if (!isBranch(body.default_branch)) throw new GithubError("github: repo: the default branch is not a branch name");
+    this.#bases.set(repo, body.default_branch);
+    return body.default_branch;
+  }
+
   async conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
-    if (!REF.test(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
+    if (!REF.test(sha) && !isBranch(sha)) throw new GithubError("github: check runs: not a commit or a branch name");
     // No prototype: a check named `__proto__` is an own entry like any other name.
     const out = Object.create(null) as Record<string, string | null>;
     if (names.length === 0) return out;
@@ -204,7 +227,7 @@ export class GithubChecks implements ChecksPort {
   #checkRuns(repo: string, ref: string): Promise<CheckRun[]> {
     return list(this.api, {
       what: "check runs",
-      path: `${repo}/commits/${ref}/check-runs`,
+      path: `${repo}/commits/${encodeURIComponent(ref)}/check-runs`,
       query: { filter: "latest" },
       maxPages: MAX_CHECK_PAGES,
       maxBytes: MAX_CHECK_PAGE_BYTES,

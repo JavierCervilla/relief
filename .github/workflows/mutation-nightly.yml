@@ -1,0 +1,113 @@
+name: Mutation battery (nightly)
+
+# RELE-62: a PR mutates only what its diff can affect (ci.yml, scripts/mutant-select.mjs). Every night
+# the whole battery runs on main; when it is red, `bisect` walks the commits since the last green night
+# and opens an issue naming the one that let a mutation survive. No rollback: the fix goes forward.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-nightly
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    name: Nightly · suite unmutated
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  shards:
+    name: Nightly · mutation battery (${{ matrix.shard }}/15)
+    runs-on: ubuntu-latest
+    # Same split and limit as ci.yml: 15 shards keep the slowest at about half of the 15 minutes.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Whole battery, shard ${{ matrix.shard }} of 15
+        shell: bash
+        # The log goes to `bisect`, which reads the survivors from it; the step keeps the battery's exit.
+        run: |
+          set -o pipefail
+          node scripts/mutate.mjs --shard=${{ matrix.shard }}/15 --no-baseline | tee battery.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: battery-${{ matrix.shard }}
+          path: battery.log
+
+  bisect:
+    name: Nightly · bisect the red battery
+    needs: [suite, shards]
+    # A red suite is not a mutation that survived: it has no commit to bisect by mutation.
+    if: failure() && needs.suite.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: logs
+      - name: Bisect and open the fix-forward issue
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ids="$(node scripts/mutation-nightly.mjs ids logs/*/battery.log)"
+          good="$(gh api "repos/$REPO/actions/workflows/mutation-nightly.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
+          culprit=""
+          if [ -n "$ids" ] && [ -n "$good" ]; then
+            cp scripts/mutation-nightly.mjs "$RUNNER_TEMP/mutation-nightly.mjs"
+            git bisect start HEAD "$good"
+            # Undecided (every commit skipped) still opens the issue, without a culprit.
+            if git bisect run node "$RUNNER_TEMP/mutation-nightly.mjs" probe "$ids"; then
+              culprit="$(git rev-parse refs/bisect/bad)"
+            fi
+            git bisect reset
+          fi
+          pr=""
+          if [ -n "$culprit" ]; then
+            pr="$(gh api "repos/$REPO/commits/$culprit/pulls" --jq '.[0].number // ""')"
+          fi
+          body="The nightly mutation battery on main is red: $RUN_URL
+          Survivors: ${ids:-none named (a shard failed or was cancelled; see the run)}
+          Last green night: ${good:-none}
+          Culprit commit: ${culprit:-not bisected}${pr:+ (PR #$pr)}
+          Fix forward: a test that catches each survivor, no rollback."
+          gh api "repos/$REPO/issues" -f title="Nightly mutation battery red${pr:+: PR #$pr}" -f body="$body"

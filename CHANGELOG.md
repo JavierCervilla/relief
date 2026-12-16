@@ -5,6 +5,30 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-62: una batería de mutaciones más barata (2026-12-15)
+
+- **Cada mutante corre solo los tests relacionados con su fichero** y se para en el primer rojo. En cinco
+  mutaciones de muestra, de unos 41 s por mutante a unos 8 s, todas siguen cazadas. Un mutante sin tests
+  relacionados cuenta como superviviente, nunca como cazado.
+- **Cada PR muta solo lo que su diff puede afectar** (`--changed`), y la batería entera corre cada noche sobre
+  `main`. Si la noche sale roja, biseca hasta el commit culpable y abre un issue con su PR. Un arreglo pequeño pasa
+  de 978 mutaciones a unas pocas; un PR grande de una trayectoria sigue corriendo entre la mitad y casi todas.
+  Un test que el PR borra o debilita se lee también como estaba antes, así que lo que dejaba de cazar se muta y
+  el reparto sale rojo; un fichero de `tests/` que cambia (helper, fixture, script lanzado, snapshot) arrastra a los
+  tests que lo importan o lo nombran.
+- **El desk ya no supone una rama `main`.** J5 decide `base_red` comparando con la rama por defecto del repo
+  (la que da GitHub, también con `/` en el nombre, como `release/2026`), y el workflow de repros busca la base en
+  esa misma rama.
+- **La batería en CI pasa de 60 repartos a 15.** Con los tests relacionados, una mutación cuesta 5,8 s de media y
+  el reparto más lento queda en unos 7,5 minutos, la mitad del límite del job. La batería entera pasa de 10,5
+  horas de runner por revisión a menos de 2.
+- **Un mutante cuya ejecución no termina ya no cuelga el shard.** Pasados 3 minutos se mata con sus procesos
+  hijos, se repite sin `--bail` y, si sigue colgado, sale como `TIMEOUT` y la batería falla.
+- **Interrumpir `--self-test` espera a que la batería anidada pare** antes de salir, así que ya no puede
+  escribir un mutante en un árbol que parecía restaurado.
+- **La guarda de A12 ya no tiene los dos puntos ciegos** del pase adversario de RELE-65: rechaza un helper que
+  lea la lista de mutaciones y no confunde `tests/integration-*` con `tests/integration/`.
+
 ### Arreglado — RELE-65: la batería vuelve a medir (2026-12-15)
 
 - **La batería de mutaciones daba todas las mutaciones por cazadas.** Desde RELE-61, el recorrido A12 (cada

@@ -337,6 +337,34 @@ function reportRoutes(fake: FakeFetch, zip: Response | Buffer, artifact: Record<
     .on(STORAGE, zip instanceof Response ? zip : new Response(zip, { status: 200 }));
 }
 
+describe("GithubChecks.baseBranch (RELE-62)", () => {
+  it("is the repo's default branch, read once", async () => {
+    const fake = new FakeFetch().on(API, json({ full_name: "javiercervilla/relief", default_branch: "trunk" }));
+    const { checks } = ports(fake);
+    expect([await checks.baseBranch("javiercervilla/relief"), await checks.baseBranch("javiercervilla/relief")]).toEqual(["trunk", "trunk"]);
+    expect(fake.seen.map((s) => s.url)).toEqual([API]);
+  });
+
+  it("refuses a default branch that is not a branch name", async () => {
+    const fake = new FakeFetch().on(API, json({ default_branch: "../../x y" }));
+    await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
+  });
+
+  it("takes a default branch with `/` and reads its checks with the name encoded", async () => {
+    const fake = new FakeFetch()
+      .on(`${API}/commits/release%2F2026/check-runs?`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]))
+      .on(API, json({ default_branch: "release/2026" }));
+    const { checks } = ports(fake);
+    const base = await checks.baseBranch("javiercervilla/relief");
+    expect(await checks.conclusions("javiercervilla/relief", base, ["build"])).toEqual({ build: "success" });
+  });
+
+  it.each(["a/../b", "a//b", "/a", "a/", "a/.b", "-a", "a b"])("refuses the default branch %j", async (name) => {
+    const fake = new FakeFetch().on(API, json({ default_branch: name }));
+    await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
+  });
+});
+
 describe("GithubChecks.retryRed (RELE-61)", () => {
   const CHECKS = `${API}/commits/${SHA}/check-runs`;
   const RERUN = `${API}/actions/runs/41/rerun-failed-jobs`;

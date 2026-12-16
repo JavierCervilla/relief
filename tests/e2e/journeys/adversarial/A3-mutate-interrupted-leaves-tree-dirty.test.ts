@@ -39,6 +39,8 @@ function sandbox(): string {
   dir = mkdtempSync(join(tmpdir(), "rele65-adv-"));
   for (const sub of ["scripts", "src", "tests"]) mkdirSync(join(dir, sub));
   copyFileSync(join(ROOT, "scripts/mutate.mjs"), join(dir, "scripts/mutate.mjs"));
+  copyFileSync(join(ROOT, "scripts/mutant-targets.mjs"), join(dir, "scripts/mutant-targets.mjs"));
+  copyFileSync(join(ROOT, "scripts/mutant-select.mjs"), join(dir, "scripts/mutant-select.mjs"));
   copyFileSync(join(ROOT, "vitest.config.ts"), join(dir, "vitest.config.ts"));
   writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
   symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "dir");
@@ -59,7 +61,8 @@ describe("A3 · an interrupted or failed battery leaves the tree as it found it"
       cwd: box, encoding: "utf8", env: { ...process.env, PATH: bin },
     });
     const probe = readFileSync(join(box, "src/probe.ts"), "utf8");
-    expect({ probe, crashed: run.stderr.includes("Unhandled 'error' event") }).toEqual({ probe: PROBE, crashed: false });
+    // Exit 2 proves the run got as far as the mutant: a script that cannot load also leaves the probe.
+    expect({ probe, crashed: run.stderr.includes("Unhandled 'error' event"), status: run.status }).toEqual({ probe: PROBE, crashed: false, status: 2 });
   }, 30_000);
 
   it("Ctrl-C during --self-test does not leave its broken fixture in tests/", async () => {

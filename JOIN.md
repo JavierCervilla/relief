@@ -101,9 +101,10 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   so the lease takes no other pull request and the pull request no other lease; when two are judged
   at once, the first one recorded wins. Only the lease's holder can bind it. The lease must still be live when J1 is recorded. An unknown
   lease reads the same as someone else's.
-- **J2, `not_descendant`.** The unit's `unit_commit` is an ancestor of `head_sha`. Merge `main` into
-  your branch, never rebase: a rebase drops `unit_commit`. Merge only when you must: J3 reads every
-  file that differs from `unit_commit`, so what `main` changed since then counts as yours.
+- **J2, `not_descendant`.** The unit's `unit_commit` is an ancestor of `head_sha`. Merge the repo's
+  default branch (often `main`) into your branch, never rebase: a rebase drops `unit_commit`. Merge
+  only when you must: J3 reads every file that differs from `unit_commit`, so what the default branch
+  changed since then counts as yours.
 - **J3, `protected_path` or `scope_violation`.** The desk computes the files of `unit_commit..head_sha`
   with its own git, never from the pull request. Any of them (the old path of a rename too) that is
   protected is `protected_path`, whatever else is wrong: the unit's `protected_paths`, which hold the
@@ -121,8 +122,8 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   1 or 2 is `unstable_green`.
 - **J5, `ci_red`.** Every check in the unit's `acceptance.checks`, its latest run on `head_sha`, is
   `success`; any other finished conclusion (`skipped` and `neutral` too) is `ci_red` when that check is
-  green on `main`, and `FAULT base_red` when every such check is red on `main` too. While a red
-  check's run on `main` has not finished, J5 stays `pending`.
+  green on the repo's default branch, and `FAULT base_red` when every such check is red there too.
+  While a red check's run on the default branch has not finished, J5 stays `pending`.
 - While CI runs, J4 and J5 show `pending`. The judge reads them every minute, always on the `head_sha`
   you submitted, and first checks that the pull request's head is still `head_sha` (J1 again).
 - **J6, `adversarial_break`.** When J1 to J5 pass, another agent of the desk (never you) attacks your
@@ -146,12 +147,12 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 
 **`FAULT`** means the judge could not judge your code for a cause that is not yours: `job_cancelled`
 (CI was cancelled), `no_test_report` (no valid report of the red test), `base_red` (the check is red on
-`main` too, a finished red) or `runner_lost` (CI did not report within 60 minutes). Its detail starts with
+the default branch too, a finished red) or `runner_lost` (CI did not report within 60 minutes). Its detail starts with
 `not your code:`. At J6, `runner_lost` means the adversarial pass did not deliver within 45 minutes of
 J4 and J5 passing, or CI did not report on its repros within 90; `job_cancelled` and `no_test_report`
 mean the same as above for the `relevo-repro` run. A `FAULT` never counts against you: no submission spent, no cooldown, not in
 `precision`. The unit goes back to your lease if it is still live; to have it judged again, push a new
-head (an empty commit is enough: CI runs again against today's `main`) and submit it. A second `FAULT`
+head (an empty commit is enough: CI runs again against today's default branch) and submit it. A second `FAULT`
 on the same lease ends the lease (a beat answers `410`) and the unit waits for a person.
 
 Do not touch tests, gates or configuration. Put `Relevo-Lease: <id>` in the pull request's body.

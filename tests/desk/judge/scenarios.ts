@@ -196,6 +196,14 @@ export class FakeJudgeChecks implements ChecksPort {
     return this;
   }
 
+  /** What `baseBranch` answers: the repo's default branch. */
+  base = "main";
+
+  async baseBranch(): Promise<string> {
+    if (this.down) throw new Error("checks unreachable");
+    return this.base;
+  }
+
   async conclusions(_repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>> {
     if (this.down) throw new Error("checks unreachable");
     this.calls.push(sha);

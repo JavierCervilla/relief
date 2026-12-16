@@ -1095,15 +1095,15 @@
     "id": "RC1",
     "what": "RELE-8 — a CI job is renamed and required_checks keeps the old name (every proposal base_checks_red)",
     "file": ".github/workflows/ci.yml",
-    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/60)",
-    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/60)"
+    "from": "    name: Gate · la batería sabe ponerse roja (${{ matrix.shard }}/15)",
+    "to": "    name: Gate · mutation battery (${{ matrix.shard }}/15)"
   },
   {
     "id": "RC2",
     "what": "RELE-8 — the CI matrix drops a shard that required_checks still names",
     "file": ".github/workflows/ci.yml",
-    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60]",
-    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59]"
+    "from": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]",
+    "to": "        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]"
   },
   {
     "id": "RC3",
@@ -2822,10 +2822,10 @@
   },
   {
     "id": "RJ50",
-    "what": "RELE-12 J5 — base_red reads another branch than main",
+    "what": "RELE-12, RELE-62 J5 — base_red reads main instead of the repo's default branch",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "checks.conclusions(unit.repo, \"main\", reds)",
-    "to": "checks.conclusions(unit.repo, \"master\", reds)"
+    "from": "checks.conclusions(unit.repo, base, reds)",
+    "to": "checks.conclusions(unit.repo, \"main\", reds)"
   },
   {
     "id": "RJ51",
@@ -3039,17 +3039,17 @@
   },
   {
     "id": "RJ61",
-    "what": "RELE-12 fix 1 H1 — a red check whose run on main has not finished is FAULT base_red",
+    "what": "RELE-12 fix 1 H1 — a red check whose run on the base branch has not finished is FAULT base_red",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "  if (!reds.every((name) => isRed(onMain[name] ?? null))) return \"pending\";\n",
+    "from": "  if (!reds.every((name) => isRed(onBase[name] ?? null))) return \"pending\";\n",
     "to": ""
   },
   {
     "id": "RJ62",
-    "what": "RELE-12 fix 1 — ci_red only when every red check is green on main",
+    "what": "RELE-12 fix 1 — ci_red only when every red check is green on the base branch",
     "file": "src/desk/judge/checks-step.ts",
-    "from": "const ours = reds.find((name) => onMain[name] === \"success\");",
-    "to": "const ours = reds.every((name) => onMain[name] === \"success\") ? reds[0] : undefined;"
+    "from": "const ours = reds.find((name) => onBase[name] === \"success\");",
+    "to": "const ours = reds.every((name) => onBase[name] === \"success\") ? reds[0] : undefined;"
   },
   {
     "id": "RJ63",
@@ -6114,7 +6114,7 @@
     "id": "GH13",
     "what": "RELE-22 GitHub — a ref with path characters goes into the URL",
     "file": "src/desk/github/checks.ts",
-    "from": "    if (!REF.test(sha)) throw new GithubError(\"github: check runs: not a commit or a branch name\");\n    // No prototype",
+    "from": "    if (!REF.test(sha) && !isBranch(sha)) throw new GithubError(\"github: check runs: not a commit or a branch name\");\n    // No prototype",
     "to": "    // No prototype"
   },
   {
@@ -6713,6 +6713,20 @@
     "to": "    if (await this.#rerun(base, run)) return null;\n"
   },
   {
+    "id": "GH58",
+    "what": "RELE-62 GitHub — the default branch is read again on every J5",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (known !== undefined) return known;\n",
+    "to": ""
+  },
+  {
+    "id": "GH59",
+    "what": "RELE-62 GitHub — a default branch that is not a branch name goes into the URL",
+    "file": "src/desk/github/checks.ts",
+    "from": "    if (!isBranch(body.default_branch)) throw new GithubError(\"github: repo: the default branch is not a branch name\");\n",
+    "to": ""
+  },
+  {
     "id": "RN21",
     "what": "RELE-58 A4 — the service's 503 busy is a lost run again: the retry intake asked for is refused as runner_error",
     "file": "src/desk/runner/http-runner.ts",
@@ -6844,5 +6858,61 @@
     "from": "    if ((res.status === 403 || res.status === 404) && !rateLimited(res)) return \"spent\";\n",
     "to": "",
     "what": "RELE-61 — a token without actions: write throws on every pass until the deadline instead of charging"
+  },
+  {
+    "id": "SEL1",
+    "what": "RELE-62 selection — a changed test's base side is not read: a deleted test selects nothing",
+    "file": "scripts/mutant-select.mjs",
+    "from": "[...importClosure(test, read), ...importClosure(test, baseRead)]",
+    "to": "[...importClosure(test, read)]"
+  },
+  {
+    "id": "SEL2",
+    "what": "RELE-62 selection — a weakened test no longer names its target on the head and nothing selects it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "[read(test), baseRead(test)].map(",
+    "to": "[read(test)].map("
+  },
+  {
+    "id": "SEL3",
+    "what": "RELE-62 selection — a changed helper does not bring in the tests that import it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "importClosure(path, read).some((file) => touched.has(file))",
+    "to": "false"
+  },
+  {
+    "id": "SEL4",
+    "what": "RELE-62 selection — an entry removed from mutations.json is not reported",
+    "file": "scripts/mutant-select.mjs",
+    "from": "baseMutations.map((m) => m.id).filter((id) => !kept.has(id))",
+    "to": "[]"
+  },
+  {
+    "id": "GH60",
+    "what": "RELE-62 GitHub — a default branch with `/` goes into the check-runs path unencoded",
+    "file": "src/desk/github/checks.ts",
+    "from": "commits/${encodeURIComponent(ref)}/check-runs",
+    "to": "commits/${ref}/check-runs"
+  },
+  {
+    "id": "SEL5",
+    "what": "RELE-62 selection — a changed fixture or spawned helper does not bring in the tests that name it",
+    "file": "scripts/mutant-select.mjs",
+    "from": "names.some((name) => text.includes(name)) || ",
+    "to": ""
+  },
+  {
+    "id": "SEL6",
+    "what": "RELE-62 selection — a side-effect import is not followed",
+    "file": "scripts/mutant-select.mjs",
+    "from": "|import\\s+|require",
+    "to": "|require"
+  },
+  {
+    "id": "SEL7",
+    "what": "RELE-62 selection — a changed snapshot does not bring in its test",
+    "file": "scripts/mutant-select.mjs",
+    "from": "if (snap) tests.add(`${snap[1]}/${snap[2]}`);",
+    "to": ""
   }
 ]

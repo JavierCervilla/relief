@@ -47,7 +47,7 @@ describe("desk.config.json required_checks", () => {
   // verdict (RELE-23 H1). The shards skip it only because the aggregate needs the gate, whose
   // `npm test` runs every test the battery runs: a red suite still turns the battery red, once.
   it("the shards skip their baseline only behind a gate that runs the whole suite", () => {
-    const shards = jobNamed(`${SHARD_PREFIX}${"${{ matrix.shard }}"}/60)`);
+    const shards = jobNamed(`${SHARD_PREFIX}${"${{ matrix.shard }}"}/15)`);
     const runs = stepsOf(shards).map((step) => step["run"]).filter((run) => typeof run === "string");
     expect(runs.filter((run) => run.includes("--shard="))).toEqual([expect.stringContaining("--no-baseline")]);
     expect(stepsOf(jobNamed("Gate · typecheck + lint + tests")).map((step) => step["run"])).toContain("npm test");

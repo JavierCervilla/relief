@@ -189,6 +189,14 @@ describe("J5 the acceptance checks", () => {
     expect(result.steps[4]?.detail).toMatch(/^not your code: /);
   });
 
+  it("a repo whose default branch is not main: base_red compares with that branch (RELE-62)", async () => {
+    checks.base = "trunk";
+    checks.set(HEAD, GATE, "failure").set("trunk", GATE, "failure");
+    const result = await judged();
+    expect(verdictOf(result)).toBe("FAULT base_red");
+    expect(result.steps[4]?.detail).toContain("on trunk too");
+  });
+
   it("several red checks, one green on main and one red on main: REJECTED ci_red", async () => {
     checks.set(HEAD, GATE, "failure").set(HEAD, JUDGE_CHECK, "failure");
     checks.set("main", GATE, "failure").set("main", JUDGE_CHECK, "success");
