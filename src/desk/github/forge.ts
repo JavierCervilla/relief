@@ -3,18 +3,29 @@
  * says does not exist is null (J1 `lease_invalid`) only once the repo itself is visible: GitHub answers 404 too for a repo the
  * credential cannot see, and that is the desk's misconfiguration, so it throws (the judge records
  * nothing and asks again), as does every other failure of the call. A merge is a squash with the
- * judged head as the expected sha: GitHub refuses it (409) when the branch moved since.
+ * judged head as the expected sha: GitHub refuses it (409) when the branch moved since. Before it,
+ * the pull request is read again: the desk merges only an open one, at the judged head, into the
+ * repo's default branch (RELE-63 round 1: the PUT guards the head, not the branch it lands on).
  */
 
 import { z } from "zod";
 
 import type { ForgePort, MergeOutcome, MergePort, PullRequestFacts } from "../ports.js";
-import { discard, GithubError, rateLimited, refusal, repoPathOrNull, type GithubApi } from "./api.js";
+import { discard, GithubError, rateLimited, readCapped, refusal, repoPathOrNull, type GithubApi } from "./api.js";
 
 const PULL_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9]\d{0,9})$/;
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const MergedSchema = z.object({ merged: z.literal(true), sha: z.string().regex(COMMIT) });
+/** What the desk reads of a pull request before merging it, and after a refused merge. */
+const PullStateSchema = z.object({
+  state: z.string(),
+  merged: z.boolean(),
+  merge_commit_sha: z.string().nullable(),
+  head: z.object({ sha: z.string() }),
+  base: z.object({ ref: z.string(), repo: z.object({ default_branch: z.string() }) }),
+});
+type PullState = z.infer<typeof PullStateSchema>;
 
 const RepoSchema = z.object({ full_name: z.string() });
 const PullSchema = z.object({
@@ -44,13 +55,30 @@ export class GithubForge implements ForgePort, MergePort {
     const match = PULL_URL.exec(url);
     const repo = repoPathOrNull(match?.[1] ?? "");
     if (match === null || repo === null) return { merged: false, reason: "not_mergeable" };
-    const res = await this.api.put(`${repo}/pulls/${match[2] ?? ""}/merge`, { merge_method: "squash", sha: headSha });
+    const pull = `${repo}/pulls/${match[2] ?? ""}`;
+    const before = beforeMerge(await this.#state(pull), headSha);
+    if (before !== null) return before;
+    const res = await this.api.put(`${pull}/merge`, { merge_method: "squash", sha: headSha });
     if (res.ok) {
       const merged = MergedSchema.safeParse(await this.api.json(res, "merge"));
       if (!merged.success) throw new GithubError("github: merge: an answer of an unexpected shape");
       return { merged: true, sha: merged.data.sha };
     }
-    return notMerged(res);
+    const refused = await notMerged(res);
+    // A 405 for a pull request already merged at this head: a merge whose answer was lost.
+    return refused.merged === false && refused.reason === "not_mergeable" ? (doneAt(await this.#state(pull), headSha) ?? refused) : refused;
+  }
+
+  /** The pull request as the desk merges it, or null when GitHub says there is none. */
+  async #state(pull: string): Promise<PullState | null> {
+    const res = await this.api.get(pull);
+    if (res.status === 404) {
+      discard(res);
+      return null;
+    }
+    const state = PullStateSchema.safeParse(await this.api.json(res, "pull request"));
+    if (!state.success) throw new GithubError("github: pull request: an answer of an unexpected shape");
+    return state.data;
   }
 
   /** A 404 is «no such pull request» only when the repo answers: else the call throws. */
@@ -61,11 +89,37 @@ export class GithubForge implements ForgePort, MergePort {
   }
 }
 
+/** The merge commit of a pull request already merged at `headSha`, as merged; else null. */
+function doneAt(state: PullState | null, headSha: string): MergeOutcome | null {
+  const sha = state?.merge_commit_sha ?? "";
+  return state?.merged === true && state.head.sha === headSha && COMMIT.test(sha) ? { merged: true, sha } : null;
+}
+
+/**
+ * What the pull request as read decides before any merge: merged already at this head (a lost
+ * answer), not open, another head, or a base that is not the repo's default branch. Null: merge it.
+ */
+function beforeMerge(state: PullState | null, headSha: string): MergeOutcome | null {
+  if (state === null) return { merged: false, reason: "not_mergeable" };
+  if (state.merged) return doneAt(state, headSha) ?? { merged: false, reason: "not_mergeable" };
+  if (state.state !== "open") return { merged: false, reason: "not_mergeable" };
+  if (state.head.sha !== headSha) return { merged: false, reason: "head_moved" };
+  if (state.base.ref !== state.base.repo.default_branch) return { merged: false, reason: "wrong_base" };
+  return null;
+}
+
+/** GitHub's secondary rate limit may come as a 403 with no rate-limit header, only its message. */
+async function secondaryLimit(res: Response): Promise<boolean> {
+  const body = await readCapped(res, 4096);
+  return body !== null && /rate limit/i.test(Buffer.from(body).toString("utf8"));
+}
+
 /** A refused merge as its closed reason; a rate limit or any other status throws (retried later). */
-function notMerged(res: Response): MergeOutcome {
+async function notMerged(res: Response): Promise<MergeOutcome> {
+  if (res.status === 403 && !rateLimited(res) && !(await secondaryLimit(res))) return { merged: false, reason: "forbidden" };
   discard(res);
   if (res.status === 409) return { merged: false, reason: "head_moved" };
   if (res.status === 405 || res.status === 422) return { merged: false, reason: "not_mergeable" };
-  if ((res.status === 403 && !rateLimited(res)) || res.status === 404) return { merged: false, reason: "forbidden" };
+  if (res.status === 404) return { merged: false, reason: "forbidden" };
   throw refusal(res, "merge");
 }

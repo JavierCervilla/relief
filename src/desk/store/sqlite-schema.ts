@@ -185,12 +185,12 @@ WHEN EXISTS (SELECT 1 FROM decisions WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 -- The desk's merges (RELE-63): with auto_merge on, the transaction that records ACCEPTED queues the
 -- submission here (outcome NULL), and the judge's pass settles it once with what the forge did: merged
--- (merge_sha is the merge commit), head_moved, not_mergeable or forbidden. A merge that failed leaves
+-- (merge_sha is the merge commit), head_moved, not_mergeable, wrong_base or forbidden. A merge that failed leaves
 -- the submission ACCEPTED and its pull request for a person.
 CREATE TABLE IF NOT EXISTS merges (
   submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
   queued_at INTEGER NOT NULL,
-  outcome TEXT CHECK (outcome IN ('merged', 'head_moved', 'not_mergeable', 'forbidden')),
+  outcome TEXT CHECK (outcome IN ('merged', 'head_moved', 'not_mergeable', 'wrong_base', 'forbidden')),
   merge_sha TEXT CHECK (merge_sha IS NULL OR length(merge_sha) = 40),
   settled_at INTEGER,
   CHECK ((outcome IS NULL) = (settled_at IS NULL)),

@@ -115,7 +115,7 @@ describe("settling a merge", () => {
     expect(mergeRow(id)).toEqual({ outcome: "merged", merge_sha: MERGED, settled: 1 });
   });
 
-  it.each(["head_moved", "not_mergeable", "forbidden"] as const)("%s leaves the submission ACCEPTED and the queue", (reason) => {
+  it.each(["head_moved", "not_mergeable", "wrong_base", "forbidden"] as const)("%s leaves the submission ACCEPTED and the queue", (reason) => {
     const id = queued();
     store.recordMerge(id, { merged: false, reason });
     expect(store.pendingMerges()).toEqual([]);

@@ -51,8 +51,11 @@ class FakeGithub {
     return json({
       state: this.merged ? "closed" : "open",
       merged: this.merged,
+      // RELE-63 round 1 fix: GitHub's pull request carries its merge commit and the base repo's
+      // default branch, which the desk now reads before merging.
+      merge_commit_sha: this.merged ? MERGED : null,
       head: { ref: this.headRef, sha: HEAD, repo: { full_name: REPO } },
-      base: { ref: this.baseRef, repo: { full_name: REPO } },
+      base: { ref: this.baseRef, repo: { full_name: REPO, default_branch: "main" } },
     });
   }
 
@@ -135,7 +138,7 @@ describe("A6 · a merge whose answer is lost", () => {
   // HARDENING: the PUT merges on GitHub's side, the answer does not arrive within the call limit,
   // and the next pass gets 405 for the pull request it merged itself: the row says not_mergeable
   // with no merge commit, and stderr says the pull request waits for a person.
-  it.fails("fix-forward: a merge the desk did is recorded as merged after the retry", async () => {
+  it("fix-forward: a merge the desk did is recorded as merged after the retry", async () => {
     gh.putAnswers = ["lost"];
     const deps = deskDeps(50);
     const id = await readyToAccept(deps);
@@ -143,8 +146,9 @@ describe("A6 · a merge whose answer is lost", () => {
     expect(gh.merged).toBe(true);
     expect(mergeRow(id)?.outcome).toBeNull();
     await judgeTick(store, deps, h.clock.now());
-    expect(gh.puts).toHaveLength(2);
-    expect(mergeRow(id)?.outcome).toBe("merged");
+    // The retry reads the pull request first, sees it merged at the judged head, and sends no PUT.
+    expect(gh.puts).toHaveLength(1);
+    expect(mergeRow(id)).toEqual({ outcome: "merged", merge_sha: MERGED });
   });
 });
 
@@ -152,7 +156,7 @@ describe("A5 · GitHub's secondary rate limit", () => {
   // HARDENING: GitHub documents that a secondary rate limit may come as 403 with neither
   // `retry-after` nor `x-ratelimit-remaining: 0`; the forge settles it as `forbidden` for good, and
   // the README promises a retry when GitHub limits.
-  it.fails("fix-forward: a 403 secondary rate limit is retried, not settled as forbidden", async () => {
+  it("fix-forward: a 403 secondary rate limit is retried, not settled as forbidden", async () => {
     const limited = json(
       { message: "You have exceeded a secondary rate limit. Please wait a few minutes before you try again." },
       403,

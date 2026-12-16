@@ -22,20 +22,43 @@ interface Call {
   auth: string | undefined;
 }
 
-function forgeAnswering(res: () => Response): { forge: GithubForge; calls: Call[] } {
+interface PullOptions {
+  state?: string;
+  merged?: boolean;
+  mergeCommit?: string | null;
+  head?: string;
+  base?: string;
+  defaultBranch?: string;
+}
+
+/** GitHub's pull request as the desk reads it before a merge: open, at SHA, into main by default. */
+const pull = (o: PullOptions = {}): Response =>
+  json({
+    state: o.state ?? "open",
+    merged: o.merged ?? false,
+    merge_commit_sha: o.mergeCommit ?? null,
+    head: { sha: o.head ?? SHA },
+    base: { ref: o.base ?? "main", repo: { default_branch: o.defaultBranch ?? "main" } },
+  });
+
+/** A GitHub that answers the pull request's GETs from `pulls` (the last repeats) and its PUT with `put`. */
+function forgeAnswering(put: () => Response, pulls: Array<() => Response> = [() => pull()]): { forge: GithubForge; calls: Call[] } {
   const calls: Call[] = [];
+  let gets = 0;
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
-    calls.push({
-      url: String(input),
-      method: init?.method ?? "GET",
-      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
-      auth: headers.authorization,
-    });
-    return res();
+    const method = init?.method ?? "GET";
+    calls.push({ url: String(input), method, body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined, auth: headers.authorization });
+    if (method === "PUT") return put();
+    const answer = pulls[Math.min(gets, pulls.length - 1)] ?? (() => pull());
+    gets += 1;
+    return answer();
   };
   return { forge: new GithubForge(new GithubApi({ token: TOKEN, fetch })), calls };
 }
+
+const PULL_API = "https://api.github.com/repos/javiercervilla/relief/pulls/7";
+const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT");
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
@@ -44,12 +67,8 @@ describe("GithubForge.merge", () => {
   it("squash-merges with the judged head as the expected sha, and returns the merge commit", async () => {
     const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED, message: "Pull Request successfully merged" }));
     await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: true, sha: MERGED });
-    expect(calls).toEqual([{
-      url: "https://api.github.com/repos/javiercervilla/relief/pulls/7/merge",
-      method: "PUT",
-      body: { merge_method: "squash", sha: SHA },
-      auth: `Bearer ${TOKEN}`,
-    }]);
+    expect(calls.map((c) => [c.method, c.url])).toEqual([["GET", PULL_API], ["PUT", `${PULL_API}/merge`]]);
+    expect(puts(calls)).toEqual([{ url: `${PULL_API}/merge`, method: "PUT", body: { merge_method: "squash", sha: SHA }, auth: `Bearer ${TOKEN}` }]);
   });
 
   it("409, the head is no longer the one judged: head_moved, nothing merged", async () => {
@@ -57,7 +76,7 @@ describe("GithubForge.merge", () => {
     await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: false, reason: "head_moved" });
   });
 
-  it.each([405, 422])("%i, GitHub will not merge it (conflict, protection, already merged): not_mergeable", async (status) => {
+  it.each([405, 422])("%i, GitHub will not merge it (a conflict, a protection): not_mergeable", async (status) => {
     const { forge } = forgeAnswering(() => json({ message: "Pull Request is not mergeable" }, status));
     await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: false, reason: "not_mergeable" });
   });
@@ -69,6 +88,7 @@ describe("GithubForge.merge", () => {
 
   it.each([
     ["403 rate limited", () => json({ message: "API rate limit exceeded" }, 403, { "x-ratelimit-remaining": "0" })],
+    ["403 secondary rate limit with no header", () => json({ message: "You have exceeded a secondary rate limit." }, 403)],
     ["429", () => json({ message: "slow down" }, 429)],
     ["500", () => json({ message: "boom" }, 500)],
     ["200 that says it did not merge", () => json({ merged: false, sha: MERGED })],
@@ -87,6 +107,44 @@ describe("GithubForge.merge", () => {
     const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }));
     await expect(forge.merge(url, SHA)).resolves.toEqual({ merged: false, reason: "not_mergeable" });
     expect(calls).toEqual([]);
+  });
+
+  // RELE-63 round 1 (qa-adversario A7): the PUT guards the head, never the branch it lands on.
+  it.each([
+    ["a base that is not the default branch", { base: "release" }, "wrong_base"],
+    ["a base named like the default branch of another default", { base: "main", defaultBranch: "trunk" }, "wrong_base"],
+    ["another head", { head: "c".repeat(40) }, "head_moved"],
+    ["a closed pull request", { state: "closed" }, "not_mergeable"],
+    ["merged at another head", { state: "closed", merged: true, mergeCommit: MERGED, head: "c".repeat(40) }, "not_mergeable"],
+  ] as const)("the pull request read first, with %s, is not merged and no PUT is sent", async (_name, o, reason) => {
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => pull(o)]);
+    await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: false, reason });
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("a pull request GitHub says is gone (404) is not_mergeable, with no PUT", async () => {
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => json({ message: "Not Found" }, 404)]);
+    await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: false, reason: "not_mergeable" });
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("a pull request that reads in an unexpected shape throws, with no PUT", async () => {
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => json({ state: "open" })]);
+    await expect(forge.merge(PR, SHA)).rejects.toThrow(/pull request/);
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("already merged at the judged head (an answer that was lost): merged, with its merge commit, no PUT", async () => {
+    const done = () => pull({ state: "closed", merged: true, mergeCommit: MERGED });
+    const { forge, calls } = forgeAnswering(() => json({ message: "Pull Request is not mergeable" }, 405), [done]);
+    await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: true, sha: MERGED });
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("a 405 for a pull request merged at the judged head in the meantime is merged", async () => {
+    const done = () => pull({ state: "closed", merged: true, mergeCommit: MERGED });
+    const { forge } = forgeAnswering(() => json({ message: "Pull Request is not mergeable" }, 405), [() => pull(), done]);
+    await expect(forge.merge(PR, SHA)).resolves.toEqual({ merged: true, sha: MERGED });
   });
 
   it("a head that is not a full commit id is refused before any call", async () => {

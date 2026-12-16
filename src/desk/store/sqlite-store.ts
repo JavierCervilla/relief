@@ -128,7 +128,7 @@ const allPass = (steps: Judgement["steps"]): boolean =>
 /** What `recordMerge` stores: a merge commit is a full commit id, a reason one of the closed list. */
 const MergeOutcomeSchema = z.discriminatedUnion("merged", [
   z.object({ merged: z.literal(true), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
-  z.object({ merged: z.literal(false), reason: z.enum(["head_moved", "not_mergeable", "forbidden"]) }).strict(),
+  z.object({ merged: z.literal(false), reason: z.enum(["head_moved", "not_mergeable", "wrong_base", "forbidden"]) }).strict(),
 ]);
 
 function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {

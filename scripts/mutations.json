@@ -6939,9 +6939,9 @@
   {
     "id": "MG4",
     "file": "src/desk/github/forge.ts",
-    "from": "(res.status === 403 && !rateLimited(res))",
-    "to": "res.status === 403",
-    "what": "RELE-63: a rate limit is recorded as forbidden instead of retried"
+    "from": "if (res.status === 403 && !rateLimited(res) && !(await secondaryLimit(res)))",
+    "to": "if (res.status === 403)",
+    "what": "RELE-63: a rate limit (primary or secondary) is recorded as forbidden instead of retried"
   },
   {
     "id": "MG5",
@@ -6991,5 +6991,40 @@
     "from": "\"INSERT OR IGNORE INTO merges (submission_id, queued_at) VALUES (?, ?)\"",
     "to": "\"SELECT ? AS a, ? AS b\"",
     "what": "RELE-63: an ACCEPTED with auto_merge queues nothing"
+  },
+  {
+    "id": "MG12",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.base.ref !== state.base.repo.default_branch) return { merged: false, reason: \"wrong_base\" };",
+    "to": "",
+    "what": "RELE-63 r1 (A7): the desk merges into whatever base the pull request names"
+  },
+  {
+    "id": "MG13",
+    "file": "src/desk/github/forge.ts",
+    "from": "return state?.merged === true && state.head.sha === headSha && COMMIT.test(sha)",
+    "to": "return state?.merged === true && COMMIT.test(sha)",
+    "what": "RELE-63 r1 (A6): a pull request merged at another head is recorded as the desk's merge"
+  },
+  {
+    "id": "MG14",
+    "file": "src/desk/github/forge.ts",
+    "from": "return body !== null && /rate limit/i.test(Buffer.from(body).toString(\"utf8\"));",
+    "to": "return false;",
+    "what": "RELE-63 r1 (A5): a secondary rate limit without headers is settled as forbidden"
+  },
+  {
+    "id": "MG15",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.head.sha !== headSha) return { merged: false, reason: \"head_moved\" };",
+    "to": "",
+    "what": "RELE-63 r1: a pull request read at another head is still sent to the PUT"
+  },
+  {
+    "id": "MG16",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.state !== \"open\") return { merged: false, reason: \"not_mergeable\" };",
+    "to": "",
+    "what": "RELE-63 r1: a closed pull request is sent to the PUT"
   }
 ]
