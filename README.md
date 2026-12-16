@@ -552,12 +552,16 @@ salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetaci
   `page.route`, como en los recorridos de navegador. Nunca datos reales.
 - `.living-canvas/config.json` dice qué ficheros hacen la web (sin tests) y la dirección del lienzo: los de
   `web/` que la construyen (`src/**`, `index.html`, `pages/**`, `package.json` con las fuentes, `package-lock.json`,
-  `tsconfig.json`, `vite.config.ts`), `src/desk/**` y `src/http/**` (la web importa los esquemas zod del
-  desk, y la mesa de ejemplo corre el desk que sirve la web y le contesta), el `package.json` y el
-  `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.
-  `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo, y
-  `tests/docs/living-canvas.coverage.test.ts` recorre los imports desde `web/src` y la mesa de ejemplo y
-  falla si alguno queda fuera.
+  `tsconfig.json`, `vite.config.ts`), los ficheros de `src/desk/` que la web importa (sus esquemas zod y
+  lo que estos importan), lo que da forma a las respuestas que leen las pantallas (los handlers de lectura y
+  de decisión, la sesión y su inicio de sesión en `src/http/`, y las lecturas del store), el `package.json` y
+  el `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.
+  El juez, el adaptador de GitHub, la entrada de propuestas y el runner no pintan nada y quedan fuera: un
+  cambio ahí no pide lienzo nuevo (antes de RELE-64 cada unidad del desk dejaba `main` en rojo, porque una
+  unidad no puede resellar). `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo, y
+  `tests/docs/living-canvas.coverage.test.ts` recorre los imports desde `web/src`, falla si alguno queda
+  fuera, o si queda fuera lo que la mesa de ejemplo carga, y fija que el juez, el adaptador y la entrada no
+  cuentan.
 - El gate «Living canvas» (`.github/workflows/living-canvas.yml`, en cada PR y en `main`) corre
   `node .living-canvas/lock.mjs check`, sin dependencias ni red, y se pone rojo cuando esos ficheros
   cambiaron desde el último sello: un PR que cambia lo que se ve regenera el lienzo y su `lock.json` en el

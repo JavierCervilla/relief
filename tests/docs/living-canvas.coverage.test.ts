@@ -1,10 +1,14 @@
 /**
- * The living canvas's gate watches what the web is made of (RELE-42). `.living-canvas/lock.mjs check` only goes red
- * for a file its `ui` globs match, so `ui` must cover every file the web's bundle imports, directly or through others
- * (the web imports the desk's zod schemas from `src/desk/`), and every file the demo desk that draws the canvas's
- * data runs (`scripts/demo-desk.mjs` loads the built desk, `dist/<x>.js`, whose source is `src/<x>.ts`). The import
- * graph is walked here from both roots, following relative imports, and every file reached outside `tests/` must be
- * watched: a `ui` narrower than the bundle let a changed schema empty the shell's counters with the gate green.
+ * The living canvas's gate watches what the screens are made of (RELE-42, narrowed in RELE-64). `.living-canvas/lock.mjs
+ * check` only goes red for a file its `ui` globs match, so `ui` must cover every file the web's bundle imports, directly
+ * or through others (the web imports the desk's zod schemas from `src/desk/`): a `ui` narrower than the bundle let a
+ * changed schema empty the shell's counters with the gate green. The import graph is walked here from the web and every
+ * file reached outside `tests/` must be watched. The demo desk that draws the canvas's data runs the whole built desk,
+ * but only what shapes the answers the screens read is watched: the modules it loads by name, the read and decide
+ * handlers, the session and its sign-in, and the store reads (listed in `config.json`, file by file, so a rename
+ * leaves a dead glob that `lock.mjs` refuses). The judge, the forge adapter, intake and the runner paint nothing, and a
+ * change there must not ask for a new canvas: before RELE-64 every desk unit left `main` red, since a unit cannot
+ * restamp the lock.
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -72,19 +76,35 @@ const BUILD_FILES = [
 
 describe("the living canvas watches everything the web is made of", () => {
   const watches = lock.watcher(CONFIG);
-  const reached = closure([...webSources(join(ROOT, "web/src")), join(ROOT, "scripts/demo-desk.mjs")]);
+  const reached = closure(webSources(join(ROOT, "web/src")));
+  const demo = join(ROOT, "scripts/demo-desk.mjs");
+  const loadedByDemo = importsOf(demo).map((path) => relative(ROOT, path));
 
-  it("the walk reaches the desk's schemas through the web, and the desk's store through the demo desk", () => {
+  it("the walk reaches the desk's schemas through the web, and the demo desk loads the store and the server", () => {
     expect(reached).toContain("src/desk/readings.ts");
     expect(reached).toContain("src/desk/primitives.ts");
-    expect(reached).toContain("src/desk/store/sqlite-store.ts");
-    expect(reached).toContain("src/http/server.ts");
+    expect(loadedByDemo).toContain("src/desk/store/sqlite-store.ts");
+    expect(loadedByDemo).toContain("src/http/server.ts");
   });
 
-  it("every file reached outside tests, and every build file, is watched by ui minus exclude", () => {
+  it("every file the web reaches outside tests, what the demo loads, and every build file is watched", () => {
     const outsideTests = [...reached].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
-    const unwatched = [...outsideTests, ...BUILD_FILES].filter((path) => !watches(path));
+    const unwatched = [...outsideTests, ...loadedByDemo, ...BUILD_FILES].filter((path) => !watches(path));
     expect(unwatched).toEqual([]);
+  });
+
+  // RELE-64: what shapes the answers the screens read stays watched; the parts of the desk that paint nothing do not.
+  it("a read handler, the session, a store read and a schema are watched", () => {
+    const shaping = ["src/http/readings-handlers.ts", "src/http/decide-handlers.ts", "src/http/session.ts",
+      "src/http/oauth/login-config.ts", "src/desk/store/unit-list-ops.ts", "src/desk/protocol.ts"];
+    expect(shaping.filter((path) => !watches(path))).toEqual([]);
+  });
+
+  it("the judge, the forge adapter, intake and the runner are not watched", () => {
+    const silent = ["src/desk/judge/judge.ts", "src/desk/github/checks.ts", "src/desk/intake.ts",
+      "src/desk/intake-red.ts", "src/desk/runner/checkout.ts", "src/http/judge-wiring.ts", "src/http/routes.ts"];
+    expect(silent.filter((path) => existsSync(join(ROOT, path)))).toEqual(silent);
+    expect(silent.filter((path) => watches(path))).toEqual([]);
   });
 });
 
