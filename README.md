@@ -552,16 +552,18 @@ salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetaci
   `page.route`, como en los recorridos de navegador. Nunca datos reales.
 - `.living-canvas/config.json` dice qué ficheros hacen la web (sin tests) y la dirección del lienzo: los de
   `web/` que la construyen (`src/**`, `index.html`, `pages/**`, `package.json` con las fuentes, `package-lock.json`,
-  `tsconfig.json`, `vite.config.ts`), los ficheros de `src/desk/` que la web importa (sus esquemas zod y
-  lo que estos importan), lo que da forma a las respuestas que leen las pantallas (los handlers de lectura y
-  de decisión, la sesión y su inicio de sesión en `src/http/`, y las lecturas del store), el `package.json` y
-  el `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y `screens.mjs`.
-  El juez, el adaptador de GitHub, la entrada de propuestas y el runner no pintan nada y quedan fuera: un
-  cambio ahí no pide lienzo nuevo (antes de RELE-64 cada unidad del desk dejaba `main` en rojo, porque una
-  unidad no puede resellar). `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo, y
-  `tests/docs/living-canvas.coverage.test.ts` recorre los imports desde `web/src`, falla si alguno queda
-  fuera, o si queda fuera lo que la mesa de ejemplo carga, y fija que el juez, el adaptador y la entrada no
-  cuentan.
+  `tsconfig.json`, `vite.config.ts`), los ficheros de `src/` de los que depende una pantalla, el
+  `package.json` y el `package-lock.json` de la raíz (fijan zod), la mesa de ejemplo, su unidad de muestra y
+  `screens.mjs`. Una pantalla depende de dos grafos de imports: el de la web (los esquemas zod del desk) y el
+  del desk desde lo que contesta las rutas que la web llama (los handlers de lectura y de decisión, la sesión y
+  su inicio de sesión, y lo que carga la mesa de ejemplo: el store y el servidor). Ese recorrido solo se para
+  en lo que no pinta nada: el juez, el adaptador de GitHub, la entrada de propuestas, el runner y la tabla de
+  rutas con los handlers de las rutas que ninguna pantalla llama. Un cambio ahí no pide lienzo nuevo (antes de
+  RELE-64 cada unidad del desk dejaba `main` en rojo, porque una unidad no puede resellar).
+  `.living-canvas/lock.json` guarda el hash de cada uno al generar el lienzo, y
+  `tests/docs/living-canvas.coverage.test.ts` recorre los dos grafos y falla si la lista de `src/` no es
+  exactamente lo alcanzado (ni falta ni sobra nada). Como la tabla de rutas queda fuera, fija también cada
+  ruta que llama la web: sus scopes, y que la contesta una función de un fichero vigilado.
 - El gate «Living canvas» (`.github/workflows/living-canvas.yml`, en cada PR y en `main`) corre
   `node .living-canvas/lock.mjs check`, sin dependencias ni red, y se pone rojo cuando esos ficheros
   cambiaron desde el último sello: un PR que cambia lo que se ve regenera el lienzo y su `lock.json` en el
