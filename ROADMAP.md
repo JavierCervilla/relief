@@ -142,9 +142,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       sin mutar por PR y un único check obligatorio, y J5 que repite una vez los jobs fallidos antes de cobrar
 - [x] **RELE-65 · Fix forward de #45**: la batería vuelve a medir (A12 fuera de las ejecuciones con mutante), se
       restaura sola al interrumpirla, y J5 no cobra un rojo que la repetición ya ha arreglado
-- [ ] RELE-62 · Una batería de mutaciones barata: solo los tests relacionados con cada mutante, 15 repartos en vez
-      de 60, en cada PR solo lo que toca su diff y la batería entera cada noche con bisección del culpable; en el desk,
-      la rama base por repo (sin `staging`, decisión del 2026-12-16)
+- [x] RELE-62 · Una batería de mutaciones barata: solo los tests relacionados con cada mutante, 15 repartos en vez
+      de 60, en cada PR solo lo que toca su diff (leído por los dos lados) y la batería entera cada noche con
+      bisección del culpable; en el desk, J5 compara con la rama por defecto del repo (sin `staging` ni override,
+      decisión del 2026-12-16)
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del
