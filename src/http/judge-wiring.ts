@@ -143,10 +143,12 @@ export function buildJudge(
   const checks = new GithubChecks(api);
   const git = new ExecGitPort(wiring.cloneDir);
   const runner = new HttpRunner({ ...wiring.runner, fetch: fetchImpl });
+  // One adapter for both: it reads pull requests, and merges them only when config.auto_merge is on.
+  const forge = new GithubForge(api);
   return {
     ok: true,
     value: {
-      judge: { config, git, forge: new GithubForge(api), checks },
+      judge: { config, git, forge, checks, merger: forge },
       intake: { config, git, runner, checks },
     },
   };

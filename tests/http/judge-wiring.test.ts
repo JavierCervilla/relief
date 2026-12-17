@@ -62,6 +62,8 @@ describe("the three combinations", () => {
     if (!ports.ok || ports.value === null) throw new Error("expected the ports");
     const { judge, intake } = ports.value;
     expect(judge.forge).toBeInstanceOf(GithubForge);
+    // RELE-63: the same adapter merges; the tick uses it only with config.auto_merge on.
+    expect(judge.merger).toBe(judge.forge);
     expect(judge.checks).toBeInstanceOf(GithubChecks);
     expect(judge.git).toBeInstanceOf(ExecGitPort);
     expect(intake.runner).toBeInstanceOf(HttpRunner);

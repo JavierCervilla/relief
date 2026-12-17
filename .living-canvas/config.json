@@ -29,6 +29,7 @@
     "src/desk/store/dispute-ops.ts",
     "src/desk/store/lease-ops.ts",
     "src/desk/store/lease-rows.ts",
+    "src/desk/store/merge-ops.ts",
     "src/desk/store/lease-rules.ts",
     "src/desk/store/next-op.ts",
     "src/desk/store/publish-ops.ts",

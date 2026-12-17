@@ -1,0 +1,52 @@
+/**
+ * The desk's merges (RELE-63): queued in the transaction that records ACCEPTED, read by the judge's
+ * pass, and settled once with what the forge did. Never a merge of a submission that is not
+ * ACCEPTED, and never an outcome over one already written.
+ */
+
+import type { DatabaseSync } from "node:sqlite";
+
+import type { MergeOutcome } from "../ports.js";
+
+/** An ACCEPTED submission whose merge the desk still has to try. */
+export interface PendingMerge {
+  id: string;
+  prUrl: string;
+  /** The head the judge accepted: the only commit the desk merges. */
+  headSha: string;
+  /** The unit's base: the diff the judge measured lands as measured only if it is on the default branch. */
+  baseSha: string;
+}
+
+/** At most this many merges per pass, oldest first: the rest wait for the next. */
+const MERGES_PER_PASS = 20;
+
+export function queueMergeOp(db: DatabaseSync, id: string, now: number): void {
+  db.prepare("INSERT OR IGNORE INTO merges (submission_id, queued_at) VALUES (?, ?)").run(id, now);
+}
+
+export function pendingMergesOp(db: DatabaseSync): PendingMerge[] {
+  const rows = db
+    .prepare(
+      `SELECT s.id AS id, s.pr_url AS prUrl, s.head_sha AS headSha,
+              json_extract(u.body, '$.base_sha') AS baseSha FROM merges m
+       JOIN submissions s ON s.id = m.submission_id
+       JOIN leases l ON l.id = s.lease_id
+       JOIN units u ON u.id = l.unit_id
+       WHERE m.outcome IS NULL AND s.verdict = 'ACCEPTED'
+       ORDER BY m.queued_at, s.id LIMIT ?`,
+    )
+    .all(MERGES_PER_PASS) as unknown as PendingMerge[];
+  return rows.map((r) => ({ id: r.id, prUrl: r.prUrl, headSha: r.headSha, baseSha: r.baseSha }));
+}
+
+/** Writes the outcome of a queued merge, once: a settled merge, or one never queued, is left as it is. */
+export function recordMergeOp(db: DatabaseSync, id: string, outcome: MergeOutcome, now: number): void {
+  const [result, sha] = outcome.merged ? ["merged", outcome.sha] : [outcome.reason, null];
+  db.prepare("UPDATE merges SET outcome = ?, merge_sha = ?, settled_at = ? WHERE submission_id = ? AND outcome IS NULL").run(
+    result,
+    sha,
+    now,
+    id,
+  );
+}

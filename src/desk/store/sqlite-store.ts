@@ -11,6 +11,7 @@ import { z } from "zod";
 
 import { IntakeTimeout } from "../budget.js";
 import { MAX_REPRO_RUNS, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
+import type { MergeOutcome } from "../ports.js";
 import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
@@ -80,6 +81,7 @@ import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
+import { pendingMergesOp, recordMergeOp, type PendingMerge } from "./merge-ops.js";
 import { openDeskDb, setTxClock } from "./sqlite-schema.js";
 import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
 import { inboxOp, unitsPage, unitSubmissionsOp } from "./unit-list-ops.js";
@@ -123,6 +125,12 @@ const allPass = (steps: Judgement["steps"]): boolean =>
  * The same check the wire does: a verdict the response could not carry is never stored. ACCEPTED
  * only from J6 (`fromJ6`), and only with J1-J6 all `pass`.
  */
+/** What `recordMerge` stores: a merge commit is a full commit id, a reason one of the closed list. */
+const MergeOutcomeSchema = z.discriminatedUnion("merged", [
+  z.object({ merged: z.literal(true), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
+  z.object({ merged: z.literal(false), reason: z.enum(["head_moved", "not_mergeable", "wrong_base", "forbidden"]) }).strict(),
+]);
+
 function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {
   const { verdict, reason, steps } = judgement;
   if (verdict === "ACCEPTED" && !(fromJ6 && allPass(steps))) throw new Error("ACCEPTED only from J6, with J1-J6 passed");
@@ -368,11 +376,21 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx(() => pendingAdversarialOp(this.#db));
   }
 
-  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading): void {
+  recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading, queueMerge = false): void {
     const submissionId = checkedJudgement(id, judgement, true);
     // A dispute's runs are read back by people: never store what the list could not answer.
     for (const r of repros) ReproRunsSchema.parse(r.runs);
-    this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, seen, now));
+    this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, seen, now, queueMerge));
+  }
+
+  pendingMerges(): PendingMerge[] {
+    return this.#tx(() => pendingMergesOp(this.#db));
+  }
+
+  recordMerge(id: string, outcome: MergeOutcome): void {
+    const submissionId = SubmissionIdSchema.parse(id);
+    const checked = MergeOutcomeSchema.parse(outcome);
+    this.#tx((now) => recordMergeOp(this.#db, submissionId, checked, now));
   }
 
   withdraw(unitId: string): boolean {

@@ -183,6 +183,19 @@ BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS decisions_no_replace BEFORE INSERT ON decisions
 WHEN EXISTS (SELECT 1 FROM decisions WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
+-- The desk's merges (RELE-63): with auto_merge on, the transaction that records ACCEPTED queues the
+-- submission here (outcome NULL), and the judge's pass settles it once with what the forge did: merged
+-- (merge_sha is the merge commit), head_moved, not_mergeable, wrong_base or forbidden. A merge that failed leaves
+-- the submission ACCEPTED and its pull request for a person.
+CREATE TABLE IF NOT EXISTS merges (
+  submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
+  queued_at INTEGER NOT NULL,
+  outcome TEXT CHECK (outcome IN ('merged', 'head_moved', 'not_mergeable', 'wrong_base', 'forbidden')),
+  merge_sha TEXT CHECK (merge_sha IS NULL OR length(merge_sha) = 40),
+  settled_at INTEGER,
+  CHECK ((outcome IS NULL) = (settled_at IS NULL)),
+  CHECK ((outcome IS 'merged') = (merge_sha IS NOT NULL))
+) STRICT;
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -208,13 +221,14 @@ CREATE VIEW unit_cooldowns AS
  * `units.state_since` (`addUnitTimes`: the units already there get the upgrade's instant in both)
  * and their index. Version 8 (RELE-30) adds `repros.runs` and `repro_deliveries.ratchet` (`addV8Columns`:
  * the rows already there keep none) and `decisions_by_repro`. Version 9
- * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). Version 10 (RELE-63)
+ * adds `merges`, and nothing else, so a version-9 file is brought up to 10 by its `CREATE`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 9;
+export const DESK_SCHEMA_VERSION = 10;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 9";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 10";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;

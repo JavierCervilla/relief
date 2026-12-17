@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 9\"",
-    "to": "\"PRAGMA user_version = 10\""
+    "from": "\"PRAGMA user_version = 10\"",
+    "to": "\"PRAGMA user_version = 11\""
   },
   {
     "id": "RH84",
@@ -3076,7 +3076,7 @@
     "id": "RJ66",
     "what": "RELE-12 fix 1 (seguridad) — a record that throws stops the pass for the others",
     "file": "src/desk/judge/tick.ts",
-    "from": "    try {\n      await one(item);\n    } catch {\n      process.stderr.write(\"relevo-desk: a verdict could not be recorded; the next pass retries\\n\");\n    }",
+    "from": "    try {\n      await one(item);\n    } catch {\n      process.stderr.write(`relevo-desk: ${what} could not be recorded; the next pass retries\\n`);\n    }",
     "to": "    await one(item);"
   },
   {
@@ -6914,5 +6914,166 @@
     "file": "scripts/mutant-select.mjs",
     "from": "if (snap) tests.add(`${snap[1]}/${snap[2]}`);",
     "to": ""
+  },
+  {
+    "id": "MG1",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (res.status === 409) return { merged: false, reason: \"head_moved\" };",
+    "to": "if (res.status === 409) return { merged: false, reason: \"not_mergeable\" };",
+    "what": "RELE-63: a moved head is reported as not mergeable"
+  },
+  {
+    "id": "MG2",
+    "file": "src/desk/github/forge.ts",
+    "from": "{ merge_method: \"squash\", sha: headSha }",
+    "to": "{ merge_method: \"squash\" }",
+    "what": "RELE-63: the merge no longer names the judged head, so GitHub merges the branch as it is"
+  },
+  {
+    "id": "MG3",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (!COMMIT.test(headSha) || !COMMIT.test(baseSha)) throw",
+    "to": "if (!COMMIT.test(baseSha)) throw",
+    "what": "RELE-63: a head that is not a commit id reaches GitHub"
+  },
+  {
+    "id": "MG4",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (res.status === 403 && !rateLimited(res) && !(await secondaryLimit(res)))",
+    "to": "if (res.status === 403)",
+    "what": "RELE-63: a rate limit (primary or secondary) is recorded as forbidden instead of retried"
+  },
+  {
+    "id": "MG5",
+    "file": "src/desk/github/forge.ts",
+    "from": "res.status === 405 || res.status === 422",
+    "to": "res.status === 405",
+    "what": "RELE-63: a 422 throws instead of not_mergeable"
+  },
+  {
+    "id": "MG6",
+    "file": "src/desk/github/forge.ts",
+    "from": "merge_method: \"squash\"",
+    "to": "merge_method: \"merge\"",
+    "what": "RELE-63: a merge commit instead of a squash"
+  },
+  {
+    "id": "MG7",
+    "file": "src/desk/store/merge-ops.ts",
+    "from": "WHERE submission_id = ? AND outcome IS NULL\").run(",
+    "to": "WHERE submission_id = ?\").run(",
+    "what": "RELE-63: a settled merge is written over"
+  },
+  {
+    "id": "MG8",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "if (queueMerge && judgement.verdict === \"ACCEPTED\")",
+    "to": "if (queueMerge)",
+    "what": "RELE-63: a REJECTED queues a merge"
+  },
+  {
+    "id": "MG9",
+    "file": "src/desk/judge/tick.ts",
+    "from": "deps.config.auto_merge === true ?",
+    "to": "true ?",
+    "what": "RELE-63: the desk merges with auto_merge off"
+  },
+  {
+    "id": "MG10",
+    "file": "src/desk/config.ts",
+    "from": "auto_merge: z.boolean().default(false)",
+    "to": "auto_merge: z.boolean().default(true)",
+    "what": "RELE-63: auto_merge on by default"
+  },
+  {
+    "id": "MG11",
+    "file": "src/desk/store/merge-ops.ts",
+    "from": "\"INSERT OR IGNORE INTO merges (submission_id, queued_at) VALUES (?, ?)\"",
+    "to": "\"SELECT ? AS a, ? AS b\"",
+    "what": "RELE-63: an ACCEPTED with auto_merge queues nothing"
+  },
+  {
+    "id": "MG12",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.base.ref !== state.base.repo.default_branch) return { merged: false, reason: \"wrong_base\" };",
+    "to": "",
+    "what": "RELE-63 r1 (A7): the desk merges into whatever base the pull request names"
+  },
+  {
+    "id": "MG13",
+    "file": "src/desk/github/forge.ts",
+    "from": "return state?.merged === true && state.head.sha === headSha && COMMIT.test(sha)",
+    "to": "return state?.merged === true && COMMIT.test(sha)",
+    "what": "RELE-63 r1 (A6): a pull request merged at another head is recorded as the desk's merge"
+  },
+  {
+    "id": "MG14",
+    "file": "src/desk/github/forge.ts",
+    "from": "return body !== null && /rate limit/i.test(Buffer.from(body).toString(\"utf8\"));",
+    "to": "return false;",
+    "what": "RELE-63 r1 (A5): a secondary rate limit without headers is settled as forbidden"
+  },
+  {
+    "id": "MG15",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.head.sha !== headSha) return { merged: false, reason: \"head_moved\" };",
+    "to": "",
+    "what": "RELE-63 r1: a pull request read at another head is still sent to the PUT"
+  },
+  {
+    "id": "MG16",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state.state !== \"open\") return { merged: false, reason: \"not_mergeable\" };",
+    "to": "",
+    "what": "RELE-63 r1: a closed pull request is sent to the PUT"
+  },
+  {
+    "id": "MG17",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (!COMMIT.test(headSha) || !COMMIT.test(baseSha)) throw",
+    "to": "if (!COMMIT.test(headSha)) throw",
+    "what": "RELE-63 r4: a base that is not a commit id reaches GitHub"
+  },
+  {
+    "id": "MG18",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state !== null && !(await this.#onBranch(repo, baseSha, state.base.repo.default_branch))) {",
+    "to": "if (false) {",
+    "what": "RELE-63 r4: the desk merges a unit whose base is off the default branch"
+  },
+  {
+    "id": "MG19",
+    "file": "src/desk/github/forge.ts",
+    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
+    "to": "return compare.data.status !== \"diverged\";",
+    "what": "RELE-63 r4: a base behind the default branch counts as on it"
+  },
+  {
+    "id": "MG20",
+    "file": "src/desk/github/forge.ts",
+    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
+    "to": "return compare.data.status === \"ahead\";",
+    "what": "RELE-63 r4: a base that is the default branch's tip counts as off it"
+  },
+  {
+    "id": "MG21",
+    "file": "src/desk/github/forge.ts",
+    "from": "    if (res.status === 404) {\n      discard(res);\n      return false;\n    }",
+    "to": "    if (res.status === 404) {\n      discard(res);\n      return true;\n    }",
+    "what": "RELE-63 r4: a base GitHub does not know counts as on the default branch"
+  },
+  {
+    "id": "MG22",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (res.status === 405 && (await baseModified(res))) throw refusal(res, \"merge\");",
+    "to": "",
+    "what": "RELE-63 r4 (A4): a 405 «Base branch was modified» settles for good"
+  },
+  {
+    "id": "MG23",
+    "file": "src/desk/store/merge-ops.ts",
+    "from": "json_extract(u.body, '$.base_sha') AS baseSha",
+    "to": "s.head_sha AS baseSha",
+    "what": "RELE-63 r4: the merge checks the head instead of the unit's base"
   }
 ]

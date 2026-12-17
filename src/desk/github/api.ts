@@ -147,6 +147,23 @@ export class GithubApi {
     return res;
   }
 
+  /** A PUT of a JSON body to an API path, under its own time limit; the caller reads the answer. */
+  put(path: string, body: unknown): Promise<Response> {
+    return this.#fetch(`${API}${path}`, {
+      method: "PUT",
+      headers: {
+        accept: "application/vnd.github+json",
+        "content-type": "application/json",
+        "x-github-api-version": "2022-11-28",
+        "user-agent": "relevo-desk",
+        authorization: `Bearer ${this.#token}`,
+      },
+      body: JSON.stringify(body),
+      redirect: "manual",
+      signal: this.deadline(),
+    });
+  }
+
   /** The JSON of a 2xx answer of at most `max` bytes; anything else throws. */
   async json(res: Response, what: string, max = MAX_JSON_BYTES): Promise<unknown> {
     if (!res.ok) {

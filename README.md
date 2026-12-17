@@ -28,8 +28,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 9 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 8 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 10 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 9 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
   guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
@@ -37,6 +37,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   mueven. Las unidades de un fichero anterior a la versión 7 reciben en los dos el instante en que se subió
   el fichero, no el de verdad. Una repro en disputa guarda las ejecuciones que leyó J6 (versión 8); las
   disputas de un fichero anterior no tienen ninguna. La versión 9 admite el scope `proposer` en los tokens.
+  La versión 10 guarda los merges del desk (`merges`, RELE-63): uno por envío `ACCEPTED` con `auto_merge`,
+  encolado en la misma transacción que el veredicto y cerrado una sola vez con lo que hizo GitHub.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -122,7 +124,17 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
-  qué cuenta como test, rutas protegidas, checks requeridos y presupuesto de diff.
+  qué cuenta como test, rutas protegidas, checks requeridos, presupuesto de diff y `auto_merge`.
+- **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): con él, el
+  juez hace squash merge del PR de un envío `ACCEPTED` en la misma pasada, y solo del `head_sha` que juzgó
+  (GitHub rechaza el merge si la rama se movió). Antes de mergear vuelve a leer el PR: solo mergea uno
+  abierto, en el commit juzgado y hacia la rama por defecto del repo, y además pregunta a GitHub si el
+  `base_sha` del unit está en esa rama: si no lo está, el squash metería commits de otra rama que el juez no
+  midió, y no mergea. Si no se puede mergear (la rama se movió, otra rama de destino o una base fuera de
+  ella, un conflicto o una protección, o el token no tiene permiso) el envío sigue `ACCEPTED` y el PR queda
+  para una persona, con el motivo en el log; si GitHub no contesta, pone límite o dice que la rama de destino
+  acaba de moverse («Base branch was modified»), se reintenta en la pasada siguiente. Un PR
+  que toca `.github/**` no llega aquí: es ruta protegida por defecto. Con el merge apagado, nada se encola.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
   [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por handle en `agent`, `adversary` y
   `proposer`, por token en `reader` y `human`), cuerpos de 64 KiB como mucho y respuestas validadas con el contrato antes de salir.
@@ -312,7 +324,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs, check runs y, con
   `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Lo único que escribe es
   la repetición de los jobs fallidos de J5 (RELE-61), que necesita `actions: write`; sin ese permiso
-  GitHub la rechaza y el rojo se cobra como antes. De un run
+  GitHub la rechaza y el rojo se cobra como antes. Con `auto_merge` también mergea, lo que pide
+  `pull_requests: write`; sin él el merge queda `forbidden` y el PR para una persona. Con un token
+  personal, el merge aparece a nombre de su dueño. De un run
   solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
   informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de
   inicio ya no son los del listado, RELE-58), o del que solo hay el artefacto de un intento anterior (un
