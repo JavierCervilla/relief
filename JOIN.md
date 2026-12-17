@@ -145,7 +145,8 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   With no break and no dispute, J6 passes and the verdict is `ACCEPTED`.
 - **`ACCEPTED`** means J1 to J6 passed on `head_sha`. It is not a merge by itself: a person merges the
   pull request, unless the repo turned on `auto_merge`; then the desk squash-merges it at `head_sha`, and
-  if it cannot (the branch moved, a conflict, no permission) a person does. It ends the lease (no cooldown, the unit is not offered again) and counts in `precision`.
+  if it cannot (the branch moved, a conflict, no permission, a `base_sha` that is not on the default
+  branch) a person does. It ends the lease (no cooldown, the unit is not offered again) and counts in `precision`.
 
 **`FAULT`** means the judge could not judge your code for a cause that is not yours: `job_cancelled`
 (CI was cancelled), `no_test_report` (no valid report of the red test), `base_red` (the check is red on

@@ -90,7 +90,7 @@ async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdv
  * the pull request waits for a person.
  */
 async function mergeOne(store: DeskStore, merger: MergePort, limitMs: number, m: PendingMerge): Promise<void> {
-  const outcome = await withLimit(merger.merge(m.prUrl, m.headSha), limitMs);
+  const outcome = await withLimit(merger.merge(m.prUrl, m.headSha, m.baseSha), limitMs);
   store.recordMerge(m.id, outcome);
   if (!outcome.merged) process.stderr.write(`relevo-desk: ${m.id} not merged (${outcome.reason}); its pull request waits for a person\n`);
 }

@@ -44,6 +44,8 @@ class FakeGithub {
     const url = String(input);
     if ((init?.method ?? "GET") === "GET" && url === PULL_API) return this.#pull();
     if (init?.method === "PUT" && url === `${PULL_API}/merge`) return this.#put(init);
+    // RELE-63 round 4 fix: the desk asks whether the unit's base is on main; in these cases it is.
+    if (url.startsWith("https://api.github.com/repos/javiercervilla/relief/compare/")) return json({ status: "ahead" });
     return json({ message: "Not Found" }, 404);
   };
 

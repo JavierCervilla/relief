@@ -80,6 +80,13 @@ class FakeGithub {
         base: { ref: "main", repo: { full_name: REPO, default_branch: "main" } },
       });
     }
+    // RELE-63 round 4 fix: the desk asks whether the unit's base is on main; answered from the real repo.
+    const compare = /\/compare\/([0-9a-f]{40})\.\.\.main$/.exec(url);
+    if (method === "GET" && compare !== null) {
+      const base = compare[1] ?? "";
+      if (base === repo.git("rev-parse", "main")) return json({ status: "identical" });
+      return json({ status: repo.git("merge-base", base, "main") === base ? "ahead" : "diverged" });
+    }
     if (method === "PUT" && url === `${PULL_API}/merge`) {
       const answer = this.putAnswers.shift();
       if (answer !== undefined) return answer;
@@ -187,7 +194,7 @@ describe("A4 · the base branch moved under the merge", () => {
   // refuse the next PUT with 405 «Base branch was modified. Review and try the merge again.», a
   // transient answer that asks for a retry. `notMerged` reads every 405 as `not_mergeable` and the
   // merge settles for good: the pull request waits for a person who has nothing to do.
-  it.fails("fix-forward: a 405 «Base branch was modified» is retried, not settled as not_mergeable", async () => {
+  it("fix-forward: a 405 «Base branch was modified» is retried, not settled as not_mergeable", async () => {
     const moved = json({ message: "Base branch was modified. Review and try the merge again.", documentation_url: "https://docs.github.com/rest/pulls/pulls#merge-a-pull-request" }, 405);
     const { gh, deps, id } = await accepting(false, [moved]);
     await judgeTick(store, deps, h.clock.now());

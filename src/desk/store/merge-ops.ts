@@ -14,6 +14,8 @@ export interface PendingMerge {
   prUrl: string;
   /** The head the judge accepted: the only commit the desk merges. */
   headSha: string;
+  /** The unit's base: the diff the judge measured lands as measured only if it is on the default branch. */
+  baseSha: string;
 }
 
 /** At most this many merges per pass, oldest first: the rest wait for the next. */
@@ -26,13 +28,16 @@ export function queueMergeOp(db: DatabaseSync, id: string, now: number): void {
 export function pendingMergesOp(db: DatabaseSync): PendingMerge[] {
   const rows = db
     .prepare(
-      `SELECT s.id AS id, s.pr_url AS prUrl, s.head_sha AS headSha FROM merges m
+      `SELECT s.id AS id, s.pr_url AS prUrl, s.head_sha AS headSha,
+              json_extract(u.body, '$.base_sha') AS baseSha FROM merges m
        JOIN submissions s ON s.id = m.submission_id
+       JOIN leases l ON l.id = s.lease_id
+       JOIN units u ON u.id = l.unit_id
        WHERE m.outcome IS NULL AND s.verdict = 'ACCEPTED'
        ORDER BY m.queued_at, s.id LIMIT ?`,
     )
     .all(MERGES_PER_PASS) as unknown as PendingMerge[];
-  return rows.map((r) => ({ id: r.id, prUrl: r.prUrl, headSha: r.headSha }));
+  return rows.map((r) => ({ id: r.id, prUrl: r.prUrl, headSha: r.headSha, baseSha: r.baseSha }));
 }
 
 /** Writes the outcome of a queued merge, once: a settled merge, or one never queued, is left as it is. */

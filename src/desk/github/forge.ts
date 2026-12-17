@@ -5,7 +5,10 @@
  * nothing and asks again), as does every other failure of the call. A merge is a squash with the
  * judged head as the expected sha: GitHub refuses it (409) when the branch moved since. Before it,
  * the pull request is read again: the desk merges only an open one, at the judged head, into the
- * repo's default branch (RELE-63 round 1: the PUT guards the head, not the branch it lands on).
+ * repo's default branch (RELE-63 round 1: the PUT guards the head, not the branch it lands on),
+ * and only when the unit's base is on that branch (round 4: a base taken from another branch would
+ * land that branch's unmerged commits, which the judge never measured). A 405 that says the base
+ * branch moved is retried: another merge of the same pass moved it.
  */
 
 import { z } from "zod";
@@ -26,6 +29,8 @@ const PullStateSchema = z.object({
   base: z.object({ ref: z.string(), repo: z.object({ default_branch: z.string() }) }),
 });
 type PullState = z.infer<typeof PullStateSchema>;
+/** `compare/{base}...{branch}`: `ahead` or `identical` when `base` is already on `branch`. */
+const CompareSchema = z.object({ status: z.string() });
 
 const RepoSchema = z.object({ full_name: z.string() });
 const PullSchema = z.object({
@@ -50,14 +55,18 @@ export class GithubForge implements ForgePort, MergePort {
     return { headRef: head.ref, headRepo: head.repo?.full_name ?? "", repo: base.repo.full_name, headSha: head.sha };
   }
 
-  async merge(url: string, headSha: string): Promise<MergeOutcome> {
-    if (!COMMIT.test(headSha)) throw new GithubError("github: merge: the head is not a commit id");
+  async merge(url: string, headSha: string, baseSha: string): Promise<MergeOutcome> {
+    if (!COMMIT.test(headSha) || !COMMIT.test(baseSha)) throw new GithubError("github: merge: the head or base is not a commit id");
     const match = PULL_URL.exec(url);
     const repo = repoPathOrNull(match?.[1] ?? "");
     if (match === null || repo === null) return { merged: false, reason: "not_mergeable" };
     const pull = `${repo}/pulls/${match[2] ?? ""}`;
-    const before = beforeMerge(await this.#state(pull), headSha);
+    const state = await this.#state(pull);
+    const before = beforeMerge(state, headSha);
     if (before !== null) return before;
+    if (state !== null && !(await this.#onBranch(repo, baseSha, state.base.repo.default_branch))) {
+      return { merged: false, reason: "wrong_base" };
+    }
     const res = await this.api.put(`${pull}/merge`, { merge_method: "squash", sha: headSha });
     if (res.ok) {
       const merged = MergedSchema.safeParse(await this.api.json(res, "merge"));
@@ -79,6 +88,18 @@ export class GithubForge implements ForgePort, MergePort {
     const state = PullStateSchema.safeParse(await this.api.json(res, "pull request"));
     if (!state.success) throw new GithubError("github: pull request: an answer of an unexpected shape");
     return state.data;
+  }
+
+  /** Whether `baseSha` is an ancestor of (or is) `branch`. A base GitHub does not know is not on it. */
+  async #onBranch(repo: string, baseSha: string, branch: string): Promise<boolean> {
+    const res = await this.api.get(`${repo}/compare/${baseSha}...${encodeURIComponent(branch)}`);
+    if (res.status === 404) {
+      discard(res);
+      return false;
+    }
+    const compare = CompareSchema.safeParse(await this.api.json(res, "compare"));
+    if (!compare.success) throw new GithubError("github: compare: an answer of an unexpected shape");
+    return compare.data.status === "ahead" || compare.data.status === "identical";
   }
 
   /** A 404 is «no such pull request» only when the repo answers: else the call throws. */
@@ -114,9 +135,16 @@ async function secondaryLimit(res: Response): Promise<boolean> {
   return body !== null && /rate limit/i.test(Buffer.from(body).toString("utf8"));
 }
 
+/** GitHub's 405 «Base branch was modified. Review and try the merge again.»: transient. */
+async function baseModified(res: Response): Promise<boolean> {
+  const body = await readCapped(res, 4096);
+  return body !== null && /base branch was modified/i.test(Buffer.from(body).toString("utf8"));
+}
+
 /** A refused merge as its closed reason; a rate limit or any other status throws (retried later). */
 async function notMerged(res: Response): Promise<MergeOutcome> {
   if (res.status === 403 && !rateLimited(res) && !(await secondaryLimit(res))) return { merged: false, reason: "forbidden" };
+  if (res.status === 405 && (await baseModified(res))) throw refusal(res, "merge");
   discard(res);
   if (res.status === 409) return { merged: false, reason: "head_moved" };
   if (res.status === 405 || res.status === 422) return { merged: false, reason: "not_mergeable" };

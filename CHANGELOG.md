@@ -11,7 +11,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   envío `ACCEPTED` en la misma pasada del juez, y solo del commit que juzgó: si la rama se movió, GitHub lo
   rechaza y no se mergea.
 - **Solo mergea hacia la rama por defecto del repo**: antes del merge vuelve a leer el PR, y uno abierto hacia
-  otra rama, cerrado o en otro commit no se mergea.
+  otra rama, cerrado o en otro commit no se mergea. Tampoco si el `base_sha` del unit no está en la rama por
+  defecto: el squash metería commits de otra rama que el juez no midió.
 - **Un merge que no sale deja el envío `ACCEPTED`** y el PR para una persona, con el motivo (la rama se movió,
   otra rama de destino, GitHub no lo mergea, o el token no tiene `pull_requests: write`). Si GitHub no contesta o pone límite, se
   reintenta en la pasada siguiente; un merge ya cerrado no se vuelve a intentar.

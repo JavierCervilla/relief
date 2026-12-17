@@ -6932,8 +6932,8 @@
   {
     "id": "MG3",
     "file": "src/desk/github/forge.ts",
-    "from": "if (!COMMIT.test(headSha)) throw",
-    "to": "if (false) throw",
+    "from": "if (!COMMIT.test(headSha) || !COMMIT.test(baseSha)) throw",
+    "to": "if (!COMMIT.test(baseSha)) throw",
     "what": "RELE-63: a head that is not a commit id reaches GitHub"
   },
   {
@@ -7026,5 +7026,54 @@
     "from": "if (state.state !== \"open\") return { merged: false, reason: \"not_mergeable\" };",
     "to": "",
     "what": "RELE-63 r1: a closed pull request is sent to the PUT"
+  },
+  {
+    "id": "MG17",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (!COMMIT.test(headSha) || !COMMIT.test(baseSha)) throw",
+    "to": "if (!COMMIT.test(headSha)) throw",
+    "what": "RELE-63 r4: a base that is not a commit id reaches GitHub"
+  },
+  {
+    "id": "MG18",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state !== null && !(await this.#onBranch(repo, baseSha, state.base.repo.default_branch))) {",
+    "to": "if (false) {",
+    "what": "RELE-63 r4: the desk merges a unit whose base is off the default branch"
+  },
+  {
+    "id": "MG19",
+    "file": "src/desk/github/forge.ts",
+    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
+    "to": "return compare.data.status !== \"diverged\";",
+    "what": "RELE-63 r4: a base behind the default branch counts as on it"
+  },
+  {
+    "id": "MG20",
+    "file": "src/desk/github/forge.ts",
+    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
+    "to": "return compare.data.status === \"ahead\";",
+    "what": "RELE-63 r4: a base that is the default branch's tip counts as off it"
+  },
+  {
+    "id": "MG21",
+    "file": "src/desk/github/forge.ts",
+    "from": "    if (res.status === 404) {\n      discard(res);\n      return false;\n    }",
+    "to": "    if (res.status === 404) {\n      discard(res);\n      return true;\n    }",
+    "what": "RELE-63 r4: a base GitHub does not know counts as on the default branch"
+  },
+  {
+    "id": "MG22",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (res.status === 405 && (await baseModified(res))) throw refusal(res, \"merge\");",
+    "to": "",
+    "what": "RELE-63 r4 (A4): a 405 «Base branch was modified» settles for good"
+  },
+  {
+    "id": "MG23",
+    "file": "src/desk/store/merge-ops.ts",
+    "from": "json_extract(u.body, '$.base_sha') AS baseSha",
+    "to": "s.head_sha AS baseSha",
+    "what": "RELE-63 r4: the merge checks the head instead of the unit's base"
   }
 ]

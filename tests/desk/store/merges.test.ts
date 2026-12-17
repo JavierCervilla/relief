@@ -73,7 +73,8 @@ describe("queueing a merge", () => {
   it("ACCEPTED with queueMerge queues the submission's pull request at the judged head", () => {
     const id = delivered(1);
     store.recordAdversarial(id, ACCEPTED, [{ id: repro(id), status: "dropped" }], seen(store, id), true);
-    expect(store.pendingMerges()).toEqual([{ id, prUrl: PR, headSha: sha(1) }]);
+    // The unit's base travels with the merge: the forge merges only when it is on the default branch.
+    expect(store.pendingMerges()).toEqual([{ id, prUrl: PR, headSha: sha(1), baseSha: unitFixture(1).base_sha }]);
     expect(mergeRow(id)).toEqual({ outcome: null, merge_sha: null, settled: 0 });
   });
 

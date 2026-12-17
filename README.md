@@ -128,10 +128,12 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): con él, el
   juez hace squash merge del PR de un envío `ACCEPTED` en la misma pasada, y solo del `head_sha` que juzgó
   (GitHub rechaza el merge si la rama se movió). Antes de mergear vuelve a leer el PR: solo mergea uno
-  abierto, en el commit juzgado y hacia la rama por defecto del repo, que es contra la que el juez midió el
-  diff. Si no se puede mergear (la rama se movió, otra rama de destino, un conflicto o una protección, o el
-  token no tiene permiso) el envío sigue `ACCEPTED` y el PR queda para una persona,
-  con el motivo en el log; si GitHub no contesta o pone límite, se reintenta en la pasada siguiente. Un PR
+  abierto, en el commit juzgado y hacia la rama por defecto del repo, y además pregunta a GitHub si el
+  `base_sha` del unit está en esa rama: si no lo está, el squash metería commits de otra rama que el juez no
+  midió, y no mergea. Si no se puede mergear (la rama se movió, otra rama de destino o una base fuera de
+  ella, un conflicto o una protección, o el token no tiene permiso) el envío sigue `ACCEPTED` y el PR queda
+  para una persona, con el motivo en el log; si GitHub no contesta, pone límite o dice que la rama de destino
+  acaba de moverse («Base branch was modified»), se reintenta en la pasada siguiente. Un PR
   que toca `.github/**` no llega aquí: es ruta protegida por defecto. Con el merge apagado, nada se encola.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
   [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por handle en `agent`, `adversary` y
