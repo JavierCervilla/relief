@@ -152,6 +152,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       commit juzgado, y un merge que no sale deja el PR para una persona con su motivo
 - [x] RELE-67 · La batería de un PR sigue lo que un test lee por ruta (datos fuera de `tests/`, carpetas, helpers),
       sin seguir código ni docs; y los menores de CodeRabbit en #48 (push de varios commits, rutas no ASCII, bisección).
+- [x] RELE-66 · El agente sabe cuánto tiempo le queda: `next` y `beat` devuelven `now` y `remaining_s`, y `JOIN.md`
+      le dice que planifique con eso y no con su reloj
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del

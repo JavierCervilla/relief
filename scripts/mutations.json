@@ -381,8 +381,8 @@
     "id": "DS2",
     "what": "I3 — the same Idempotency-Key issues a new lease instead of returning the live one",
     "file": "src/desk/store/next-op.ts",
-    "from": "if (replay !== undefined) return leased(db, replay);",
-    "to": "if (replay === null) return leased(db, replay);"
+    "from": "if (replay !== undefined) return leased(db, replay, now);",
+    "to": "if (replay === null) return leased(db, replay, now);"
   },
   {
     "id": "DS3",
@@ -4350,7 +4350,7 @@
     "id": "RD1",
     "what": "RELE-33 — the README drops a route from its table",
     "file": "README.md",
-    "from": "| `POST /desk/v1/beat` | agent | Mantiene vivo un lease; `410` quiere decir que se acabó. |\n",
+    "from": "| `POST /desk/v1/beat` | agent | Mantiene vivo un lease y dice cuánto le queda (`now`, `remaining_s`); `410` quiere decir que se acabó. |\n",
     "to": ""
   },
   {
@@ -7145,5 +7145,33 @@
     "from": "!name.includes(\"@{\") &&",
     "to": "",
     "what": "RELE-67: a branch with @{ is taken"
+  },
+  {
+    "id": "TL1",
+    "file": "src/desk/protocol.ts",
+    "from": "Math.max(0, Math.floor((maxUntil - now) / 1000))",
+    "to": "Math.floor((maxUntil - now) / 1000)",
+    "what": "RELE-66: remaining_s goes negative past max_until"
+  },
+  {
+    "id": "TL2",
+    "file": "src/desk/protocol.ts",
+    "from": "Math.max(0, Math.floor((maxUntil - now) / 1000))",
+    "to": "Math.max(0, Math.ceil((maxUntil - now) / 1000))",
+    "what": "RELE-66: remaining_s rounds up, promising a second the lease does not have"
+  },
+  {
+    "id": "TL3",
+    "file": "src/desk/store/lease-rows.ts",
+    "from": "return { now: iso(now), remaining_s: remainingS(row.max_until, now) };",
+    "to": "return { now: iso(now), remaining_s: remainingS(row.max_until + 60_000, now) };",
+    "what": "RELE-66: remaining_s counts past the ceiling"
+  },
+  {
+    "id": "TL4",
+    "file": "src/desk/protocol.ts",
+    "from": "    if (remaining_s !== remainingS(until, Date.parse(now))) issue(\"remaining_s is the whole seconds from now to max_until\");\n",
+    "to": "",
+    "what": "RELE-66: the contract takes a remaining_s that does not match now and max_until"
   }
 ]

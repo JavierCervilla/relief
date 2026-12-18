@@ -28,7 +28,8 @@ describe("I5 — TTL: no beat for 15 minutes and the unit goes back to open", ()
     h.clock.advance(10);
     const beat = a.beat("alice", id);
     expectBeat(beat);
-    expect(beat).toEqual({ expires_at: "2026-12-01T10:25:00.000Z", state: "leased" });
+    // RELE-66: the desk's time and the whole seconds left until max_until (10:00 + 3 h for solid).
+    expect(beat).toEqual({ expires_at: "2026-12-01T10:25:00.000Z", state: "leased", now: "2026-12-01T10:10:00.000Z", remaining_s: 10_200 });
     h.clock.advance(14);
     expect(whyNone(next(b, "bob"))).toBe("no_units");
   });
@@ -68,7 +69,13 @@ describe("beat on a lapsed lease", () => {
   it("revives it when nobody took the unit since", () => {
     const id = leaseId(next(a, "alice"));
     h.clock.advance(20);
-    expect(a.beat("alice", id)).toEqual({ expires_at: "2026-12-01T10:35:00.000Z", state: "leased", revived: true });
+    expect(a.beat("alice", id)).toEqual({
+      expires_at: "2026-12-01T10:35:00.000Z",
+      state: "leased",
+      revived: true,
+      now: "2026-12-01T10:20:00.000Z",
+      remaining_s: 9_600,
+    });
     expect(whyNone(next(b, "bob"))).toBe("no_units");
     // The lapse stays on record (I14, per-unit cooldown): the revive keeps the work, not a clean slate.
     expect(b.status("alice").cooldowns).toEqual([

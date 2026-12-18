@@ -81,6 +81,9 @@ export const NoLeaseWhySchema = z.enum(["no_units", "review_queue_full", "concur
 
 const HOUR_MS = 3_600_000;
 
+/** Whole seconds from `now` to `maxUntil` (both in ms), 0 once it has passed. */
+export const remainingS = (maxUntil: number, now: number): number => Math.max(0, Math.floor((maxUntil - now) / 1000));
+
 /**
  * A lease handed out with its unit must be about that unit, carry the credit frozen from its level,
  * sit on an approved unit (I1) and end within the level's ceiling.
@@ -88,10 +91,16 @@ const HOUR_MS = 3_600_000;
 // The fresh-lease expiry (issued_at + ttl_s) is not checked here on purpose: `next` repeated with
 // the same Idempotency-Key returns the same lease (I3), which may have been beaten since. The store
 // owns that rule (RELE-6).
+/**
+ * The time left, by the desk's clock (RELE-66): `now` is the server's time and `remaining_s` the
+ * whole seconds until `max_until`, never negative. An agent plans against these, not its own clock.
+ */
+export const TimeLeftSchema = z.object({ now: Timestamp, remaining_s: z.int().min(0) }).strict();
+
 export const LeasedUnitSchema = z
-  .object({ lease: LeaseSchema, unit: UnitSchema })
+  .object({ lease: LeaseSchema, unit: UnitSchema, ...TimeLeftSchema.shape })
   .strict()
-  .superRefine(({ lease, unit }, ctx) => {
+  .superRefine(({ lease, unit, now, remaining_s }, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: "custom", path: ["lease"], message });
     if (lease.unit_id !== unit.id) issue("lease.unit_id must be unit.id");
     if (lease.credit_weight !== CREDIT_WEIGHT[unit.level]) issue("credit frozen from the unit level");
@@ -107,6 +116,7 @@ export const LeasedUnitSchema = z
     }
     const expires = Date.parse(lease.expires_at);
     if (!(issued < expires && expires <= until)) issue("expires_at after issued_at, not after max_until");
+    if (remaining_s !== remainingS(until, Date.parse(now))) issue("remaining_s is the whole seconds from now to max_until");
   });
 
 export const NextResponseSchema = z.union([
@@ -119,7 +129,7 @@ export const NextResponseSchema = z.union([
 export const LeaseRefSchema = z.object({ lease_id: LeaseIdSchema }).strict();
 export const BeatRequestSchema = LeaseRefSchema;
 export const BeatResponseSchema = z
-  .object({ expires_at: Timestamp, state: UnitStateSchema, revived: z.literal(true).optional() })
+  .object({ expires_at: Timestamp, state: UnitStateSchema, revived: z.literal(true).optional(), ...TimeLeftSchema.shape })
   .strict();
 
 export const GoneReasonSchema = z.enum(["unit_withdrawn", "solved_elsewhere", "unit_rebased", "lease_lost"]);
