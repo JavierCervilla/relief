@@ -1,5 +1,7 @@
 {
   "expires_at": "2026-12-01T10:30:00Z",
   "state": "leased",
-  "revived": true
+  "revived": true,
+  "now": "2026-12-01T10:15:00Z",
+  "remaining_s": 9900
 }

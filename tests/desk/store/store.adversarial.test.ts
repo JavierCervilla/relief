@@ -67,7 +67,9 @@ describe("A4 time edges — exactly at the boundary", () => {
     seed(1);
     const id = lid(nx(a, "alice"));
     ms = T0 + 15 * MIN - 1;
-    expect(a.beat("alice", id)).toEqual({ expires_at: new Date(ms + 15 * MIN).toISOString(), state: "leased" });
+    // RELE-66: 3 h (solid) minus 15 min plus 1 ms, in whole seconds.
+    const extended = { expires_at: new Date(ms + 15 * MIN).toISOString(), state: "leased", now: new Date(ms).toISOString(), remaining_s: 9_900 };
+    expect(a.beat("alice", id)).toEqual(extended);
     ms += 15 * MIN;
     expect(a.beat("alice", id)).toMatchObject({ revived: true });
   });

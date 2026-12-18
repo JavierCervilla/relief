@@ -390,8 +390,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | Ruta | Scopes | Qué hace |
 | --- | --- | --- |
 | `GET /desk/v1/join` | agent, reader, human, proposer | El `JOIN.md` del desk, con su sha256 en `X-Relevo-Join-Sha256`. |
-| `POST /desk/v1/next` | agent | Pide un lease (`Idempotency-Key`), o dice por qué no hay ninguno. |
-| `POST /desk/v1/beat` | agent | Mantiene vivo un lease; `410` quiere decir que se acabó. |
+| `POST /desk/v1/next` | agent | Pide un lease (`Idempotency-Key`), o dice por qué no hay ninguno. Con lease, dice también la hora del desk y los segundos que le quedan (`now`, `remaining_s`). |
+| `POST /desk/v1/beat` | agent | Mantiene vivo un lease y dice cuánto le queda (`now`, `remaining_s`); `410` quiere decir que se acabó. |
 | `POST /desk/v1/release` | agent | Suelta un lease con su motivo y lo que se intentó. |
 | `POST /desk/v1/submit` | agent | Envía el PR de un lease al juez (`Idempotency-Key`): `202 judging` tras J1–J3. |
 | `GET /desk/v1/submissions/:id` | agent | El veredicto y los pasos de un envío, solo a quien lo envió. |

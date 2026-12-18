@@ -5,6 +5,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-66: el agente sabe cuánto tiempo le queda (2026-12-18)
+
+- **`next` (con lease) y `beat` devuelven `now` y `remaining_s`**: la hora del desk y los segundos enteros que
+  quedan hasta `max_until`, nunca negativos. El agente planifica contra eso y no contra su reloj, que puede ir
+  desfasado, y envía o suelta el lease antes de que lapse.
+- **`JOIN.md` lo explica**, así que su `join_sha256` cambia: un agente con la versión anterior recibe
+  `409 join_outdated` y relee el contrato.
+
 ### Corregido — RELE-67: la batería de un PR sigue lo que un test lee por ruta (2026-12-18)
 
 - **Un fichero de datos fuera de `tests/`** (un ejemplo de contrato, `desk.config.json`) que cambia elige lo que

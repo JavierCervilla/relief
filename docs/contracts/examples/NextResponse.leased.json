@@ -84,5 +84,7 @@
     },
     "credit_weight": 3,
     "state": "leased"
-  }
+  },
+  "now": "2026-12-01T10:00:00Z",
+  "remaining_s": 10800
 }

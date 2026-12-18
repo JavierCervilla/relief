@@ -2,6 +2,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
+import { remainingS } from "../protocol.js";
 import type { Unit } from "../unit.js";
 import { BEAT_EVERY_S, TTL_S, type Lease } from "./desk-store.js";
 
@@ -34,6 +35,11 @@ export function toLease(row: LeaseRow): Lease {
     max_until: iso(row.max_until),
     credit_weight: row.credit_weight,
   };
+}
+
+/** The desk's time and what is left of the lease until its ceiling (RELE-66). */
+export function timeLeft(row: Pick<LeaseRow, "max_until">, now: number): { now: string; remaining_s: number } {
+  return { now: iso(now), remaining_s: remainingS(row.max_until, now) };
 }
 
 /** The lease if it exists AND belongs to `handle`. */

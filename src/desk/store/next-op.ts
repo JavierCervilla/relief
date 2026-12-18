@@ -13,7 +13,7 @@ import {
   type NextResponse,
 } from "./desk-store.js";
 import { handleCooldownUntil, pickUnit } from "./lease-rules.js";
-import { liveLeases, readUnit, setUnitState, toLease, type LeaseRow } from "./lease-rows.js";
+import { liveLeases, readUnit, setUnitState, timeLeft, toLease, type LeaseRow } from "./lease-rows.js";
 
 type Why = (typeof NoLeaseWhySchema)["options"][number];
 
@@ -23,10 +23,10 @@ const noLease = (why: Why, retryAfterS: number): NextResponse => ({
   why,
 });
 
-function leased(db: DatabaseSync, row: LeaseRow): NextResponse {
+function leased(db: DatabaseSync, row: LeaseRow, now: number): NextResponse {
   const unit = readUnit(db, row.unit_id);
   if (unit === null) throw new Error(`lease ${row.id} points at a missing unit`);
-  return { lease: toLease(row), unit };
+  return { lease: toLease(row), unit, ...timeLeft(row, now) };
 }
 
 function issue(db: DatabaseSync, input: NextInput, unitId: string, now: number, leaseId: string): LeaseRow {
@@ -69,7 +69,7 @@ export function nextLease(db: DatabaseSync, input: NextInput, now: number, lease
   const replay = db
     .prepare("SELECT * FROM leases WHERE handle = ? AND idem_key = ? AND status = 'live'")
     .get(handle, idempotencyKey) as LeaseRow | undefined;
-  if (replay !== undefined) return leased(db, replay);
+  if (replay !== undefined) return leased(db, replay, now);
   const until = handleCooldownUntil(db, handle, now);
   if (until !== null) return noLease("cooldown", Math.ceil((until - now) / 1000));
   const live = liveLeases(db, handle).length;
@@ -77,5 +77,5 @@ export function nextLease(db: DatabaseSync, input: NextInput, now: number, lease
   if (live === 1 && request.another !== true) return noLease("concurrency_cap", BEAT_EVERY_S);
   const unitId = pickUnit(db, handle, now, request);
   if (unitId === null) return noLease("no_units", BEAT_EVERY_S);
-  return leased(db, issue(db, input, unitId, now, leaseId));
+  return leased(db, issue(db, input, unitId, now, leaseId), now);
 }

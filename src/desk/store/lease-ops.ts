@@ -13,7 +13,7 @@ import {
   type ReleaseResult,
 } from "./desk-store.js";
 import { handleCooldownUntil, isJudging, resetStreak } from "./lease-rules.js";
-import { liveLeases, ownLease, setUnitState, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
+import { liveLeases, ownLease, setUnitState, timeLeft, unitState, unpublish, type LeaseRow } from "./lease-rows.js";
 
 const NOT_FOUND = { error: "not_found" } as const;
 
@@ -72,7 +72,8 @@ export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now
   const state = unitState(db, lease.unit_id) === "submitted" ? "submitted" : "leased";
   setUnitState(db, lease.unit_id, state);
   const expires_at = new Date(expires).toISOString();
-  return s.kind === "revivable" ? { expires_at, state, revived: true } : { expires_at, state };
+  const left = timeLeft(lease, now);
+  return s.kind === "revivable" ? { expires_at, state, revived: true, ...left } : { expires_at, state, ...left };
 }
 
 /**
