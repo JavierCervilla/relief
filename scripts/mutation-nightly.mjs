@@ -29,7 +29,8 @@ function main([command, ...args]) {
     return 0;
   }
   if (command === "probe" && args.length === 1) {
-    const run = spawnSync("node", ["scripts/mutate.mjs", "--no-baseline", `--only=${args[0]}`], { stdio: "inherit" });
+    // With its baseline: a candidate whose suite is red exits 2, a skip, never «good» (RELE-67).
+    const run = spawnSync("node", ["scripts/mutate.mjs", `--only=${args[0]}`], { stdio: "inherit" });
     return bisectExit(run.status);
   }
   console.error("usage: mutation-nightly.mjs ids <log>... | probe <ids>");

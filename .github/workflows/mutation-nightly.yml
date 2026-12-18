@@ -89,10 +89,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          ids="$(node scripts/mutation-nightly.mjs ids logs/*/battery.log)"
+          # No log at all (every shard died before the battery, in npm ci): the issue opens anyway.
+          shopt -s nullglob
+          battery_logs=(logs/*/battery.log)
+          ids=""
+          if [ "${#battery_logs[@]}" -gt 0 ]; then ids="$(node scripts/mutation-nightly.mjs ids "${battery_logs[@]}")"; fi
           good="$(gh api "repos/$REPO/actions/workflows/mutation-nightly.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // ""')"
           culprit=""
-          if [ -n "$ids" ] && [ -n "$good" ]; then
+          # The last green night on this same commit leaves nothing to bisect: git refuses equal ends.
+          if [ -n "$ids" ] && [ -n "$good" ] && [ "$good" != "$(git rev-parse HEAD)" ]; then
             cp scripts/mutation-nightly.mjs "$RUNNER_TEMP/mutation-nightly.mjs"
             git bisect start HEAD "$good"
             # Undecided (every commit skipped) still opens the issue, without a culprit.

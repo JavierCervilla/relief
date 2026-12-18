@@ -6877,7 +6877,7 @@
     "id": "SEL3",
     "what": "RELE-62 selection — a changed helper does not bring in the tests that import it",
     "file": "scripts/mutant-select.mjs",
-    "from": "importClosure(path, read).some((file) => touched.has(file))",
+    "from": "importClosure(path, read).some((file) => tests.has(file))",
     "to": "false"
   },
   {
@@ -6898,8 +6898,8 @@
     "id": "SEL5",
     "what": "RELE-62 selection — a changed fixture or spawned helper does not bring in the tests that name it",
     "file": "scripts/mutant-select.mjs",
-    "from": "names.some((name) => text.includes(name)) || ",
-    "to": ""
+    "from": "[...named].some((file) => text.includes(basename(file))) ||",
+    "to": "false ||"
   },
   {
     "id": "SEL6",
@@ -7075,5 +7075,75 @@
     "from": "json_extract(u.body, '$.base_sha') AS baseSha",
     "to": "s.head_sha AS baseSha",
     "what": "RELE-63 r4: the merge checks the head instead of the unit's base"
+  },
+  {
+    "id": "SEL8",
+    "file": "scripts/mutant-select.mjs",
+    "from": "[...folders].some((folder) => namesFolder(text, folder)) ||",
+    "to": "false ||",
+    "what": "RELE-67: a test that reads a changed file's folder whole is not followed"
+  },
+  {
+    "id": "SEL9",
+    "file": "scripts/mutant-select.mjs",
+    "from": "      if (nameable(path)) named.add(path);\n",
+    "to": "",
+    "what": "RELE-67: a helper that comes in is not followed by name (no fixed point for naming)"
+  },
+  {
+    "id": "SEL10",
+    "file": "scripts/mutant-select.mjs",
+    "from": "const named = new Set(changed.filter((file) => file.startsWith(\"tests/\") || nameable(file)));",
+    "to": "const named = new Set(changed.filter((file) => file.startsWith(\"tests/\")));",
+    "what": "RELE-67: a changed data file outside tests/ is not followed by name"
+  },
+  {
+    "id": "SEL11",
+    "file": "scripts/mutant-select.mjs",
+    "from": "file.endsWith(\".md\") || ",
+    "to": "",
+    "what": "RELE-67: a changed doc is followed by name (whole battery on every PR)"
+  },
+  {
+    "id": "SEL12",
+    "file": "scripts/mutant-select.mjs",
+    "from": "!CODE.test(file) && !TEXT_GATED(file)",
+    "to": "!TEXT_GATED(file)",
+    "what": "RELE-67: changed code is followed by name too"
+  },
+  {
+    "id": "SEL13",
+    "file": "scripts/mutant-select.mjs",
+    "from": "text.includes(`${q}${folder}${q}`)",
+    "to": "text.includes(folder)",
+    "what": "RELE-67: a longer path that starts with the folder counts as a read of it"
+  },
+  {
+    "id": "GH61",
+    "file": "src/desk/github/checks.ts",
+    "from": "!name.endsWith(\".\") &&",
+    "to": "",
+    "what": "RELE-67: a branch ending with . is taken"
+  },
+  {
+    "id": "GH62",
+    "file": "src/desk/github/checks.ts",
+    "from": "&& !part.endsWith(\".lock\")",
+    "to": "",
+    "what": "RELE-67: a branch segment ending with .lock is taken"
+  },
+  {
+    "id": "GH63",
+    "file": "src/desk/github/checks.ts",
+    "from": "const BAD_REF_CHAR = /[\\x00-\\x20\\x7f~^:?*[\\\\]/;",
+    "to": "const BAD_REF_CHAR = /[\\x00-\\x20\\x7f]/;",
+    "what": "RELE-67: a branch with ~^:?*[\\ is taken"
+  },
+  {
+    "id": "GH64",
+    "file": "src/desk/github/checks.ts",
+    "from": "!name.includes(\"@{\") &&",
+    "to": "",
+    "what": "RELE-67: a branch with @{ is taken"
   }
 ]

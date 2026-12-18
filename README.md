@@ -265,7 +265,7 @@ guarda su hash, arranca `relevo-desk` en un puerto libre y le hace tres peticion
 
 En CI (`.github/workflows/ci.yml`) la batería de mutaciones se reparte en 15 jobs paralelos. Ninguno corre
 la suite sin mutar (`--no-baseline`): la corre una sola vez el job «Gate · typecheck + lint + tests». El job
-«Gate · mutation battery (all shards)» depende de ese y de los 60, y es el único check de la batería que
+«Gate · mutation battery (all shards)» depende de ese y de los 15, y es el único check de la batería que
 piden las unidades creadas desde RELE-61 (`required_checks`): si uno de ellos falla o se cancela, queda
 `skipped` y el juez lo lee como rojo. Una unidad aprobada antes conserva en `acceptance.checks` los nombres
 de los 60 shards con que se congeló, y J5 sigue leyendo esos. Las ejecuciones con mutante no corren A12, el
@@ -287,12 +287,20 @@ En un PR la batería no corre entera: cada reparto usa `--changed=<base>` y muta
 los tests que cambia o que esos tests nombran, y las entradas nuevas o cambiadas de `mutations.json`. Cada test que
 cambia se lee en los dos lados del diff: un test que el PR borra, o que deja de importar o nombrar lo que probaba, sigue
 eligiendo lo que antes cazaba, y su superviviente pone el reparto en rojo. Un fichero de `tests/` que cambia (helper, fixture
-leído por ruta, script que se lanza, snapshot) arrastra a todos los tests que lo importan o lo nombran. Una entrada que el PR quita de `mutations.json` ya no corre: el log la nombra para que
+leído por ruta, script que se lanza, snapshot) arrastra a todos los tests que lo importan o lo nombran. Fuera de
+`tests/`, un fichero de datos que cambia (un ejemplo de contrato, `desk.config.json`) arrastra a los tests que lo
+nombran, y una carpeta que un test lee entera (`readdirSync("docs/contracts/examples")`), a ese test; lo que entra
+cuenta a su vez como cambiado, hasta que no entra nada más, así que un test que importa un helper que lee un fixture
+también entra (RELE-67). El código no se sigue por nombre, solo por imports, y tampoco los `.md`, `.github/**` ni
+`.living-canvas/**`: los tests que los leen comparan su texto con todo el código, y seguirlos elegía 700 de unas
+1000 mutaciones en cada PR. Eso lo cubre la batería de cada noche. Una entrada que el PR quita de `mutations.json` ya no corre: el log la nombra para que
 la revisión lo vea. Si cambia algo de lo que depende toda ejecución (`vitest.config.ts`, `package.json`, `package-lock.json` o los scripts de la batería),
-corre entera. En `main`, cada push compara con el commit anterior. Si git no puede leer el diff, sale con error, nunca
+corre entera. En `main`, cada push compara con la punta de antes del push (todos los commits que trae), o con el
+commit anterior si git no la tiene. Si git no puede leer el diff, sale con error, nunca
 en verde. La batería entera corre cada noche sobre `main` (`.github/workflows/mutation-nightly.yml`); si sale roja,
 biseca los commits desde la última noche verde con las mutaciones que sobrevivieron y abre un issue con el commit y el
-PR culpables, para arreglarlo hacia delante.
+PR culpables, para arreglarlo hacia delante. Un commit cuya suite está en rojo no cuenta como bueno: se salta. Si no
+hay nada que bisecar (ningún log, o la última noche verde es el mismo commit), el issue se abre igual, sin culpable.
 
 ## Servidor HTTP del desk
 

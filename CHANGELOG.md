@@ -5,6 +5,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-67: la batería de un PR sigue lo que un test lee por ruta (2026-12-18)
+
+- **Un fichero de datos fuera de `tests/`** (un ejemplo de contrato, `desk.config.json`) que cambia elige lo que
+  alcanzan los tests que lo leen; antes no elegía nada. Una carpeta leída entera, igual.
+- **A través de helpers**: un test que importa un helper que lee un fixture entra cuando cambia el fixture.
+- **No se siguen por nombre** el código, los `.md`, `.github/**` ni `.living-canvas/**`: elegían casi toda la batería
+  en cada PR. Medido en los 15 últimos commits de `main`: la selección no cambia.
+- **Un push a `main` de varios commits** compara con la punta de antes del push, no solo con el último commit.
+- **Rutas con caracteres no ASCII** se leen bien (git las daba entre comillas).
+- **La batería de cada noche** abre el issue aunque no haya ningún log, no intenta bisecar si la última noche verde es
+  el mismo commit, y un commit con la suite en rojo se salta en vez de contar como bueno.
+- **La rama por defecto** puede tener cualquier nombre que git admita (`release/2026+hotfix`).
+
 ### Añadido — RELE-63: merge automático al aceptar un envío (2026-12-16)
 
 - **`auto_merge` en `desk.config.json`**, apagado por defecto. Con él, el desk hace squash merge del PR de un

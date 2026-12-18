@@ -226,9 +226,10 @@ function diffSelection(ref) {
   let baseFiles;
   try {
     base = git("merge-base", ref, "HEAD").trim();
-    changed = git("diff", "--name-only", "--no-renames", base, "HEAD").split("\n").filter(Boolean);
+    // -z: a path with non-ASCII bytes would come quoted and match no file (RELE-67).
+    changed = git("diff", "-z", "--name-only", "--no-renames", base, "HEAD").split("\0").filter(Boolean);
     baseList = changed.includes("scripts/mutations.json") ? git("show", `${base}:scripts/mutations.json`) : "[]";
-    baseFiles = new Set(git("ls-tree", "-r", "--name-only", base).split("\n").filter(Boolean));
+    baseFiles = new Set(git("ls-tree", "-r", "-z", "--name-only", base).split("\0").filter(Boolean));
   } catch (error) {
     console.error(`--changed: cannot read the diff against ${ref}: ${error.message}`);
     process.exit(2);

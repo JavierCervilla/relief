@@ -5,13 +5,13 @@
  * and those of the files whose related tests change; what a shortcut misses may turn a caught
  * mutant into a survivor, never a survivor into a pass.
  *
- * Hardening, left for fix forward: the round 3 fix brings in the test-tree files that import or
+ * Fixed in RELE-67, and kept as a gate: before it, the round 3 fix brings in the test-tree files that import or
  * name a changed tests/ file, one step deep for the naming. A fixture read by path inside a helper
  * (a `loadFixture()` in tests/support/) brings in the helper, but not the test that imports the
  * helper and the code under test: the import relation is followed transitively, the naming one is
  * not. The PR that refreshes the fixture selects nothing of what that test reaches, and the shard
  * passes on the survivor the old fixture caught. No helper in relief reads a tests/ fixture today.
- * The `it.fails` turns red once the selection follows that chain.
+ * RELE-67 follows that chain, so this now passes.
  *
  * Runs on a throwaway git repo holding the battery and one probe. The battery's files are named
  * in parts so this file is not a reader for the MUTANT_RUN_EXCLUDES guard nor a mutant target.
@@ -76,7 +76,7 @@ const battery = (box: string, ...args: string[]) =>
   spawnSync("node", ["scripts/mutate.mjs", "--no-baseline", ...args], { cwd: box, encoding: "utf8" });
 
 describe("RELE-62 adversarial · a changed fixture a helper reads by path", () => {
-  it.fails("a PR that only refreshes the fixture fails the shard on the survivor the old fixture caught", () => {
+  it("a PR that only refreshes the fixture fails the shard on the survivor the old fixture caught", () => {
     const box = repo();
     const onMain = battery(box, "--only=P2");
     put(box, "tests/fixtures/report.json", '{ "ok": true, "expected": true }\n');
