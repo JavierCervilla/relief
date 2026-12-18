@@ -46,7 +46,7 @@ const pull = (o: PullOptions = {}): Response =>
 function forgeAnswering(
   put: () => Response,
   pulls: Array<() => Response> = [() => pull()],
-  compare: () => Response = () => json({ status: "ahead" }),
+  compare: () => Response = () => json({ status: "behind" }),
 ): { forge: GithubForge; calls: Call[] } {
   const calls: Call[] = [];
   let gets = 0;
@@ -64,7 +64,7 @@ function forgeAnswering(
 }
 
 const PULL_API = "https://api.github.com/repos/javiercervilla/relief/pulls/7";
-const COMPARE_API = `https://api.github.com/repos/javiercervilla/relief/compare/${BASE}...main`;
+const COMPARE_API = `https://api.github.com/repos/javiercervilla/relief/compare/main...${BASE}?per_page=1`;
 const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT");
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -96,6 +96,8 @@ describe("GithubForge.merge", () => {
   it.each([
     ["403 rate limited", () => json({ message: "API rate limit exceeded" }, 403, { "x-ratelimit-remaining": "0" })],
     ["403 secondary rate limit with no header", () => json({ message: "You have exceeded a secondary rate limit." }, 403)],
+    ["403 abuse detection, the older wording (RELE-69)", () => json({ message: "You have triggered an abuse detection mechanism." }, 403)],
+    ["403 whose body is over 4 KiB, unreadable as a refusal (RELE-69)", () => json({ message: "x".repeat(5000) }, 403)],
     ["429", () => json({ message: "slow down" }, 429)],
     ["500", () => json({ message: "boom" }, 500)],
     ["200 that says it did not merge", () => json({ merged: false, sha: MERGED })],
@@ -129,9 +131,24 @@ describe("GithubForge.merge", () => {
     expect(puts(calls)).toEqual([]);
   });
 
-  it("a pull request GitHub says is gone (404) is not_mergeable, with no PUT", async () => {
-    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => json({ message: "Not Found" }, 404)]);
+  it("a pull request GitHub says is gone (404), in a repo that answers, is not_mergeable, with no PUT", async () => {
+    const gone = () => json({ message: "Not Found" }, 404);
+    const repo = () => json({ full_name: "javiercervilla/relief" });
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [gone, repo]);
     await expect(forge.merge(PR, SHA, BASE)).resolves.toEqual({ merged: false, reason: "not_mergeable" });
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("a 404 for the pull request of a repo the credential cannot see throws, with no PUT (RELE-69)", async () => {
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => json({ message: "Not Found" }, 404)]);
+    await expect(forge.merge(PR, SHA, BASE)).rejects.toThrow(/repo/);
+    expect(puts(calls)).toEqual([]);
+  });
+
+  it("a 404 for the compare of a repo the credential cannot see throws, with no PUT (RELE-69)", async () => {
+    const gone = () => json({ message: "Not Found" }, 404);
+    const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => pull(), gone], gone);
+    await expect(forge.merge(PR, SHA, BASE)).rejects.toThrow(/repo/);
     expect(puts(calls)).toEqual([]);
   });
 
@@ -168,13 +185,13 @@ describe("GithubForge.merge", () => {
 });
 
 describe("GithubForge.merge: the unit's base must be on the default branch (RELE-63 round 4)", () => {
-  it.each(["ahead", "identical"])("compare says %s: the base is on main, and the desk merges", async (status) => {
+  it.each(["behind", "identical"])("compare says %s: the base is on main, and the desk merges", async (status) => {
     const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), undefined, () => json({ status }));
     await expect(forge.merge(PR, SHA, BASE)).resolves.toEqual({ merged: true, sha: MERGED });
     expect(calls.map((c) => [c.method, c.url])).toEqual([["GET", PULL_API], ["GET", COMPARE_API], ["PUT", `${PULL_API}/merge`]]);
   });
 
-  it.each(["behind", "diverged"])("compare says %s: the base is off main, wrong_base and no PUT", async (status) => {
+  it.each(["ahead", "diverged"])("compare says %s: the base is off main, wrong_base and no PUT", async (status) => {
     const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), undefined, () => json({ status }));
     await expect(forge.merge(PR, SHA, BASE)).resolves.toEqual({ merged: false, reason: "wrong_base" });
     expect(puts(calls)).toEqual([]);
@@ -198,10 +215,10 @@ describe("GithubForge.merge: the unit's base must be on the default branch (RELE
     expect(puts(calls)).toEqual([]);
   });
 
-  it("compares from the unit's base to the repo's default branch, whatever its name", async () => {
+  it("compares from the repo's default branch to the unit's base, whatever the branch's name", async () => {
     const { forge, calls } = forgeAnswering(() => json({ merged: true, sha: MERGED }), [() => pull({ base: "trunk", defaultBranch: "trunk" })]);
     await forge.merge(PR, SHA, BASE);
-    expect(calls.some((c) => c.url.endsWith(`/compare/${BASE}...trunk`))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith(`/compare/trunk...${BASE}?per_page=1`))).toBe(true);
   });
 });
 

@@ -8,7 +8,9 @@
  * answer outgrows `MAX_JSON_BYTES` and `api.json` throws «too large». The base only falls further
  * behind, so every later pass throws the same: the merge is never tried and never settled.
  *
- * HARDENING (fix-forward): `it.fails` keeps CI green and turns red once the compare call is fixed.
+ * Fixed in RELE-69: the forge now asks `compare/{default_branch}...{base_sha}`. For a base on the
+ * branch the merge base is the base itself, so GitHub lists no commit and no file and the answer is
+ * small; the large answer is the other direction's. The fake answers each direction as GitHub does.
  */
 
 import { describe, expect, it } from "vitest";
@@ -55,7 +57,7 @@ function bigCompare(): string {
 }
 
 describe("A5 · the compare answer of a base far behind the default branch", () => {
-  it.fails("fix-forward: a base on main merges even when the compare answer is large", async () => {
+  it("fixed in RELE-69: a base on main merges even when the compare answer is large", async () => {
     const body = bigCompare();
     expect(Buffer.byteLength(body)).toBeGreaterThan(MAX_JSON_BYTES);
     const puts: string[] = [];
@@ -65,18 +67,41 @@ describe("A5 · the compare answer of a base far behind the default branch", () 
         puts.push(url);
         return json({ merged: true, sha: MERGED });
       }
-      if (url.includes("/compare/")) return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+      // From the base to main: the 1200 commits and their files. From main to the base: nothing to list.
+      if (url.includes(`/compare/${BASE}...main`)) return new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+      if (url.includes(`/compare/main...${BASE}`)) return json({ status: "behind", ahead_by: 0, behind_by: 1200, total_commits: 0, commits: [], files: [] });
       if (url === PULL_API) {
         return json({ state: "open", merged: false, merge_commit_sha: null, head: { sha: SHA }, base: { ref: "main", repo: { default_branch: "main" } } });
       }
       return json({ message: "Not Found" }, 404);
     };
     const forge = new GithubForge(new GithubApi({ token: "ghs_test", fetch, timeoutMs: 10_000 }));
-    // Three passes: each one throws «compare: the answer is too large» today, and none merges.
+    // Three passes at most: before RELE-69 each one threw «compare: the answer is too large».
     for (let pass = 0; pass < 3; pass += 1) {
       const outcome = await forge.merge(PR, SHA, BASE).catch((e: unknown) => String(e));
       if (typeof outcome !== "string") break;
     }
     expect(puts).toHaveLength(1);
+  });
+});
+
+describe("A5 · a compare answer too large to read (RELE-69)", () => {
+  it("settles as wrong_base instead of throwing on every pass: only a base off the branch lists commits", async () => {
+    const puts: string[] = [];
+    const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+      const url = String(input);
+      if (init?.method === "PUT") {
+        puts.push(url);
+        return json({ merged: true, sha: MERGED });
+      }
+      if (url.includes("/compare/")) return new Response(bigCompare(), { status: 200, headers: { "content-type": "application/json" } });
+      if (url === PULL_API) {
+        return json({ state: "open", merged: false, merge_commit_sha: null, head: { sha: SHA }, base: { ref: "main", repo: { default_branch: "main" } } });
+      }
+      return json({ message: "Not Found" }, 404);
+    };
+    const forge = new GithubForge(new GithubApi({ token: "ghs_test", fetch, timeoutMs: 10_000 }));
+    await expect(forge.merge(PR, SHA, BASE)).resolves.toEqual({ merged: false, reason: "wrong_base" });
+    expect(puts).toEqual([]);
   });
 });
