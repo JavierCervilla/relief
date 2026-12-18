@@ -5,9 +5,9 @@
  *
  * Each case copies the files the coverage test reads into a throwaway repo, applies one change a
  * person could make, and runs `living-canvas.coverage.test.ts` there. The change alters what a screen
- * gets, so the coverage test should go red. `it.fails` is an open hardening finding: its body asserts
- * the promise, so it goes red the day the coverage test catches the change (then drop `.fails`).
- * The two plain cases prove the harness: a clean copy is green and a change the test pins is red.
+ * gets, so the coverage test should go red. The five cases were open hardenings held as `it.fails`;
+ * RELE-68 fixed them and they stay as gates. The first cases prove the harness: a clean copy is
+ * green and a change the test pins is red.
  */
 
 import { execFileSync } from "node:child_process";
@@ -86,7 +86,7 @@ describe("harness: the coverage test runs in the copy and can go red", () => {
     expect(coverageGreen(copyWith(edit))).toBe(false);
   }, SLOW);
 
-  // An `it.fails` case whose edit no longer applies would pass for the wrong reason: its anchors are checked here.
+  // A case whose edit no longer applies would fail for the wrong reason: its anchors are checked here.
   it("every edit below still finds its anchor", () => {
     const routes = readFileSync(join(ROOT, ROUTES), "utf8");
     for (const anchor of ["decision(PublishRequestSchema, publishHandler)", "run: inboxHandler }",
@@ -101,14 +101,14 @@ describe("harness: the coverage test runs in the copy and can go red", () => {
 describe("A9 ·a web route answered by other code than before, with the coverage test green", () => {
   // Publish and reject swapped in the route table: «Publicar» would reject. Both handlers live in a watched file,
   // so «answered by a function of a watched module» still holds.
-  it.fails("swapping the handlers of publish and reject turns the coverage test red", () => {
+  it("swapping the handlers of publish and reject turns the coverage test red", () => {
     const edit = replaceIn(ROUTES, "decision(PublishRequestSchema, publishHandler)",
       "decision(PublishRequestSchema, rejectHandler)");
     expect(coverageGreen(copyWith(edit))).toBe(false);
   }, SLOW);
 
   // The inbox's counters answered by the unit list: the shell's counts no longer parse.
-  it.fails("binding GET /desk/v1/inbox to unitsHandler turns the coverage test red", () => {
+  it("binding GET /desk/v1/inbox to unitsHandler turns the coverage test red", () => {
     const edit = replaceIn(ROUTES, "run: inboxHandler }", "run: unitsHandler }");
     expect(coverageGreen(copyWith(edit))).toBe(false);
   }, SLOW);
@@ -116,7 +116,7 @@ describe("A9 ·a web route answered by other code than before, with the coverage
   // A new `:id` route written next to `POST /desk/v1/units` in ROUTES comes first in PARAM_ROUTES and takes
   // `/units/U-1/publish` and `/units/U-1/reject` (tests/http/decide.test.ts goes red with it); ROUTE_TABLE.get()
   // still returns the right entries, and matchRoute, which actually serves them, is never asked.
-  it.fails("a new param route that shadows publish and reject turns the coverage test red", () => {
+  it("a new param route that shadows publish and reject turns the coverage test red", () => {
     const edit = replaceIn(ROUTES, '  ["POST /desk/v1/units", PROPOSE_ROUTE],\n',
       '  ["POST /desk/v1/units", PROPOSE_ROUTE],\n' +
       '  ["POST /desk/v1/units/:id", { scopes: PROPOSER, body: null, agentHeaders: false, run: proposeHandler }],\n');
@@ -127,7 +127,7 @@ describe("A9 ·a web route answered by other code than before, with the coverage
 describe("A3 · what the web reaches but the coverage test does not see", () => {
   // The web already builds `${UNITS}/${id}/${kind}`; a call to `/units/:id/submissions` written the same way is
   // read as `/desk/v1/units` by the «every desk path the web names» check, so its scopes are never pinned.
-  it.fails("a web call to a units sub-route missing from WEB_ROUTES turns the coverage test red", () => {
+  it("a web call to a units sub-route missing from WEB_ROUTES turns the coverage test red", () => {
     const edit = appendTo("web/src/api/units.ts", [
       "",
       "export function getSubmissions(fetchFn: Fetch, id: string): Promise<Result<unknown>> {",
@@ -141,7 +141,7 @@ describe("A3 · what the web reaches but the coverage test does not see", () => 
 
   // SILENT prunes the web's walk too: a constant the web imports from the judge's report module joins the bundle,
   // and the file stays unwatched, so changing MAX_TITLE_CHARS there changes a screen with the gate green.
-  it.fails("a web import of a SILENT module turns the coverage test red (or makes it watched)", () => {
+  it("a web import of a SILENT module turns the coverage test red (or makes it watched)", () => {
     const edit = appendTo("web/src/api/units.ts", [
       "",
       "export { MAX_TITLE_CHARS } from \"../../../src/desk/judge/report.js\";",

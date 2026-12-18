@@ -7,7 +7,8 @@
  * routes no screen calls). `ui` must name exactly the `src/` files reached: one missing lets a changed answer pass with
  * the gate green, one extra turns `main` red for a change no screen shows (before RELE-64 every desk unit did, since a
  * unit cannot restamp the lock). The route table is silent, so every route the web calls is pinned here: its scopes,
- * and a handler exported by a file the walk reached.
+ * and the exact handler `matchRoute` serves it with (RELE-68: by identity, so a swapped or shadowed route is red).
+ * SILENT prunes the desk's walk only: what the web imports joins the bundle, so the web's walk reaches all of it.
  */
 
 import { execFileSync } from "node:child_process";
@@ -79,38 +80,44 @@ const SILENT = [
 ];
 const silent = (path: string): boolean => SILENT.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
 
-function walk(roots: string[]): Set<string> {
+function walk(roots: string[], prune: (path: string) => boolean): Set<string> {
   const seen = new Set<string>();
   const queue = [...roots];
   for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
     const rel = relative(ROOT, file);
-    if (seen.has(rel) || silent(rel)) continue;
+    if (seen.has(rel) || prune(rel)) continue;
     seen.add(rel);
     queue.push(...importsOf(file));
   }
   return seen;
 }
 
-/** Every route the web calls, with the scopes it is served to. A change here changes who sees which screen. */
-const WEB_ROUTES: Record<string, readonly string[]> = {
-  "GET /desk/v1/inbox": ["reader", "human"],
-  "GET /desk/v1/units": ["reader", "human"],
-  "GET /desk/v1/units/:id": ["agent", "reader", "human"],
-  "POST /desk/v1/units/:id/publish": ["human"],
-  "POST /desk/v1/units/:id/reject": ["human"],
-  "GET /desk/v1/login": ["public"],
-  "POST /desk/v1/session": ["person"],
-  "GET /desk/v1/session": ["human"],
-  "DELETE /desk/v1/session": ["human"],
+/**
+ * Every route the web calls: the scopes it is served to, and the module and export that answer it. A change here
+ * changes who sees which screen, or what it gets.
+ */
+const WEB_ROUTES: Record<string, { scopes: readonly string[]; handler: string }> = {
+  "GET /desk/v1/inbox": { scopes: ["reader", "human"], handler: "src/http/readings-handlers.ts#inboxHandler" },
+  "GET /desk/v1/units": { scopes: ["reader", "human"], handler: "src/http/readings-handlers.ts#unitsHandler" },
+  "GET /desk/v1/units/:id": { scopes: ["agent", "reader", "human"], handler: "src/http/readings-handlers.ts#unitHandler" },
+  "POST /desk/v1/units/:id/publish": { scopes: ["human"], handler: "src/http/decide-handlers.ts#publishHandler" },
+  "POST /desk/v1/units/:id/reject": { scopes: ["human"], handler: "src/http/decide-handlers.ts#rejectHandler" },
+  "GET /desk/v1/login": { scopes: ["public"], handler: "src/http/session.ts#loginClientHandler" },
+  "POST /desk/v1/session": { scopes: ["person"], handler: "src/http/session.ts#exchange" },
+  "GET /desk/v1/session": { scopes: ["human"], handler: "src/http/session.ts#sessionHandler" },
+  "DELETE /desk/v1/session": { scopes: ["human"], handler: "src/http/session.ts#endSessionHandler" },
 };
+/** A concrete path for a route key's path: `:id` as a unit id. */
+const concrete = (path: string): string => path.replace(":id", "U-1");
 /** The modules that answer them: the walk of the desk starts here and at what the demo desk loads. */
 const HANDLERS = ["src/http/readings-handlers.ts", "src/http/decide-handlers.ts", "src/http/session.ts"];
 
 describe("the living canvas watches exactly what the screens are made of", () => {
   const watches = lock.watcher(CONFIG);
   const demo = join(ROOT, "scripts/demo-desk.mjs");
-  const roots = [...webSources(join(ROOT, "web/src")), demo, ...HANDLERS.map((path) => join(ROOT, path))];
-  const reached = [...walk(roots)].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
+  const web = walk(webSources(join(ROOT, "web/src")), () => false);
+  const desk = walk([demo, ...HANDLERS.map((path) => join(ROOT, path))], silent);
+  const reached = [...new Set([...web, ...desk])].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
   const reachedSrc = reached.filter((path) => path.startsWith("src/"));
 
   it("the walk reaches the schemas through the web, and the store, server and unit detail through the desk", () => {
@@ -137,27 +144,44 @@ describe("the living canvas watches exactly what the screens are made of", () =>
     expect(samples.filter((path) => watches(path))).toEqual([]);
   });
 
-  it("every route the web calls keeps its scopes and is answered by a function of a watched module", async () => {
-    const { ROUTE_TABLE } = (await import(join(ROOT, "src/http/routes.ts"))) as {
-      ROUTE_TABLE: ReadonlyMap<string, { scopes: readonly string[]; run?: unknown; serve?: unknown; exchange?: unknown }>;
+  it("every route the web calls keeps its scopes and is served by its handler, as matchRoute resolves it", async () => {
+    type Served = { scopes: readonly string[]; run?: unknown; serve?: unknown; exchange?: unknown };
+    const { matchRoute } = (await import(join(ROOT, "src/http/routes.ts"))) as {
+      matchRoute: (method: string, pathname: string) => { route: Served } | null;
     };
-    const watchedHttp = reachedSrc.filter((path) => path.startsWith("src/http/"));
-    const exported = new Set<unknown>();
-    for (const path of watchedHttp) for (const value of Object.values(await import(join(ROOT, path)))) exported.add(value);
-    for (const [key, scopes] of Object.entries(WEB_ROUTES)) {
-      const route = ROUTE_TABLE.get(key);
+    for (const [key, { scopes, handler }] of Object.entries(WEB_ROUTES)) {
+      const [method = "", path = ""] = key.split(" ");
+      const [module = "", name = ""] = handler.split("#");
+      expect(reachedSrc, `${key}: ${module} is not watched`).toContain(module);
+      const route = matchRoute(method, concrete(path))?.route;
       expect(route, key).toBeDefined();
       expect([...(route?.scopes ?? [])].sort(), key).toEqual([...scopes].sort());
-      const answer = route?.run ?? route?.serve ?? route?.exchange;
-      expect(exported.has(answer), `${key} is answered by a function of an unwatched module`).toBe(true);
+      const expected = ((await import(join(ROOT, module))) as Record<string, unknown>)[name];
+      expect(expected, `${handler} is not an export`).toBeTypeOf("function");
+      expect(route?.run ?? route?.serve ?? route?.exchange, `${key} is not served by ${handler}`).toBe(expected);
     }
   });
 
-  it("every desk path the web names is one of WEB_ROUTES", () => {
-    const named = webSources(join(ROOT, "web/src")).flatMap((file) =>
-      [...readFileSync(file, "utf8").matchAll(/["'`](\/desk\/v1\/[a-z]+)/g)].map((m) => m[1] ?? ""));
-    const known = new Set(Object.keys(WEB_ROUTES).map((key) => key.split(" ")[1]?.split("/").slice(0, 4).join("/")));
-    expect([...new Set(named)].filter((path) => !known.has(path))).toEqual([]);
+  it("every desk path the web names is one of WEB_ROUTES, sub-routes built with templates included", () => {
+    const sources = webSources(join(ROOT, "web/src")).map((file) => readFileSync(file, "utf8"));
+    // The web's own constants (`const UNITS = "/desk/v1/units"`), substituted where a template names them.
+    const constants = new Map(sources.flatMap((text) =>
+      [...text.matchAll(/\bconst (\w+) = "(\/desk\/v1\/[^"]*)"/g)].map((m) => [m[1] ?? "", m[2] ?? ""] as const)));
+    const literals = sources.flatMap((text) => [...text.matchAll(/"(\/desk\/v1\/[^"]*)"|`([^`]*)`/g)]
+      .map((m) => m[1] ?? m[2] ?? ""));
+    // A template's other parts are a segment each (an id, or a decision kind); a query string is not the route.
+    const named = literals
+      .map((text) => text.replace(/\$\{(\w+)\}/g, (all, id: string) => constants.get(id) ?? all))
+      .filter((text) => text.startsWith("/desk/v1/"))
+      .map((text) => text.split("?")[0] ?? "");
+    const known = Object.keys(WEB_ROUTES).map((key) => concrete(key.split(" ")[1] ?? ""));
+    const matches = (path: string): boolean => {
+      const parts = path.split(/\$\{[^}]*\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      const pattern = new RegExp(`^${parts.join("[^/]+")}$`);
+      return known.some((route) => pattern.test(route));
+    };
+    expect(named.length).toBeGreaterThan(0);
+    expect([...new Set(named)].filter((path) => !matches(path))).toEqual([]);
   });
 });
 
