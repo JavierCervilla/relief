@@ -150,6 +150,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       runner fuera del gate «Living canvas», para que una unidad del desk no deje `main` en rojo
 - [x] RELE-63 · Merge automático al aceptar un envío: `auto_merge` por repo (apagado por defecto), squash merge del
       commit juzgado, y un merge que no sale deja el PR para una persona con su motivo
+- [x] RELE-69 · El merge automático del desk, endurecido: comparación desde la rama por defecto, merges hacia
+      otra rama, límites secundarios y un token que deja de ver el repo
 - [x] RELE-67 · La batería de un PR sigue lo que un test lee por ruta (datos fuera de `tests/`, carpetas, helpers),
       sin seguir código ni docs; y los menores de CodeRabbit en #48 (push de varios commits, rutas no ASCII, bisección).
 - [x] RELE-66 · El agente sabe cuánto tiempo le queda: `next` y `beat` devuelven `now` y `remaining_s`, y `JOIN.md`

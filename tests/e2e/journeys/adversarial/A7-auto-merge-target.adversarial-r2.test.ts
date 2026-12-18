@@ -5,7 +5,8 @@
  * answer was lost is read back as merged.
  *
  * Each case drives the real `GithubForge` over a fake `fetch` (no network) through `judgeTick`.
- * Every case here is a HARDENING (fix-forward): `it.fails` keeps CI green and turns red once fixed.
+ * Every case here was a HARDENING (fix-forward) held as `it.fails`; RELE-69 fixed them, and they
+ * stay as permanent gates.
  */
 
 import { DatabaseSync } from "node:sqlite";
@@ -50,6 +51,8 @@ class FakeGithub {
     if (!this.visible) return json({ message: "Not Found" }, 404);
     if (method === "GET" && url === REPO_API) return json({ full_name: REPO, default_branch: "main" });
     if (method === "GET" && url === PULL_API) return this.#pull();
+    // The unit's base is on main (RELE-63 round 4 added this read; RELE-69 asks it from main).
+    if (method === "GET" && url.startsWith(`${REPO_API}/compare/main...`)) return json({ status: "behind" });
     if (method === "PUT" && url === `${PULL_API}/merge`) return this.#put(init);
     return json({ message: "Not Found" }, 404);
   };
@@ -125,7 +128,7 @@ describe("A7 · a pull request already merged into another branch", () => {
   // judged head into `release` (by a person, or by the desk's own PUT inside the declared GET-PUT
   // window) settles as `merged` with that merge commit: the row says the desk merged into the
   // default branch, and the log says nothing waits for a person.
-  it.fails("fix-forward: a merge at the judged head into a branch that is not the default one is not recorded as merged", async () => {
+  it("fixed in RELE-69: a merge at the judged head into a branch that is not the default one is not recorded as merged", async () => {
     const deps = deskDeps();
     const id = await readyToAccept(deps);
     gh.baseRef = "release";
@@ -142,7 +145,7 @@ describe("A5 · a secondary rate limit worded the older way", () => {
   // also been answered as «You have triggered an abuse detection mechanism», with no rate-limit
   // header and a documentation_url spelled `rate-limits` (a hyphen): the regex misses both, and the
   // merge settles as `forbidden` for good instead of being retried.
-  it.fails("fix-forward: a 403 abuse-detection limit is retried, not settled as forbidden", async () => {
+  it("fixed in RELE-69: a 403 abuse-detection limit is retried, not settled as forbidden", async () => {
     const limited = json(
       {
         message: "You have triggered an abuse detection mechanism. Please wait a few minutes before you try again.",
@@ -167,7 +170,7 @@ describe("A6 · the pre-merge read of a repo the credential cannot see", () => {
   // answers: a 404 for a repo the credential cannot see is the desk's misconfiguration, and it
   // throws so the next pass asks again. A token rotated to a narrower repo selection settles every
   // queued merge for good, under a reason that blames the pull request.
-  it.fails("fix-forward: a 404 from a repo the credential cannot see is retried, not settled", async () => {
+  it("fixed in RELE-69: a 404 from a repo the credential cannot see is retried, not settled", async () => {
     // The accepting pass reads the pull request (J6), so the repo is still visible there; its merge
     // PUT gets a 502 and is left queued for the next pass.
     gh.putAnswers = [json({ message: "Bad Gateway" }, 502), "merge"];

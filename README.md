@@ -133,7 +133,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   midió, y no mergea. Si no se puede mergear (la rama se movió, otra rama de destino o una base fuera de
   ella, un conflicto o una protección, o el token no tiene permiso) el envío sigue `ACCEPTED` y el PR queda
   para una persona, con el motivo en el log; si GitHub no contesta, pone límite o dice que la rama de destino
-  acaba de moverse («Base branch was modified»), se reintenta en la pasada siguiente. Un PR
+  acaba de moverse («Base branch was modified»), se reintenta en la pasada siguiente; también si el token
+  deja de ver el repo, que es un fallo de configuración del desk y no del PR (RELE-69). Un PR
   que toca `.github/**` no llega aquí: es ruta protegida por defecto. Con el merge apagado, nada se encola.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
   [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por handle en `agent`, `adversary` y
@@ -333,7 +334,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Lo único que escribe es
   la repetición de los jobs fallidos de J5 (RELE-61), que necesita `actions: write`; sin ese permiso
   GitHub la rechaza y el rojo se cobra como antes. Con `auto_merge` también mergea, lo que pide
-  `pull_requests: write`; sin él el merge queda `forbidden` y el PR para una persona. Con un token
+  `pull_requests: write`, y `contents: read` para comprobar que la base del unit está en la rama por defecto
+  (sin él, en un repo privado, el merge queda `wrong_base`); sin `pull_requests: write` el merge queda
+  `forbidden` y el PR para una persona. Con un token
   personal, el merge aparece a nombre de su dueño. De un run
   solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
   informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de

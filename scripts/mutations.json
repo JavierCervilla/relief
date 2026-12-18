@@ -6072,8 +6072,8 @@
     "id": "GH7",
     "what": "RELE-22 GitHub — a 404 on the pull request is null without asking whether the repo is visible",
     "file": "src/desk/github/forge.ts",
-    "from": "if (res.status === 404) return this.#missing(res, repo);",
-    "to": "if (res.status === 404) return null;"
+    "from": "const res = await this.api.get(`${repo}/pulls/${match[2] ?? \"\"}`);\n    if (res.status === 404) return this.#missing(res, repo);",
+    "to": "const res = await this.api.get(`${repo}/pulls/${match[2] ?? \"\"}`);\n    if (res.status === 404) return null;"
   },
   {
     "id": "GH8",
@@ -7002,14 +7002,14 @@
   {
     "id": "MG13",
     "file": "src/desk/github/forge.ts",
-    "from": "return state?.merged === true && state.head.sha === headSha && COMMIT.test(sha)",
-    "to": "return state?.merged === true && COMMIT.test(sha)",
+    "from": "return state.head.sha === headSha && COMMIT.test(sha) ? { merged: true, sha } : null;",
+    "to": "return COMMIT.test(sha) ? { merged: true, sha } : null;",
     "what": "RELE-63 r1 (A6): a pull request merged at another head is recorded as the desk's merge"
   },
   {
     "id": "MG14",
     "file": "src/desk/github/forge.ts",
-    "from": "return body !== null && /rate limit/i.test(Buffer.from(body).toString(\"utf8\"));",
+    "from": "return body === null || SECONDARY_LIMIT.test(Buffer.from(body).toString(\"utf8\"));",
     "to": "return false;",
     "what": "RELE-63 r1 (A5): a secondary rate limit without headers is settled as forbidden"
   },
@@ -7044,22 +7044,22 @@
   {
     "id": "MG19",
     "file": "src/desk/github/forge.ts",
-    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
+    "from": "return compare.data.status === \"behind\" || compare.data.status === \"identical\";",
     "to": "return compare.data.status !== \"diverged\";",
-    "what": "RELE-63 r4: a base behind the default branch counts as on it"
+    "what": "RELE-63 r4: a base ahead of the default branch counts as on it"
   },
   {
     "id": "MG20",
     "file": "src/desk/github/forge.ts",
-    "from": "return compare.data.status === \"ahead\" || compare.data.status === \"identical\";",
-    "to": "return compare.data.status === \"ahead\";",
+    "from": "return compare.data.status === \"behind\" || compare.data.status === \"identical\";",
+    "to": "return compare.data.status === \"behind\";",
     "what": "RELE-63 r4: a base that is the default branch's tip counts as off it"
   },
   {
     "id": "MG21",
     "file": "src/desk/github/forge.ts",
-    "from": "    if (res.status === 404) {\n      discard(res);\n      return false;\n    }",
-    "to": "    if (res.status === 404) {\n      discard(res);\n      return true;\n    }",
+    "from": "      await this.#missing(res, repo);\n      return false;",
+    "to": "      await this.#missing(res, repo);\n      return true;",
     "what": "RELE-63 r4: a base GitHub does not know counts as on the default branch"
   },
   {
@@ -7075,6 +7075,62 @@
     "from": "json_extract(u.body, '$.base_sha') AS baseSha",
     "to": "s.head_sha AS baseSha",
     "what": "RELE-63 r4: the merge checks the head instead of the unit's base"
+  },
+  {
+    "id": "MG24",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (state?.merged !== true || state.base.ref !== state.base.repo.default_branch) return null;",
+    "to": "if (state?.merged !== true) return null;",
+    "what": "RELE-69: a pull request merged into another branch is recorded as the desk's merge"
+  },
+  {
+    "id": "MG25",
+    "file": "src/desk/github/forge.ts",
+    "from": "/rate[ -]limit|abuse detection/i",
+    "to": "/rate[ -]limit/i",
+    "what": "RELE-69: a 403 «abuse detection» limit is settled as forbidden"
+  },
+  {
+    "id": "MG26",
+    "file": "src/desk/github/forge.ts",
+    "from": "return body === null || SECONDARY_LIMIT",
+    "to": "return body !== null && SECONDARY_LIMIT",
+    "what": "RELE-69: a 403 too large to read is settled as forbidden"
+  },
+  {
+    "id": "MG27",
+    "file": "src/desk/github/forge.ts",
+    "from": "const res = await this.api.get(pull);\n    if (res.status === 404) return this.#missing(res, repo);",
+    "to": "const res = await this.api.get(pull);\n    if (res.status === 404) return null;",
+    "what": "RELE-69: a 404 on the pre-merge read settles without asking whether the repo is visible"
+  },
+  {
+    "id": "MG28",
+    "file": "src/desk/github/forge.ts",
+    "from": "      await this.#missing(res, repo);\n      return false;",
+    "to": "      discard(res);\n      return false;",
+    "what": "RELE-69: a 404 on compare settles without asking whether the repo is visible"
+  },
+  {
+    "id": "MG29",
+    "file": "src/desk/github/forge.ts",
+    "from": "if (body === null) return false;",
+    "to": "if (body === null) throw new GithubError(\"github: compare: the answer is too large\");",
+    "what": "RELE-69: a compare answer too large to read throws on every pass"
+  },
+  {
+    "id": "MG30",
+    "file": "src/desk/github/forge.ts",
+    "from": "/compare/${encodeURIComponent(branch)}...${baseSha}?per_page=1",
+    "to": "/compare/${baseSha}...${encodeURIComponent(branch)}?per_page=1",
+    "what": "RELE-69: the compare is asked from the base, whose answer for a far base is large"
+  },
+  {
+    "id": "MG31",
+    "file": "src/desk/github/forge.ts",
+    "from": "export const MAX_COMPARE_BYTES = MAX_JSON_BYTES;",
+    "to": "export const MAX_COMPARE_BYTES = 256 * 1024;",
+    "what": "RELE-69 r1: the compare of a base at a tip with a long signed message is read as too large"
   },
   {
     "id": "SEL8",

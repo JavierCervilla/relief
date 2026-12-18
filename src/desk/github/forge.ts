@@ -8,13 +8,22 @@
  * repo's default branch (RELE-63 round 1: the PUT guards the head, not the branch it lands on),
  * and only when the unit's base is on that branch (round 4: a base taken from another branch would
  * land that branch's unmerged commits, which the judge never measured). A 405 that says the base
- * branch moved is retried: another merge of the same pass moved it.
+ * branch moved is retried: another merge of the same pass moved it, and so is GitHub's secondary
+ * rate limit in any of its wordings (RELE-69).
  */
 
 import { z } from "zod";
 
 import type { ForgePort, MergeOutcome, MergePort, PullRequestFacts } from "../ports.js";
-import { discard, GithubError, rateLimited, readCapped, refusal, repoPathOrNull, type GithubApi } from "./api.js";
+import { discard, GithubError, MAX_JSON_BYTES, rateLimited, readCapped, refusal, repoPathOrNull, type GithubApi } from "./api.js";
+
+/**
+ * The largest compare answer read (RELE-69). Asked from the default branch to a base on it, the
+ * merge base is the base itself, so the answer lists no commit and no file, only the two commits
+ * it compares, each message up to twice (a signed one repeats it in its payload). Round 1, A5: a
+ * 65 KiB squash message crossed 256 KiB that way, so the cap is the general JSON one.
+ */
+export const MAX_COMPARE_BYTES = MAX_JSON_BYTES;
 
 const PULL_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9]\d{0,9})$/;
 
@@ -29,7 +38,7 @@ const PullStateSchema = z.object({
   base: z.object({ ref: z.string(), repo: z.object({ default_branch: z.string() }) }),
 });
 type PullState = z.infer<typeof PullStateSchema>;
-/** `compare/{base}...{branch}`: `ahead` or `identical` when `base` is already on `branch`. */
+/** `compare/{branch}...{base}`: `behind` or `identical` when `base` is already on `branch`. */
 const CompareSchema = z.object({ status: z.string() });
 
 const RepoSchema = z.object({ full_name: z.string() });
@@ -61,7 +70,7 @@ export class GithubForge implements ForgePort, MergePort {
     const repo = repoPathOrNull(match?.[1] ?? "");
     if (match === null || repo === null) return { merged: false, reason: "not_mergeable" };
     const pull = `${repo}/pulls/${match[2] ?? ""}`;
-    const state = await this.#state(pull);
+    const state = await this.#state(repo, pull);
     const before = beforeMerge(state, headSha);
     if (before !== null) return before;
     if (state !== null && !(await this.#onBranch(repo, baseSha, state.base.repo.default_branch))) {
@@ -75,31 +84,38 @@ export class GithubForge implements ForgePort, MergePort {
     }
     const refused = await notMerged(res);
     // A 405 for a pull request already merged at this head: a merge whose answer was lost.
-    return refused.merged === false && refused.reason === "not_mergeable" ? (doneAt(await this.#state(pull), headSha) ?? refused) : refused;
+    return refused.merged === false && refused.reason === "not_mergeable" ? (doneAt(await this.#state(repo, pull), headSha) ?? refused) : refused;
   }
 
-  /** The pull request as the desk merges it, or null when GitHub says there is none. */
-  async #state(pull: string): Promise<PullState | null> {
+  /** The pull request as the desk merges it, or null when GitHub says there is none (#missing). */
+  async #state(repo: string, pull: string): Promise<PullState | null> {
     const res = await this.api.get(pull);
-    if (res.status === 404) {
-      discard(res);
-      return null;
-    }
+    if (res.status === 404) return this.#missing(res, repo);
     const state = PullStateSchema.safeParse(await this.api.json(res, "pull request"));
     if (!state.success) throw new GithubError("github: pull request: an answer of an unexpected shape");
     return state.data;
   }
 
-  /** Whether `baseSha` is an ancestor of (or is) `branch`. A base GitHub does not know is not on it. */
+  /**
+   * Whether `baseSha` is an ancestor of (or is) `branch`. Compared from the branch, so a base on it
+   * gives a small answer; one over MAX_COMPARE_BYTES lists commits or files, so the base is off the
+   * branch. A base GitHub does not know is not on it, once the repo answers (#missing).
+   */
   async #onBranch(repo: string, baseSha: string, branch: string): Promise<boolean> {
-    const res = await this.api.get(`${repo}/compare/${baseSha}...${encodeURIComponent(branch)}`);
+    const res = await this.api.get(`${repo}/compare/${encodeURIComponent(branch)}...${baseSha}?per_page=1`);
     if (res.status === 404) {
-      discard(res);
+      await this.#missing(res, repo);
       return false;
     }
-    const compare = CompareSchema.safeParse(await this.api.json(res, "compare"));
+    if (!res.ok) {
+      discard(res);
+      throw refusal(res, "compare");
+    }
+    const body = await readCapped(res, MAX_COMPARE_BYTES);
+    if (body === null) return false;
+    const compare = CompareSchema.safeParse(parsed(body));
     if (!compare.success) throw new GithubError("github: compare: an answer of an unexpected shape");
-    return compare.data.status === "ahead" || compare.data.status === "identical";
+    return compare.data.status === "behind" || compare.data.status === "identical";
   }
 
   /** A 404 is «no such pull request» only when the repo answers: else the call throws. */
@@ -110,10 +126,23 @@ export class GithubForge implements ForgePort, MergePort {
   }
 }
 
-/** The merge commit of a pull request already merged at `headSha`, as merged; else null. */
+/** JSON bytes as a value, or undefined when they are not JSON (the schema then refuses it). */
+function parsed(body: Uint8Array): unknown {
+  try {
+    return JSON.parse(Buffer.from(body).toString("utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The merge commit of a pull request already merged at `headSha` into the repo's default branch, as
+ * merged; else null (RELE-69: a merge into another branch is not the desk's).
+ */
 function doneAt(state: PullState | null, headSha: string): MergeOutcome | null {
   const sha = state?.merge_commit_sha ?? "";
-  return state?.merged === true && state.head.sha === headSha && COMMIT.test(sha) ? { merged: true, sha } : null;
+  if (state?.merged !== true || state.base.ref !== state.base.repo.default_branch) return null;
+  return state.head.sha === headSha && COMMIT.test(sha) ? { merged: true, sha } : null;
 }
 
 /**
@@ -129,10 +158,16 @@ function beforeMerge(state: PullState | null, headSha: string): MergeOutcome | n
   return null;
 }
 
-/** GitHub's secondary rate limit may come as a 403 with no rate-limit header, only its message. */
+/** The wordings GitHub has used for its secondary rate limit (RELE-69: «abuse detection» too). */
+const SECONDARY_LIMIT = /rate[ -]limit|abuse detection/i;
+
+/**
+ * GitHub's secondary rate limit may come as a 403 with no rate-limit header, only its message. A
+ * body too large to read is not known to be a refusal, so it counts as a limit and is retried.
+ */
 async function secondaryLimit(res: Response): Promise<boolean> {
   const body = await readCapped(res, 4096);
-  return body !== null && /rate limit/i.test(Buffer.from(body).toString("utf8"));
+  return body === null || SECONDARY_LIMIT.test(Buffer.from(body).toString("utf8"));
 }
 
 /** GitHub's 405 «Base branch was modified. Review and try the merge again.»: transient. */

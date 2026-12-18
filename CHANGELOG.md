@@ -5,6 +5,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-69: el merge automático del desk, endurecido (2026-12-18)
+
+- **Una base muy por detrás de `main`** ya no deja el merge reintentándose para siempre: el desk pregunta a
+  GitHub desde la rama por defecto hacia la base, y esa respuesta es pequeña cuando la base está en la rama.
+- **Un PR mergeado en el commit juzgado pero hacia otra rama** ya no se apunta como merge del desk.
+- **El límite secundario de GitHub** con el texto antiguo («abuse detection»), y un 403 cuyo cuerpo no se puede
+  leer entero, se reintentan en vez de cerrarse como `forbidden`.
+- **Si el token deja de ver el repo**, la lectura del PR y la comparación se reintentan en vez de cerrar el merge
+  como `not_mergeable` o `wrong_base`.
+- **El README** dice los permisos que pide `auto_merge`: `pull_requests: write` y `contents: read`.
+
 ### Añadido — RELE-66: el agente sabe cuánto tiempo le queda (2026-12-18)
 
 - **`next` (con lease) y `beat` devuelven `now` y `remaining_s`**: la hora del desk y los segundos enteros que

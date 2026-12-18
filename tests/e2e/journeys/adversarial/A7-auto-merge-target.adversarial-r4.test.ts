@@ -80,12 +80,12 @@ class FakeGithub {
         base: { ref: "main", repo: { full_name: REPO, default_branch: "main" } },
       });
     }
-    // RELE-63 round 4 fix: the desk asks whether the unit's base is on main; answered from the real repo.
-    const compare = /\/compare\/([0-9a-f]{40})\.\.\.main$/.exec(url);
+    // RELE-63 round 4 fix: the desk asks whether the unit's base is on main (from main, RELE-69); answered from the real repo.
+    const compare = /\/compare\/main\.\.\.([0-9a-f]{40})\?per_page=1$/.exec(url);
     if (method === "GET" && compare !== null) {
       const base = compare[1] ?? "";
       if (base === repo.git("rev-parse", "main")) return json({ status: "identical" });
-      return json({ status: repo.git("merge-base", base, "main") === base ? "ahead" : "diverged" });
+      return json({ status: repo.git("merge-base", base, "main") === base ? "behind" : "diverged" });
     }
     if (method === "PUT" && url === `${PULL_API}/merge`) {
       const answer = this.putAnswers.shift();
