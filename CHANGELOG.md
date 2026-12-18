@@ -5,6 +5,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-68: el test del lienzo vivo fija el handler exacto de cada ruta de la web (2026-12-18)
+
+- **Cada ruta que llama la web** se resuelve como la sirve el desk (`matchRoute`) y se compara con su handler por
+  identidad: cambiar `publish` por `reject`, la bandeja por la lista de units, o añadir una ruta que tape a otra pone el
+  test en rojo.
+- **Las sub-rutas que la web arma con plantillas** (`${UNITS}/${id}/submissions`) se comparan enteras con las rutas
+  fijadas, no solo su primer tramo.
+- **Lo que importa la web** se vigila entero: la lista de lo que no pinta nada solo poda el recorrido del desk.
+
 ### Corregido — RELE-69: el merge automático del desk, endurecido (2026-12-18)
 
 - **Una base muy por detrás de `main`** ya no deja el merge reintentándose para siempre: el desk pregunta a
