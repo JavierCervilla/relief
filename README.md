@@ -20,8 +20,9 @@ ninguna herramienta externa es su interfaz.
 
 ## Qué funciona hoy
 
-Todo esto está en el código y tiene tests; **nada está desplegado** (ver
-[Qué no hay todavía](#qué-no-hay-todavía)). La lógica vive en `src/desk/`, la API HTTP en `src/http/` y
+Todo esto está en el código y tiene tests. El desk, con el juez encendido, y el runner corren en
+producción en `https://relevo.universelle.io` (ver [Despliegue](#despliegue)); RELE-23 los usó de punta a
+punta con unidades reales de este repo. Lo que falta, en [Qué no hay todavía](#qué-no-hay-todavía). La lógica vive en `src/desk/`, la API HTTP en `src/http/` y
 las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 
 - **El contrato `relevo.desk/v1`** (`unit.ts`, `protocol.ts`, `primitives.ts`): la unidad, el lease, el
@@ -165,17 +166,14 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 ## Qué no hay todavía
 
-- **Despliegue**: no hay nada desplegado. La imagen y el compose ya existen (RELE-59, ver
-  [Despliegue](#despliegue)); el despliegue lo decide una persona (RELE-22).
-- **El juez en el binario**, listo para usar: `relevo-desk` ya construye el juez con los adaptadores de
+- **El juez, con dos límites**: `relevo-desk` construye el juez con los adaptadores de
   GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
-  (RELE-57), pero no está desplegado. Sin esas dos variables `POST /desk/v1/submit` y
+  (RELE-57). Sin esas dos variables `POST /desk/v1/submit` y
   `POST /desk/v1/adversarial/repros` responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
-  leen del último run con ese nombre en el commit, venga de donde venga. Nadie mantiene al día el clon del
-  desk ni el del runner: hay que hacerles `fetch` por fuera.
-- **El runner del desk**, sin límites propios ni despliegue: `DockerRunner` (RELE-31, en `src/desk/runner/`)
+  leen del último run con ese nombre en el commit, venga de donde venga.
+- **El runner del desk**, sin límites propios: `DockerRunner` (RELE-31, en `src/desk/runner/`)
   corre un comando de `desk.config.json` en un contenedor Docker desechable dentro del servicio
-  `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)), que no está desplegado. Hace una
+  `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)). Hace una
   ejecución a la vez: una segunda propuesta mientras corre otra espera a que quede libre dentro de su plazo
   de 25 s, y si no llega a tiempo recibe `503` con `Retry-After: 60` y no guarda nada (RELE-58). Sus
   topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar por variable de
@@ -741,7 +739,7 @@ RELEVO_RUNNER_SECRET=<secreto> RELEVO_RUNNER_IMAGE='node:22@sha256:<digest>' \
 ## Despliegue
 
 `Dockerfile` y `docker-compose.yml` (RELE-59) montan los dos servicios para Dokploy, desde una sola
-construcción con dos targets:
+construcción con dos targets. Así corre en producción, en `https://relevo.universelle.io`:
 
 - `relevo-desk` (target `desk`): el desk y la web construida, con `git` y sin cliente Docker. Escucha en
   `0.0.0.0:8787` y es el único servicio en `dokploy-network`, que es por donde le llega Traefik con el

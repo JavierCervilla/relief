@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-23: el README dice que Relevo está desplegado (2026-12-18)
+
+- **El desk, con el juez encendido, y el runner corren en producción** en `https://relevo.universelle.io`. El
+  README decía que no había nada desplegado; el bucle de RELE-23 los usó de punta a punta con tres unidades reales
+  de este repo, y las tres aceptadas están mergeadas.
+
 ### Corregido — RELE-68: el test del lienzo vivo fija el handler exacto de cada ruta de la web (2026-12-18)
 
 - **Cada ruta que llama la web** se resuelve como la sirve el desk (`matchRoute`) y se compara con su handler por
