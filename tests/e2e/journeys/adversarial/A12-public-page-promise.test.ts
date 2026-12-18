@@ -90,12 +90,15 @@ describe("adversarial · the public page (RELE-43)", () => {
   it("H2 (A12, fixed in RELE-43 r2): an item moved out of «What is not there yet» makes the drift check fail", () => {
     const readme = readmeMissing(read("README.md"));
     const html = read("web/pages/home.html");
-    // RELE-23 took «Despliegue» off the list; any item still on it shows the same hole.
-    const item = '<li data-readme="Otros estados en GET /desk/v1/repros"><b>Other states in <code>GET /desk/v1/repros</code>.</b> Only the disputed ones.</li>';
-    expect(html).toContain(item);
+    // The list's FIRST item, whatever it is today (RELE-23 removed «Despliegue», which used to be first): moved to the
+    // start of the earlier list, it keeps the page's document order, so only a check that knows where the list ends
+    // can see it left. A later item would reorder the page and pass even with that boundary gone (round 3 mutant).
+    const item = /<li data-readme="[^"]+">.*?<\/li>/.exec(section(html, "not-yet"))?.[0] ?? "";
+    const key = /data-readme="([^"]+)"/.exec(item)?.[1] ?? "";
+    expect(key).toBe(readme[0]);
     // The item now reads as something Relevo never does, and the lists still compare equal.
     const moved = html.replace(item, "").replace('<ol class="pub-rules">', `<ol class="pub-rules">${item}`);
-    expect(section(moved, "not-yet")).not.toContain("Otros estados");
+    expect(section(moved, "not-yet")).not.toContain(key);
     expect(pageMissing(moved)).not.toEqual(readme);
   });
 
