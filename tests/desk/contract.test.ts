@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { DEFINITIONS, type DefinitionName, buildJsonSchema } from "../../src/desk/json-schema.js";
 import { canNameGitDir, tokenize } from "../../src/desk/glob-match.js";
 import { GitRefSchema, MAX_GLOB_STARS_PER_SEGMENT, ProposalGlobSchema, RepoGlobSchema } from "../../src/desk/primitives.js";
-import { DecisionKindSchema, ERROR_STATUS } from "../../src/desk/protocol.js";
+import { DecisionKindSchema, ERROR_STATUS, remainingS } from "../../src/desk/protocol.js";
 import { ReleaseReasonSchema, UnitSchema } from "../../src/desk/unit.js";
 import { LINEAR_AT_4X, growth } from "../support/growth.js";
 
@@ -355,7 +355,10 @@ describe("next hands out a coherent lease", () => {
   const leased = () => structuredClone(examples.find((e) => e.file === "NextResponse.leased.json")!.body);
   const withLease = (patch: Json) => {
     const body = leased();
-    body.lease = { ...(body.lease as Json), ...patch };
+    const lease = { ...(body.lease as Json), ...patch };
+    body.lease = lease;
+    // Keep remaining_s consistent with the patched max_until, so only the field under test is wrong.
+    body.remaining_s = remainingS(Date.parse(String(lease.max_until)), Date.parse(String(body.now)));
     return parse("NextResponse", body).success;
   };
   const withUnit = (patch: Json) => {
