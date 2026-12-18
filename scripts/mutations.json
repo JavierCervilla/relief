@@ -7128,9 +7128,9 @@
   {
     "id": "MG31",
     "file": "src/desk/github/forge.ts",
-    "from": "export const MAX_COMPARE_BYTES = 256 * 1024;",
-    "to": "export const MAX_COMPARE_BYTES = 64;",
-    "what": "RELE-69: a small compare answer of a base on the branch is read as too large"
+    "from": "export const MAX_COMPARE_BYTES = MAX_JSON_BYTES;",
+    "to": "export const MAX_COMPARE_BYTES = 256 * 1024;",
+    "what": "RELE-69 r1: the compare of a base at a tip with a long signed message is read as too large"
   },
   {
     "id": "SEL8",

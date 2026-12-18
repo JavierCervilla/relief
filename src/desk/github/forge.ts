@@ -15,13 +15,15 @@
 import { z } from "zod";
 
 import type { ForgePort, MergeOutcome, MergePort, PullRequestFacts } from "../ports.js";
-import { discard, GithubError, rateLimited, readCapped, refusal, repoPathOrNull, type GithubApi } from "./api.js";
+import { discard, GithubError, MAX_JSON_BYTES, rateLimited, readCapped, refusal, repoPathOrNull, type GithubApi } from "./api.js";
 
 /**
  * The largest compare answer read (RELE-69). Asked from the default branch to a base on it, the
- * merge base is the base itself, so the answer lists no commit and no file: a few KiB.
+ * merge base is the base itself, so the answer lists no commit and no file, only the two commits
+ * it compares, each message up to twice (a signed one repeats it in its payload). Round 1, A5: a
+ * 65 KiB squash message crossed 256 KiB that way, so the cap is the general JSON one.
  */
-export const MAX_COMPARE_BYTES = 256 * 1024;
+export const MAX_COMPARE_BYTES = MAX_JSON_BYTES;
 
 const PULL_URL = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9]\d{0,9})$/;
 

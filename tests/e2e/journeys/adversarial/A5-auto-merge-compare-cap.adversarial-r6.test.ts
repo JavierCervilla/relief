@@ -11,6 +11,8 @@
  * merge made on github.com is signed by web-flow, and its default message lists every commit of the
  * pull request it squashed. When the unit's base is that tip (`identical`), the message is in the
  * answer four times: a 65 KiB squash message is enough to cross the cap.
+ *
+ * Fixed in the same trajectory: the cap is now MAX_JSON_BYTES; the case stays as a gate.
  */
 
 import { describe, expect, it } from "vitest";
@@ -99,12 +101,14 @@ function identicalCompare(message: string): string {
 }
 
 describe("A5 · a base on the default branch whose tip is a large squash merge (RELE-69 round 1)", () => {
-  it.fails("fix-forward: merges, not wrong_base, when the base is main's tip and the compare answer is only its commit", async () => {
+  it("fixed in RELE-69 round 1: merges, not wrong_base, when the base is main's tip and the compare answer is only its commit", async () => {
     // A pull request of 500 commits squashed on github.com: about 65 KiB of message.
     const message = squashMessage(500);
     const body = identicalCompare(message);
     expect(Buffer.byteLength(message)).toBeLessThan(80 * 1024);
-    expect(Buffer.byteLength(body)).toBeGreaterThan(MAX_COMPARE_BYTES);
+    // Over the round-1 cap (256 KiB); the cap is now MAX_JSON_BYTES, which this answer stays under.
+    expect(Buffer.byteLength(body)).toBeGreaterThan(256 * 1024);
+    expect(Buffer.byteLength(body)).toBeLessThan(MAX_COMPARE_BYTES);
     const puts: string[] = [];
     const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
       const url = String(input);
