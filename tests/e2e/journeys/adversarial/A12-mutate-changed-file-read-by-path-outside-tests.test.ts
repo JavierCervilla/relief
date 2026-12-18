@@ -5,14 +5,14 @@
  * and those of the files whose related tests change; what a shortcut misses may turn a caught
  * mutant into a survivor, never a survivor into a pass.
  *
- * Hardening, left for fix forward: the round 3 fix follows a changed file to the tests that
+ * Fixed in RELE-67, and kept as a gate: before it, the round 3 fix follows a changed file to the tests that
  * import or name it only when that file lives under tests/. A fixture a test reads by path from
  * anywhere else (relief's desk store helpers read the approved Unit contract example under
  * docs/contracts/examples/, and the desk contract test reads that whole folder) selects no
  * mutation when it changes, so the shard passes while the whole battery has a survivor the old
  * fixture caught. On relief's tree that example selects 0 mutations; the helper that reads it,
- * 903 (names left out here so this file is not a reader of them). The `it.fails` turns red once
- * the selection follows that file too.
+ * 903 (names left out here so this file is not a reader of them). RELE-67 follows that file too, so this
+ * now passes.
  *
  * Runs on a throwaway git repo holding the battery and one probe. The battery's files are named
  * in parts so this file is not a reader for the MUTANT_RUN_EXCLUDES guard nor a mutant target.
@@ -72,7 +72,7 @@ const battery = (box: string, ...args: string[]) =>
   spawnSync("node", ["scripts/mutate.mjs", "--no-baseline", ...args], { cwd: box, encoding: "utf8" });
 
 describe("RELE-62 adversarial · a changed file outside tests/ that a test reads by path", () => {
-  it.fails("a PR that only edits the contract example fails the shard on the survivor it caught", () => {
+  it("a PR that only edits the contract example fails the shard on the survivor it caught", () => {
     const box = repo();
     const onMain = battery(box, "--only=P2");
     put(box, "docs/contracts/examples/Report.json", '{ "ok": true, "expected": true }\n');

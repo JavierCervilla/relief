@@ -359,7 +359,21 @@ describe("GithubChecks.baseBranch (RELE-62)", () => {
     expect(await checks.conclusions("javiercervilla/relief", base, ["build"])).toEqual({ build: "success" });
   });
 
-  it.each(["a/../b", "a//b", "/a", "a/", "a/.b", "-a", "a b"])("refuses the default branch %j", async (name) => {
+  it.each(["release/2026+hotfix", "feat/@scope", "v1,2", "a-b_c.d/e"])("takes the default branch %j (RELE-67: what git takes)", async (name) => {
+    const fake = new FakeFetch().on(API, json({ default_branch: name }));
+    await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).resolves.toBe(name);
+  });
+
+  it("reads the checks of `release/2026+hotfix` with the name encoded", async () => {
+    const fake = new FakeFetch()
+      .on(`${API}/commits/release%2F2026%2Bhotfix/check-runs?`, checkRuns([{ id: 1, name: "build", status: "completed", conclusion: "success" }]))
+      .on(API, json({ default_branch: "release/2026+hotfix" }));
+    const { checks } = ports(fake);
+    const base = await checks.baseBranch("javiercervilla/relief");
+    expect(await checks.conclusions("javiercervilla/relief", base, ["build"])).toEqual({ build: "success" });
+  });
+
+  it.each(["a/../b", "a//b", "/a", "a/", "a/.b", "-a", "a b", "a.lock", "a/b.lock/c", "a@{1}", "@", "a.", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b", "a\tb"])("refuses the default branch %j", async (name) => {
     const fake = new FakeFetch().on(API, json({ default_branch: name }));
     await expect(ports(fake).checks.baseBranch("javiercervilla/relief")).rejects.toThrow(/default branch/);
   });

@@ -16,7 +16,8 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(".");
 const VITEST = join(ROOT, "node_modules/vitest/vitest.mjs");
-const ARG = "run: node scripts/mutate.mjs --shard=${{ matrix.shard }}/15";
+// RELE-67 made the step a block (`run: |`): the anchor is the command line itself.
+const ARG = "node scripts/mutate.mjs --shard=${{ matrix.shard }}/15";
 
 /** Exit status of the repo's tests that read ci.yml, run in a copy where `--shard` says `/16`. */
 function suiteOnDriftedShardArg(): number | null {

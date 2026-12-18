@@ -54,6 +54,19 @@ describe("RELE-62 · mutate.mjs --changed", () => {
     expect({ status: run.status, ran: run.stdout.includes("P1  cazada") }).toEqual({ status: 0, ran: true });
   }, 60_000);
 
+  it("follows a changed fixture whose path is not ASCII (git quotes it without -z, RELE-67)", () => {
+    const box = repo();
+    const reader = 'import { readFileSync } from "node:fs";\nimport { expect, it } from "vitest";\nimport { one } from "../src/probe";\nit("one", () => { expect(one).toBe(Number(readFileSync("docs/año.txt", "utf8"))); });\n';
+    writeFileSync(join(box, "docs/año.txt"), "1");
+    writeFileSync(join(box, "tests/probe.test.ts"), reader);
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"], { cwd: box });
+    execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "reader"], { cwd: box });
+    execFileSync("git", ["branch", "-qf", "main", "HEAD"], { cwd: box });
+    commit(box, "docs/año.txt", "1\n");
+    const run = battery(box, "--changed=main");
+    expect({ status: run.status, ran: run.stdout.includes("P1  cazada") }).toEqual({ status: 0, ran: true });
+  }, 60_000);
+
   it("passes, saying so, when the diff reaches no mutation", () => {
     const box = repo();
     execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "empty"], { cwd: box });
@@ -98,7 +111,9 @@ describe("RELE-62 · CI mutates by diff; the night runs the whole battery", () =
     const battery = steps.find((step) => step.run?.includes("--shard=") === true);
     expect(battery?.run).toContain('--changed="$BASE"');
     expect(battery?.env?.["BASE"]).toContain("format('origin/{0}', github.base_ref)");
-    expect(battery?.env?.["BASE"]).toContain("'HEAD^'");
+    // A push to main diffs every commit it brings (RELE-67), back to HEAD^ when git lacks that tip.
+    expect(battery?.env?.["BASE"]).toContain("github.event.before");
+    expect(battery?.run).toContain("BASE=HEAD^");
     // The merge base and HEAD^ need history: a shallow clone has neither.
     expect(steps.find((step) => step.uses?.startsWith("actions/checkout") === true)?.with?.["fetch-depth"]).toBe(0);
   });
@@ -131,6 +146,22 @@ describe("RELE-62 · the nightly battery names the commit that let a mutation su
     rmSync(helper, { force: true });
     expect(found).toBe(culprit);
   }, 120_000);
+
+  it("a probe on a commit whose suite is red is a skip (125), never good (RELE-67)", () => {
+    const box = repo();
+    commit(box, "tests/probe.test.ts", 'import { expect, it } from "vitest";\nit("red", () => { expect(1).toBe(2); });\n');
+    cpSync("scripts/mutation-nightly.mjs", join(box, "..", `${box.split("/").pop()}-probe.mjs`));
+    const helper = join(box, "..", `${box.split("/").pop()}-probe.mjs`);
+    const probe = spawnSync("node", [helper, "probe", "P1"], { cwd: box, encoding: "utf8" });
+    rmSync(helper, { force: true });
+    expect(probe.status).toBe(125);
+  }, 120_000);
+
+  it("the nightly bisect opens its issue with no log and skips a bisect with equal ends (RELE-67)", () => {
+    const flow = readFileSync(".github/workflows/mutation-nightly.yml", "utf8");
+    expect(flow).toContain("shopt -s nullglob");
+    expect(flow).toContain('[ "$good" != "$(git rev-parse HEAD)" ]');
+  });
 
   it("the nightly workflow runs every mutation on main and bisects only a red battery", () => {
     const flow = parse(readFileSync(".github/workflows/mutation-nightly.yml", "utf8")) as {

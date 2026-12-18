@@ -50,11 +50,24 @@ export const MAX_RUN_PAGE_BYTES = 32 * 1024 * 1024;
 /** A commit SHA or a branch name without `/`: nothing else goes in the path. */
 const REF = /^(?![-.])[A-Za-z0-9._-]{1,100}$/;
 /**
- * A default branch may hold `/` (`release/2026`): segments of REF's characters, none empty or
- * starting with `.` or `-`, no `..`. It goes in the path URL-encoded (GitHub takes both forms).
+ * A default branch is any name `git check-ref-format --branch` takes (RELE-67: `release/2026+hotfix`
+ * was refused): segments not empty, not starting with `.`, not ending with `.lock`; no `..`, `@{`,
+ * control character, space or any of `~^:?*[\`; not starting with `-`, not ending with `.`, not `@`.
+ * It goes in the path URL-encoded (GitHub takes both forms), so no character can leave its segment.
  */
-const BRANCH = /^(?!.*\.\.)(?:(?![-.])[A-Za-z0-9._-]+)(?:\/(?![-.])[A-Za-z0-9._-]+)*$/;
-const isBranch = (name: string): boolean => name.length <= 100 && BRANCH.test(name);
+// Git refuses control characters in a ref name: the class names them on purpose.
+// eslint-disable-next-line no-control-regex
+const BAD_REF_CHAR = /[\x00-\x20\x7f~^:?*[\\]/;
+const isBranch = (name: string): boolean =>
+  name.length > 0 &&
+  name.length <= 100 &&
+  !BAD_REF_CHAR.test(name) &&
+  !name.includes("..") &&
+  !name.includes("@{") &&
+  name !== "@" &&
+  !name.startsWith("-") &&
+  !name.endsWith(".") &&
+  name.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"));
 
 const RepoSchema = z.object({ default_branch: z.string() });
 

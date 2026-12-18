@@ -124,4 +124,65 @@ describe("RELE-62 · the diff is read on both sides", () => {
     const base = [...MUTATIONS, M("Z9", "src/z.ts")];
     expect(pick([MUTATION_LIST], base).removed).toEqual(["Z9"]);
   });
+  // RELE-67 (fix-forward of the round 3 pass on #48): what a test reads by path, wherever it is.
+  it("a changed file outside tests/ that a test reads by path selects what that test reaches", () => {
+    const reader = 'import { c } from "../src/c.js";\nreadFileSync("docs/contracts/examples/Unit.json");\n';
+    expect(pickWith([["tests/c.test.ts", reader]], ["docs/contracts/examples/Unit.json"])).toEqual(["C1"]);
+  });
+
+  it("a test that reads the changed file's folder whole selects what it reaches", () => {
+    const reader = 'import { c } from "../src/c.js";\nreaddirSync("docs/contracts/examples");\n';
+    expect(pickWith([["tests/c.test.ts", reader]], ["docs/contracts/examples/Other.json"])).toEqual(["C1"]);
+  });
+
+  it("a folder is named only whole: a longer path that starts with it is not a read of it", () => {
+    const reader = 'import { c } from "../src/c.js";\nreaddirSync("docs/contracts/examples-old");\n';
+    expect(pickWith([["tests/c.test.ts", reader]], ["docs/contracts/examples/Other.json"])).toEqual([]);
+  });
+
+  it("a fixture read by a helper selects what the tests importing that helper reach", () => {
+    const helper = 'export const load = () => readFileSync("tests/fixtures/report.json");\n';
+    const test = 'import { c } from "../src/c.js";\nimport { load } from "./support/load.js";\n';
+    const extra: Array<[string, string]> = [["tests/support/load.ts", helper], ["tests/c.test.ts", test], ["tests/fixtures/report.json", "{}"]];
+    expect(pickWith(extra, ["tests/fixtures/report.json"])).toEqual(["C1"]);
+  });
+
+  it.each(["README.md", ".github/workflows/ci.yml", ".living-canvas/lock.json"])(
+    "%s is not followed by name: its readers check text against the whole code (Javier, 2026-12-18)",
+    (file) => {
+      const reader = `import { c } from "../src/c.js";\nreadFileSync("${file}");\n`;
+      // README.md keeps its own mutation (R1): a changed file always selects its own.
+      expect(pickWith([["tests/c.test.ts", reader]], [file])).not.toContain("C1");
+    },
+  );
+
+  it("a config a test reads by path is followed like a fixture", () => {
+    const reader = 'import { c } from "../src/c.js";\nreadFileSync("desk.config.json");\n';
+    expect(pickWith([["tests/c.test.ts", reader]], ["desk.config.json"])).toEqual(["C1"]);
+  });
+
+  it("a source file named by a test is reached by its imports, not by name", () => {
+    const walker = 'import { c } from "../src/c.js";\n// walks src/a.ts as text\n';
+    expect(pickWith([["tests/c.test.ts", walker]], ["src/a.ts"])).toEqual(["A1"]);
+  });
+
+  it("a script a test spawns, which reads a changed fixture, brings in that test", () => {
+    const cli = 'readFileSync("tests/fixtures/report.json");\n';
+    const test = 'import { c } from "../src/c.js";\nspawnSync("node", ["tests/support/report-cli.mjs"]);\n';
+    const extra: Array<[string, string]> = [["tests/support/report-cli.mjs", cli], ["tests/c.test.ts", test], ["tests/fixtures/report.json", "{}"]];
+    expect(pickWith(extra, ["tests/fixtures/report.json"])).toEqual(["C1"]);
+  });
+
+  it("the naming chain is followed past one step: a helper of a helper", () => {
+    const inner = 'export const raw = () => readFileSync("tests/fixtures/report.json");\n';
+    const outer = 'import { raw } from "./inner.js";\nexport const load = raw;\n';
+    const test = 'import { c } from "../src/c.js";\nimport { load } from "./support/outer.js";\n';
+    const extra: Array<[string, string]> = [
+      ["tests/support/inner.ts", inner],
+      ["tests/support/outer.ts", outer],
+      ["tests/c.test.ts", test],
+      ["tests/fixtures/report.json", "{}"],
+    ];
+    expect(pickWith(extra, ["tests/fixtures/report.json"])).toEqual(["C1"]);
+  });
 });
