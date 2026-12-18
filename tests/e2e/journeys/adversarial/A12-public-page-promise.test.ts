@@ -90,11 +90,12 @@ describe("adversarial · the public page (RELE-43)", () => {
   it("H2 (A12, fixed in RELE-43 r2): an item moved out of «What is not there yet» makes the drift check fail", () => {
     const readme = readmeMissing(read("README.md"));
     const html = read("web/pages/home.html");
-    const item = '<li data-readme="Despliegue"><b>Deployment.</b> Nothing is deployed.</li>';
+    // RELE-23 took «Despliegue» off the list; any item still on it shows the same hole.
+    const item = '<li data-readme="Otros estados en GET /desk/v1/repros"><b>Other states in <code>GET /desk/v1/repros</code>.</b> Only the disputed ones.</li>';
     expect(html).toContain(item);
-    // «Deployment» now reads as something Relevo never does, and the lists still compare equal.
+    // The item now reads as something Relevo never does, and the lists still compare equal.
     const moved = html.replace(item, "").replace('<ol class="pub-rules">', `<ol class="pub-rules">${item}`);
-    expect(section(moved, "not-yet")).not.toContain("Despliegue");
+    expect(section(moved, "not-yet")).not.toContain("Otros estados");
     expect(pageMissing(moved)).not.toEqual(readme);
   });
 
