@@ -121,7 +121,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   `main` y deja `relevo-repro-report`. Los dos corren con `contents: read` y sin secretos, pero ejecutan
   el código del agente, que puede falsificar su informe. Está decidido (RELE-31) que J4 y J6 los ejecute
   el propio desk en contenedores desechables; mientras eso no exista, estos workflows son el único
-  productor del informe. Y el desk aún no los lee: el adaptador real de `ChecksPort` es de RELE-22.
+  productor del informe. El desk los lee con `GithubChecks` (`src/desk/github/checks.ts`, RELE-22) cuando
+  tiene el juez: del artefacto del último run de cada workflow en el commit.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
@@ -168,7 +169,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 - **El juez, con dos límites**: `relevo-desk` construye el juez con los adaptadores de
   GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
-  (RELE-57). Sin esas dos variables `POST /desk/v1/submit` y
+  (RELE-57). Sin esas dos variables `POST /desk/v1/submit`, `POST /desk/v1/units` y
   `POST /desk/v1/adversarial/repros` responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
   leen del último run con ese nombre en el commit, venga de donde venga.
 - **El runner del desk**, sin límites propios: `DockerRunner` (RELE-31, en `src/desk/runner/`)
@@ -199,11 +200,6 @@ no cambia la respuesta: el esquema lo rechaza igual).
   fallo) y cite «JavaScript heap out of memory», `ENOSPC: no space left on device`, `code: 'ENOSPC'` y
   compañía es un fallo del runner, aunque el texto venga de un error simulado por el propio test. Un `ENOSPC`
   suelto (`Error: ENOSPC`, o en el título de un test) no cuenta, y el fallo sigue siendo del agente.
-- **Proponer unidades por la API**, comprobando `deps`: la ruta `POST /desk/v1/units` (ver
-  [Proponer unidades](#proponer-unidades)) funciona en `relevo-desk` cuando tiene el juez y el runner
-  (RELE-57); sin ellos responde `503`. No se comprueba que cada unidad de `deps`
-  exista: una que no existe nunca llega a `merged`, y la unidad publicada se queda en `approved`
-  (RELE-27 H4).
 - **Las repros guardadas, visibles para el agente**: el agente no lee las disputas ni el trinquete de su
   unidad por la API. La pantalla de disputas y la del registro (RELE-46) son de la interfaz. El
   comentario del veredicto en el PR tampoco existe.
@@ -606,7 +602,8 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   guardada antes con más se sigue leyendo y publicando.
 - La propuesta pasa por la entrada de unidades (`intake.ts`): `201 {id, state: "proposed", checks}` si
   pasa; `409 proposal_refused` con el motivo tipado en `reason` (`base_checks_red`, `red_passes`,
-  `red_flaky`…) si no; `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
+  `red_flaky`, o `invalid_unit` si una de `deps` no es una unidad de este desk, RELE-27 H4…) si no;
+  `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
   proponente ya tiene `max_pending_proposals` unidades del repo esperando a una persona (se libera cuando
   una persona decide).
 - La entrada tiene 25 s, menos que los 30 s que espera `propose_unit` (RELE-22): pasado ese plazo responde

@@ -95,8 +95,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (store v9), que solo llega a esa ruta y a `join`; la propuesta pasa por la entrada de unidades y
       queda `proposed` hasta que una persona la publica; `409 proposal_refused` con el motivo tipado, la
       cola (I11) por proponente, y la tool MCP `propose_unit`
-- [ ] Seguimiento de RELE-52: ~~`relevo-desk` no conecta todavía el runner ni los checks a la ruta~~
-      (hecho en RELE-57); comprobar que cada unidad de `deps` existe (RELE-27 H4)
+- [x] Seguimiento de RELE-52: ~~`relevo-desk` no conecta todavía el runner ni los checks a la ruta~~
+      (hecho en RELE-57); comprobar que cada unidad de `deps` existe (RELE-27 H4, hecho en RELE-23 U3)
 - [x] **RELE-54 · Una sola cuenta de GitHub**: el handle de los tokens `agent`, `adversary` y `proposer`
       es un nombre del desk, no un login; J1 atribuye el PR por su rama `relevo/leases/<lease_id>`, no por
       su autor; adversario distinto del autor y los límites, por nombre. El adaptador real del forge

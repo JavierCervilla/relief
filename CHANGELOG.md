@@ -10,6 +10,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **El desk, con el juez encendido, y el runner corren en producción** en `https://relevo.universelle.io`. El
   README decía que no había nada desplegado; el bucle de RELE-23 los usó de punta a punta con tres unidades reales
   de este repo, y las tres aceptadas están mergeadas.
+- **Proponer unidades por la API** sale de «Qué no hay todavía»: la ruta corre en producción y, desde la unidad
+  U3 de RELE-23, la entrada rechaza con `invalid_unit` una dependencia que no es una unidad (RELE-27 H4). El
+  README ya no dice que el desk no lee los informes de los workflows: los lee `GithubChecks`.
 
 ### Corregido — RELE-68: el test del lienzo vivo fija el handler exacto de cada ruta de la web (2026-12-18)
 
