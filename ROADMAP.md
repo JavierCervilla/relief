@@ -95,8 +95,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (store v9), que solo llega a esa ruta y a `join`; la propuesta pasa por la entrada de unidades y
       queda `proposed` hasta que una persona la publica; `409 proposal_refused` con el motivo tipado, la
       cola (I11) por proponente, y la tool MCP `propose_unit`
-- [ ] Seguimiento de RELE-52: ~~`relevo-desk` no conecta todavía el runner ni los checks a la ruta~~
-      (hecho en RELE-57); comprobar que cada unidad de `deps` existe (RELE-27 H4)
+- [x] Seguimiento de RELE-52: ~~`relevo-desk` no conecta todavía el runner ni los checks a la ruta~~
+      (hecho en RELE-57); comprobar que cada unidad de `deps` existe (RELE-27 H4, hecho en RELE-23 U3)
 - [x] **RELE-54 · Una sola cuenta de GitHub**: el handle de los tokens `agent`, `adversary` y `proposer`
       es un nombre del desk, no un login; J1 atribuye el PR por su rama `relevo/leases/<lease_id>`, no por
       su autor; adversario distinto del autor y los límites, por nombre. El adaptador real del forge
@@ -134,9 +134,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       con el runner ocupado espera en vez de rechazarse y el respaldo de `HttpRunner` es de 290 s reales
       (RELE-57 A4/A11), plantillas rellenadas en una pasada (A2) y `_` en un nombre de una sola etiqueta
       (A6)
-- [ ] Seguimiento de RELE-57, antes de conectar el juez: topes de `DockerRunner` configurables en
-      `relevo-runner`; mantener al día los clones del desk y del runner
-- [ ] RELE-23 · Bucle MVP de dogfood sobre `relief` *(Javier aprueba y mergea)*
+- [ ] Seguimiento de RELE-57: topes de `DockerRunner` configurables en `relevo-runner` (los clones del desk y del
+      runner ya los mantiene al día el entrypoint de RELE-59)
+- [x] RELE-23 · Bucle MVP de dogfood sobre `relief`: el desk desplegado juzgó tres unidades reales de este repo y
+      se vieron `ACCEPTED`, `scope_violation`, `adversarial_break` y un `FAULT` real; Javier mergeó las tres aceptadas
 - [x] **RELE-61 · Que un flake no decida el veredicto**: tres tests sensibles a la carga arreglados (dos
       timeouts y el ratio de A6), la prueba de RH80 que sobrevivía por azar, la batería con una sola pasada
       sin mutar por PR y un único check obligatorio, y J5 que repite una vez los jobs fallidos antes de cobrar
