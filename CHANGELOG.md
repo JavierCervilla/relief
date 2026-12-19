@@ -5,6 +5,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
+
+- **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin
+  decir «The desk refused it»: el token ya estaba muerto, que era lo pedido.
+- **Tras un revoke o una creación que fallan, la pantalla vuelve a leer la lista** del desk: un token creado cuya
+  respuesta se perdió aparece en la lista y se puede revocar.
+- **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
+  anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
+  de hacer.
+
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 
 - **Una pantalla «Tokens»** en la web del desk: quien entra con su cuenta crea tokens `agent`, `adversary`,
