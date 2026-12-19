@@ -7516,5 +7516,19 @@
     "file": "src/desk/unit.ts",
     "from": "    if (unit.acceptance.adversarial.required === (unit.kind === \"chore\")) {",
     "to": "    if (false) {"
+  },
+  {
+    "id": "CH15",
+    "what": "RELE-84 — J6 stores not_applicable on a fix's submission",
+    "file": "src/desk/store/adversarial-ops.ts",
+    "from": "  refuseOffLane(db, row.lease_id, judgement.steps);\n",
+    "to": ""
+  },
+  {
+    "id": "CH16",
+    "what": "RELE-84 — a chore's green J5 with no verdict waits for J6",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "  if (judgement.verdict === null && j5Passed(judgement) && leaseIsChore(db, row.lease_id)) {",
+    "to": "  if (false) {"
   }
 ]

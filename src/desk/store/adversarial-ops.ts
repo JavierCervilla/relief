@@ -23,7 +23,7 @@ import {
   type ReproStatus,
   type StoredRepro,
 } from "./desk-store.js";
-import { readUnit } from "./lease-rows.js";
+import { readUnit, refuseOffLane } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
 import { queueMergeOp } from "./merge-ops.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
@@ -241,6 +241,7 @@ export function recordAdversarialOp(
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
   if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
+  refuseOffLane(db, row.lease_id, judgement.steps);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,
