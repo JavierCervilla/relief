@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 10\"",
-    "to": "\"PRAGMA user_version = 11\""
+    "from": "\"PRAGMA user_version = 11\"",
+    "to": "\"PRAGMA user_version = 12\""
   },
   {
     "id": "RH84",
@@ -6025,6 +6025,69 @@
     "file": "src/http/routes.ts",
     "from": "const JOIN_SCOPES = [...ANY_SCOPE, \"proposer\"] as const;",
     "to": "const JOIN_SCOPES = ANY_SCOPE;"
+  },
+  {
+    "id": "RF1",
+    "what": "RELE-71 — a handle's open feature requests are not capped",
+    "file": "src/desk/store/feature-request-ops.ts",
+    "from": "  if (openCount(db, input.handle) >= maxOpen) return { error: \"queue_full\" };",
+    "to": "  if (false as boolean) return { error: \"queue_full\" };"
+  },
+  {
+    "id": "RF2",
+    "what": "RELE-71 — the feature request queue counts every handle's open requests, not the asker's",
+    "file": "src/desk/store/feature-request-ops.ts",
+    "from": "WHERE handle = ? AND state = 'open'\").get(handle)",
+    "to": "WHERE ? IS NOT NULL AND state = 'open'\").get(handle)"
+  },
+  {
+    "id": "RF3",
+    "what": "RELE-71 — an agent lists every handle's feature requests",
+    "file": "src/http/feature-request-handlers.ts",
+    "from": "  const handle = ownHandle(ctx.who) ?? undefined;",
+    "to": "  const handle = undefined;"
+  },
+  {
+    "id": "RF4",
+    "what": "RELE-71 — an agent reads another handle's feature request by id",
+    "file": "src/http/feature-request-handlers.ts",
+    "from": "if (request === null || (own !== null && request.handle !== own))",
+    "to": "if (request === null)"
+  },
+  {
+    "id": "RF5",
+    "what": "RELE-71 — a desk-token human token, which names nobody, marks a feature request",
+    "file": "src/http/feature-request-handlers.ts",
+    "from": "  if (session === null) return failure(\"forbidden_scope\", \"deciding needs a person's session: a desk token names nobody\");\n  const body = ctx.body as z.infer<typeof FeatureRequestDecisionBodySchema>;\n  const marked = ctx.store.decideFeatureRequest(id.data, { by: session.handle, ...body });",
+    "to": "  const body = ctx.body as z.infer<typeof FeatureRequestDecisionBodySchema>;\n  const marked = ctx.store.decideFeatureRequest(id.data, { by: session?.handle ?? \"desk\", ...body });"
+  },
+  {
+    "id": "RF6",
+    "what": "RELE-71 — a mark takes a feature request back to open",
+    "file": "src/desk/feature-request-protocol.ts",
+    "from": "    state: z.enum([\"accepted\", \"dismissed\"]),",
+    "to": "    state: z.enum([\"open\", \"accepted\", \"dismissed\"]),"
+  },
+  {
+    "id": "RF7",
+    "what": "RELE-71 — a feature request names a unit the desk does not have",
+    "file": "src/desk/store/feature-request-ops.ts",
+    "from": "  if (body.unit_id !== undefined && !unitExists(db, body.unit_id)) return { error: \"invalid_unit\" };\n",
+    "to": ""
+  },
+  {
+    "id": "RF8",
+    "what": "RELE-71 I9 — request_feature and feature_requests show the agent's problem unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "    problem: take(`${at(i)}.problem`, request.problem),",
+    "to": "    problem: request.problem,"
+  },
+  {
+    "id": "RF9",
+    "what": "RELE-71 — a reader or a person token asks for a feature",
+    "file": "src/http/routes.ts",
+    "from": "const REQUESTERS = [\"agent\", \"adversary\", \"proposer\"] as const;",
+    "to": "const REQUESTERS = [\"agent\", \"adversary\", \"proposer\", \"reader\", \"human\"] as const;"
   },
   {
     "id": "GH1",
