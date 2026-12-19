@@ -69,4 +69,16 @@ describe("a chore's ACCEPTED", () => {
     expect(() => store.recordVerdict(result.submission.id, ACCEPTED)).toThrow();
     expect(store.submission("alice", result.submission.id)?.verdict).toBeNull();
   });
+
+  it("the poller cannot write not_applicable on a fix's submission, whatever the verdict", () => {
+    store.seed(unitFixture(1));
+    const lease = leaseId(next(store, "alice"));
+    const result = store.submit({ handle: "alice", idempotencyKey: "fix", request: { lease_id: lease, pr_url: PR, head_sha: HEAD } });
+    if ("error" in result) throw new Error(result.error);
+    const pending = (["J4", "J5", "J6"] as const).map((name) => step(name, "pending"));
+    store.recordJudgement(result.submission.id, { verdict: null, reason: null, steps: [...PASSED.steps.slice(0, 3), ...pending] });
+    const failed = PASSED.steps.map((s) => (s.step === "J5" ? { ...s, status: "fail" as const } : s));
+    expect(() => store.recordVerdict(result.submission.id, { verdict: "REJECTED", reason: "ci_red", steps: failed })).toThrow();
+    expect(store.submission("alice", result.submission.id)?.verdict).toBeNull();
+  });
 });

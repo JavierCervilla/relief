@@ -148,22 +148,44 @@
               }
             },
             "adversarial": {
-              "type": "object",
-              "properties": {
-                "required": {
-                  "type": "boolean",
-                  "const": true
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "timebox_min": {
+                      "type": "number",
+                      "const": 30
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "timebox_min"
+                  ],
+                  "additionalProperties": false
                 },
-                "timebox_min": {
-                  "type": "number",
-                  "const": 30
+                {
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "timebox_min": {
+                      "type": "number",
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "timebox_min"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "required",
-                "timebox_min"
-              ],
-              "additionalProperties": false
+              ]
             },
             "diff_budget_lines": {
               "type": "integer",
@@ -731,22 +753,44 @@
                       }
                     },
                     "adversarial": {
-                      "type": "object",
-                      "properties": {
-                        "required": {
-                          "type": "boolean",
-                          "const": true
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "required": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "timebox_min": {
+                              "type": "number",
+                              "const": 30
+                            }
+                          },
+                          "required": [
+                            "required",
+                            "timebox_min"
+                          ],
+                          "additionalProperties": false
                         },
-                        "timebox_min": {
-                          "type": "number",
-                          "const": 30
+                        {
+                          "type": "object",
+                          "properties": {
+                            "required": {
+                              "type": "boolean",
+                              "const": false
+                            },
+                            "timebox_min": {
+                              "type": "number",
+                              "const": 0
+                            }
+                          },
+                          "required": [
+                            "required",
+                            "timebox_min"
+                          ],
+                          "additionalProperties": false
                         }
-                      },
-                      "required": [
-                        "required",
-                        "timebox_min"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "diff_budget_lines": {
                       "type": "integer",
@@ -2538,22 +2582,44 @@
               }
             },
             "adversarial": {
-              "type": "object",
-              "properties": {
-                "required": {
-                  "type": "boolean",
-                  "const": true
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "timebox_min": {
+                      "type": "number",
+                      "const": 30
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "timebox_min"
+                  ],
+                  "additionalProperties": false
                 },
-                "timebox_min": {
-                  "type": "number",
-                  "const": 30
+                {
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "timebox_min": {
+                      "type": "number",
+                      "const": 0
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "timebox_min"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "required",
-                "timebox_min"
-              ],
-              "additionalProperties": false
+              ]
             },
             "diff_budget_lines": {
               "type": "integer",

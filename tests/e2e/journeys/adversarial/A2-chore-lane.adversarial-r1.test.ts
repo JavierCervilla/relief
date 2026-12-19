@@ -3,7 +3,8 @@
  * chore reaches ACCEPTED without J4 and J6, `not_applicable` is a chore's alone and always on J4
  * and J6 together, and a chore still goes through J1-J3 and J5; a chore without criteria never
  * reaches `proposed`. `it.fails` is an open finding (its body asserts the promise, and goes red the
- * day the desk keeps it, so the fix-forward is noticed); `it` is a probe the desk held.
+ * day the desk keeps it, so the fix-forward is noticed); `it` is a probe the desk held, or a finding
+ * fixed in the same PR (`fixed:`), which stays as a gate.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,7 +52,7 @@ describe("store: a chore's ACCEPTED without J1-J3 and J5 (A2 forged state)", () 
     return result.submission.id;
   }
 
-  it.fails("fix-forward: recordVerdict refuses a chore's ACCEPTED whose steps never name J1-J3 or J5", () => {
+  it("fixed: recordVerdict refuses a chore's ACCEPTED whose steps never name J1-J3 or J5", () => {
     store.seed(choreOf(unitFixture(1)));
     const id = submitted("alice", "chore-a");
     store.recordJudgement(id, CHORE_JUDGING);
@@ -67,7 +68,7 @@ describe("store: a chore's ACCEPTED without J1-J3 and J5 (A2 forged state)", () 
     expect(store.submission("alice", id)?.verdict).toBeNull();
   });
 
-  it.fails("fix-forward: recordJudgement refuses not_applicable on a fix's submission", () => {
+  it("fixed: recordJudgement refuses not_applicable on a fix's submission", () => {
     store.seed(unitFixture(1));
     const id = submitted("alice", "fix-a");
     // The README: «un estado que solo puede llevar una chore».
@@ -86,7 +87,7 @@ describe("store: a chore's ACCEPTED without J1-J3 and J5 (A2 forged state)", () 
 });
 
 describe("intake: a chore whose criteria say nothing (A1 boundary input)", () => {
-  it.fails("fix-forward: a chore whose criteria are blank lines is refused like one without criteria", async () => {
+  it("fixed: a chore whose criteria are blank lines is refused like one without criteria", async () => {
     const w = world();
     const result = await intake(choreProposal([" ", "  "]), w);
     w.store.close();
@@ -102,7 +103,7 @@ describe("intake: a chore whose criteria say nothing (A1 boundary input)", () =>
 });
 
 describe("intake: what a stored chore claims about J6 (A11 contract truth)", () => {
-  it.fails("fix-forward: a chore's acceptance does not declare the adversarial pass it never gets", async () => {
+  it("fixed: a chore's acceptance does not declare the adversarial pass it never gets", async () => {
     const w = world();
     const result = await intake(choreProposal(CRITERIA), w);
     w.store.close();

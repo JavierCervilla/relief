@@ -3,7 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { remainingS } from "../protocol.js";
-import type { Unit } from "../unit.js";
+import { isChore, type Unit } from "../unit.js";
 import { BEAT_EVERY_S, TTL_S, type Lease } from "./desk-store.js";
 
 export type LeaseStatus = "live" | "expired" | "released" | "withdrawn";
@@ -75,4 +75,18 @@ export function setUnitState(db: DatabaseSync, id: string, state: Unit["state"])
 export function unpublish(db: DatabaseSync, id: string): void {
   setUnitState(db, id, "proposed");
   db.prepare("UPDATE units SET body = json_set(body, '$.approval', NULL) WHERE id = ?").run(id);
+}
+
+/** Whether the lease's unit is a chore (RELE-82). */
+export function leaseIsChore(db: DatabaseSync, leaseId: string): boolean {
+  const lease = db.prepare("SELECT unit_id FROM leases WHERE id = ?").get(leaseId) as { unit_id: string } | undefined;
+  const unit = lease === undefined ? null : readUnit(db, lease.unit_id);
+  return unit !== null && isChore(unit);
+}
+
+/** `not_applicable` is a chore's alone: any other unit's steps carrying it are refused (RELE-82). */
+export function refuseOffLane(db: DatabaseSync, leaseId: string, steps: ReadonlyArray<{ status: string }>): void {
+  if (steps.some((s) => s.status === "not_applicable") && !leaseIsChore(db, leaseId)) {
+    throw new Error("not_applicable is a chore's alone");
+  }
 }

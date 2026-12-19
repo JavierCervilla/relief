@@ -66,6 +66,13 @@ describe("the chore unit's schema", () => {
     }
   });
 
+  it("only a chore goes without the adversarial pass, and a chore always does", () => {
+    const fix = unitFixture(1);
+    const chore = choreOf(fix);
+    expect(UnitSchema.safeParse({ ...fix, acceptance: chore.acceptance }).success).toBe(false);
+    expect(UnitSchema.safeParse({ ...chore, acceptance: fix.acceptance }).success).toBe(false);
+  });
+
   it("the proposal follows the same rule", () => {
     expect(issuesOf(ProposalRequestSchema.safeParse(choreProposal()))).toEqual([]);
     const spec = withoutCriteria((choreProposal() as { spec: object }).spec);

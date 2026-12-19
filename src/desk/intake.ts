@@ -22,7 +22,7 @@ import { redEvidence, type RedEvidence } from "./intake-red.js";
 import type { ChecksPort, GitPort, RunnerPort } from "./ports.js";
 import { ProposalRequestSchema, type ProposalResponseSchema } from "./protocol.js";
 import type { DeskStore, UnitDraft } from "./store/desk-store.js";
-import { UNIT_SCHEMA_ID, type Unit } from "./unit.js";
+import { adversarialFor, UNIT_SCHEMA_ID, type Unit } from "./unit.js";
 
 export type ProposalResponse = z.infer<typeof ProposalResponseSchema>;
 
@@ -72,7 +72,7 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
     protected_paths: union(DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, proposal.protected_paths),
     acceptance: {
       checks: [...config.required_checks],
-      adversarial: { required: true, timebox_min: 30 },
+      adversarial: adversarialFor(proposal.kind),
       diff_budget_lines: config.diff_budget_lines[proposal.level],
     },
     level: proposal.level,

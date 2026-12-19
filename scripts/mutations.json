@@ -3993,7 +3993,7 @@
     "id": "DS114",
     "what": "RELE-13 — recordVerdict records ACCEPTED with J1-J6 passed",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "  const fromJ5 = from === \"J5\" && choreSteps(steps) && steps.every((s) => s.status === \"pass\" || s.status === \"not_applicable\");",
+    "from": "  const fromJ5 = from === \"J5\" && choreAllPass(steps);",
     "to": "  const fromJ5 = from === \"J5\" && allPass(steps);"
   },
   {
@@ -7448,13 +7448,6 @@
     "to": "  const chore = true;"
   },
   {
-    "id": "CH4",
-    "what": "RELE-82 — the store accepts any unit's submission without J6",
-    "file": "src/desk/store/verdict-ops.ts",
-    "from": "  if (judgement.verdict === \"ACCEPTED\" && !choreOf(db, row.lease_id)) throw new Error(\"only a chore is ACCEPTED without J6\");\n",
-    "to": ""
-  },
-  {
     "id": "CH5",
     "what": "RELE-82 — a chore's ACCEPTED does not name behavior and criteria",
     "file": "src/desk/protocol.ts",
@@ -7481,5 +7474,47 @@
     "file": "src/desk/approval-hash.ts",
     "from": "    spec: unit.spec,",
     "to": "    spec: { summary: unit.spec.summary, details: unit.spec.details, out_of_scope: unit.spec.out_of_scope },"
+  },
+  {
+    "id": "CH9",
+    "what": "RELE-82 — a chore's ACCEPTED from J5 is stored without checking the steps' order and completeness",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "  const fromJ5 = from === \"J5\" && choreAllPass(steps);",
+    "to": "  const fromJ5 = from === \"J5\";"
+  },
+  {
+    "id": "CH10",
+    "what": "RELE-82 — the J4-J5 poller stores not_applicable on a fix's submission",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "  refuseOffLane(db, row.lease_id, judgement.steps);",
+    "to": ""
+  },
+  {
+    "id": "CH11",
+    "what": "RELE-82 — the judge's first record stores not_applicable on a fix's submission",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  refuseOffLane(db, row.lease_id, proposed.steps);",
+    "to": ""
+  },
+  {
+    "id": "CH12",
+    "what": "RELE-82 — a blank criterion passes intake",
+    "file": "src/desk/unit.ts",
+    "from": "untrustedLine(300).refine((c) => c.trim() !== \"\", \"a criterion says something\")",
+    "to": "untrustedLine(300)"
+  },
+  {
+    "id": "CH13",
+    "what": "RELE-82 — a chore declares the adversarial pass it never gets",
+    "file": "src/desk/unit.ts",
+    "from": "  kind === \"chore\" ? { required: false, timebox_min: 0 } : { required: true, timebox_min: 30 };",
+    "to": "  kind === \"chore\" ? { required: true, timebox_min: 30 } : { required: true, timebox_min: 30 };"
+  },
+  {
+    "id": "CH14",
+    "what": "RELE-82 — a unit's adversarial pass is not tied to its kind",
+    "file": "src/desk/unit.ts",
+    "from": "    if (unit.acceptance.adversarial.required === (unit.kind === \"chore\")) {",
+    "to": "    if (false) {"
   }
 ]

@@ -121,11 +121,12 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     siempre entera en un `ACCEPTED`; cualquier otro veredicto, o un envío aún en juicio, la lleva vacía. Lo
     mismo en `GET /desk/v1/submissions/:id` y en `GET /desk/v1/units/:id/submissions`.
   - **El carril sin test rojo, `kind: "chore"`** (RELE-82): docs, refactor o config. Una unidad `chore` no
-    lleva `red_test` (`null`) y lleva `spec.criteria`, de 1 a 10 líneas que una persona comprueba leyendo el
-    diff; el esquema exige las dos cosas en una `chore` y prohíbe las dos en un `fix` o un `feature`. La
+    lleva `red_test` (`null`) y lleva `spec.criteria`, de 1 a 10 líneas no vacías que una persona comprueba
+    leyendo el diff; el esquema exige las dos cosas en una `chore` y prohíbe las dos en un `fix` o un `feature`.
+    Su `acceptance.adversarial` es `{ required: false, timebox_min: 0 }`, y el de cualquier otra, 30 minutos. La
     entrada de unidades no ejecuta nada para ella. El juez le pasa J1, J2, J3 y J5 como a cualquiera; J4 y
-    J6 quedan `not_applicable`, un estado que solo puede llevar una `chore` y siempre en los dos a la vez, y
-    J5 en verde es su `ACCEPTED`. Ese `ACCEPTED` añade a `unreviewed` `behavior` (ningún test probó lo que
+    J6 quedan `not_applicable`, un estado que solo puede llevar una `chore` y siempre en los dos a la vez (el
+    almacén no lo guarda en el envío de otra unidad), y J5 en verde, con J1, J2 y J3 en `pass`, es su `ACCEPTED`. Ese `ACCEPTED` añade a `unreviewed` `behavior` (ningún test probó lo que
     hace el cambio) y `criteria` (los criterios los comprueba quien mergea), y nunca entra en la cola del
     merge automático, aunque `auto_merge` esté encendido. La pantalla de revisión enseña sus criterios donde
     una unidad con test rojo enseña el fallo.

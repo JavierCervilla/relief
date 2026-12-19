@@ -89,7 +89,7 @@ export const SpecSchema = z
     details: untrustedBlock(4 * KIB),
     out_of_scope: z.array(untrustedLine(600)).max(20),
     /** A chore's acceptance a person reads (RELE-82); a fix or a feature has its red test instead. */
-    criteria: z.array(untrustedLine(300)).min(1).max(MAX_CRITERIA).optional(),
+    criteria: z.array(untrustedLine(300).refine((c) => c.trim() !== "", "a criterion says something")).min(1).max(MAX_CRITERIA).optional(),
   })
   .strict();
 
@@ -117,8 +117,11 @@ export function laneProblem(unit: Lane): { path: string; message: string } | nul
 export const AcceptanceSchema = z
   .object({
     checks: z.array(untrustedLine(200)).min(1).max(80),
-    /** Fixed in the MVP (§9 P5): every unit gets the adversarial pass, 30 minutes. */
-    adversarial: z.object({ required: z.literal(true), timebox_min: z.literal(30) }).strict(),
+    /** Fixed in the MVP (§9 P5): every unit but a chore gets the adversarial pass, 30 minutes. */
+    adversarial: z.union([
+      z.object({ required: z.literal(true), timebox_min: z.literal(30) }).strict(),
+      z.object({ required: z.literal(false), timebox_min: z.literal(0) }).strict(),
+    ]),
     diff_budget_lines: z.int().min(1).max(5000),
   })
   .strict();
@@ -191,6 +194,9 @@ export const UnitSchema = z
   .superRefine((unit, ctx) => {
     const lane = laneProblem(unit);
     if (lane !== null) ctx.addIssue({ code: "custom", path: [lane.path], message: lane.message });
+    if (unit.acceptance.adversarial.required === (unit.kind === "chore")) {
+      ctx.addIssue({ code: "custom", path: ["acceptance", "adversarial"], message: "J6 runs on every unit but a chore" });
+    }
     if (unit.unit_branch !== `relevo/units/${unit.id}`) {
       ctx.addIssue({ code: "custom", path: ["unit_branch"], message: "must be relevo/units/<id>" });
     }
@@ -211,4 +217,7 @@ export type RedTest = z.infer<typeof RedTestSchema>;
 
 /** Whether the unit is in the lane with no red test (RELE-82). */
 export const isChore = (unit: Pick<Unit, "kind">): boolean => unit.kind === "chore";
+/** What a unit of this kind declares about J6: a chore never gets the adversarial pass. */
+export const adversarialFor = (kind: Unit["kind"]): Unit["acceptance"]["adversarial"] =>
+  kind === "chore" ? { required: false, timebox_min: 0 } : { required: true, timebox_min: 30 };
 export type ReleaseReason = z.infer<typeof ReleaseReasonSchema>;

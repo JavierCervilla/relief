@@ -48,6 +48,7 @@ export const enInbox = {
   "facts.lines": "{n} lines",
   "facts.adversary": "Adversary",
   "facts.minutes": "{n} min",
+  "facts.notRun": "Not run",
   "facts.source": "Source",
   "facts.proposedBy": "Proposed by",
   "facts.base": "Base",

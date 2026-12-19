@@ -50,6 +50,7 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "facts.lines": "{n} líneas",
   "facts.adversary": "Adversario",
   "facts.minutes": "{n} min",
+  "facts.notRun": "No se hace",
   "facts.source": "Origen",
   "facts.proposedBy": "Propuesta por",
   "facts.base": "Base",
