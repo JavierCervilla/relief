@@ -7,7 +7,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import type { Judgement, PendingVerdict } from "./desk-store.js";
-import { leaseIsChore, readUnit, refuseOffLane } from "./lease-rows.js";
+import { readUnit, refuseOffLane } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
 import { settleAccepted, settleFault, settleRejected } from "./verdict-rules.js";
@@ -60,10 +60,7 @@ function stillPending(db: DatabaseSync, row: SubmissionRow): boolean {
 export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || !stillPending(db, row)) return;
-  refuseOffLane(db, row.lease_id, judgement.steps);
-  if (judgement.verdict === null && j5Passed(judgement) && leaseIsChore(db, row.lease_id)) {
-    throw new Error("a chore's green J5 is its ACCEPTED: it never waits for J6");
-  }
+  refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,

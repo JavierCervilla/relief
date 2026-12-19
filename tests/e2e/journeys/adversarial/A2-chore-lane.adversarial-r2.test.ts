@@ -90,6 +90,16 @@ describe("A5: a chore in the adversary's queue (acceptance.adversarial.required 
   });
 });
 
+describe("A5: a chore's green J5 on the judge's first record (RELE-84, Guardián round 1)", () => {
+  it("fixed: recordJudgement refuses a chore's green J5 with no verdict, so J6 never sees it", () => {
+    store.seed(choreOf(unitFixture(1)));
+    const id = submitted("alice", "chore-first");
+    const green = [step("J4", "not_applicable"), step("J5", "pass"), step("J6", "not_applicable")];
+    expect(() => store.recordJudgement(id, { verdict: null, reason: null, steps: [...EARLY, ...green] })).toThrow();
+    expect(store.pendingAdversarial().map((p) => p.id)).not.toContain(id);
+  });
+});
+
 describe("probes held on the round-1 fixes", () => {
   it("a criterion of non-breaking or ideographic spaces only is refused", () => {
     const spec = choreOf(unitFixture(1)).spec;

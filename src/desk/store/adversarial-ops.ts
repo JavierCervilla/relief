@@ -241,7 +241,7 @@ export function recordAdversarialOp(
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
   if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
-  refuseOffLane(db, row.lease_id, judgement.steps);
+  refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,
