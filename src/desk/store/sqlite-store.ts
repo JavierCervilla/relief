@@ -34,6 +34,7 @@ import {
   ReproIdSchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
+  unreviewedFor,
 } from "../protocol.js";
 import { UnitSchema, UnitStateSchema, type Unit } from "../unit.js";
 import type {
@@ -147,7 +148,7 @@ const MergeOutcomeSchema = z.discriminatedUnion("merged", [
 function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {
   const { verdict, reason, steps } = judgement;
   if (verdict === "ACCEPTED" && !(fromJ6 && allPass(steps))) throw new Error("ACCEPTED only from J6, with J1-J6 passed");
-  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40) });
+  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40), unreviewed: unreviewedFor(verdict) });
   return SubmissionIdSchema.parse(id);
 }
 

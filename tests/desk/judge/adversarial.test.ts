@@ -12,7 +12,7 @@ import { adversarialStep, DISPUTED, type AdversarialDecision } from "../../../sr
 import { accepted, HEAD_MOVED, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { MAX_REPORT_CHARS } from "../../../src/desk/judge/report.js";
 import { MAX_CASE_FAILURE_CHARS, parseReproReport, REPRO_REPORT_SCHEMA } from "../../../src/desk/judge/repro-report.js";
-import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
+import { SubmissionResponseSchema, unreviewedFor } from "../../../src/desk/protocol.js";
 import type { PendingAdversarial } from "../../../src/desk/store/desk-store.js";
 import {
   ancestryGit,
@@ -48,7 +48,11 @@ beforeEach(() => {
 async function j6(p: PendingAdversarial): Promise<AdversarialDecision | null> {
   const decision = await adversarialStep(p, deps);
   if (decision !== null) {
-    const wire = SubmissionResponseSchema.safeParse({ ...decision.judgement, head_sha: HEAD });
+    const wire = SubmissionResponseSchema.safeParse({
+      ...decision.judgement,
+      head_sha: HEAD,
+      unreviewed: unreviewedFor(decision.judgement.verdict),
+    });
     expect(wire.error?.issues ?? []).toEqual([]);
   }
   return decision;

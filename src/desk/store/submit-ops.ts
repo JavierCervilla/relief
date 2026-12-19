@@ -6,7 +6,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { JudgeStepSchema } from "../protocol.js";
+import { JudgeStepSchema, unreviewedFor } from "../protocol.js";
 import type { Unit } from "../unit.js";
 import {
   MAX_SUBMISSIONS,
@@ -170,7 +170,7 @@ export function readSubmission(db: DatabaseSync, handle: string, id: string): Su
   const row = rowById(db, id);
   if (row?.handle !== handle) return null;
   const steps = JSON.parse(row.steps) as SubmissionResponse["steps"];
-  return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha };
+  return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha, unreviewed: unreviewedFor(row.verdict) };
 }
 
 /** `status.precision`: the sender's verdicts of the last 30 days. */

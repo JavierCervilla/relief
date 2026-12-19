@@ -14,7 +14,7 @@ import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
-import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
+import { SubmissionResponseSchema, unreviewedFor } from "../../../src/desk/protocol.js";
 import { leaseBranch, type Judgement, type SubmissionCase } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { buildRepo, judgePorts, FakeForge, PR_URL, unitOf, type Built, type Scenario } from "./scenarios.js";
@@ -53,7 +53,7 @@ async function judged(scenario: Scenario, unit?: Unit): Promise<Judgement> {
   const head = built.heads[scenario];
   forge.open(PR_URL, BRANCH, head);
   const result = await judge(caseFor(head, unit === undefined ? {} : { unit }), deps);
-  const wire = { ...result, head_sha: head };
+  const wire = { ...result, head_sha: head, unreviewed: unreviewedFor(result.verdict) };
   expect(SubmissionResponseSchema.safeParse(wire).error?.issues ?? []).toEqual([]);
   return result;
 }

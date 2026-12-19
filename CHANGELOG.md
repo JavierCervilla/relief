@@ -5,6 +5,18 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-79: el veredicto dice lo que J1–J6 no miró (2026-12-19)
+
+- **Un envío `ACCEPTED` lleva `unreviewed`**: la lista de lo que el juez no revisó, para que quien mergea sepa
+  qué le queda por leer. Hoy son tres, siempre: `plan_drift` (si el cambio hace lo que pide la spec más allá del
+  test rojo), `scope_judgement` (si lo que cambia dentro de `allowed_paths` es lo que la unidad necesita) y
+  `ui_shape` (lo que ve una persona).
+- **El desk lo exige** (el esquema Zod; el JSON Schema publicado solo lleva la forma y el vocabulario):
+  `SubmissionResponse` ya no valida un `ACCEPTED` sin `unreviewed`, ni con la lista
+  vacía o con un nombre repetido, y cualquier otro veredicto la lleva vacía. Sale en
+  `GET /desk/v1/submissions/:id`, en `GET /desk/v1/units/:id/submissions` y en `desk_submit`. Un cliente que
+  valide la respuesta con la versión anterior del esquema la rechaza por la clave nueva: hay que actualizarlo.
+
 ### Cambiado — RELE-78: el juez pide los gates del framework (2026-12-19)
 
 - **Tres checks más en `required_checks`**: el English gate, el lienzo vivo y el config scanner del agente. Las

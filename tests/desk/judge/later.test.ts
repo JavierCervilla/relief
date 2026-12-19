@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { HEAD_MOVED, judgeLater, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { JUDGE_REPORT_SCHEMA, parseJudgeReport } from "../../../src/desk/judge/report.js";
-import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
+import { SubmissionResponseSchema, unreviewedFor } from "../../../src/desk/protocol.js";
 import type { Judgement, PendingVerdict } from "../../../src/desk/store/desk-store.js";
 import { unitFixture } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL, redCase, reportOf, RED } from "./scenarios.js";
@@ -37,7 +37,7 @@ const pending: PendingVerdict = { id: "S-0123456789", handle: "alice", pr_url: P
 
 async function judged(): Promise<Judgement> {
   const result = await judgeLater(pending, deps);
-  expect(SubmissionResponseSchema.safeParse({ ...result, head_sha: HEAD }).error?.issues ?? []).toEqual([]);
+  expect(SubmissionResponseSchema.safeParse({ ...result, head_sha: HEAD, unreviewed: unreviewedFor(result.verdict) }).error?.issues ?? []).toEqual([]);
   return result;
 }
 

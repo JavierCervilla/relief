@@ -1,0 +1,36 @@
+{
+  "verdict": "ACCEPTED",
+  "reason": null,
+  "steps": [
+    {
+      "step": "J1",
+      "status": "pass"
+    },
+    {
+      "step": "J2",
+      "status": "pass"
+    },
+    {
+      "step": "J3",
+      "status": "pass"
+    },
+    {
+      "step": "J4",
+      "status": "pass"
+    },
+    {
+      "step": "J5",
+      "status": "pass"
+    },
+    {
+      "step": "J6",
+      "status": "pass"
+    }
+  ],
+  "head_sha": "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a",
+  "unreviewed": [
+    "plan_drift",
+    "scope_judgement",
+    "ui_shape"
+  ]
+}

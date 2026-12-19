@@ -1281,13 +1281,26 @@
         "head_sha": {
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
+        },
+        "unreviewed": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "plan_drift",
+              "scope_judgement",
+              "ui_shape"
+            ]
+          }
         }
       },
       "required": [
         "verdict",
         "reason",
         "steps",
-        "head_sha"
+        "head_sha",
+        "unreviewed"
       ],
       "additionalProperties": false
     },
@@ -3272,6 +3285,18 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{40}$"
               },
+              "unreviewed": {
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "plan_drift",
+                    "scope_judgement",
+                    "ui_shape"
+                  ]
+                }
+              },
               "id": {
                 "type": "string",
                 "pattern": "^S-[0-9A-Za-z]{8,40}$"
@@ -3295,6 +3320,7 @@
               "reason",
               "steps",
               "head_sha",
+              "unreviewed",
               "id",
               "handle",
               "pr_url",
