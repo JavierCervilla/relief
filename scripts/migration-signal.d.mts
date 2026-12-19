@@ -18,3 +18,4 @@ export function readMergedPrs(input: {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   sleep: (ms: number) => Promise<void>;
 }): Promise<Set<number>>;
+export function argsOf(argv: string[]): { repo: string; ref: string; json: boolean };

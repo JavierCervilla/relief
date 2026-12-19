@@ -109,22 +109,38 @@ export async function readMergedPrs({ url, token, repo, fetch, sleep }) {
   const prs = new Set();
   for (const id of ids) {
     const list = await get(`/desk/v1/units/${encodeURIComponent(id)}/submissions`);
-    for (const s of Array.isArray(list.submissions) ? list.submissions : []) {
-      const m = s?.verdict === "ACCEPTED" && typeof s.pr_url === "string" ? PR_URL.exec(s.pr_url) : null;
-      if (m !== null && m[1].toLowerCase() === repo.toLowerCase()) prs.add(Number(m[2]));
-    }
+    const submissions = Array.isArray(list.submissions) ? list.submissions : [];
+    const accepted = submissions.filter((s) => s?.verdict === "ACCEPTED");
+    // The desk lists the newest 100; an ACCEPTED one past them would drop the unit without a word.
+    if (accepted.length === 0 && list.more === true) throw new Error(`desk: unit ${id} has no ACCEPTED submission among the listed ones`);
+    for (const pr of acceptedPrs(accepted, repo)) prs.add(pr);
   }
   return prs;
 }
 
-function argsOf(argv) {
+/** The PR numbers, in `repo`, of these ACCEPTED submissions. */
+function acceptedPrs(accepted, repo) {
+  return accepted
+    .map((s) => (typeof s.pr_url === "string" ? PR_URL.exec(s.pr_url) : null))
+    .filter((m) => m !== null && m[1].toLowerCase() === repo.toLowerCase())
+    .map((m) => Number(m[2]));
+}
+
+export function argsOf(argv) {
   const opts = { repo: "javiercervilla/relief", ref: "origin/main", json: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--json") opts.json = true;
-    else if (argv[i] === "--repo" || argv[i] === "--ref") opts[argv[i].slice(2)] = argv[++i];
+    else if (argv[i] === "--repo" || argv[i] === "--ref") opts[argv[i].slice(2)] = valueOf(argv, ++i, argv[i - 1]);
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
   return opts;
+}
+
+/** The value after a flag, or a usage error when there is none. */
+function valueOf(argv, i, flag) {
+  const value = argv[i];
+  if (value === undefined || value.startsWith("--")) throw new Error(`missing value for ${flag}`);
+  return value;
 }
 
 async function main() {

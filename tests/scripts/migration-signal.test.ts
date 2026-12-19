@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { formatSignal, parseLog, readMergedPrs, signal } from "../../scripts/migration-signal.mjs";
+import { argsOf, formatSignal, parseLog, readMergedPrs, signal } from "../../scripts/migration-signal.mjs";
 
 const REPO = "javiercervilla/relief";
 const RS = "\x1e";
@@ -103,7 +103,7 @@ describe("RELE-76 · reading the desk", () => {
     });
     expect([...prs].sort()).toEqual([12, 8]);
     expect(waits).toContain(3000);
-    expect(desk.calls.every((c) => (c.init?.method ?? "GET") === "GET")).toBe(true);
+    expect(desk.calls.every((c) => c.init?.method === "GET")).toBe(true);
     expect(desk.calls[0]?.init?.headers).toMatchObject({ authorization: "Bearer secret-token" });
   });
 
@@ -118,10 +118,27 @@ describe("RELE-76 · reading the desk", () => {
     expect(prs.size).toBe(0);
   });
 
+  it("a unit whose ACCEPTED submission is past the listed ones stops the count instead of dropping it", async () => {
+    const desk = fakeDesk({
+      [UNITS]: [{ status: 200, body: { units: [{ id: "U-1" }], next_cursor: null } }],
+      "/desk/v1/units/U-1/submissions": [{ status: 200, body: { submissions: [sub("REJECTED", 4)], more: true } }],
+    });
+    const read = readMergedPrs({ url: "https://desk.test", token: "t", repo: REPO, fetch: desk.fetch, sleep: async () => {} });
+    await expect(read).rejects.toThrow(/U-1/);
+  });
+
   it("a desk error stops the count and never shows the token", async () => {
     const desk = fakeDesk({ [UNITS]: [{ status: 401, body: { error: "unauthorized", message: "secret-token is bad" } }] });
     const read = readMergedPrs({ url: "https://desk.test", token: "secret-token", repo: REPO, fetch: desk.fetch, sleep: async () => {} });
     await expect(read).rejects.toThrow(/401/);
     await expect(read).rejects.not.toThrow(/secret-token/);
+  });
+});
+
+describe("RELE-76 · arguments", () => {
+  it("--repo or --ref without a value is a usage error", () => {
+    expect(() => argsOf(["--repo"])).toThrow(/missing value for --repo/);
+    expect(() => argsOf(["--ref", "--json"])).toThrow(/missing value for --ref/);
+    expect(argsOf(["--repo", "o/n", "--json"])).toEqual({ repo: "o/n", ref: "origin/main", json: true });
   });
 });
