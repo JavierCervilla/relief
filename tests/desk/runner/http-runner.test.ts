@@ -74,6 +74,13 @@ describe("HttpRunner — the call", () => {
     });
   });
 
+  it("posts the request's overlay too (RELE-53)", async () => {
+    const { runner, seen } = runnerWith(async () => json(run("passed")));
+    const overlay = { commit: "d".repeat(40), paths: [RED_PATH] };
+    await runner.run({ ...request(new AbortController().signal), overlay });
+    expect(JSON.parse(String(seen[0]?.init.body))).toMatchObject({ overlay });
+  });
+
   it("an answer with no root or retained stays without them", async () => {
     const answer = run("passed");
     const { runner } = runnerWith(async () => json(answer));

@@ -62,7 +62,7 @@ afterAll(() => built.repo.dispose());
 beforeEach(async () => {
   forge = new GatedForge();
   checks = new FakeJudgeChecks();
-  judgeDeps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks };
+  judgeDeps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks, runs: checks };
   desk = await DeskHttp.start(undefined, judgeDeps);
   for (const n of [1, 2, 3]) desk.store.seed(unitOf(built, n));
   alice = desk.agent("alice");

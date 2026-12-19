@@ -108,14 +108,14 @@ export class HttpRunner implements RunnerPort {
   }
 
   #post(request: RunRequest, signal: AbortSignal): Promise<Response> {
-    const { repo, commit, command, argv } = request;
+    const { repo, commit, command, argv, overlay } = request;
     return this.#fetch(this.#endpoint, {
       method: "POST",
       headers: {
         authorization: `Bearer ${this.#secret}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ repo, commit, command, argv }),
+      body: JSON.stringify({ repo, commit, command, argv, overlay }),
       redirect: "manual",
       signal,
     });

@@ -25,7 +25,7 @@ import { judgeTick } from "../../../../src/desk/judge/tick.js";
 import { leaseBranch } from "../../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../../src/desk/store/sqlite-store.js";
 import { Harness, leaseId, next, unitFixture } from "../../../desk/store/helpers.js";
-import { FakeJudgeChecks, PR_URL } from "../../../desk/judge/scenarios.js";
+import { judgePorts, PR_URL } from "../../../desk/judge/scenarios.js";
 
 const REPO = "javiercervilla/relief";
 const MERGED = "b".repeat(40);
@@ -141,7 +141,7 @@ async function accepting(offMain: boolean, putAnswers: Response[] = []): Promise
   gh.putAnswers = putAnswers;
   const forge = new GithubForge(new GithubApi({ token: "ghs_test", fetch: gh.fetch, timeoutMs: 10_000 }));
   const config = { repo: REPO, auto_merge: true, protected_paths: [], test_globs: ["tests/**"] } as unknown as JudgeDeps["config"];
-  const deps: JudgeDeps = { config, git: new ExecGitPort(repo.dir), forge, checks: new FakeJudgeChecks(), merger: forge };
+  const deps: JudgeDeps = { config, git: new ExecGitPort(repo.dir), forge, ...judgePorts(), merger: forge };
 
   const sent = store.submit({ handle: "alice", idempotencyKey: "adv-merge-r4", request: { lease_id: lease, pr_url: PR_URL, head_sha: head } });
   if ("error" in sent) throw new Error(sent.error);

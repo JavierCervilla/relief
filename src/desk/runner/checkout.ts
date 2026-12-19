@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+import type { RunOverlay } from "../ports.js";
 import type { RunnerConfig } from "./config.js";
 import type { ExecPort, ExecResult } from "./exec.js";
 
@@ -152,6 +153,21 @@ export async function addWorktree(
     await rename(next, file);
   }
   return git(ctx, ["worktree", "add", "--detach", "--quiet", path, commit]);
+}
+
+/**
+ * null when the files of `overlay` are copied from its commit over the
+ * worktree at `checkout`, else why not (RELE-53: J6's repros on the base).
+ * The paths are checked repo paths, read literally (no pathspec magic), and
+ * git never writes through a symlinked directory of the checkout.
+ */
+export function applyOverlay(
+  ctx: GitContext,
+  checkout: string,
+  overlay: RunOverlay,
+): Promise<string | null> {
+  return git(ctx, ["-C", checkout, "--literal-pathspecs", "checkout",
+    "--quiet", overlay.commit, "--", ...overlay.paths]);
 }
 
 /**

@@ -14,6 +14,23 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La spec decía `GET /desk/v1/decisions`**, pero ese registro solo guarda decisiones de personas; las unidades
   mergeadas y su PR salen de `GET /desk/v1/units` (con `state=merged`) y de sus envíos.
 
+### Cambiado — RELE-53: el desk ejecuta J4 y J6 con su runner (2026-12-19)
+
+- **J4 corre el test rojo en el runner del desk**: 3 veces en el `head_sha`, solo y en su propio contenedor,
+  como la entrada de unidades. Ya no lee el artefacto `relevo-judge-report` de GitHub.
+- **J6 corre las repros en el runner**: cada repro sola, 3 veces en `repro_commit` y 3 en su base (la base del
+  merge con la rama por defecto), con los ficheros de repro copiados encima. Ya no lee `relevo-repro-report`.
+- **Las ejecuciones van fuera de la pasada del sondeo**: la primera pasada las arranca y el paso queda
+  `pending`; una pasada posterior lee lo que dejaron. Corren de una en una. Los plazos siguen siendo 60 min para
+  J4–J5 y 90 min para J6.
+- **Lo que el runner pierde es `FAULT runner_lost`**, nunca del agente. Antes un workflow cancelado era
+  `FAULT job_cancelled`; J4 y J6 ya no lo dan.
+- **`POST /run` del runner admite `overlay`**: hasta 50 ficheros que se copian de otro commit sobre el checkout
+  antes de ejecutar. El cuerpo puede pesar unos 2,4 MiB (antes 2,3).
+- **Mientras corren J4 o J6, una propuesta de unidad puede recibir `503`**: el runner hace una ejecución cada vez.
+- Los workflows `relevo-judge` y `relevo-repro` siguen en el repo, pero el desk ya no los lee. Se borran en otra
+  trayectoria.
+
 ### Añadido — RELE-71: los agentes piden funcionalidades y una persona las marca (2026-12-19)
 
 - **Un agente pide lo que le falta**: con un token `agent`, `adversary` o `proposer`, la tool MCP

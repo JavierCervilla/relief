@@ -1,8 +1,9 @@
 /**
  * J6, the adversarial pass (design doc RELE-4 §4, RELE-13): our `qa-adversario` attacks the head
  * that passed J1-J5 and delivers its repros on a `repro_commit` whose only parent is `head_sha`. The
- * desk trusts none of it: the `relevo-repro` check run on `repro_commit` re-runs every repro 3 times
- * on the head and 3 times on the base, and only what reproduces counts (`repro-or-drop`).
+ * desk trusts none of it: its runner re-runs every repro 3 times on `repro_commit` and 3 times on the
+ * base, the merge base of `repro_commit` and the default branch with the repro files copied onto it
+ * (RELE-53, `runs.ts`), and only what reproduces counts (`repro-or-drop`).
  * - Each repro is read on its own file: a load error of another file does not touch it (H1).
  * - A repro reproduces cleanly when, in all 3 head runs, its file loaded and its cases were found
  *   and all `failed`; it is red but not cleanly when every head run either failed it or could not
@@ -28,12 +29,9 @@
 import { reproBranch, type Judgement, type PendingAdversarial, type ReproDecision } from "../store/desk-store.js";
 import { accepted, movedHead, rejected, type JudgeDeps } from "./judge.js";
 import { fault, type Fault } from "./red.js";
-import { CANCELLED, WAITING } from "./red-step.js";
 import { runsOf, says, type Repro, type RunSays } from "./repro-reading.js";
-import { parseReproReport, type ReproReport, type ReproRun } from "./repro-report.js";
+import type { ReproReport, ReproRun } from "./repro-report.js";
 
-/** The check run J6 reads on `repro_commit`. A constant, as `JUDGE_CHECK`: the desk's job, not the repo's. */
-export const REPRO_CHECK = "relevo-repro";
 export const DISPUTED = "disputed: waiting for a person";
 /** The detail of a step travels in `untrustedLine(600)`. */
 const MAX_DETAIL = 600;
@@ -97,22 +95,39 @@ function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery):
   return record(accepted([...passedBefore(), { step: "J6", status: "pass" }]), repros);
 }
 
+/** The repros J6 reads, each once: the delivery's still pending and the unit's ratchet. */
+function toRun(p: PendingAdversarial, delivery: Delivery): Repro[] {
+  const all = [...delivery.repros.filter((r) => r.status === "pending"), ...p.kept];
+  const seen = new Set<string>();
+  return all
+    .map(({ path, test_id }) => ({ path, test_id }))
+    .filter((r) => {
+      const key = `${r.path}\0${r.test_id}`;
+      return seen.has(key) ? false : (seen.add(key), true);
+    });
+}
+
 async function rerun(p: PendingAdversarial, delivery: Delivery, commit: string, deps: JudgeDeps): Promise<AdversarialDecision | null> {
-  const conclusion = (await deps.checks.conclusions(p.unit.repo, commit, [REPRO_CHECK]))[REPRO_CHECK] ?? null;
-  if (WAITING.has(conclusion)) return null;
-  if (CANCELLED.has(conclusion)) return faultAt(fault("job_cancelled", `the ${REPRO_CHECK} run was cancelled`));
-  const report = parseReproReport(await deps.checks.reproReport(p.unit.repo, commit), commit);
-  if (report === null || !(await mainSideBase(report.base_sha, p, deps))) {
-    return faultAt(fault("no_test_report", `no valid ${REPRO_CHECK} report for repro_commit`));
+  const branch = await deps.checks.baseBranch(p.unit.repo);
+  const base = await deps.git.mergeBase(commit, branch);
+  if (base === null || !(await mainSideBase(base, p, deps))) {
+    return faultAt(fault("no_test_report", "repro_commit has no base on the default branch to run the repros on"));
   }
-  return decide(report, p, delivery);
+  const files = [...new Set([...delivery.repros, ...p.kept].map((r) => r.path))];
+  const request = { repo: p.unit.repo, command: p.unit.red_test.cmd, repro_commit: commit, base_sha: base, repros: toRun(p, delivery), files };
+  const evidence = await deps.runs.repros(request);
+  if (evidence === "running") return null;
+  if ("lost" in evidence) return faultAt(fault("runner_lost", evidence.lost));
+  if (evidence.report === null) return faultAt(fault("no_test_report", "the repros' runs left no valid report"));
+  return decide(evidence.report, p, delivery);
 }
 
 /**
  * The base the repros ran against is the default-branch side of the head: an ancestor of the head that
  * descends from the unit's `base_sha` and holds none of the unit's own commits (not `unit_commit`,
- * so none of the agent's either). That is the merge base of `repro_commit` and the default branch the workflow
- * runs on; any other base (the head's own parent, say) would make the comparison mean nothing.
+ * so none of the agent's either). The merge base of `repro_commit` and the default branch is one; a
+ * default branch that already holds the unit's commits gives none, and any other base (the head's
+ * own parent, say) would make the comparison mean nothing.
  */
 async function mainSideBase(base: string, p: PendingAdversarial, deps: JudgeDeps): Promise<boolean> {
   const [toHead, fromUnitBase, hasUnit] = await Promise.all([
@@ -125,7 +140,7 @@ async function mainSideBase(base: string, p: PendingAdversarial, deps: JudgeDeps
 
 /**
  * One pass of J6 on a submission whose J5 passed: what to record, or null while it waits (for the
- * delivery, for CI, or for a person). First the forge, as in J4-J5 (I8). The ports throw when they
+ * delivery, for the runs, or for a person). First the forge, as in J4-J5 (I8). The ports throw when they
  * cannot be reached; the caller keeps the submission as it is.
  */
 export async function adversarialStep(p: PendingAdversarial, deps: JudgeDeps): Promise<AdversarialDecision | null> {
@@ -140,6 +155,6 @@ export async function adversarialStep(p: PendingAdversarial, deps: JudgeDeps): P
 
 /** J6 did not finish in the desk's time: FAULT runner_lost on J6, never the agent's. */
 export function adversaryLost(p: PendingAdversarial): Judgement {
-  const why = p.delivery === null ? "the adversarial pass did not deliver in time" : "CI did not report on the repros before the judge's deadline";
+  const why = p.delivery === null ? "the adversarial pass did not deliver in time" : "the repros' runs did not finish before the judge's deadline";
   return rejected(BEFORE_J6, "J6", fault("runner_lost", why));
 }

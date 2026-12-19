@@ -20,6 +20,7 @@ import { checksStep } from "./checks-step.js";
 import { leaseStep } from "./lease-step.js";
 import { fault, type Fault, type LaterOutcome, type Red } from "./red.js";
 import { redStep } from "./red-step.js";
+import type { JudgeRunsPort } from "./runs.js";
 import { scopeStep } from "./scope-step.js";
 
 export interface JudgeDeps {
@@ -27,8 +28,10 @@ export interface JudgeDeps {
   config: DeskConfig;
   git: GitPort;
   forge: ForgePort;
-  /** J4 and J5: check runs and the `relevo-judge` report, always read on the submission's head_sha. */
+  /** J5: check runs, always read on the submission's head_sha. */
   checks: ChecksPort;
+  /** J4 and J6: the red test's and the repros' runs on the desk's runner (RELE-53). */
+  runs: JudgeRunsPort;
   /** The desk's merge of an ACCEPTED submission, used only with `config.auto_merge` (RELE-63). */
   merger?: MergePort;
 }
@@ -109,7 +112,7 @@ export async function judgeLater(p: PendingVerdict, deps: JudgeDeps): Promise<Ju
   const moved = await movedHead(p, deps.forge);
   if (moved !== null) return moved;
   const steps: Array<[StepName, () => Promise<LaterOutcome>]> = [
-    ["J4", () => redStep(p.unit, p.head_sha, deps.checks)],
+    ["J4", () => redStep(p.unit, p.head_sha, deps.runs)],
     ["J5", () => checksStep(p.unit, p.head_sha, deps.checks)],
   ];
   const passed: StepName[] = [...EARLY];
@@ -133,5 +136,6 @@ export const waiting = (j: Judgement): boolean =>
 export function runnerLost(j: Judgement | null): Judgement {
   const step = j?.steps.find((s) => (s.step === "J4" || s.step === "J5") && s.status === "pending")?.step ?? "J4";
   const passed = ORDER.slice(0, ORDER.indexOf(step));
-  return rejected(passed, step, fault("runner_lost", "CI did not report on head_sha before the judge's deadline"));
+  const why = step === "J4" ? "the red test's runs did not finish before the judge's deadline" : "CI did not report on head_sha before the judge's deadline";
+  return rejected(passed, step, fault("runner_lost", why));
 }

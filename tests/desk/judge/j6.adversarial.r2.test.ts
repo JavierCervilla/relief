@@ -37,7 +37,7 @@ function depsWith(reportText: string, pairs = MAIN_SIDE): JudgeDeps {
   forge.open(PR_URL, "alice", HEAD);
   const checks = new FakeJudgeChecks();
   checks.reproReports.set(REPRO_COMMIT, reportText);
-  return { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(pairs), forge, checks };
+  return { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(pairs), forge, checks, runs: checks };
 }
 
 const verdictOf = (d: Awaited<ReturnType<typeof adversarialStep>>): string =>
@@ -124,7 +124,7 @@ describe("A5/A8 · a push during an open dispute", () => {
     const forge = new FakeForge();
     forge.open(PR_URL, "alice", HEAD);
     const checks = new FakeJudgeChecks();
-    const deps: JudgeDeps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+    const deps: JudgeDeps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks, runs: checks };
     await judgeTick(store, deps, h.clock.now());
     const delivery = {
       schema: "relevo.desk.repros/v1" as const,
