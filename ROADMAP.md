@@ -103,6 +103,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (RELE-22) debe devolver la rama del head (`headRef`)
 - [ ] RELE-55 · Forja propia sobre git (Forgejo + Forgejo Actions, adaptador de ForgePort/ChecksPort),
       épica posterior
+- [x] RELE-19 · La skill `relevo-desk` y `relevo-client`: el rol que trabaja unidades y el que las propone,
+      con un cliente que espera un lease según `retry_after_s` y late en segundo plano hasta un `410`
 - [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
       solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
@@ -170,8 +172,10 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del
-código. Fuera de este repo quedan la excepción de trayectoria-lease y la skill cliente en el framework
-(RELE-18…20), que habla con relief como un cliente más, y el archivo del diseño viejo en el vault (RELE-21).
+código. La skill cliente vive en este repo desde RELE-19 (vía B de la migración, épica RELE-51). Fuera de él
+quedan la entrega J6 desde el framework (RELE-20), que habla con relief como un cliente más, el lease en lugar de
+la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del diseño viejo en el vault
+(RELE-21).
 
 ## Personas en el desk (épica RELE-36)
 

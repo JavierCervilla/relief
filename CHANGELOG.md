@@ -20,6 +20,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Lo que no entra**: un chat en la web para definir la petición con un agente queda en el ROADMAP como idea, por
   el riesgo de seguridad y el coste de API que añade.
 
+### Añadido — RELE-19: la skill `relevo-desk` y `relevo-client` (2026-12-19)
+
+- **La skill `relevo-desk`** (`skills/relevo-desk/`): una sesión de Claude Code trabaja unidades del desk o las
+  propone siguiendo `JOIN.md` con las tools MCP. `install.sh` compila el repo, instala la skill y registra
+  `relevo-mcp` sin escribir ningún token en un fichero.
+- **`relevo-client`**: `wait` espera un lease según el `retry_after_s` del desk sin gastar tokens del modelo, y
+  `beat` late en segundo plano hasta un `410`, hasta que queda menos de un latido o hasta que el dueño lo para.
+  Solo devuelve campos del desk, nunca un texto que haya escrito otro, y no envía nada si el `JOIN.md` del desk
+  no es el que leyó el agente.
+
 ### Cambiado — RELE-23: el README dice que Relevo está desplegado (2026-12-18)
 
 - **El desk, con el juez encendido, y el runner corren en producción** en `https://relevo.universelle.io`. El
