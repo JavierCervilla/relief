@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { approvalHash, canonicalJson } from "../../src/desk/approval-hash.js";
 import type { Unit } from "../../src/desk/unit.js";
+import { redOf } from "./store/helpers.js";
 
 const unit = (): Unit => JSON.parse(readFileSync("docs/contracts/examples/Unit.approved.json", "utf8")) as Unit;
 const OTHER_SHA = "0000000000000000000000000000000000000001";
@@ -11,12 +12,12 @@ const OTHER_SHA = "0000000000000000000000000000000000000001";
 /** One edit per hashed field; the nested ones edit a single leaf. */
 const hashed: Array<[string, (u: Unit) => void]> = [
   ["id", (u) => (u.id = "U-relief-0008")],
-  ["red_test.failure_excerpt", (u) => (u.red_test.failure_excerpt = "Another failure the human reads.")],
+  ["red_test.failure_excerpt", (u) => (redOf(u).failure_excerpt = "Another failure the human reads.")],
   ["unit_commit", (u) => (u.unit_commit = OTHER_SHA)],
-  ["red_test.path", (u) => (u.red_test.path = "tests/other.test.ts")],
-  ["red_test.test_id", (u) => (u.red_test.test_id = "another case")],
-  ["red_test.cmd", (u) => (u.red_test.cmd = "vitest-all")],
-  ["red_test.failure_hash", (u) => (u.red_test.failure_hash = "f".repeat(64))],
+  ["red_test.path", (u) => (redOf(u).path = "tests/other.test.ts")],
+  ["red_test.test_id", (u) => (redOf(u).test_id = "another case")],
+  ["red_test.cmd", (u) => (redOf(u).cmd = "vitest-all")],
+  ["red_test.failure_hash", (u) => (redOf(u).failure_hash = "f".repeat(64))],
   ["spec.summary", (u) => (u.spec.summary = "Something else.")],
   ["spec.details", (u) => (u.spec.details = "Other details.")],
   ["spec.out_of_scope", (u) => u.spec.out_of_scope.push("more")],
@@ -55,7 +56,7 @@ describe("I2 — the approval hash", () => {
   it("is a sha256 hex digest that does not depend on key order", () => {
     const original = unit();
     const reordered = Object.fromEntries(Object.entries(original).reverse()) as Unit;
-    reordered.red_test = Object.fromEntries(Object.entries(original.red_test).reverse()) as Unit["red_test"];
+    reordered.red_test = Object.fromEntries(Object.entries(redOf(original)).reverse()) as Unit["red_test"];
     expect(approvalHash(reordered)).toBe(approvalHash(original));
     expect(approvalHash(original)).toMatch(/^[0-9a-f]{64}$/);
   });

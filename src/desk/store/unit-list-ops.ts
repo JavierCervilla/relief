@@ -125,11 +125,9 @@ export function unitSubmissionsOp(db: DatabaseSync, unitId: string): UnitSubmiss
        WHERE l.unit_id = ? ORDER BY s.created_at DESC, s.rowid DESC LIMIT ?`,
     )
     .all(unitId, MAX_UNIT_SUBMISSIONS + 1) as unknown as SubmissionListRow[];
-  const submissions = rows.slice(0, MAX_UNIT_SUBMISSIONS).map(({ created_at, steps, ...row }) => ({
-    ...row,
-    submitted_at: iso(created_at),
-    steps: JSON.parse(steps) as SubmissionResponse["steps"],
-    unreviewed: unreviewedFor(row.verdict),
-  }));
+  const submissions = rows.slice(0, MAX_UNIT_SUBMISSIONS).map(({ created_at, steps, ...row }) => {
+    const parsed = JSON.parse(steps) as SubmissionResponse["steps"];
+    return { ...row, submitted_at: iso(created_at), steps: parsed, unreviewed: unreviewedFor(row.verdict, parsed) };
+  });
   return { unit_id: unitId, submissions, more: rows.length > MAX_UNIT_SUBMISSIONS };
 }

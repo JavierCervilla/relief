@@ -57,7 +57,7 @@ interface Pass {
 async function judgeOne({ store, deps, now, limitMs }: Pass, p: PendingVerdict): Promise<void> {
   const judgement = await laterOrNull(p, deps, limitMs);
   const undecided = judgement === null || waiting(judgement);
-  if (undecided && now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS) store.recordVerdict(p.id, runnerLost(judgement));
+  if (undecided && now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS) store.recordVerdict(p.id, runnerLost(judgement, p.unit));
   else if (judgement !== null && !undecided) store.recordVerdict(p.id, judgement);
 }
 

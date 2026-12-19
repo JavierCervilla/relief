@@ -28,7 +28,11 @@ import {
 export const UNIT_SCHEMA_ID = "relevo.desk.unit/v1";
 
 export const LevelSchema = z.enum(["warmup", "solid", "hard"]);
-export const KindSchema = z.enum(["fix", "feature"]);
+/**
+ * `chore` is the lane for work with no red test (RELE-82): docs, refactor, config. It carries no
+ * `red_test` and must carry `spec.criteria`; its judge skips J4 and J6 (`not_applicable`).
+ */
+export const KindSchema = z.enum(["fix", "feature", "chore"]);
 export const UnitStateSchema = z.enum([
   "proposed",
   "approved",
@@ -76,13 +80,39 @@ export const RedTestSchema = z
   })
   .strict();
 
+/** The most criteria a chore carries: each one a person checks by reading the diff. */
+export const MAX_CRITERIA = 10;
+
 export const SpecSchema = z
   .object({
     summary: untrustedLine(600),
     details: untrustedBlock(4 * KIB),
     out_of_scope: z.array(untrustedLine(600)).max(20),
+    /** A chore's acceptance a person reads (RELE-82); a fix or a feature has its red test instead. */
+    criteria: z.array(untrustedLine(300)).min(1).max(MAX_CRITERIA).optional(),
   })
   .strict();
+
+interface Lane {
+  kind: z.infer<typeof KindSchema>;
+  red_test: unknown;
+  spec: { criteria?: readonly string[] | undefined };
+}
+
+/**
+ * The lane rule (RELE-82), for a unit and for a proposal alike: a chore has no red test and has
+ * criteria; a fix or a feature has its red test and no criteria. Null when the rule holds.
+ */
+export function laneProblem(unit: Lane): { path: string; message: string } | null {
+  const chore = unit.kind === "chore";
+  if (chore !== (unit.red_test === null)) {
+    return { path: "red_test", message: chore ? "a chore has no red test" : "only a chore goes without a red test" };
+  }
+  if (chore !== (unit.spec.criteria !== undefined)) {
+    return { path: "spec", message: chore ? "a chore needs its criteria" : "only a chore carries criteria" };
+  }
+  return null;
+}
 
 export const AcceptanceSchema = z
   .object({
@@ -142,7 +172,7 @@ export const UnitSchema = z
     base_sha: Sha1Hex,
     unit_branch: z.string().regex(/^relevo\/units\/U-[a-z0-9][a-z0-9-]{0,60}-\d{4,6}$/),
     unit_commit: Sha1Hex,
-    red_test: RedTestSchema,
+    red_test: RedTestSchema.nullable(),
     spec: SpecSchema,
     allowed_paths: paths,
     protected_paths: paths,
@@ -159,6 +189,8 @@ export const UnitSchema = z
   })
   .strict()
   .superRefine((unit, ctx) => {
+    const lane = laneProblem(unit);
+    if (lane !== null) ctx.addIssue({ code: "custom", path: [lane.path], message: lane.message });
     if (unit.unit_branch !== `relevo/units/${unit.id}`) {
       ctx.addIssue({ code: "custom", path: ["unit_branch"], message: "must be relevo/units/<id>" });
     }
@@ -175,4 +207,8 @@ export const UnitSchema = z
 
 export type Unit = z.infer<typeof UnitSchema>;
 export type Level = z.infer<typeof LevelSchema>;
+export type RedTest = z.infer<typeof RedTestSchema>;
+
+/** Whether the unit is in the lane with no red test (RELE-82). */
+export const isChore = (unit: Pick<Unit, "kind">): boolean => unit.kind === "chore";
 export type ReleaseReason = z.infer<typeof ReleaseReasonSchema>;

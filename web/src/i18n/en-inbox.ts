@@ -29,6 +29,7 @@ export const enInbox = {
   "review.details": "Details",
   "review.outOfScope": "Out of scope",
   "review.failure": "The failure",
+  "review.criteria": "Criteria you check in the diff",
   "review.test": "Test",
   "review.cmd": "Command",
   "fence.by": "Written by {who} · not verified",

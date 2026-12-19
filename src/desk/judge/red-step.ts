@@ -32,6 +32,7 @@ export async function redStep(unit: Unit, headSha: string, runs: JudgeRunsPort):
   if ("lost" in evidence) return fault("runner_lost", evidence.lost);
   const report = evidence.report;
   if (report === null) return fault("no_test_report", "the red test's runs on head_sha left no valid report");
+  if (unit.red_test === null) throw new Error("a chore has no red test (J4 is not applicable)");
   const { path, test_id } = unit.red_test;
   const matches: Matches = (run) => run.cases.filter((c) => c.file === path && casePath(c) === test_id);
   // The red test's file is protected (J3): when no run saw the case and none failed to load, the

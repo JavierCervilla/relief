@@ -34,6 +34,7 @@ import {
   ReproIdSchema,
   SubmissionResponseSchema,
   SubmitRequestSchema,
+  choreSteps,
   unreviewedFor,
 } from "../protocol.js";
 import { UnitSchema, UnitStateSchema, type Unit } from "../unit.js";
@@ -145,10 +146,16 @@ const MergeOutcomeSchema = z.discriminatedUnion("merged", [
   z.object({ merged: z.literal(false), reason: z.enum(["head_moved", "not_mergeable", "wrong_base", "forbidden"]) }).strict(),
 ]);
 
-function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {
+/**
+ * ACCEPTED comes from J6 with J1-J6 passed, or (`fromJ5`, RELE-82) from the J4-J5 poller with a
+ * chore's steps; `recordVerdictOp` then checks that the unit is a chore.
+ */
+function checkedJudgement(id: string, judgement: Judgement, from: "J6" | "J5" | null = null): string {
   const { verdict, reason, steps } = judgement;
-  if (verdict === "ACCEPTED" && !(fromJ6 && allPass(steps))) throw new Error("ACCEPTED only from J6, with J1-J6 passed");
-  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40), unreviewed: unreviewedFor(verdict) });
+  const fromJ6 = from === "J6" && allPass(steps);
+  const fromJ5 = from === "J5" && choreSteps(steps) && steps.every((s) => s.status === "pass" || s.status === "not_applicable");
+  if (verdict === "ACCEPTED" && !fromJ6 && !fromJ5) throw new Error("ACCEPTED only from J6 with J1-J6 passed, or a chore's from J5");
+  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40), unreviewed: unreviewedFor(verdict, steps) });
   return SubmissionIdSchema.parse(id);
 }
 
@@ -361,7 +368,7 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   recordVerdict(id: string, judgement: Judgement): void {
-    const submissionId = checkedJudgement(id, judgement);
+    const submissionId = checkedJudgement(id, judgement, "J5");
     this.#tx((now) => recordVerdictOp(this.#db, submissionId, judgement, now));
   }
 
@@ -391,7 +398,7 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading, queueMerge = false): void {
-    const submissionId = checkedJudgement(id, judgement, true);
+    const submissionId = checkedJudgement(id, judgement, "J6");
     // A dispute's runs are read back by people: never store what the list could not answer.
     for (const r of repros) ReproRunsSchema.parse(r.runs);
     this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, seen, now, queueMerge));

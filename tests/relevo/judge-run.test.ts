@@ -19,14 +19,14 @@ import { MAX_REPORT_CHARS, MAX_TITLE_CHARS, parseJudgeReport } from "../../src/d
 import { looksLikeCredential, RepoPathSchema } from "../../src/desk/primitives.js";
 import { testIdPattern as deskTestIdPattern } from "../../src/desk/vitest-report.js";
 import { FakeJudgeChecks, RED, TempRepo } from "../desk/judge/scenarios.js";
-import { unitFixture } from "../desk/store/helpers.js";
+import { unitFixture, redOf } from "../desk/store/helpers.js";
 
 const { addedTestFiles, buildReport, judge, reportText, MATCH_NOTHING, MAX_CASES } = script;
 const OTHER = "tests/desk/other.test.ts";
 const OLD = "tests/desk/old.test.ts";
 const TEMPLATE = ["npx", "vitest", "run", "<path>", "--bail=1", "-t", "<test_id>"];
 const unit = unitFixture(1);
-const titles = unit.red_test.test_id.split(" > ");
+const titles = redOf(unit).test_id.split(" > ");
 const RED_TITLES = { ancestorTitles: titles.slice(0, -1), title: titles.at(-1) ?? "" };
 
 let repo: TempRepo;
@@ -177,7 +177,7 @@ const sibling = (statuses: Array<string | null>, extra: Partial<Planned> = {}) =
 describe("the report the desk reads", () => {
   it("3/3 green is a valid report of the head, and J4 passes", async () => {
     const { raw } = await run([planned(["passed", "passed", "passed"])]);
-    expect(statusesOf(raw)).toEqual([0, 1, 2].map(() => [[RED, unit.red_test.test_id, "passed"]]));
+    expect(statusesOf(raw)).toEqual([0, 1, 2].map(() => [[RED, redOf(unit).test_id, "passed"]]));
     expect(parseJudgeReport(raw, base)).toBeNull();
     expect(await verdict(raw)).toBe("pass");
   });
@@ -428,7 +428,7 @@ describe("cases the desk's schema would refuse (H2)", () => {
       sibling(["passed", "passed", "passed"], { ancestorTitles: ["e".repeat(301)] }),
     ];
     const { raw } = await run(plan);
-    expect(statusesOf(raw)).toEqual([0, 1, 2].map(() => [[RED, unit.red_test.test_id, "passed"]]));
+    expect(statusesOf(raw)).toEqual([0, 1, 2].map(() => [[RED, redOf(unit).test_id, "passed"]]));
     expect(await verdict(raw)).toBe("pass");
     const at = await run([planned(["passed", "passed", "passed"]), sibling(["passed", "passed", "passed"], { title: "d".repeat(300), ancestorTitles: Array.from({ length: 20 }, () => "s") })]);
     expect(statusesOf(at.raw)?.[0]).toHaveLength(2);

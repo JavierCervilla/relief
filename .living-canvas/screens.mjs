@@ -220,6 +220,8 @@ function publicScreen(lang, width = 1440) {
 // The Inbox (RELE-44). Every outcome of a decision is a `page.route` mock: a board never publishes or rejects in
 // the demo desk, so every board sees the same three proposals.
 const UNIT = "U-relief-0012";
+/** The demo desk's proposed chore (RELE-82). */
+const CHORE = "U-relief-0042";
 const json = (status, body) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const REVIEW_READY = (page) => page.locator(".panel:not(.is-loading) .review").waitFor();
 // Hold and slide both decide when Enter is held (web/src/inbox/hold-keys.ts): one path for every width.
@@ -282,6 +284,8 @@ function inboxScreens(lang, width = 1440) {
         await page.locator(".band--notice").waitFor();
       },
     }),
+    // RELE-82: a chore has no failure; the reading column shows the criteria the person checks in the diff.
+    shellScreen("Inbox-chore", `/inbox/${CHORE}`, "Inbox · unidad chore, con sus criterios", lang, { width, ready: REVIEW_READY }),
     shellScreen("Inbox-error", "/inbox", "Inbox · el desk no responde", lang, {
       width,
       setup: (page) => page.route("**/desk/v1/units?state=proposed*", (route) => route.fulfill(json(503, { error: "unavailable", message: "x" }))),

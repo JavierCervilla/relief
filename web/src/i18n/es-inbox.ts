@@ -31,6 +31,7 @@ export const esInbox: Readonly<Record<keyof typeof enInbox, string>> = {
   "review.details": "Detalles",
   "review.outOfScope": "Fuera de alcance",
   "review.failure": "El fallo",
+  "review.criteria": "Criterios que compruebas en el diff",
   "review.test": "Test",
   "review.cmd": "Comando",
   "fence.by": "Escrito por {who} · sin verificar",

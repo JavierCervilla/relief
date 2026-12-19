@@ -113,6 +113,8 @@ async function rerun(p: PendingAdversarial, delivery: Delivery, commit: string, 
   if (base === null || !(await mainSideBase(base, p, deps))) {
     return faultAt(fault("no_test_report", "repro_commit has no base on the default branch to run the repros on"));
   }
+  // J6 never runs on a chore (RELE-82): its ACCEPTED is written at J5.
+  if (p.unit.red_test === null) throw new Error("a chore has no J6");
   const files = [...new Set([...delivery.repros, ...p.kept].map((r) => r.path))];
   const request = { repo: p.unit.repo, command: p.unit.red_test.cmd, repro_commit: commit, base_sha: base, repros: toRun(p, delivery), files };
   const evidence = await deps.runs.repros(request);

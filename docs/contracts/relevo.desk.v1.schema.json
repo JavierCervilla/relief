@@ -32,40 +32,47 @@
           "pattern": "^[0-9a-f]{40}$"
         },
         "red_test": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "maxLength": 300,
-              "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                },
+                "test_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "cmd": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,40}$"
+                },
+                "failure_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "failure_excerpt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "path",
+                "test_id",
+                "cmd",
+                "failure_hash",
+                "failure_excerpt"
+              ],
+              "additionalProperties": false
             },
-            "test_id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 300
-            },
-            "cmd": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,40}$"
-            },
-            "failure_hash": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            },
-            "failure_excerpt": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "path",
-            "test_id",
-            "cmd",
-            "failure_hash",
-            "failure_excerpt"
-          ],
-          "additionalProperties": false
+          ]
         },
         "spec": {
           "type": "object",
@@ -87,6 +94,16 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 600
+              }
+            },
+            "criteria": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
               }
             }
           },
@@ -173,7 +190,8 @@
           "type": "string",
           "enum": [
             "fix",
-            "feature"
+            "feature",
+            "chore"
           ]
         },
         "deps": {
@@ -502,7 +520,8 @@
           "type": "string",
           "enum": [
             "fix",
-            "feature"
+            "feature",
+            "chore"
           ]
         },
         "another": {
@@ -596,40 +615,47 @@
                   "pattern": "^[0-9a-f]{40}$"
                 },
                 "red_test": {
-                  "type": "object",
-                  "properties": {
-                    "path": {
-                      "type": "string",
-                      "maxLength": 300,
-                      "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 300,
+                          "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                        },
+                        "test_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "cmd": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,40}$"
+                        },
+                        "failure_hash": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$"
+                        },
+                        "failure_excerpt": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4096
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "test_id",
+                        "cmd",
+                        "failure_hash",
+                        "failure_excerpt"
+                      ],
+                      "additionalProperties": false
                     },
-                    "test_id": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 300
-                    },
-                    "cmd": {
-                      "type": "string",
-                      "pattern": "^[a-z][a-z0-9-]{0,40}$"
-                    },
-                    "failure_hash": {
-                      "type": "string",
-                      "pattern": "^[0-9a-f]{64}$"
-                    },
-                    "failure_excerpt": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 4096
+                    {
+                      "type": "null"
                     }
-                  },
-                  "required": [
-                    "path",
-                    "test_id",
-                    "cmd",
-                    "failure_hash",
-                    "failure_excerpt"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 "spec": {
                   "type": "object",
@@ -651,6 +677,16 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 600
+                      }
+                    },
+                    "criteria": {
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
                       }
                     }
                   },
@@ -737,7 +773,8 @@
                   "type": "string",
                   "enum": [
                     "fix",
-                    "feature"
+                    "feature",
+                    "chore"
                   ]
                 },
                 "deps": {
@@ -1262,7 +1299,8 @@
                   "pass",
                   "fail",
                   "pending",
-                  "skipped"
+                  "skipped",
+                  "not_applicable"
                 ]
               },
               "detail": {
@@ -1283,14 +1321,16 @@
           "pattern": "^[0-9a-f]{40}$"
         },
         "unreviewed": {
-          "maxItems": 3,
+          "maxItems": 5,
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
               "plan_drift",
               "scope_judgement",
-              "ui_shape"
+              "ui_shape",
+              "behavior",
+              "criteria"
             ]
           }
         }
@@ -1447,29 +1487,36 @@
           "pattern": "^[0-9a-f]{40}$"
         },
         "red_test": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "maxLength": 300,
-              "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                },
+                "test_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "cmd": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,40}$"
+                }
+              },
+              "required": [
+                "path",
+                "test_id",
+                "cmd"
+              ],
+              "additionalProperties": false
             },
-            "test_id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 300
-            },
-            "cmd": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,40}$"
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "path",
-            "test_id",
-            "cmd"
-          ],
-          "additionalProperties": false
+          ]
         },
         "spec": {
           "type": "object",
@@ -1491,6 +1538,16 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 600
+              }
+            },
+            "criteria": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
               }
             }
           },
@@ -1532,7 +1589,8 @@
           "type": "string",
           "enum": [
             "fix",
-            "feature"
+            "feature",
+            "chore"
           ]
         },
         "deps": {
@@ -2364,40 +2422,47 @@
           "pattern": "^[0-9a-f]{40}$"
         },
         "red_test": {
-          "type": "object",
-          "properties": {
-            "path": {
-              "type": "string",
-              "maxLength": 300,
-              "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^[A-Za-z0-9._\\-/@+]+$"
+                },
+                "test_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "cmd": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,40}$"
+                },
+                "failure_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "failure_excerpt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "path",
+                "test_id",
+                "cmd",
+                "failure_hash",
+                "failure_excerpt"
+              ],
+              "additionalProperties": false
             },
-            "test_id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 300
-            },
-            "cmd": {
-              "type": "string",
-              "pattern": "^[a-z][a-z0-9-]{0,40}$"
-            },
-            "failure_hash": {
-              "type": "string",
-              "pattern": "^[0-9a-f]{64}$"
-            },
-            "failure_excerpt": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096
+            {
+              "type": "null"
             }
-          },
-          "required": [
-            "path",
-            "test_id",
-            "cmd",
-            "failure_hash",
-            "failure_excerpt"
-          ],
-          "additionalProperties": false
+          ]
         },
         "spec": {
           "type": "object",
@@ -2419,6 +2484,16 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 600
+              }
+            },
+            "criteria": {
+              "minItems": 1,
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
               }
             }
           },
@@ -2505,7 +2580,8 @@
           "type": "string",
           "enum": [
             "fix",
-            "feature"
+            "feature",
+            "chore"
           ]
         },
         "deps": {
@@ -2776,7 +2852,8 @@
                 "type": "string",
                 "enum": [
                   "fix",
-                  "feature"
+                  "feature",
+                  "chore"
                 ]
               },
               "state": {
@@ -2878,7 +2955,8 @@
                     "type": "string",
                     "enum": [
                       "fix",
-                      "feature"
+                      "feature",
+                      "chore"
                     ]
                   },
                   "state": {
@@ -2965,7 +3043,8 @@
                     "type": "string",
                     "enum": [
                       "fix",
-                      "feature"
+                      "feature",
+                      "chore"
                     ]
                   },
                   "state": {
@@ -3131,7 +3210,8 @@
                     "type": "string",
                     "enum": [
                       "fix",
-                      "feature"
+                      "feature",
+                      "chore"
                     ]
                   },
                   "state": {
@@ -3265,7 +3345,8 @@
                         "pass",
                         "fail",
                         "pending",
-                        "skipped"
+                        "skipped",
+                        "not_applicable"
                       ]
                     },
                     "detail": {
@@ -3286,14 +3367,16 @@
                 "pattern": "^[0-9a-f]{40}$"
               },
               "unreviewed": {
-                "maxItems": 3,
+                "maxItems": 5,
                 "type": "array",
                 "items": {
                   "type": "string",
                   "enum": [
                     "plan_drift",
                     "scope_judgement",
-                    "ui_shape"
+                    "ui_shape",
+                    "behavior",
+                    "criteria"
                   ]
                 }
               },

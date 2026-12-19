@@ -5,6 +5,20 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-82: el carril para trabajo sin test rojo (2026-12-19)
+
+- **Una clase nueva de unidad, `kind: "chore"`**, para docs, refactor o config, que no tienen test rojo. No lleva
+  `red_test` (`null`) y lleva `spec.criteria`: de 1 a 10 líneas que una persona comprueba leyendo el diff, dentro
+  del hash de aprobación. El esquema exige las dos cosas en una `chore` y no deja ninguna en un `fix` o un
+  `feature`. `POST /desk/v1/units` no ejecuta nada para ella.
+- **El juez le pasa J1, J2, J3 y J5**; J4 y J6 quedan `not_applicable` (un estado nuevo de un paso, que solo
+  puede llevar una `chore`) y J5 en verde es su `ACCEPTED`. Ese `ACCEPTED` añade `behavior` y `criteria` a
+  `unreviewed` y nunca se mergea solo, aunque `auto_merge` esté encendido. Un cliente que valide con el esquema
+  anterior rechaza `not_applicable` y los dos nombres nuevos: hay que actualizarlo.
+- **La señal de la migración cuenta las `chore` aparte**: no suman a ninguna racha.
+- **La pantalla de revisión enseña los criterios** de una `chore` donde una unidad con test rojo enseña el fallo,
+  y el lienzo vivo tiene su pantalla.
+
 ### Añadido — RELE-79: el veredicto dice lo que J1–J6 no miró (2026-12-19)
 
 - **Un envío `ACCEPTED` lleva `unreviewed`**: la lista de lo que el juez no revisó, para que quien mergea sepa

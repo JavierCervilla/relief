@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { argsOf, formatSignal, parseLog, readMergedPrs, signal } from "../../scripts/migration-signal.mjs";
+import { argsOf, formatSignal, parseLog, readMergedLanes, readMergedPrs, signal } from "../../scripts/migration-signal.mjs";
 
 const REPO = "javiercervilla/relief";
 const RS = "\x1e";
@@ -132,6 +132,30 @@ describe("RELE-76 · reading the desk", () => {
     const read = readMergedPrs({ url: "https://desk.test", token: "secret-token", repo: REPO, fetch: desk.fetch, sleep: async () => {} });
     await expect(read).rejects.toThrow(/401/);
     await expect(read).rejects.not.toThrow(/secret-token/);
+  });
+});
+
+describe("RELE-82 · the chore lane counts apart", () => {
+  it("3 chores accepted and merged after a guardian fallback leave guardian at the units with a red test", () => {
+    const result = signal(parseLog(LOG), new Set([12]), new Set([14, 15, 9]));
+    expect(result.functions.guardian.streak).toBe(1);
+    expect(result.chores).toBe(3);
+    expect(formatSignal(result)).toContain("chore lane: 3 merged, not counted");
+  });
+
+  it("no chore, no line", () => {
+    expect(formatSignal(signal(parseLog(LOG), new Set([12])))).not.toContain("chore lane");
+  });
+
+  it("reading the desk splits the merged units by lane", async () => {
+    const desk = fakeDesk({
+      [UNITS]: [{ status: 200, body: { units: [{ id: "U-1", kind: "fix" }, { id: "U-2", kind: "chore" }], next_cursor: null } }],
+      "/desk/v1/units/U-1/submissions": [{ status: 200, body: { submissions: [sub("ACCEPTED", 8)] } }],
+      "/desk/v1/units/U-2/submissions": [{ status: 200, body: { submissions: [sub("ACCEPTED", 9)] } }],
+    });
+    const lanes = await readMergedLanes({ url: "https://desk.test", token: "t", repo: REPO, fetch: desk.fetch, sleep: async () => {} });
+    expect([...lanes.units]).toEqual([8]);
+    expect([...lanes.chores]).toEqual([9]);
   });
 });
 

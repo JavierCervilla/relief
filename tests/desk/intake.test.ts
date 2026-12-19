@@ -17,6 +17,7 @@ import {
   world,
   type World,
 } from "./intake-fakes.js";
+import { redOf } from "./store/helpers.js";
 
 let w: World;
 beforeEach(() => {
@@ -40,8 +41,8 @@ describe("intake — a valid proposal becomes a proposed, unapproved unit", () =
     expect(unit).toMatchObject({ state: "proposed", approval: null, failed_attempts: [], credit_weight: 3 });
     expect(unit.acceptance.diff_budget_lines).toBe(w.config.diff_budget_lines.solid);
     expect(result.approvedHash).toBe(approvalHash(unit));
-    expect(unit.red_test.failure_excerpt).toContain("FAIL <root>/tests/desk/lease-expiry.test.ts > expired (12ms)");
-    expect(w.runner.requests[0]?.argv).toEqual(["npx", "vitest", "run", RED_PATH, "-t", `^${unit.red_test.test_id}$`]);
+    expect(redOf(unit).failure_excerpt).toContain("FAIL <root>/tests/desk/lease-expiry.test.ts > expired (12ms)");
+    expect(w.runner.requests[0]?.argv).toEqual(["npx", "vitest", "run", RED_PATH, "-t", `^${redOf(unit).test_id}$`]);
   });
 
   it("protected_paths = defaults ∪ repo extras ∪ test globs ∪ the proposal's, none removable", async () => {

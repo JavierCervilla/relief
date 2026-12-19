@@ -32,6 +32,7 @@ import {
   KindSchema,
   MAX_LEASE_HOURS,
   LevelSchema,
+  laneProblem,
   ReleaseReasonSchema,
   SourceSchema,
   SpecSchema,
@@ -188,11 +189,46 @@ const fault = new Set<string>(FAULT_REASONS);
  * review one of these takes it out of the list, and a client never guesses what a new name means.
  */
 export const UNREVIEWED = ["plan_drift", "scope_judgement", "ui_shape"] as const;
-export const UnreviewedSchema = z.enum(UNREVIEWED);
+/**
+ * What a chore's ACCEPTED adds (RELE-82): no red test proved what the change does (`behavior`), and
+ * its `spec.criteria` are for the person to check in the diff (`criteria`).
+ */
+export const CHORE_UNREVIEWED = ["behavior", "criteria"] as const;
+export const UnreviewedSchema = z.enum([...UNREVIEWED, ...CHORE_UNREVIEWED]);
+export type Unreviewed = z.infer<typeof UnreviewedSchema>;
 
-/** The verdict's `unreviewed`: the whole list on an ACCEPTED, none otherwise, since only it hands work over. */
-export function unreviewedFor(verdict: "ACCEPTED" | "REJECTED" | "FAULT" | null): (typeof UNREVIEWED)[number][] {
-  return verdict === "ACCEPTED" ? [...UNREVIEWED] : [];
+/** The rungs a chore skips (RELE-82): `not_applicable` on them, and on no other rung or unit. */
+export const CHORE_SKIPS = ["J4", "J6"] as const;
+
+/** Whether the steps are a chore's: J4 and J6 both `not_applicable`. */
+export const choreSteps = (steps: ReadonlyArray<{ step: string; status: string }>): boolean =>
+  CHORE_SKIPS.every((name) => steps.some((s) => s.step === name && s.status === "not_applicable"));
+
+/**
+ * The verdict's `unreviewed`: on an ACCEPTED the whole list, plus a chore's two when its steps are a
+ * chore's; none otherwise, since only an ACCEPTED hands work over.
+ */
+export function unreviewedFor(
+  verdict: "ACCEPTED" | "REJECTED" | "FAULT" | null,
+  steps: ReadonlyArray<{ step: string; status: string }> = [],
+): Unreviewed[] {
+  if (verdict !== "ACCEPTED") return [];
+  return choreSteps(steps) ? [...UNREVIEWED, ...CHORE_UNREVIEWED] : [...UNREVIEWED];
+}
+
+type WireSteps = ReadonlyArray<{ step: string; status: string }>;
+
+/** `not_applicable` only on J4 and J6, and on both or neither. */
+function stepsHoldLane(steps: WireSteps): boolean {
+  const na = steps.filter((s) => s.status === "not_applicable").map((s) => s.step);
+  return na.length === 0 || (na.length === CHORE_SKIPS.length && choreSteps(steps));
+}
+
+/** An ACCEPTED names the base list, and a chore's two exactly when its steps are a chore's. */
+function namesWhatItSkipped(s: { verdict: string | null; steps: WireSteps; unreviewed: readonly string[] }): boolean {
+  if (s.verdict !== "ACCEPTED") return true;
+  const chore = choreSteps(s.steps);
+  return CHORE_UNREVIEWED.every((name) => s.unreviewed.includes(name) === chore);
 }
 
 export const SubmissionResponseSchema = z
@@ -204,14 +240,14 @@ export const SubmissionResponseSchema = z
         z
           .object({
             step: JudgeStepSchema,
-            status: z.enum(["pass", "fail", "pending", "skipped"]),
+            status: z.enum(["pass", "fail", "pending", "skipped", "not_applicable"]),
             detail: untrustedLine(600).optional(),
           })
           .strict(),
       )
       .max(6),
     head_sha: Sha1Hex,
-    unreviewed: z.array(UnreviewedSchema).max(UNREVIEWED.length),
+    unreviewed: z.array(UnreviewedSchema).max(UNREVIEWED.length + CHORE_UNREVIEWED.length),
   })
   .strict()
   .refine((s) => {
@@ -222,6 +258,10 @@ export const SubmissionResponseSchema = z
   .refine(
     (s) => new Set(s.unreviewed).size === s.unreviewed.length && (s.verdict === "ACCEPTED") === s.unreviewed.length > 0,
     "an ACCEPTED names what J1-J6 did not review, once each; any other verdict names nothing",
+  )
+  .refine(
+    (s) => stepsHoldLane(s.steps) && namesWhatItSkipped(s),
+    "not_applicable only on J4 and J6 together (a chore), whose ACCEPTED names behavior and criteria",
   );
 
 /** The contract of the adversarial pass's delivery (RELE-13, J6). */
@@ -310,7 +350,7 @@ export const ProposalRequestSchema = z
     repo: RepoSchema,
     base_sha: Sha1Hex,
     unit_commit: Sha1Hex,
-    red_test: z.object({ path: RepoPathSchema, test_id: untrustedLine(300), cmd: CommandIdSchema }).strict(),
+    red_test: z.object({ path: RepoPathSchema, test_id: untrustedLine(300), cmd: CommandIdSchema }).strict().nullable(),
     spec: SpecSchema,
     allowed_paths: z.array(ProposalGlobSchema).min(1).max(100),
     protected_paths: z.array(ProposalGlobSchema).max(100),
@@ -320,7 +360,11 @@ export const ProposalRequestSchema = z
     source: SourceSchema,
     proposed_by: IdentitySchema,
   })
-  .strict();
+  .strict()
+  .superRefine((p, ctx) => {
+    const lane = laneProblem(p);
+    if (lane !== null) ctx.addIssue({ code: "custom", path: [lane.path], message: lane.message });
+  });
 export const ProposalResponseSchema = z
   .object({ id: UnitIdSchema, state: z.literal("proposed"), checks: z.array(untrustedLine(200)).max(80) })
   .strict();

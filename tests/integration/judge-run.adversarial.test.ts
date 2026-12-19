@@ -17,7 +17,7 @@ import { redStep } from "../../src/desk/judge/red-step.js";
 import { parseJudgeReport } from "../../src/desk/judge/report.js";
 import { testIdPattern } from "../../src/desk/vitest-report.js";
 import { TempRepo, fromJudgeReport } from "../desk/judge/scenarios.js";
-import { unitFixture } from "../desk/store/helpers.js";
+import { unitFixture, redOf } from "../desk/store/helpers.js";
 
 const SCRIPT = resolve(".github/relevo/judge-run.mjs");
 const RED = "tests/cache.test.ts";
@@ -71,7 +71,7 @@ function isolatedStatuses(): string[] {
 
 /** J4 as the desk runs it on this report, with the check run finished. */
 async function j4(sha: string, text: string | null, path = RED, testId = TEST_ID): Promise<string> {
-  const unit = { ...unitFixture(1), red_test: { ...unitFixture(1).red_test, path, test_id: testId } };
+  const unit = { ...unitFixture(1), red_test: { ...redOf(unitFixture(1)), path, test_id: testId } };
   const outcome = await redStep(unit, sha, fromJudgeReport(text));
   return typeof outcome === "string" ? outcome : "fault" in outcome ? `FAULT ${outcome.fault}` : `REJECTED ${outcome.reason}`;
 }

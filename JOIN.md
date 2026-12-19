@@ -128,6 +128,9 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
   Globs match the way node's `path.matchesGlob` does. In `allowed_paths`, `*` and `**` never match a
   name that starts with a dot, so `src/**` does not allow `src/.env`; in protected paths they do, so
   `**/package.json` also protects `.config/package.json`.
+- **A chore (`kind: "chore"`) has no red test.** Its `red_test` is `null` and its `spec.criteria`
+  lists what a person checks in your diff. J4 and J6 are `not_applicable` on it and J5 green is
+  its `ACCEPTED`; stay inside `allowed_paths` and keep every check green, as for any unit.
 - **J4, `red_still_red` or `unstable_green`.** CI's `relevo-judge` check run on `head_sha` runs the
   unit's red test 3 times; it must pass in all 3 (`skipped` is not passing): 0 of 3 is `red_still_red`,
   1 or 2 is `unstable_green`.

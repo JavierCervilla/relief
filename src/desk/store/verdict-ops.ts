@@ -10,7 +10,8 @@ import type { Judgement, PendingVerdict } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
-import { settleFault, settleRejected } from "./verdict-rules.js";
+import { isChore } from "../unit.js";
+import { settleAccepted, settleFault, settleRejected } from "./verdict-rules.js";
 
 const j5Passed = (j: Judgement): boolean => j.steps.some((s) => s.step === "J5" && s.status === "pass");
 
@@ -43,6 +44,13 @@ export function pendingVerdictsOp(db: DatabaseSync): PendingVerdict[] {
   });
 }
 
+/** Whether the lease's unit is a chore. */
+function choreOf(db: DatabaseSync, leaseId: string): boolean {
+  const lease = db.prepare("SELECT unit_id FROM leases WHERE id = ?").get(leaseId) as { unit_id: string } | undefined;
+  const unit = lease === undefined ? null : readUnit(db, lease.unit_id);
+  return unit !== null && isChore(unit);
+}
+
 function stillPending(db: DatabaseSync, row: SubmissionRow): boolean {
   if (row.judged !== 1 || row.verdict !== null) return false;
   return db.prepare(`SELECT 1 AS x FROM submissions s WHERE s.id = ? AND ${J5_PASSED}`).get(row.id) === undefined;
@@ -52,11 +60,14 @@ function stillPending(db: DatabaseSync, row: SubmissionRow): boolean {
  * Writes the pass's judgement on a submission that still waits for J4-J5, then lets the verdict
  * release the unit: back to its live lease or, with no live lease, to `open` (`reopenOrphans`), in
  * this same transaction. J4-J5 green writes the steps, keeps the unit `submitted` and starts J6's
- * clock (`j6_since`).
+ * clock (`j6_since`). A chore's ACCEPTED (RELE-82) is written here, as J6 never runs on it: it
+ * accepts the unit like J6's would, and queues no merge (a person reads the criteria first). It
+ * throws on any other unit's submission.
  */
 export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || !stillPending(db, row)) return;
+  if (judgement.verdict === "ACCEPTED" && !choreOf(db, row.lease_id)) throw new Error("only a chore is ACCEPTED without J6");
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,
@@ -64,7 +75,8 @@ export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgeme
     id,
   );
   if (judgement.verdict === null && j5Passed(judgement)) db.prepare("UPDATE submissions SET j6_since = ? WHERE id = ?").run(now, id);
-  if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
+  if (judgement.verdict === "ACCEPTED") settleAccepted(db, row, now);
+  else if (judgement.verdict === "REJECTED") settleRejected(db, row, now);
   else if (judgement.verdict === "FAULT") settleFault(db, row, now);
   reopenOrphans(db);
 }

@@ -8,7 +8,7 @@
 
 import { createHash } from "node:crypto";
 
-import type { Unit } from "./unit.js";
+import type { RedTest, Unit } from "./unit.js";
 
 /**
  * JSON with object keys sorted by UTF-16 code unit at every depth; arrays keep their order (it is
@@ -28,13 +28,19 @@ export function canonicalJson(value: unknown): string {
   return text;
 }
 
+/** The red test's approved fields; a chore has none (RELE-82), and its criteria are in `spec`. */
+function redContent(red: RedTest | null): Record<string, unknown> | null {
+  if (red === null) return null;
+  const { path, test_id, cmd, failure_hash, failure_excerpt } = red;
+  return { path, test_id, cmd, failure_hash, failure_excerpt };
+}
+
 /** The fields a human approves, and only those. */
 export function approvedContent(unit: Unit): Record<string, unknown> {
-  const { path, test_id, cmd, failure_hash, failure_excerpt } = unit.red_test;
   return {
     id: unit.id,
     unit_commit: unit.unit_commit,
-    red_test: { path, test_id, cmd, failure_hash, failure_excerpt },
+    red_test: redContent(unit.red_test),
     spec: unit.spec,
     allowed_paths: unit.allowed_paths,
     protected_paths: unit.protected_paths,
