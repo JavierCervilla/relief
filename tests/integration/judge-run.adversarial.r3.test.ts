@@ -14,10 +14,9 @@ import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { JUDGE_CHECK, redStep } from "../../src/desk/judge/red-step.js";
-import type { ChecksPort } from "../../src/desk/ports.js";
+import { redStep } from "../../src/desk/judge/red-step.js";
 import { testIdPattern } from "../../src/desk/vitest-report.js";
-import { TempRepo } from "../desk/judge/scenarios.js";
+import { TempRepo, fromJudgeReport } from "../desk/judge/scenarios.js";
 import { unitFixture } from "../desk/store/helpers.js";
 
 const SCRIPT = resolve(".github/relevo/judge-run.mjs");
@@ -88,8 +87,7 @@ function intake(name: string, path: string, testId: string): string[] {
 
 async function j4(name: string, path: string, testId: string): Promise<string> {
   const unit = { ...unitFixture(1), red_test: { ...unitFixture(1).red_test, path, test_id: testId } };
-  const checks: ChecksPort = { conclusions: async () => ({ [JUDGE_CHECK]: "success" }), judgeReport: async () => raw[name] ?? null, reproReport: async () => null, retryRed: async () => "spent", baseBranch: async () => "main" };
-  const outcome = await redStep(unit, heads[name] ?? "", checks);
+  const outcome = await redStep(unit, heads[name] ?? "", fromJudgeReport(raw[name] ?? null));
   return typeof outcome === "string" ? outcome : "fault" in outcome ? `FAULT ${outcome.fault}` : `REJECTED ${outcome.reason}`;
 }
 

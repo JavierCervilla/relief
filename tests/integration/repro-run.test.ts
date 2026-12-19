@@ -101,7 +101,9 @@ describe("relevo-repro against real vitest", () => {
     forge.open(PR_URL, "alice", head);
     const checks = new FakeJudgeChecks();
     if (raw !== null) checks.reproReports.set(repro, raw);
-    const deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: new ExecGitPort(repo.dir), forge, checks };
+    const deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: new ExecGitPort(repo.dir), forge, checks, runs: checks };
+    // The desk's synced clone holds the default branch as origin's: J6 takes the merge base with it.
+    repo.git("update-ref", "refs/remotes/origin/main", "main");
     const ids: Array<[string, string]> = [[BREAK, "value is one"], [NEW_ONLY, "fresh is three"], [BROKEN, "never runs"]];
     const named = ids.map(([path, title], i) => stored(i + 1, { path, test_id: `repro > ${title}` }));
     const pending = waitingFor(named, [kept(RATCHET, { test_id: "repro > holds" })]);

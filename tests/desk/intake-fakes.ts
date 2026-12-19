@@ -83,6 +83,10 @@ export class FakeGit implements GitPort {
   async blobId(): Promise<string | null> {
     throw new Error("intake never asks for a blob id");
   }
+
+  async mergeBase(): Promise<string | null> {
+    throw new Error("intake never asks for a merge base");
+  }
 }
 
 const RED_OUTPUT = "\u001b[31mFAIL\u001b[39m /tmp/run-1/tests/desk/lease-expiry.test.ts > expired (12ms)\nAssertionError: expected 'leased' to be 'open'";

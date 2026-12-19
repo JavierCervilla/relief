@@ -15,7 +15,7 @@ import {
   SubmitResponseSchema,
 } from "../../src/desk/protocol.js";
 import { leaseBranch } from "../../src/desk/store/desk-store.js";
-import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
+import { buildRepo, judgePorts, FakeForge, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { DeskHttp } from "./helpers.js";
 
 let built: Built;
@@ -30,7 +30,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(async () => {
   forge = new FakeForge();
-  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
+  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, ...judgePorts() };
   desk = await DeskHttp.start(undefined, judge);
   desk.store.seed(unitOf(built));
   alice = desk.agent("alice");

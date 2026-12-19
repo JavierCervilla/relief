@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { HEAD_MOVED, judgeLater, type JudgeDeps } from "../../../src/desk/judge/judge.js";
-import { JUDGE_CHECK } from "../../../src/desk/judge/red-step.js";
 import { JUDGE_REPORT_SCHEMA, parseJudgeReport } from "../../../src/desk/judge/report.js";
 import { SubmissionResponseSchema } from "../../../src/desk/protocol.js";
 import type { Judgement, PendingVerdict } from "../../../src/desk/store/desk-store.js";
@@ -19,6 +18,8 @@ import { FakeForge, FakeJudgeChecks, PR_URL, redCase, reportOf, RED } from "./sc
 const HEAD = "a".repeat(40);
 const NEW_HEAD = "b".repeat(40);
 const GATE = "Gate · typecheck + lint + tests";
+/** A second check run of the head, for J5. */
+const OTHER = "relevo-judge";
 const FIXTURE = readFileSync("tests/desk/judge/fixtures/judge-report.v1.json", "utf8");
 const FIXTURE_HEAD = "0123456789abcdef0123456789abcdef01234567";
 
@@ -29,7 +30,7 @@ beforeEach(() => {
   forge = new FakeForge();
   forge.open(PR_URL, "alice", HEAD);
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks, runs: checks };
 });
 
 const pending: PendingVerdict = { id: "S-0123456789", handle: "alice", pr_url: PR_URL, head_sha: HEAD, unit: unitFixture(1), judgedAt: 0 };
@@ -107,20 +108,17 @@ describe("J4 the red test green 3 out of 3", () => {
     expect(verdictOf(await judged())).toBe("REJECTED red_still_red");
   });
 
-  it("no check run yet (null) or action_required: pending, the pass stops", async () => {
-    checks.set(HEAD, JUDGE_CHECK, null);
+  it("the red test's runs still running: pending, the pass stops", async () => {
+    checks.redRuns.set(HEAD, "running");
     expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pending J5:pending J6:pending");
-    checks.set(HEAD, JUDGE_CHECK, "action_required");
     expect(verdictOf(await judged())).toBe("judging");
   });
 
-  it("cancelled or stale: FAULT job_cancelled, the detail says it is not the agent's code", async () => {
-    checks.set(HEAD, JUDGE_CHECK, "cancelled");
+  it("runs the runner lost: FAULT runner_lost, the detail says it is not the agent's code", async () => {
+    checks.redRuns.set(HEAD, { lost: "a run on the runner did not end on its own" });
     const result = await judged();
-    expect(verdictOf(result)).toBe("FAULT job_cancelled");
-    expect(result.steps[3]).toMatchObject({ step: "J4", status: "fail", detail: expect.stringMatching(/^not your code: /) });
-    checks.set(HEAD, JUDGE_CHECK, "stale");
-    expect(verdictOf(await judged())).toBe("FAULT job_cancelled");
+    expect(verdictOf(result)).toBe("FAULT runner_lost");
+    expect(result.steps[3]).toMatchObject({ step: "J4", status: "fail", detail: "not your code: a run on the runner did not end on its own" });
   });
 
   it("no report, a report of another head_sha, or with 2 runs: FAULT no_test_report", async () => {
@@ -198,14 +196,14 @@ describe("J5 the acceptance checks", () => {
   });
 
   it("several red checks, one green on main and one red on main: REJECTED ci_red", async () => {
-    checks.set(HEAD, GATE, "failure").set(HEAD, JUDGE_CHECK, "failure");
-    checks.set("main", GATE, "failure").set("main", JUDGE_CHECK, "success");
+    checks.set(HEAD, GATE, "failure").set(HEAD, OTHER, "failure");
+    checks.set("main", GATE, "failure").set("main", OTHER, "success");
     expect(verdictOf(await judged())).toBe("REJECTED ci_red");
   });
 
   it("red on head_sha, and on main one finished red and one still running: pending, not base_red", async () => {
-    checks.set(HEAD, GATE, "failure").set(HEAD, JUDGE_CHECK, "failure");
-    checks.set("main", GATE, "failure").set("main", JUDGE_CHECK, null);
+    checks.set(HEAD, GATE, "failure").set(HEAD, OTHER, "failure");
+    checks.set("main", GATE, "failure").set("main", OTHER, null);
     expect(statuses(await judged())).toBe("J1:pass J2:pass J3:pass J4:pass J5:pending J6:pending");
   });
 

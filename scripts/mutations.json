@@ -2738,14 +2738,14 @@
   },
   {
     "id": "RJ38",
-    "what": "RELE-12 J4 — no relevo-judge run yet is not pending",
+    "what": "RELE-12 J5 — a check run not started yet is not pending",
     "file": "src/desk/judge/red-step.ts",
     "from": "new Set([null, \"action_required\"])",
     "to": "new Set([\"action_required\"])"
   },
   {
     "id": "RJ39",
-    "what": "RELE-12 J4 — a cancelled relevo-judge run is not FAULT job_cancelled",
+    "what": "RELE-12 J5 — a cancelled check run is not FAULT job_cancelled",
     "file": "src/desk/judge/red-step.ts",
     "from": "new Set([\"cancelled\", \"stale\"])",
     "to": "new Set([\"stale\"])"
@@ -2845,8 +2845,8 @@
     "id": "RJ53",
     "what": "RELE-12 — J5 runs before J4, so a red J5 decides over a red J4",
     "file": "src/desk/judge/judge.ts",
-    "from": "    [\"J4\", () => redStep(p.unit, p.head_sha, deps.checks)],\n    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],",
-    "to": "    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],\n    [\"J4\", () => redStep(p.unit, p.head_sha, deps.checks)],"
+    "from": "    [\"J4\", () => redStep(p.unit, p.head_sha, deps.runs)],\n    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],",
+    "to": "    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],\n    [\"J4\", () => redStep(p.unit, p.head_sha, deps.runs)],"
   },
   {
     "id": "RJ54",
@@ -3704,31 +3704,31 @@
   },
   {
     "id": "RJ81",
-    "what": "RELE-13 — a cancelled relevo-repro run waits instead of FAULT",
+    "what": "RELE-53 — repros' runs the runner lost wait instead of FAULT runner_lost",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "  if (WAITING.has(conclusion)) return null;",
-    "to": "  if (WAITING.has(conclusion) || CANCELLED.has(conclusion)) return null;"
+    "from": "  if (\"lost\" in evidence) return faultAt(fault(\"runner_lost\", evidence.lost));",
+    "to": "  if (\"lost\" in evidence) return null;"
   },
   {
     "id": "RJ82",
-    "what": "RELE-13 — a relevo-repro run still running reads the report",
+    "what": "RELE-53 — repros' runs still running are read as a report",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "  if (WAITING.has(conclusion)) return null;\n",
-    "to": ""
+    "from": "  if (evidence === \"running\") return null;\n  if (\"lost\" in evidence) return faultAt(",
+    "to": "  if (\"lost\" in evidence) return faultAt("
   },
   {
     "id": "RJ83",
-    "what": "RELE-13 — the report's base is not checked against the head's history",
+    "what": "RELE-13 — the base the repros run on is not checked against the head's history",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "  if (report === null || !(await mainSideBase(report.base_sha, p, deps))) {",
-    "to": "  if (report === null) {"
+    "from": "  if (base === null || !(await mainSideBase(base, p, deps))) {",
+    "to": "  if (base === null) {"
   },
   {
     "id": "RJ84",
-    "what": "RELE-13 — the relevo-repro run is read on the head, not on repro_commit",
+    "what": "RELE-53 — the repros run on the head, not on repro_commit",
     "file": "src/desk/judge/adversarial-step.ts",
-    "from": "deps.checks.conclusions(p.unit.repo, commit, [REPRO_CHECK])",
-    "to": "deps.checks.conclusions(p.unit.repo, p.head_sha, [REPRO_CHECK])"
+    "from": "repro_commit: commit, base_sha: base,",
+    "to": "repro_commit: p.head_sha, base_sha: base,"
   },
   {
     "id": "RJ85",
@@ -6590,8 +6590,8 @@
     "id": "RN8",
     "what": "RELE-57 — the run request accepts unknown keys",
     "file": "src/desk/runner/wire.ts",
-    "from": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .strict();",
-    "to": "    argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),\n  })\n  .loose();"
+    "from": "    overlay: RunOverlaySchema.optional(),\n  })\n  .strict();\n\nexport type RunRequestWire",
+    "to": "    overlay: RunOverlaySchema.optional(),\n  })\n  .loose();\n\nexport type RunRequestWire"
   },
   {
     "id": "RN9",
@@ -7292,5 +7292,82 @@
     "from": "    if (remaining_s !== remainingS(until, Date.parse(now))) issue(\"remaining_s is the whole seconds from now to max_until\");\n",
     "to": "",
     "what": "RELE-66: the contract takes a remaining_s that does not match now and max_until"
+  },
+  {
+    "id": "RJ111",
+    "what": "RELE-53 J4 — runs the runner lost wait instead of FAULT runner_lost",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "  if (\"lost\" in evidence) return fault(\"runner_lost\", evidence.lost);",
+    "to": "  if (\"lost\" in evidence) return \"pending\";"
+  },
+  {
+    "id": "RJ112",
+    "what": "RELE-53 J4 — runs still running are read as a report",
+    "file": "src/desk/judge/red-step.ts",
+    "from": "  if (evidence === \"running\") return \"pending\";\n",
+    "to": ""
+  },
+  {
+    "id": "RJ113",
+    "what": "RELE-53 — a run with no exit code is read as the agent's",
+    "file": "src/desk/judge/runs.ts",
+    "from": "    if (result.exitCode === null) throw new Lost(NOT_ENDED);\n",
+    "to": ""
+  },
+  {
+    "id": "RJ114",
+    "what": "RELE-53 J6 — a repro reads the other cases of its file",
+    "file": "src/desk/judge/runs.ts",
+    "from": "c.file === repro.path && casePath(c) === repro.test_id",
+    "to": "c.file === repro.path"
+  },
+  {
+    "id": "RJ115",
+    "what": "RELE-53 J6 — the base runs without the repro files",
+    "file": "src/desk/judge/runs.ts",
+    "from": "const base = await this.#side(request, request.base_sha, overlay);",
+    "to": "const base = await this.#side(request, request.base_sha, undefined);"
+  },
+  {
+    "id": "RJ116",
+    "what": "RELE-53 — jobs run at the same time, not one after another",
+    "file": "src/desk/judge/runs.ts",
+    "from": "const job = this.#queue.then(() => this.#settle(work));",
+    "to": "const job = this.#settle(work);"
+  },
+  {
+    "id": "RJ117",
+    "what": "RELE-53 — a job asked again while it runs starts again",
+    "file": "src/desk/judge/runs.ts",
+    "from": "    if (known !== undefined) return known;\n",
+    "to": "    if (known !== undefined && known !== \"running\") return known;\n"
+  },
+  {
+    "id": "RJ118",
+    "what": "RELE-53 J6 — the repros of the delivery run twice when the ratchet names them too",
+    "file": "src/desk/judge/adversarial-step.ts",
+    "from": "return seen.has(key) ? false : (seen.add(key), true);",
+    "to": "return (seen.add(key), true);"
+  },
+  {
+    "id": "RN27",
+    "what": "RELE-53 — the overlay is not copied onto the checkout",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "    if (ctx.overlay === undefined) return null;\n    const overlaid",
+    "to": "    return null;\n    const overlaid"
+  },
+  {
+    "id": "RN28",
+    "what": "RELE-53 — an overlay the runner cannot trust reaches git",
+    "file": "src/desk/runner/docker-runner.ts",
+    "from": "    if (request.overlay !== undefined && overlay === undefined) {\n      return lost(\"runner: the request's overlay is not valid\");\n    }\n",
+    "to": ""
+  },
+  {
+    "id": "RN29",
+    "what": "RELE-53 — a branch name with revision syntax reaches merge-base",
+    "file": "src/desk/git-port.ts",
+    "from": "    if (!BRANCH.test(branch)) return null;\n",
+    "to": ""
   }
 ]

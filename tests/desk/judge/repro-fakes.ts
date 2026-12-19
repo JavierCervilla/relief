@@ -96,11 +96,14 @@ export const MAIN_SIDE: ReadonlyArray<readonly [string, string]> = [
   [BASE, HEAD],
 ];
 
-/** A git that knows only which commits are ancestors of which (`pairs`, ancestor first). */
-export function ancestryGit(pairs: ReadonlyArray<readonly [string, string]> = MAIN_SIDE): GitPort {
+/**
+ * A git that knows only which commits are ancestors of which (`pairs`, ancestor first), and whose
+ * merge base of anything with the default branch is `base` (BASE, main's side, by default).
+ */
+export function ancestryGit(pairs: ReadonlyArray<readonly [string, string]> = MAIN_SIDE, base: string | null = BASE): GitPort {
   const no = async (): Promise<never> => {
-    throw new Error("J6 only asks for ancestry");
+    throw new Error("J6 only asks for ancestry and the merge base");
   };
   const isAncestor = async (a: string, d: string) => pairs.some(([x, y]) => x === a && y === d);
-  return { parents: no, changes: no, blobId: no, isAncestor };
+  return { parents: no, changes: no, blobId: no, isAncestor, mergeBase: async () => base };
 }

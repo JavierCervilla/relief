@@ -10,7 +10,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { JudgeDeps } from "../../../src/desk/judge/judge.js";
-import { JUDGE_CHECK } from "../../../src/desk/judge/red-step.js";
 import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { Judgement, SubmitResult } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
@@ -43,7 +42,7 @@ beforeEach(() => {
   store = h.open();
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks, runs: checks };
 });
 afterEach(() => h.dispose());
 
@@ -77,7 +76,7 @@ describe("H2 · A8 · the judge's 60 minutes run past the lease's max_until", ()
     const lease = leaseId(next(store, "alice"));
     beatFor(lease, 50);
     const id = judging(lease, 1);
-    checks.set(sha(1), JUDGE_CHECK, null);
+    checks.redRuns.set(sha(1), "running");
     beatFor(lease, 60);
     await judgeTick(store, deps, h.clock.now());
     expect(store.submission("alice", id)?.reason).toBe("runner_lost");
@@ -92,7 +91,7 @@ describe("H2 · A8 · the judge's 60 minutes run past the lease's max_until", ()
     const lease = leaseId(next(store, "alice"));
     beatFor(lease, 50);
     const id = judging(lease, 1);
-    checks.set(sha(1), JUDGE_CHECK, null);
+    checks.redRuns.set(sha(1), "running");
     beatFor(lease, 60);
     await judgeTick(store, deps, h.clock.now());
     expect(store.submission("alice", id)?.reason).toBe("runner_lost");

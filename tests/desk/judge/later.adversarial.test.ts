@@ -9,7 +9,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { judgeLater, type JudgeDeps } from "../../../src/desk/judge/judge.js";
-import { JUDGE_CHECK } from "../../../src/desk/judge/red-step.js";
 import { JUDGE_REPORT_SCHEMA } from "../../../src/desk/judge/report.js";
 import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { Judgement, PendingVerdict } from "../../../src/desk/store/desk-store.js";
@@ -28,7 +27,7 @@ beforeEach(() => {
   forge = new FakeForge();
   forge.open(PR_URL, "alice", HEAD);
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks, runs: checks };
 });
 
 const pendingOf = (unit: Unit = unitFixture(1)): PendingVerdict => ({
@@ -150,8 +149,8 @@ describe("J4 probes: forged and edge reports (held)", () => {
     expect(verdictOf(await judgeLater(pendingOf(unit), deps))).toBe("FAULT no_test_report");
   });
 
-  it("a report of the right head on a relevo-judge run that is still going: pending, the report is not read", async () => {
-    checks.set(HEAD, JUDGE_CHECK, null);
+  it("a report of the right head while the red test's runs are still going: pending, the report is not read", async () => {
+    checks.redRuns.set(HEAD, "running");
     checks.reports.set(HEAD, reportOf(HEAD));
     expect(verdictOf(await judgeLater(pendingOf(), deps))).toBe("judging");
   });

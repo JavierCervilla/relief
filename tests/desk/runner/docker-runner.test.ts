@@ -80,6 +80,8 @@ beforeAll(() => {
   commit("lf", { "lf.txt": "a\nb\n" });
   git("checkout", "-q", "--detach", sha.ok ?? "");
   commit("otherpkg", { "package.json": '{"dependencies":{"extra":"1.0.0"}}' });
+  git("checkout", "-q", "--detach", sha.ok ?? "");
+  commit("repro", { "tests/a.test.ts": "repro side", "tests/r.test.ts": "new repro", "src/x.ts": "not overlaid" });
   git("checkout", "-q", "main");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -111,6 +113,37 @@ const worktrees = (): string[] => git("worktree", "list", "--porcelain")
   .split("\n").filter((l) => l.startsWith("worktree "));
 
 describe("DockerRunner", () => {
+  it("copies the overlay's files from its commit over the checkout before the run, and nothing else (RELE-53)", async () => {
+    let seen: Record<string, string | null> = {};
+    fake.onRun = (reportDir) => {
+      const checkout = fake.testContainers().at(-1)?.args
+        .map((a) => /^type=bind,src=([^,]+),dst=\/work,/.exec(a)?.[1]).find((m) => m !== undefined) ?? "";
+      const read = (p: string) => (existsSync(join(checkout, p)) ? readFileSync(join(checkout, p), "utf8") : null);
+      seen = { a: read("tests/a.test.ts"), r: read("tests/r.test.ts"), x: read("src/x.ts") };
+      writeFileSync(join(reportDir, "report.json"), JSON.stringify(REPORT));
+      return { ...OK, exitCode: 1 };
+    };
+    const overlay = { commit: sha.repro ?? "", paths: ["tests/a.test.ts", "tests/r.test.ts"] };
+    const r = await runner.run({ ...request("ok"), overlay });
+    expect(r.exitCode).toBe(1);
+    expect(seen).toEqual({ a: "repro side", r: "new repro", x: null });
+  });
+
+  it("an overlay path its commit does not have: lost, the runner's, and no test step", async () => {
+    const r = await runner.run({ ...request("ok"), overlay: { commit: sha.repro ?? "", paths: ["tests/missing.test.ts"] } });
+    expect(r).toMatchObject({ exitCode: null, loadError: true });
+    expect(r.output).toMatch(/overlay failed/);
+    expect(fake.docker("test")).toHaveLength(0);
+    expect(readdirSync(work)).toEqual([]);
+  });
+
+  it("an overlay that is not valid (a path out of the work tree) never reaches git", async () => {
+    const r = await runner.run({ ...request("ok"), overlay: { commit: sha.repro ?? "", paths: ["../outside"] } });
+    expect(r).toMatchObject({ exitCode: null, loadError: true });
+    expect(r.output).toMatch(/overlay is not valid/);
+    expect(fake.calls).toEqual([]);
+  });
+
   it("reads a red case from the JSON report, rooted at /work", async () => {
     const r = await runner.run(request("ok"));
     expect(r).toMatchObject({ exitCode: 1, loadError: false, root: "/work" });

@@ -90,7 +90,7 @@ afterEach(() => h.dispose());
 function deskDeps(timeoutMs = 10_000): JudgeDeps {
   const forge = new GithubForge(new GithubApi({ token: "ghs_test", fetch: gh.fetch, timeoutMs }));
   const config = { repo: REPO, auto_merge: true } as JudgeDeps["config"];
-  return { config, git: ancestryGit(MAIN_SIDE), forge, checks, merger: forge };
+  return { config, git: ancestryGit(MAIN_SIDE), forge, checks, runs: checks, merger: forge };
 }
 
 /** A submission on unit 1 with J1-J3 passed and a delivery whose repro does not reproduce. */
