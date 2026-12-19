@@ -57,8 +57,9 @@ async function useLang(page, lang) {
 // inbox), so opening them back to back drained the burst and what opened the shell next got a 429 (RELE-42
 // round 4, H9). A fixed pause before each one lets the real bucket refill, whatever the machine's speed.
 // RELE-44: an Inbox board spends about four (session, inbox, units, unit) and its outcomes a few more, so the
-// pause grew to 3 s.
-const SHELL_PAUSE_MS = 3000;
+// pause grew to 3 s. RELE-71: every shell load also reads the open feature requests for the «Requests»
+// counter, one more request per board, so the pause grew to 4 s.
+const SHELL_PAUSE_MS = 4000;
 
 async function signedIn(page, context, lang) {
   await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));
