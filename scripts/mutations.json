@@ -1326,8 +1326,8 @@
     "id": "RH18",
     "what": "RELE-9 — the token is stored in clear instead of its sha256",
     "file": "src/desk/store/token-store.ts",
-    "from": ".run(hashToken(token), checked,",
-    "to": ".run(token.padEnd(64, \"x\").slice(0, 64), checked,"
+    "from": "    const hash = hashToken(token);",
+    "to": "    const hash = token.padEnd(64, \"x\").slice(0, 64);"
   },
   {
     "id": "RH19",
@@ -4378,8 +4378,8 @@
     "id": "RD5",
     "what": "RELE-33 — the desk serves a route the README does not document",
     "file": "src/http/routes.ts",
-    "from": "  [\"GET /desk/v1/submissions/:id\", SUBMISSION_ROUTE],\n]);",
-    "to": "  [\"GET /desk/v1/submissions/:id\", SUBMISSION_ROUTE],\n  [\"GET /desk/v1/repros/:id\", SUBMISSION_ROUTE],\n]);"
+    "from": "  [\"DELETE /desk/v1/tokens/:id\", session(revokeTokenHandler)],\n]);",
+    "to": "  [\"DELETE /desk/v1/tokens/:id\", session(revokeTokenHandler)],\n  [\"GET /desk/v1/repros/:id\", SUBMISSION_ROUTE],\n]);"
   },
   {
     "id": "DS123",

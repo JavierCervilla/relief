@@ -1,6 +1,6 @@
 /**
  * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39, RELE-40,
- * RELE-30, RELE-41, RELE-52, RELE-71) and who may
+ * RELE-30, RELE-41, RELE-52, RELE-71, RELE-85) and who may
  * call each.
  */
 
@@ -16,6 +16,7 @@ import {
 import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
 import { FeatureRequestBodySchema, FeatureRequestDecisionBodySchema } from "../desk/feature-request-protocol.js";
+import { MintTokenRequestSchema } from "../desk/token-protocol.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { attemptsHandler } from "./attempts.js";
 import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
@@ -34,6 +35,7 @@ import { json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
 import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
+import { mintTokenHandler, revokeTokenHandler, tokensHandler } from "./token-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
 const AGENT = ["agent"] as const;
@@ -81,7 +83,13 @@ const PROPOSE_ROUTE: Route = {
 
 const lease = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: AGENT, body, agentHeaders: true, run });
 /** A person's own session (RELE-38): only a session cookie reaches it, never a `desk-token` human token. */
-const session = (run: TokenRoute["run"]): Route => ({ scopes: HUMAN, body: null, agentHeaders: false, sessionOnly: true, run });
+const session = (run: TokenRoute["run"], body: TokenRoute["body"] = null): Route => ({
+  scopes: HUMAN,
+  body,
+  agentHeaders: false,
+  sessionOnly: true,
+  run,
+});
 
 const ROUTES = new Map<string, Route>([
   ["POST /desk/v1/next", lease(NextRequestSchema, nextHandler)],
@@ -103,6 +111,8 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/login", { scopes: ["public"], serve: loginClientHandler }],
   ["GET /desk/v1/session", session(sessionHandler)],
   ["DELETE /desk/v1/session", session(endSessionHandler)],
+  ["GET /desk/v1/tokens", session(tokensHandler)],
+  ["POST /desk/v1/tokens", session(mintTokenHandler, MintTokenRequestSchema)],
 ]);
 const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */
@@ -136,6 +146,7 @@ export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ["GET /desk/v1/feature-requests/:id", { scopes: FEATURE_READERS, body: null, agentHeaders: false, run: featureRequestHandler }],
   ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
+  ["DELETE /desk/v1/tokens/:id", session(revokeTokenHandler)],
 ]);
 
 interface ParamRoute {

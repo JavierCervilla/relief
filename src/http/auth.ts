@@ -8,11 +8,15 @@ import type { z } from "zod";
 
 import { AgentContextSchema } from "../desk/protocol.js";
 import type { Session, SessionAuthority } from "../desk/store/session-store.js";
-import { hashToken, type TokenRecord } from "../desk/store/token-store.js";
+import { hashToken, type TokenListing, type TokenRecord, type TokenScope } from "../desk/store/token-store.js";
 import { failure, type JsonReply } from "./reply.js";
 
+/** The desk's bearer tokens: who a token is, and the person's token desk on the web (RELE-85). */
 export interface TokenAuthority {
   authenticate(token: string): TokenRecord | null;
+  mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing };
+  list(): TokenListing[];
+  revokeByHashPrefix(prefix: string): "revoked" | "none" | "ambiguous";
 }
 
 export type AgentContext = z.infer<typeof AgentContextSchema>;
