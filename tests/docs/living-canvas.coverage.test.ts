@@ -114,12 +114,15 @@ const WEB_ROUTES: Record<string, { scopes: readonly string[]; handler: string }>
     scopes: ["human"],
     handler: "src/http/feature-request-handlers.ts#featureRequestDecisionHandler",
   },
+  "GET /desk/v1/tokens": { scopes: ["human"], handler: "src/http/token-handlers.ts#tokensHandler" },
+  "POST /desk/v1/tokens": { scopes: ["human"], handler: "src/http/token-handlers.ts#mintTokenHandler" },
+  "DELETE /desk/v1/tokens/:id": { scopes: ["human"], handler: "src/http/token-handlers.ts#revokeTokenHandler" },
 };
 /** A concrete path for a route key's path: `:id` as a unit id. */
 const concrete = (path: string): string => path.replace(":id", "U-1");
 /** The modules that answer them: the walk of the desk starts here and at what the demo desk loads. */
 const HANDLERS = ["src/http/readings-handlers.ts", "src/http/decide-handlers.ts", "src/http/session.ts",
-  "src/http/feature-request-handlers.ts"];
+  "src/http/feature-request-handlers.ts", "src/http/token-handlers.ts"];
 
 describe("the living canvas watches exactly what the screens are made of", () => {
   const watches = lock.watcher(CONFIG);
