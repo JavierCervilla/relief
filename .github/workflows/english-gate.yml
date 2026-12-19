@@ -1,0 +1,54 @@
+# English gate, installed by AgenticFramework's english-gate skill (T-359). Technical text in English, only what a
+# person reads in Spanish. It blocks the lines a PR adds, its commit messages, and its title and body, for PRs opened
+# at or after `blockingSince` in .english-gate/config.json (always, when that key is absent). Plain Node, no
+# dependencies, no network. To cite Spanish UI text in English, put it between «».
+#
+# Relevo (RELE-78): «Guardián · English gate» is one of desk.config.json's `required_checks`. Intake and J5 also read
+# it on a commit of main, so it runs on every push to main too, over the lines and commits that push added.
+name: English gate
+on:
+  pull_request:
+    # `edited`: a title or a body changed after the last push is checked too.
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  english:
+    name: Guardián · English gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The gate diffs against the PR base and reads the PR's commits: it needs the history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          check-latest: true
+          # The gate needs no dependencies: without this, setup-node caches the package manager named in package.json
+          # and fails when that manager isn't installed.
+          package-manager-cache: false
+      - name: Self-test
+        run: node .english-gate/check-english.mjs --self-test
+      - name: Added lines, commits, title and body of this PR
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_CREATED: ${{ github.event.pull_request.created_at }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$PR_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+          printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          node .english-gate/check-english.mjs \
+            --added "origin/$BASE_REF" --commits "origin/$BASE_REF" \
+            --text "$RUNNER_TEMP/pr-title.txt" --text "$RUNNER_TEMP/pr-body.md" \
+            --identifiers --literals --pr-created "$PR_CREATED"
+      - name: Added lines and commits of this push to main
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node .english-gate/check-english.mjs --added "$BEFORE" --commits "$BEFORE" --identifiers --literals

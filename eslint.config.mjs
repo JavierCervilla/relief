@@ -28,6 +28,9 @@ export default [
       // The web has its own config (`web/eslint.config.mjs`), with the Clean
       // Code limits and JSX; it is linted from there.
       "web/**",
+      // The English gate's scanner is vendored from AgenticFramework's english-gate skill
+      // (RELE-78), like `.claude/`: its own repo lints and tests it.
+      ".english-gate/**",
       "**/*.json",
     ],
   },

@@ -1,0 +1,21 @@
+{
+  "exclude": [],
+  "interface": [
+    "CHANGELOG.md",
+    "ROADMAP.md",
+    "README.md",
+    "web/src/i18n/es*.ts",
+    "web/pages/*.es.html",
+    ".living-canvas/screens.mjs"
+  ],
+  "vendored": [
+    ".claude/**",
+    ".living-canvas/lock.mjs"
+  ],
+  "properNouns": [
+    "Guardián",
+    "Relevo"
+  ],
+  "blockingSince": "2026-12-19T03:19:25Z",
+  "local": "warn"
+}

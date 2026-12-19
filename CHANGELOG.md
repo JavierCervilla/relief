@@ -11,10 +11,33 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   qué le queda por leer. Hoy son tres, siempre: `plan_drift` (si el cambio hace lo que pide la spec más allá del
   test rojo), `scope_judgement` (si lo que cambia dentro de `allowed_paths` es lo que la unidad necesita) y
   `ui_shape` (lo que ve una persona).
-- **El contrato lo exige**: `SubmissionResponse` ya no valida un `ACCEPTED` sin `unreviewed`, ni con la lista
+- **El desk lo exige** (el esquema Zod; el JSON Schema publicado solo lleva la forma y el vocabulario):
+  `SubmissionResponse` ya no valida un `ACCEPTED` sin `unreviewed`, ni con la lista
   vacía o con un nombre repetido, y cualquier otro veredicto la lleva vacía. Sale en
   `GET /desk/v1/submissions/:id`, en `GET /desk/v1/units/:id/submissions` y en `desk_submit`. Un cliente que
   valide la respuesta con la versión anterior del esquema la rechaza por la clave nueva: hay que actualizarlo.
+
+### Cambiado — RELE-78: el juez pide los gates del framework (2026-12-19)
+
+- **Tres checks más en `required_checks`**: el English gate, el lienzo vivo y el config scanner del agente. Las
+  unidades aprobadas desde ahora solo se aceptan con los tres en verde, además del gate, la escalera de seguridad y
+  la batería; una unidad ya aprobada conserva los checks con que se congeló. gate-lint se queda fuera porque solo
+  avisa.
+- **El English gate se instala en este repo** (`.english-gate/`, skill `english-gate` de AgenticFramework): bloquea
+  el texto técnico en español que añade un PR (líneas, commits, título y cuerpo). README, CHANGELOG, ROADMAP, los
+  textos en español de la web y las pantallas del lienzo son interfaz. Corre también en cada push a `main`, sobre lo
+  que ese push añade, porque la entrada de propuestas y J5 leen los checks requeridos en `main`.
+- **La comprobación de `required_checks` lee todos los workflows**, no solo `ci.yml`, y exige que cada check
+  requerido salga de un único job.
+
+### Añadido — RELE-76: el contador de la señal de migración (2026-12-19)
+
+- **`scripts/migration-signal.mjs`** cuenta la racha de cada función del framework (`seguimiento`, `guardian`,
+  `merge`, `hooks`): unidades del desk mergeadas en `main` desde el último commit con `Framework-Fallback: <función>`.
+  Un fallback reinicia solo su función; a las 10 dice `ready`. Solo lee (`git log` y dos rutas `GET` del desk con un
+  token `reader`) y nunca enseña el token ni el texto de un error del desk.
+- **La spec decía `GET /desk/v1/decisions`**, pero ese registro solo guarda decisiones de personas; las unidades
+  mergeadas y su PR salen de `GET /desk/v1/units` (con `state=merged`) y de sus envíos.
 
 ### Cambiado — RELE-53: el desk ejecuta J4 y J6 con su runner (2026-12-19)
 

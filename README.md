@@ -136,7 +136,11 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
-  qué cuenta como test, rutas protegidas, checks requeridos, presupuesto de diff y `auto_merge`.
+  qué cuenta como test, rutas protegidas, checks requeridos, presupuesto de diff y `auto_merge`. Este repo
+  pide seis checks (RELE-78): el gate, la escalera de seguridad, la batería de mutaciones, el English gate
+  (`.english-gate/`), el lienzo vivo y el config scanner del agente; gate-lint no, porque solo avisa. Cada uno
+  corre también en los commits de `main`, porque la entrada y J5 lo leen ahí: en `main` el English gate mira las
+  líneas y los commits de cada push.
 - **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): con él, el
   juez hace squash merge del PR de un envío `ACCEPTED` en la misma pasada, y solo del `head_sha` que juzgó
   (GitHub rechaza el merge si la rama se movió). Antes de mergear vuelve a leer el PR: solo mergea uno
@@ -263,7 +267,8 @@ vive en el vault del framework, en `trayectorias/RELE-4/artifacts/design_desk.md
 ```bash
 npm install
 npm run gate     # typecheck + lint + tests + mutaciones + smoke. CI corre además los gates del
-                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente), que
+                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente, English
+                 # gate, lienzo vivo), que
                  # necesitan herramientas que quizá no tengas en local: un gate local verde no basta
 npm run build
 ```
@@ -313,6 +318,22 @@ en verde. La batería entera corre cada noche sobre `main` (`.github/workflows/m
 biseca los commits desde la última noche verde con las mutaciones que sobrevivieron y abre un issue con el commit y el
 PR culpables, para arreglarlo hacia delante. Un commit cuya suite está en rojo no cuenta como bueno: se salta. Si no
 hay nada que bisecar (ningún log, o la última noche verde es el mismo commit), el issue se abre igual, sin culpable.
+
+### La señal de la migración
+
+`node scripts/migration-signal.mjs` cuenta, para cada función del framework que `relief` va dejando (`seguimiento`,
+`guardian`, `merge`, `hooks`), cuántas unidades seguidas se han mergeado en `main` desde la última vez que un PR
+volvió a ella. Un PR que vuelve lo dice con el trailer `Framework-Fallback: <función> <motivo>` en un commit; ese
+trailer reinicia la racha de su función y no la de las demás. Una función se puede retirar en `relief` a las 10
+(`guardian 10/10 ready`). Un valor que no es una de las cuatro (como `bootstrap`) se lista y no reinicia nada.
+
+```bash
+RELEVO_DESK_URL=https://desk.example RELEVO_TOKEN=<token reader> node scripts/migration-signal.mjs [--repo o/n] [--ref origin/main] [--json]
+```
+
+Solo lee: `git log --first-parent` de la ref y, del desk, `GET /desk/v1/units` (con `state=merged`) y el envío `ACCEPTED` de
+cada unidad (`GET /desk/v1/units/:id/submissions`), una petición cada 2 s. Una unidad se coloca en `main` por el
+`(#N)` de su commit squash; si su PR no está en `main`, sale como «unplaced» y no cuenta.
 
 ## Servidor HTTP del desk
 
