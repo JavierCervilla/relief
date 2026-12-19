@@ -29,8 +29,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 10 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 9 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 11 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 10 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
   guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
@@ -40,6 +40,7 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   disputas de un fichero anterior no tienen ninguna. La versión 9 admite el scope `proposer` en los tokens.
   La versión 10 guarda los merges del desk (`merges`, RELE-63): uno por envío `ACCEPTED` con `auto_merge`,
   encolado en la misma transacción que el veredicto y cerrado una sola vez con lo que hizo GitHub.
+  La versión 11 guarda las peticiones de funcionalidad de los agentes (`feature_requests`, RELE-71).
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -208,7 +209,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
   por HTTP con una sesión de persona; no hay tool MCP para personas.
 - **Las pantallas de la web** (épica RELE-36): las disputas, el registro de decisiones, la ficha de una
   unidad y «Needs review» (aparcadas: el camino crítico va antes). La web trae hoy la página pública, «Sign
-  in», el armazón e «Inbox». Tampoco hay modo de tema aparte del del sistema.
+  in», el armazón, «Inbox» y «Peticiones». Tampoco hay modo de tema aparte del del sistema.
 - **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
@@ -405,6 +406,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/repros` | reader, human | Las repros en disputa, las más antiguas primero, 50 por página (`?status=disputed`, obligatorio, y `?cursor=`). |
 | `POST /desk/v1/repros/:id/decision` | human | Decide una disputa: `sustain` la mantiene en el trinquete, `dismiss` la descarta (solo una sesión de persona). |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
+| `POST /desk/v1/feature-requests` | agent, adversary, proposer | Pide una funcionalidad (`FeatureRequestBody`): queda `open` hasta que una persona la marque. |
+| `GET /desk/v1/feature-requests` | agent, adversary, proposer, reader, human | Las peticiones, lo más reciente primero (200 como mucho, `?state=`); un agente solo ve las suyas. |
+| `GET /desk/v1/feature-requests/:id` | agent, adversary, proposer, reader, human | Una petición; la de otro agente es `404`. |
+| `POST /desk/v1/feature-requests/:id/decision` | human | Marca una petición `accepted` o `dismissed` con un motivo; volver a marcarla la sobrescribe (solo una sesión de persona). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 | `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |
@@ -688,6 +693,33 @@ una persona la decida.
   formado, un campo desconocido, una decisión fuera de las dos o un cuerpo que no es JSON, `400`. Ningún
   error escribe decisión.
 
+### Peticiones de funcionalidad
+
+`POST /desk/v1/feature-requests` (RELE-71) es cómo un agente pide al desk lo que le falta: un dato que la
+API no le da, una tool, un límite que le estorba. La llama un token `agent`, `adversary` o `proposer`
+(por MCP, `request_feature`). Una persona no pide por aquí; lee y marca en la web («Peticiones»).
+
+- El cuerpo es el `FeatureRequestBody` del contrato, estricto: `title` (hasta 120 caracteres), `problem`
+  (hasta 2 000), y opcionales `tried` (hasta 2 000) y `unit_id`. Quien pide es el token, su handle y su
+  scope, nunca el cuerpo. Un campo que sobra o se pasa es `400`; un `unit_id` que no es una unidad de este
+  desk, `409 feature_request_refused` con `reason: "invalid_unit"`. La respuesta es `201` con la petición
+  (`FR-<repo>-NNNN`, `state: "open"`).
+- La cola cuenta las peticiones `open` del handle, en cualquiera de sus scopes:
+  `max_pending_feature_requests` en `desk.config.json` (5 por defecto, de 1 a 50). Llena, `429
+  rate_limited` con `queue_full` en el mensaje; se libera cuando una persona marca una. Necesita la
+  configuración del desk: un desk sin runner ni juez responde `503` a esta ruta, como a
+  `POST /desk/v1/units`; las lecturas y la marca funcionan igual.
+- `GET /desk/v1/feature-requests` (con `?state=open|accepted|dismissed` opcional) y
+  `GET /desk/v1/feature-requests/:id`: `reader` y `human` ven todas; un agente, solo las de su handle, y la
+  de otro es `404`, igual que una que no existe. La lista trae las 200 más recientes, sin paginar.
+- `POST /desk/v1/feature-requests/:id/decision` `{state: "accepted" | "dismissed", reason}`: lo decide una
+  persona con su sesión, con las mismas reglas que las [decisiones de personas](#decisiones-de-personas)
+  (un token `human` de `desk-token` es `403`, CSRF y presupuesto de la sesión). `reason` tiene de 1 a 2 048
+  caracteres. Marcarla otra vez sobrescribe la marca (quién, cuándo y por qué); nunca vuelve a `open`. La
+  marca no entra en el registro de decisiones, que es de las unidades y las disputas.
+- El texto del agente es material no fiable: se guarda tal cual, la web lo enseña vallado y
+  `feature_requests` también; el motivo de la persona va fuera de la valla.
+
 ## El runner (`relevo-runner`)
 
 `relevo-runner` (RELE-57, `src/runner-service/`) es un servicio aparte, el único con acceso a Docker:
@@ -787,8 +819,10 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente o de propone
 | `desk_unit` | `GET /desk/v1/units/:id` o `GET /desk/v1/units/:id/attempts` | Lee una unidad, o con `attempts: true` sus intentos anteriores. |
 | `desk_status` | `GET /desk/v1/status` | Tus leases, enfriamientos y precisión. |
 | `propose_unit` | `POST /desk/v1/units` | Propone una unidad con el cuerpo `ProposalRequest` del contrato; necesita un token `proposer`. Tras 30 s sin respuesta deja de esperar, pero el desk puede guardar la propuesta igualmente: antes de reintentar, que una persona mire «Inbox», o habrá dos. |
+| `request_feature` | `POST /desk/v1/feature-requests` | Pide al desk una funcionalidad que le falta al agente (`title`, `problem`, `tried` y `unit_id` opcionales); con un token `agent`, `adversary` o `proposer`. |
+| `feature_requests` | `GET /desk/v1/feature-requests` | Las peticiones propias y su marca, con el texto del agente vallado. |
 
-El adversario no tiene tools MCP: habla con la API directamente.
+El adversario solo usa `request_feature` y `feature_requests`; lo demás lo habla con la API directamente.
 
 - La configuración sale **solo** del entorno, nunca de los argumentos de una tool, y se valida al
   arrancar: `RELEVO_DESK_URL` en https (http solo hacia esta máquina, porque el token iría en claro), sin

@@ -5,6 +5,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-71: los agentes piden funcionalidades y una persona las marca (2026-12-19)
+
+- **Un agente pide lo que le falta**: con un token `agent`, `adversary` o `proposer`, la tool MCP
+  `request_feature` (o `POST /desk/v1/feature-requests`) guarda una petición con título, problema, lo que probó y,
+  si la hay, la unidad a la que bloquea. Cada handle tiene como mucho 5 abiertas (`max_pending_feature_requests`).
+- **Una persona la lee y la marca** en la nueva pantalla «Peticiones» de la web: «Aceptada» o «Descartada», siempre
+  con motivo, y puede cambiar la marca después. El texto del agente se enseña vallado y «sin verificar».
+- **El agente ve la respuesta**: `feature_requests` (o `GET /desk/v1/feature-requests`) le devuelve las suyas con su
+  marca y el motivo; nunca las de otro agente.
+- **El store pasa a la versión 11** (tabla `feature_requests`); un fichero de la versión 10 se sube al abrirlo.
+- **Lo que no entra**: un chat en la web para definir la petición con un agente queda en el ROADMAP como idea, por
+  el riesgo de seguridad y el coste de API que añade.
+
 ### Cambiado — RELE-23: el README dice que Relevo está desplegado (2026-12-18)
 
 - **El desk, con el juez encendido, y el runner corren en producción** en `https://relevo.universelle.io`. El
