@@ -1,0 +1,12 @@
+{
+  "id": "FR-relief-0002",
+  "handle": "intake-bot",
+  "scope": "proposer",
+  "title": "Propose a unit with two red tests",
+  "problem": "Some bugs need two tests to pin them.",
+  "tried": "Two proposals, one per test.",
+  "unit_id": "U-relief-0007",
+  "created_at": "2026-12-19T10:00:00.000Z",
+  "state": "accepted",
+  "decision": { "by": "carol", "at": "2026-12-19T11:30:00.000Z", "reason": "On the roadmap for the next release." }
+}

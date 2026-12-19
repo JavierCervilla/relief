@@ -418,6 +418,7 @@ describe("errors", () => {
       already_decided: 409,
       wrong_state: 409,
       proposal_refused: 409,
+      feature_request_refused: 409,
       rate_limited: 429,
       unavailable: 503,
       internal_error: 500,
@@ -442,6 +443,12 @@ describe("errors", () => {
     expect(parse("ErrorResponse", { ...base, error: "proposal_refused" }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "proposal_refused", reason: "because" }).success).toBe(false);
     expect(parse("ErrorResponse", { ...base, error: "bad_request", reason: "red_flaky" }).success).toBe(false);
+  });
+
+  it("feature_request_refused carries its reason, and needs one (RELE-71)", () => {
+    const base = { message: "m" };
+    expect(parse("ErrorResponse", { ...base, error: "feature_request_refused", reason: "invalid_unit" }).success).toBe(true);
+    expect(parse("ErrorResponse", { ...base, error: "feature_request_refused" }).success).toBe(false);
   });
 
   it("a decision's reason is a closed code: a reject or withdraw one, nothing else", () => {
@@ -547,5 +554,46 @@ describe("relevo.desk.decision/v1 (RELE-17)", () => {
   it("the JSON Schema carries the decision and its page", () => {
     const defs = (buildJsonSchema().$defs ?? {}) as Json;
     expect(Object.keys(defs)).toEqual(expect.arrayContaining(["Decision", "DecisionPage"]));
+  });
+});
+
+describe("feature requests (RELE-71)", () => {
+  const request = () => structuredClone(examples.find((e) => e.file === "FeatureRequest.accepted.json")!.body);
+  const body = () => structuredClone(examples.find((e) => e.file === "FeatureRequestBody.json")!.body);
+  const valid = (def: DefinitionName, value: Json) => DEFINITIONS[def].safeParse(value).success;
+
+  it("an open request carries no decision, and a marked one carries its decision", () => {
+    expect(valid("FeatureRequest", { ...request(), state: "open" })).toBe(false);
+    expect(valid("FeatureRequest", { ...request(), decision: null })).toBe(false);
+    expect(valid("FeatureRequest", { ...request(), state: "open", decision: null })).toBe(true);
+  });
+
+  it("an id is FR-<repo>-NNNN", () => {
+    for (const id of ["FR-relief-0001", "FR-my-repo-123456"]) expect(valid("FeatureRequest", { ...request(), id })).toBe(true);
+    for (const id of ["U-relief-0001", "FR-relief-1", "FR--0001", "fr-relief-0001"]) {
+      expect({ id, valid: valid("FeatureRequest", { ...request(), id }) }).toEqual({ id, valid: false });
+    }
+  });
+
+  it("the body is bounded: title 120 on one line, problem and tried 2000", () => {
+    expect(valid("FeatureRequestBody", { ...body(), title: "t".repeat(120) })).toBe(true);
+    expect(valid("FeatureRequestBody", { ...body(), title: "t".repeat(121) })).toBe(false);
+    expect(valid("FeatureRequestBody", { ...body(), title: "a\nb" })).toBe(false);
+    expect(valid("FeatureRequestBody", { ...body(), problem: "p".repeat(2000), tried: "q".repeat(2000) })).toBe(true);
+    expect(valid("FeatureRequestBody", { ...body(), problem: "p".repeat(2001) })).toBe(false);
+    expect(valid("FeatureRequestBody", { ...body(), tried: "q".repeat(2001) })).toBe(false);
+  });
+
+  it("a mark is accepted or dismissed with a reason of 1 to 2048, never open", () => {
+    expect(valid("FeatureRequestDecisionBody", { state: "dismissed", reason: "r".repeat(2048) })).toBe(true);
+    expect(valid("FeatureRequestDecisionBody", { state: "open", reason: "r" })).toBe(false);
+    expect(valid("FeatureRequestDecisionBody", { state: "accepted", reason: "r".repeat(2049) })).toBe(false);
+    expect(valid("FeatureRequestDecisionBody", { state: "accepted", reason: "" })).toBe(false);
+  });
+
+  it("the JSON Schema carries the request, its body, its list and its mark", () => {
+    const defs = (buildJsonSchema().$defs ?? {}) as Json;
+    const names = ["FeatureRequest", "FeatureRequestBody", "FeatureRequestList", "FeatureRequestDecisionBody"];
+    expect(Object.keys(defs)).toEqual(expect.arrayContaining(names));
   });
 });

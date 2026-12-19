@@ -383,6 +383,7 @@ export const ErrorCodeSchema = z.enum([
   "already_decided",
   "wrong_state",
   "proposal_refused",
+  "feature_request_refused",
   "rate_limited",
   "unavailable",
   "internal_error",
@@ -401,7 +402,7 @@ export const ErrorResponseSchema = z
     decision_id: DecisionIdSchema.optional(),
     /** The unit's state, when it does not admit the decision (RELE-40). */
     state: UnitStateSchema.optional(),
-    /** Why intake refused a proposal (RELE-52). */
+    /** Why intake refused a proposal (RELE-52), or why a feature request was refused (RELE-71). */
     reason: z.enum(INTAKE_REASONS).optional(),
   })
   .strict()
@@ -426,10 +427,10 @@ export const ErrorResponseSchema = z
     path: ["state"],
   })
   .refine(
-    (e) => (e.error === "proposal_refused") === (e.reason !== undefined),
+    (e) => (e.error === "proposal_refused" || e.error === "feature_request_refused") === (e.reason !== undefined),
     {
       message:
-        "409 proposal_refused returns intake's reason, and only it carries one",
+        "409 proposal_refused and feature_request_refused return their reason, and only they carry one",
       path: ["reason"],
     },
   );
@@ -465,6 +466,8 @@ export const ERROR_STATUS = {
   wrong_state: 409,
   /** Intake refused the proposal (RELE-52): `reason` says which check. */
   proposal_refused: 409,
+  /** A feature request names a unit the desk does not have (RELE-71): `reason` is `invalid_unit`. */
+  feature_request_refused: 409,
   rate_limited: 429,
   unavailable: 503,
   /** Something failed inside the desk; the message never says what. */
