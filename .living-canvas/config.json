@@ -50,6 +50,7 @@
     "src/http/body.ts",
     "src/http/config.ts",
     "src/http/decide-handlers.ts",
+    "src/http/feature-request-handlers.ts",
     "src/http/join.ts",
     "src/http/oauth/**",
     "src/http/rate-limit.ts",
