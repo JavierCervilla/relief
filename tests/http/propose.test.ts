@@ -81,10 +81,14 @@ describe("POST /desk/v1/units — who may propose", () => {
   });
 });
 
+/** What every agent of the desk reaches, a proposer too: asking for features (RELE-71). */
+const FEATURE_REQUESTS = ["POST /desk/v1/feature-requests", "GET /desk/v1/feature-requests", "GET /desk/v1/feature-requests/:id"];
+
 describe("a proposer reaches nothing else", () => {
   const others = [...ROUTE_TABLE]
     .filter(([name, route]) => "run" in route && route.sessionOnly !== true && name !== `POST ${PATH}`)
-    .map(([name]) => name);
+    .map(([name]) => name)
+    .filter((name) => !FEATURE_REQUESTS.includes(name));
 
   it.each(others.filter((n) => n !== "GET /desk/v1/join"))("%s is 403 for a proposer", async (name) => {
     const [method = "", path = ""] = name.split(" ");

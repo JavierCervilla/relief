@@ -9,10 +9,12 @@
  * a person set (ids, hashes, branch and commit, `cmd`, level, kind, state, `acceptance`,
  * `approval`, credit, the attempts' lease, handle, reason and time, the lease, error codes). From a
  * submission, each step's `detail` (it names files an agent chose); its verdict, reason, steps and
- * head stay outside.
+ * head stay outside. From a feature request (RELE-71), its `title`, `problem` and `tried`; its id,
+ * handle, scope, unit id, state and the person's mark stay outside.
  */
 
 import { newNonce, wrapUntrusted } from "../desk/fence.js";
+import type { FeatureRequest } from "../desk/feature-request-protocol.js";
 import type { SubmissionResponse } from "../desk/store/desk-store.js";
 import type { Unit } from "../desk/unit.js";
 
@@ -90,6 +92,22 @@ export function submissionParts(submission: SubmissionResponse): Parts {
     return { ...step, detail: FENCED_HERE };
   });
   return { owned: { ...submission, steps }, fenced };
+}
+
+/** Feature requests with the text their agent wrote moved out to fences, one per field. */
+export function featureRequestParts(requests: readonly FeatureRequest[], at: (i: number) => string): Parts {
+  const fenced: Fenced[] = [];
+  const take = (path: string, text: string): string => {
+    fenced.push({ path, text });
+    return FENCED_HERE;
+  };
+  const owned = requests.map((request, i) => ({
+    ...request,
+    title: take(`${at(i)}.title`, request.title),
+    problem: take(`${at(i)}.problem`, request.problem),
+    tried: request.tried === null ? null : take(`${at(i)}.tried`, request.tried),
+  }));
+  return { owned, fenced };
 }
 
 /** The tool's text: the head line, the desk's JSON, then each fence under its path. */

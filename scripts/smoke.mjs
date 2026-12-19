@@ -23,7 +23,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * The desk's tools (RELE-10), `desk_submit`, which came with the judge (RELE-11), and
- * `propose_unit`, for a proposer token (RELE-52).
+ * `propose_unit`, for a proposer token (RELE-52), and `request_feature` and `feature_requests`, for
+ * an agent to ask for what it lacks and read the answer (RELE-71).
  */
 const EXPECTED_TOOLS = [
   "desk_join",
@@ -34,6 +35,8 @@ const EXPECTED_TOOLS = [
   "desk_unit",
   "desk_status",
   "propose_unit",
+  "request_feature",
+  "feature_requests",
 ];
 /** Names that must not be callable: RELE-1's retired tools. */
 const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result"];
