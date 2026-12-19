@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from "preact/hooks";
 import { endSession, type Session } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
 import { inboxUnitOf } from "../inbox/route.js";
+import { DeskTokensScreen } from "../screens/desk-tokens/desk-tokens.js";
 import { InboxScreen } from "../screens/inbox/inbox.js";
 import { QueueScreen } from "../screens/queue.js";
 import { RequestsScreen } from "../screens/requests/requests.js";
@@ -72,10 +73,13 @@ interface ScreenProps {
   onExpired: () => void;
 }
 
-/** «Inbox» (RELE-44) and «Requests» (RELE-71) have their screens. */
+/** «Inbox» (RELE-44), «Requests» (RELE-71) and «Tokens» (RELE-85). */
 function Screen({ path, section, conn, onExpired }: ScreenProps) {
   if (section.path === "/requests") {
     return <RequestsScreen onExpired={onExpired} onMarked={conn.refresh} />;
+  }
+  if (section.path === "/tokens") {
+    return <DeskTokensScreen onExpired={onExpired} />;
   }
   if (section.path !== "/inbox") {
     return <QueueScreen section={section} tally={conn} />;

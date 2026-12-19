@@ -93,7 +93,8 @@ function admit(req: IncomingMessage, route: TokenRoute, target: Target, deps: De
   const intake = deps.intake ?? null;
   const headers = req.headersDistinct;
   const { param, query } = target;
-  const ctx = { store: deps.store, login, join: deps.join, judge, intake, who, agent, headers, body: undefined, param, query };
+  const { store, join, tokens } = deps;
+  const ctx = { store, login, join, tokens, judge, intake, who, agent, headers, body: undefined, param, query };
   return { ok: true, ctx };
 }
 

@@ -333,6 +333,53 @@ function requestScreens(lang, width = 1440) {
   return width === 390 ? boards.filter((b) => /^Peticiones-(en|es)/.test(b.id) || /marcar/.test(b.id)) : boards;
 }
 
+// «Tokens» (RELE-85). The demo desk mints no token: the list and a mint's answer are page.route mocks with
+// fictional rows and a token that is not one, so no board shows or sends a real credential.
+const TOKEN_ROWS = [
+  { hash_prefix: "a41f09c2", scope: "agent", handle: "relief-worker-0", created_at: "2026-12-03T10:12:00.000Z" },
+  { hash_prefix: "7be2d051", scope: "adversary", handle: "breaker-2", created_at: "2026-12-09T18:40:00.000Z" },
+  { hash_prefix: "c09e33aa", scope: "proposer", handle: "planner-1", created_at: "2026-12-12T08:05:00.000Z" },
+  { hash_prefix: "e5d2710f", scope: "reader", handle: null, created_at: "2026-12-15T21:30:00.000Z" },
+];
+const MINTED = {
+  token: `rlv_${"EXAMPLEexample".repeat(4).slice(0, 43)}`,
+  listing: { hash_prefix: "3f8a91d4", scope: "agent", handle: "relief-worker-1", created_at: "2026-12-19T13:30:00.000Z" },
+};
+const tokensDesk = (rows) => (page) =>
+  page.route("**/desk/v1/tokens", (route) =>
+    route.fulfill(route.request().method() === "POST" ? json(201, MINTED) : json(200, { tokens: rows })),
+  );
+const TOKENS_READY = (page) => page.locator(".tokens__table, .tokens .empty").first().waitFor();
+const TOKENS = { en: { mint: "Mint token", revoke: "Revoke" }, es: { mint: "Emitir token", revoke: "Revocar" } };
+
+function tokenScreens(lang, width = 1440) {
+  const boards = [
+    shellScreen("Tokens", "/tokens", "Tokens · lista y emitir", lang, { width, setup: tokensDesk(TOKEN_ROWS), ready: TOKENS_READY }),
+    shellScreen("Tokens-emitido", "/tokens", "Tokens · recién emitido, se ve una vez", lang, {
+      width,
+      setup: tokensDesk(TOKEN_ROWS),
+      ready: async (page) => {
+        await TOKENS_READY(page);
+        await page.locator(".tokens__handle input").fill("relief-worker-1");
+        await page.getByRole("button", { name: TOKENS[lang].mint }).click();
+        await page.locator(".tokens__minted").waitFor();
+        await page.evaluate(() => globalThis.document.activeElement?.blur());
+      },
+    }),
+    shellScreen("Tokens-revocar", "/tokens", "Tokens · revocar", lang, {
+      width,
+      setup: tokensDesk(TOKEN_ROWS),
+      ready: async (page) => {
+        await TOKENS_READY(page);
+        await page.getByRole("button", { name: TOKENS[lang].revoke }).nth(1).click();
+        await page.locator("[role=dialog]").waitFor();
+      },
+    }),
+    shellScreen("Tokens-vacio", "/tokens", "Tokens · ninguno", lang, { width, setup: tokensDesk([]), ready: TOKENS_READY }),
+  ];
+  return width === 390 ? boards.filter((b) => /^Tokens-(en|es)/.test(b.id)) : boards;
+}
+
 function forLang(lang) {
   return [
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
@@ -361,6 +408,7 @@ function forLang(lang) {
     }),
     ...inboxScreens(lang),
     ...requestScreens(lang),
+    ...tokenScreens(lang),
     // A mid width (RELE-44 round 3, H1): the Inbox stacks the list above the unit below about 1240 px.
     shellScreen("Inbox-820", "/inbox", "Inbox a 820 px (iPad vertical)", lang, { width: 820, ready: REVIEW_READY }),
   ];
@@ -373,10 +421,11 @@ function phoneFor(lang) {
     shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { width: 390, ready: openPalette }),
     ...inboxScreens(lang, 390),
     ...requestScreens(lang, 390),
+    ...tokenScreens(lang, 390),
   ];
 }
 
-const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro", "/requests": "Peticiones" };
+const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro", "/requests": "Peticiones", "/tokens": "Tokens" };
 
 export default {
   title: "Relevo · todas las pantallas",

@@ -17,7 +17,9 @@ describe("the command menu's sections", () => {
         .filter((c) => c.id.startsWith("go:"));
       expect(go.map((c) => c.id)).toEqual([
         "go:/inbox", "go:/review", "go:/disputes", "go:/requests", "go:/ledger",
+        "go:/tokens",
       ]);
       expect(go[3]?.label).toBe("Ir a Peticiones");
+      expect(go[5]?.label).toBe("Ir a Tokens");
     });
 });

@@ -7,6 +7,7 @@ describe("the section of a path", () => {
   it("is exact for each section", () => {
     expect(sectionOf("/review")?.path).toBe("/review");
     expect(sectionOf("/ledger")?.path).toBe("/ledger");
+    expect(sectionOf("/tokens")?.name).toBe("nav.tokens");
     expect(sectionOf("/review/x")).toBeNull();
     expect(sectionOf("/nowhere")).toBeNull();
   });
@@ -14,7 +15,7 @@ describe("the section of a path", () => {
   it("«Requests» is a section, before «Ledger», counting open requests",
     () => {
       expect(SECTIONS.map((s) => s.path)).toEqual(
-        ["/inbox", "/review", "/disputes", "/requests", "/ledger"],
+        ["/inbox", "/review", "/disputes", "/requests", "/ledger", "/tokens"],
       );
       const requests = SECTIONS[3] as Section;
       expect(sectionOf("/requests")).toBe(requests);

@@ -17,6 +17,7 @@ import * as dispute from "./dispute-protocol.js";
 import * as feature from "./feature-request-protocol.js";
 import * as protocol from "./protocol.js";
 import * as readings from "./readings.js";
+import * as tokens from "./token-protocol.js";
 import { UnitSchema } from "./unit.js";
 
 export const DEFINITIONS = {
@@ -58,6 +59,9 @@ export const DEFINITIONS = {
   FeatureRequest: feature.FeatureRequestSchema,
   FeatureRequestList: feature.FeatureRequestListSchema,
   FeatureRequestDecisionBody: feature.FeatureRequestDecisionBodySchema,
+  MintTokenRequest: tokens.MintTokenRequestSchema,
+  MintedToken: tokens.MintedTokenSchema,
+  TokenList: tokens.TokenListSchema,
 } as const;
 
 export const SHAPE_ONLY =

@@ -7,7 +7,7 @@ import type { JudgeDeps } from "../desk/judge/judge.js";
 import type { DeskStore } from "../desk/store/desk-store.js";
 import type { SessionAuthority } from "../desk/store/session-store.js";
 import type { TokenScope } from "../desk/store/token-store.js";
-import type { AgentContext, Caller, DistinctHeaders } from "./auth.js";
+import type { AgentContext, Caller, DistinctHeaders, TokenAuthority } from "./auth.js";
 import type { AccessTokenVerifier } from "./oauth/access-token.js";
 import type { Reply } from "./reply.js";
 
@@ -41,6 +41,8 @@ export interface HandlerContext {
   /** Set when person login is configured; the session handlers read it. */
   login: Login | null;
   join: Join;
+  /** The desk's tokens: a person mints, lists and revokes them on the web (RELE-85). */
+  tokens: TokenAuthority;
   /** What the judge reads; null on a desk with no judge configured, where `submit` is closed. */
   judge: JudgeDeps | null;
   /**
@@ -55,8 +57,8 @@ export interface HandlerContext {
   /** Already checked against the route's body schema. */
   body: unknown;
   /**
-   * The `:id` of `/desk/v1/units/:id`, `/desk/v1/submissions/:id`, `/desk/v1/repros/:id` or
-   * `/desk/v1/feature-requests/:id`, unchecked; empty elsewhere.
+   * The `:id` of `/desk/v1/units/:id`, `/desk/v1/submissions/:id`, `/desk/v1/repros/:id`,
+   * `/desk/v1/feature-requests/:id` or `/desk/v1/tokens/:id`, unchecked; empty elsewhere.
    */
   param: string;
   /** The query string, unchecked: only the routes that read one look at it. */

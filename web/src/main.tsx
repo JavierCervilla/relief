@@ -8,6 +8,7 @@ import "./styles/sign-in.css";
 import "./styles/inbox.css";
 import "./styles/inbox-decide.css";
 import "./styles/requests.css";
+import "./styles/desk-tokens.css";
 
 import { render } from "preact";
 

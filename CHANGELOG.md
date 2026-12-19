@@ -5,6 +5,17 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
+
+- **Una pantalla «Tokens»** en la web del desk: quien entra con su cuenta crea tokens `agent`, `adversary`,
+  `proposer` (con el nombre del agente) y `reader`, ve cada token nuevo una sola vez con un botón para copiarlo, y
+  revoca cualquiera de la lista tras confirmarlo. La lista enseña scope, agente, fecha y 8 caracteres del hash,
+  nunca el token.
+- **Tres rutas nuevas, solo con la cookie de sesión**: `GET`, `POST` y `DELETE /desk/v1/tokens`. Un token, de
+  cualquier scope y también `human`, recibe `401`: un token filtrado no puede crear otros. Las escrituras piden el
+  `Origin` de la web y `X-Relevo-Intent`. Los tokens `human` siguen saliendo solo de `desk-token`.
+- El lienzo vivo tiene las pantallas de la lista, el token recién creado, revocar y la lista vacía.
+
 ### Corregido — RELE-84: el carril `chore` también en J6 (2026-12-19)
 
 - **El almacén rechaza `not_applicable` en el envío de un `fix` o un `feature` también cuando lo escribe J6**, no

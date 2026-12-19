@@ -85,16 +85,22 @@ export class SqliteTokenStore {
    * handle). Returns the token: keep it now.
    */
   mint(scope: TokenScope, handle?: string): string {
+    return this.mintListed(scope, handle).token;
+  }
+
+  /** `mint`, with the row `list` will show for the new token (RELE-85: the web shows it at once). */
+  mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing } {
     const checked = TokenScopeSchema.parse(scope);
     if (WITH_HANDLE.has(checked) !== (handle !== undefined)) {
       throw new Error("a handle goes with the agent, adversary and proposer scopes only");
     }
     const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
     const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
-    this.#db
-      .prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)")
-      .run(hashToken(token), checked, who, this.#clock().getTime());
-    return token;
+    const hash = hashToken(token);
+    const at = this.#clock().getTime();
+    this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, checked, who, at);
+    const listing = { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope: checked, handle: who, created_at: new Date(at).toISOString() };
+    return { token, listing };
   }
 
   /**

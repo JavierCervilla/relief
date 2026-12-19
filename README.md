@@ -432,6 +432,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   imprime cuántas sesiones cortó y sale con `0` aunque no hubiera ninguna viva. El token nunca se escribe en la línea
   de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
+- Una persona con sesión hace lo mismo desde la web, en «Tokens» (`/desk/v1/tokens`, RELE-85): crea tokens
+  `agent`, `adversary`, `proposer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
+  rutas, tampoco uno `human`: un token filtrado no puede crear otros.
 
 ### Rutas
 
@@ -466,6 +469,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/login` | public | El emisor, el client id público de la web y el recurso, para que la web empiece el login (sin token). |
 | `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |
 | `DELETE /desk/v1/session` | human | Revoca la sesión de la cookie y la borra del navegador (solo con cookie). |
+| `GET /desk/v1/tokens` | human | Los tokens del desk como los lista `desk-token --list`: scope, handle, fecha y 8 caracteres de su hash, nunca el token (solo con cookie). |
+| `POST /desk/v1/tokens` | human | Crea un token `agent`, `adversary` o `proposer` (con su `handle`) o `reader` y lo devuelve una sola vez; `human` solo con `desk-token` (solo con cookie). |
+| `DELETE /desk/v1/tokens/:id` | human | Revoca el token cuyo hash empieza por ese prefijo, si hay exactamente uno (solo con cookie). |
 
 - **Envíos**: tres por lease como mucho, sin contar los `FAULT`, y uno por `head_sha`; la misma
   `Idempotency-Key` devuelve el mismo envío. Si el juez no puede leer git o el forge, responde `500`: el envío queda guardado en `judging`
