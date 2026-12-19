@@ -15,7 +15,7 @@
       {
         "id": "agente",
         "label": "Como trabaja un agente",
-        "focus": ["agente", "mcp", "api", "store"],
+        "focus": ["agente", "mcp", "client", "api", "store"],
         "note": "Las tools MCP son un cliente fino de la API: una peticion por tool; el handle sale del token."
       },
       {
@@ -36,6 +36,7 @@
     { "id": "persona", "type": "external", "label": "Persona", "sublabel": "en su navegador", "pos": [40, 110], "size": [150, 60] },
     { "id": "runner", "type": "security", "label": "relevo-runner", "sublabel": "Docker, red interna", "pos": [480, 110], "size": [150, 60] },
     { "id": "mcp", "type": "backend", "label": "relevo-mcp", "sublabel": "8 tools, stdio", "pos": [700, 110], "size": [150, 60] },
+    { "id": "client", "type": "backend", "label": "relevo-client", "sublabel": "wait y beat", "pos": [700, 205], "size": [150, 60] },
     { "id": "agente", "type": "external", "label": "Agente", "sublabel": "token agent", "pos": [920, 110], "size": [150, 60] },
     { "id": "web", "type": "frontend", "label": "Web", "sublabel": "web/dist, CSP estricta", "pos": [40, 300], "size": [150, 60] },
     { "id": "api", "type": "security", "label": "API /desk/v1", "sublabel": "scopes, sesion, CSRF", "pos": [480, 300], "size": [150, 60] },
@@ -57,6 +58,8 @@
     { "id": "web-authkit", "from": "web", "to": "authkit", "label": "PKCE S256", "labelDy": 24 },
     { "id": "agente-mcp", "from": "agente", "to": "mcp", "label": "stdio" },
     { "id": "mcp-api", "from": "mcp", "to": "api", "label": "Bearer" },
+    { "id": "agente-client", "from": "agente", "to": "client", "label": "CLI" },
+    { "id": "client-api", "from": "client", "to": "api" },
     { "id": "adversario-api", "from": "adversario", "to": "api", "label": "repros" },
     { "id": "api-store", "from": "api", "to": "store", "label": "SQL", "labelDy": 24 },
     { "id": "juez-store", "from": "juez", "to": "store", "label": "veredictos" },
