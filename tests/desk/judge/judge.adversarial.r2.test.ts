@@ -17,7 +17,7 @@ import { isAllowed, isProtected } from "../../../src/desk/judge/paths.js";
 import { RepoGlobSchema } from "../../../src/desk/primitives.js";
 import { leaseBranch, type Judgement } from "../../../src/desk/store/desk-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
-import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
+import { buildRepo, judgePorts, FakeForge, PR_URL, unitOf, type Built } from "./scenarios.js";
 
 let built: Built;
 let forge: FakeForge;
@@ -29,7 +29,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(() => {
   forge = new FakeForge();
-  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
+  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, ...judgePorts() };
 });
 
 /** A head on unit_commit made by `change`, judged with alice's honest pull request on it. */

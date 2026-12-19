@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { adversarialStep, DISPUTED, REPRO_CHECK, type AdversarialDecision } from "../../../src/desk/judge/adversarial-step.js";
+import { adversarialStep, DISPUTED, type AdversarialDecision } from "../../../src/desk/judge/adversarial-step.js";
 import { accepted, HEAD_MOVED, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { MAX_REPORT_CHARS } from "../../../src/desk/judge/report.js";
 import { MAX_CASE_FAILURE_CHARS, parseReproReport, REPRO_REPORT_SCHEMA } from "../../../src/desk/judge/repro-report.js";
@@ -24,10 +24,12 @@ import {
   RED3,
   REPRO,
   REPRO_COMMIT,
+  REPRO_ID,
   reproReportOf,
   stored,
   waitingFor,
 } from "./repro-fakes.js";
+import { unitFixture } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL } from "./scenarios.js";
 
 const FIXTURE = readFileSync("tests/desk/judge/fixtures/repro-report.v1.json", "utf8");
@@ -40,7 +42,7 @@ beforeEach(() => {
   forge = new FakeForge();
   forge.open(PR_URL, "alice", HEAD);
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks, runs: checks };
 });
 
 async function j6(p: PendingAdversarial): Promise<AdversarialDecision | null> {
@@ -246,30 +248,37 @@ describe("J6: the delivery, CI and the report", () => {
     expect(decision?.judgement.steps.map((s) => `${s.step}:${s.status}`).join(" ")).toBe("J1:pass J2:pass J3:pass J4:pass J5:pass J6:pass");
   });
 
-  it("no relevo-repro run yet (null) or action_required: waiting", async () => {
-    checks.set(REPRO_COMMIT, REPRO_CHECK, null);
-    expect(await j6(waitingFor([stored(1)]))).toBeNull();
-    checks.set(REPRO_COMMIT, REPRO_CHECK, "action_required");
+  it("the repros' runs still running: waiting", async () => {
+    checks.reproRuns.set(REPRO_COMMIT, "running");
     expect(await j6(waitingFor([stored(1)]))).toBeNull();
   });
 
-  it.each(["cancelled", "stale"])("%s: FAULT job_cancelled on J6, not the agent's code", async (conclusion) => {
-    checks.set(REPRO_COMMIT, REPRO_CHECK, conclusion);
+  it("runs the runner lost: FAULT runner_lost on J6, not the agent's code", async () => {
+    checks.reproRuns.set(REPRO_COMMIT, { lost: "a run on the runner did not end on its own" });
     const decision = await j6(waitingFor([stored(1)]));
-    expect(verdictOf(decision)).toBe("FAULT job_cancelled");
+    expect(verdictOf(decision)).toBe("FAULT runner_lost");
     expect(j6Step(decision)).toMatchObject({ status: "fail", detail: expect.stringMatching(/^not your code: /) });
   });
 
-  it("the check run is read on repro_commit, never on the head", async () => {
+  it("the repros run on repro_commit and on its merge base with the default branch, each repro once", async () => {
     checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: GREEN3, base: GREEN3 }]));
-    await j6(waitingFor([stored(1)]));
-    expect(checks.calls).toEqual([REPRO_COMMIT]);
+    const ratchet = kept("tests/desk/ratchet.adversarial.test.ts");
+    await j6(waitingFor([stored(1), stored(2, { path: REPRO, test_id: REPRO_ID })], [ratchet]));
+    expect(checks.calls).toEqual([]);
+    expect(checks.reproRequests).toEqual([{
+      repo: "javiercervilla/relief",
+      command: unitFixture(1).red_test.cmd,
+      repro_commit: REPRO_COMMIT,
+      base_sha: BASE,
+      repros: [{ path: REPRO, test_id: REPRO_ID }, { path: ratchet.path, test_id: ratchet.test_id }],
+      files: [REPRO, ratchet.path],
+    }]);
   });
 
-  it("a failed run still has its report read", async () => {
-    checks.set(REPRO_COMMIT, REPRO_CHECK, "failure");
-    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }]));
-    expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("REJECTED adversarial_break");
+  it("no merge base with the default branch: FAULT no_test_report, nothing runs", async () => {
+    deps = { ...deps, git: ancestryGit(MAIN_SIDE, null) };
+    expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
+    expect(checks.reproRequests).toEqual([]);
   });
 
   it("no report, an invalid one or one of another commit: FAULT no_test_report", async () => {
@@ -294,9 +303,11 @@ describe("J6: the delivery, CI and the report", () => {
     expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("REJECTED adversarial_break");
   });
 
-  it("a base_sha that is not an ancestor of head_sha: FAULT no_test_report", async () => {
-    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { base: "2".repeat(40) }));
+  it("a merge base that is not an ancestor of head_sha: FAULT no_test_report, nothing runs", async () => {
+    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }]));
+    deps.git = ancestryGit(MAIN_SIDE, "2".repeat(40));
     expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");
+    expect(checks.reproRequests).toEqual([]);
     deps.git = { ...ancestryGit(), isAncestor: async () => null };
     checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: GREEN3 }], { base: BASE }));
     expect(verdictOf(await j6(waitingFor([stored(1)])))).toBe("FAULT no_test_report");

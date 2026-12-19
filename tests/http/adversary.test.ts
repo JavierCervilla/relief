@@ -17,7 +17,7 @@ import { AdversarialPendingSchema, ErrorResponseSchema, ReproDeliveryResponseSch
 import type { Judgement } from "../../src/desk/store/desk-store.js";
 import { SqliteTokenStore } from "../../src/desk/store/token-store.js";
 import { runTokenCli } from "../../src/http/token-cli.js";
-import { FakeForge, FakeJudgeChecks, LATE_NUL, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
+import { FakeForge, FakeJudgeChecks, judgePorts, LATE_NUL, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
 import { seen, unitFixture } from "../desk/store/helpers.js";
 import { DeskHttp } from "./helpers.js";
 
@@ -76,11 +76,11 @@ beforeAll(() => {
 afterAll(() => repo.dispose());
 
 let desk: DeskHttp;
-let judge: { config: ReturnType<typeof loadDeskConfig>; git: ExecGitPort; forge: FakeForge; checks: FakeJudgeChecks };
+let judge: { config: ReturnType<typeof loadDeskConfig>; git: ExecGitPort; forge: FakeForge; checks: FakeJudgeChecks; runs: FakeJudgeChecks };
 let eve = "";
 let submission = "";
 beforeEach(async () => {
-  judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(repo.dir), forge: new FakeForge(), checks: new FakeJudgeChecks() };
+  judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(repo.dir), forge: new FakeForge(), ...judgePorts() };
   desk = await DeskHttp.start(undefined, judge);
   eve = desk.tokens.mint("adversary", "eve");
   head = first;

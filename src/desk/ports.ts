@@ -49,6 +49,12 @@ export interface GitPort {
    * has no such path or is not a commit. J6's ratchet compares repros by this id.
    */
   blobId(commit: string, path: string): Promise<string | null>;
+  /**
+   * The merge base of `commit` and the clone's copy of `branch` (`refs/remotes/origin/<branch>`),
+   * or null when there is none, `commit` is not a commit or `branch` is not a plain branch name. J6
+   * runs the repros on it (RELE-53).
+   */
+  mergeBase(commit: string, branch: string): Promise<string | null>;
 }
 
 /** What the forge says about a pull request (the judge's J1). */
@@ -100,6 +106,15 @@ export interface MergePort {
   merge(url: string, headSha: string, baseSha: string): Promise<MergeOutcome>;
 }
 
+/** The most files one overlay copies: a delivery adds at most MAX_BLOBS_READ. */
+export const MAX_OVERLAY_PATHS = MAX_BLOBS_READ;
+
+export interface RunOverlay {
+  /** The full SHA of the commit the files come from. */
+  commit: string;
+  paths: string[];
+}
+
 export interface RunRequest {
   repo: string;
   /** The commit to check out and run on. */
@@ -108,6 +123,11 @@ export interface RunRequest {
   command: string;
   /** That entry's template with `<path>` and `<test_id>` filled in. Never through a shell. */
   argv: string[];
+  /**
+   * Files copied from another commit over the checkout before the run (RELE-53): J6 runs the
+   * repros of `repro_commit` on its base. At most MAX_OVERLAY_PATHS repo paths.
+   */
+  overlay?: RunOverlay | undefined;
   /**
    * Fires when the caller stops waiting (intake's time budget, RELE-22): the run should stop, and
    * whatever it answers after is not read.

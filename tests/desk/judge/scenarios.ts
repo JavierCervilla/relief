@@ -9,7 +9,9 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { JUDGE_REPORT_SCHEMA } from "../../../src/desk/judge/report.js";
+import { JUDGE_REPORT_SCHEMA, parseJudgeReport, type JudgeReport } from "../../../src/desk/judge/report.js";
+import { parseReproReport, type ReproReport } from "../../../src/desk/judge/repro-report.js";
+import type { Evidence, JudgeRunsPort, ReproRunsRequest } from "../../../src/desk/judge/runs.js";
 import { MAX_BLOB_BYTES, type ChecksPort, type ForgePort, type PullRequestFacts, type RetryRed } from "../../../src/desk/ports.js";
 import type { Unit } from "../../../src/desk/unit.js";
 import { unitFixture } from "../store/helpers.js";
@@ -180,11 +182,15 @@ export function reportOf(head: string, statuses: Array<ReportCase["status"]> = [
   return JSON.stringify({ schema: JUDGE_REPORT_SCHEMA, head_sha: head, runs });
 }
 
+/** What the runs of a commit are doing, when they have not left a report yet. */
+export type Unfinished = "running" | { lost: string };
+
 /**
- * Check runs and judge reports per commit (or branch), as the test sets them. A commit with nothing
- * set has every check green and a 3/3 report; `down` makes every call throw.
+ * Check runs per commit (or branch), and the runs J4 and J6 read (RELE-53), as the test sets them. A
+ * commit with nothing set has every check green and a 3/3 report of the red test; `down` makes every
+ * call throw.
  */
-export class FakeJudgeChecks implements ChecksPort {
+export class FakeJudgeChecks implements ChecksPort, JudgeRunsPort {
   /** `<sha or branch> <check name>` → conclusion; a missing key reads `success`. */
   readonly conclusionsBy = new Map<string, string | null>();
   readonly reports = new Map<string, string | null>();
@@ -234,4 +240,41 @@ export class FakeJudgeChecks implements ChecksPort {
     if (this.down) throw new Error("checks unreachable");
     return this.reproReports.get(sha) ?? null;
   }
+
+  /** `head_sha` → the red test's runs still running, or lost; none set, they left `reports`. */
+  readonly redRuns = new Map<string, Unfinished>();
+
+  async red(_unit: Unit, sha: string): Promise<Evidence<JudgeReport>> {
+    if (this.down) throw new Error("runs unreachable");
+    this.calls.push(sha);
+    const unfinished = this.redRuns.get(sha);
+    if (unfinished !== undefined) return unfinished;
+    const raw = this.reports.has(sha) ? (this.reports.get(sha) ?? null) : reportOf(sha);
+    return { report: parseJudgeReport(raw, sha) };
+  }
+
+  /** `repro_commit` → the repros' runs still running, or lost; none set, they left `reproReports`. */
+  readonly reproRuns = new Map<string, Unfinished>();
+  /** Every repros request J6 made, in order. */
+  readonly reproRequests: ReproRunsRequest[] = [];
+
+  async repros(request: ReproRunsRequest): Promise<Evidence<ReproReport>> {
+    if (this.down) throw new Error("runs unreachable");
+    this.reproRequests.push(request);
+    const unfinished = this.reproRuns.get(request.repro_commit);
+    if (unfinished !== undefined) return unfinished;
+    return { report: parseReproReport(this.reproReports.get(request.repro_commit) ?? null, request.repro_commit) };
+  }
 }
+
+/** The judge's check-run and runs ports, both answered by one fake. */
+export const judgePorts = (fake = new FakeJudgeChecks()): { checks: FakeJudgeChecks; runs: FakeJudgeChecks } => ({ checks: fake, runs: fake });
+
+/**
+ * J4's runs answered by a `relevo-judge` workflow report (the workflow the desk no longer reads,
+ * kept as a backup until it is removed): what J4 makes of that report.
+ */
+export const fromJudgeReport = (raw: string | null): JudgeRunsPort => ({
+  red: async (_unit, sha) => ({ report: parseJudgeReport(raw, sha) }),
+  repros: async () => ({ lost: "this fake runs only the red test" }),
+});

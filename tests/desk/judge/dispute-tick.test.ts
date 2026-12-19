@@ -34,7 +34,7 @@ beforeEach(() => {
   store = h.open();
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks, runs: checks };
 });
 afterEach(() => h.dispose());
 

@@ -55,10 +55,15 @@ export function parseJson(raw: string): unknown {
   }
 }
 
+/** The report when `value` is a valid report of `headSha`; null otherwise. */
+export function checkJudgeReport(value: unknown, headSha: string): JudgeReport | null {
+  const report = JudgeReportSchema.safeParse(value);
+  if (!report.success || report.data.head_sha !== headSha) return null;
+  return report.data;
+}
+
 /** The report when `raw` is a valid report of `headSha`; null otherwise. */
 export function parseJudgeReport(raw: string | null, headSha: string): JudgeReport | null {
   if (raw === null || raw.length > MAX_REPORT_CHARS) return null;
-  const report = JudgeReportSchema.safeParse(parseJson(raw));
-  if (!report.success || report.data.head_sha !== headSha) return null;
-  return report.data;
+  return checkJudgeReport(parseJson(raw), headSha);
 }

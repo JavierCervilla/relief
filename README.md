@@ -93,37 +93,40 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     `allowed_paths` y `protected_paths` (J3). J1 atribuye el PR por su rama, `relevo/leases/<lease_id>`,
     no por la cuenta de GitHub que lo abrió: todos los agentes pueden compartir una (RELE-54). Esa rama
     tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
-  - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, leído del informe
-    `relevo.judge-report/v1`; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
+  - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, ejecutado por el
+    runner del desk en el `head_sha` (RELE-53), solo y en su propio contenedor cada vez, como la entrada de
+    unidades; J5, los checks de aceptación, distinguiendo un rojo que ya estaba en la base
     (`FAULT base_red`) de uno del envío (`REJECTED ci_red`). La base es la rama por defecto del repo que da
-    GitHub, no un `main` fijo: el desk no supone ni `main` ni `staging` (RELE-62), y el workflow de repros
-    compara con esa misma rama. Antes de cobrar un `ci_red`, el juez pide a
+    GitHub, no un `main` fijo: el desk no supone ni `main` ni `staging` (RELE-62), y J6 compara con esa
+    misma rama. Antes de cobrar un `ci_red`, el juez pide a
     GitHub que repita una vez los jobs fallidos del run de ese check (RELE-61) y espera: mientras el run
     tiene jobs en marcha y mientras se repite. Si al ir a repetirlo el check ya está en verde o en marcha,
     espera y relee el head en el siguiente sondeo (RELE-65). Solo cobra el rojo de un run que ya va por su
     segundo intento, el de uno que no se puede repetir (el token sin `actions: write`) o el de un check que
     no tiene workflow run en GitHub: ahí no pide la repetición y cobra el `ci_red` sin más.
-  - J6, el pase adversario: un adversario entrega repros contra el head y el desk las lee re-ejecutadas
-    en el informe `relevo.repro-report/v1`. Rotura (`REJECTED adversarial_break`, y la repro pasa al
+  - J6, el pase adversario: un adversario entrega repros contra el head y el runner del desk las
+    re-ejecuta (RELE-53), cada repro sola, 3 veces en `repro_commit` y 3 en su base: la base del merge
+    con la rama por defecto, con los ficheros de repro copiados encima. Rotura (`REJECTED adversarial_break`, y la repro pasa al
     trinquete de la unidad) solo con la repro 3 de 3 en verde en la base y 3 de 3 en rojo en el head, o
     con una repro del trinquete que vuelve a fallar. Lo que reproduce sin base verde queda en
     **disputa**: J6 sigue `pending`, sin plazo, esperando a una persona (ver
-    [Disputas](#disputas)). Plazos: 45 min para entregar y 90 min para el informe, contados desde J4–J5
+    [Disputas](#disputas)). Plazos: 45 min para entregar y 90 min para las ejecuciones, contados desde J4–J5
     en verde, o desde que una persona decide la última disputa abierta del envío.
   - `ACCEPTED` solo sale de J6, con J1–J6 en `pass` sobre el mismo head, una entrega registrada y ninguna
     disputa abierta. `ACCEPTED` no es un merge: el merge lo hace una persona.
   - `FAULT` (`base_red`, `runner_lost`, `job_cancelled`, `no_test_report`, `red_not_reproducible`) no
     cuesta nada al agente; la segunda de un lease deja la unidad en `needs_review`. El tercer `REJECTED`
     de un lease devuelve la unidad a `open` con enfriamiento y lo anota en `failed_attempts`.
-- **Los workflows que producen los informes del juez** (`.github/workflows/`), como **respaldo**, no como
-  autoridad: `relevo-judge` (en cada `pull_request`) ejecuta 3 veces, cada caso solo y en su copia limpia,
-  los tests que añade el PR y deja el artefacto `relevo-judge-report`; `relevo-repro` (en cada `push` a
-  `relevo/repros/**`) ejecuta las repros del adversario 3 veces en el head y 3 en la base del merge con
-  `main` y deja `relevo-repro-report`. Los dos corren con `contents: read` y sin secretos, pero ejecutan
-  el código del agente, que puede falsificar su informe. Está decidido (RELE-31) que J4 y J6 los ejecute
-  el propio desk en contenedores desechables; mientras eso no exista, estos workflows son el único
-  productor del informe. El desk los lee con `GithubChecks` (`src/desk/github/checks.ts`, RELE-22) cuando
-  tiene el juez: del artefacto del último run de cada workflow en el commit.
+- **Las ejecuciones de J4 y J6 en el runner** (`src/desk/judge/runs.ts`, RELE-53). Una pasada del sondeo
+  da 30 s a cada envío y una ejecución tarda más, así que corren fuera de la pasada: la primera vez que el
+  juez las pide arrancan y el paso queda `pending`; una pasada posterior lee lo que dejaron. Corren de una
+  en una, en el orden en que se pidieron, y lo que deja cada una se guarda en memoria (las últimas 256):
+  un desk que se reinicia las vuelve a lanzar, dentro del mismo plazo. Una ejecución que no acaba sola
+  (se pasa de tiempo, el runner la pierde) es `FAULT runner_lost`, nunca culpa del agente. Para J6 la
+  petición al runner lleva un `overlay`: los ficheros de repro que el runner copia de `repro_commit` sobre
+  el checkout de la base antes de instalar y ejecutar.
+- **Los workflows `relevo-judge` y `relevo-repro`** (`.github/workflows/`) siguen en el repo y corren en
+  GitHub, pero el desk ya no los lee (RELE-53): se borran en otra trayectoria.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
@@ -179,16 +182,16 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **El juez, con dos límites**: `relevo-desk` construye el juez con los adaptadores de
   GitHub, su clon y su `desk.config.json` cuando tiene `RELEVO_GITHUB_TOKEN` y `RELEVO_RUNNER_URL`
   (RELE-57). Sin esas dos variables `POST /desk/v1/submit`, `POST /desk/v1/units` y
-  `POST /desk/v1/adversarial/repros` responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. Los informes se
-  leen del último run con ese nombre en el commit, venga de donde venga.
+  `POST /desk/v1/adversarial/repros` responden `503` a una petición válida y no guardan nada, y no corre el sondeo de J4–J6. El
+  runner hace una ejecución cada vez: mientras corren las de J4 o J6, una propuesta de unidad puede
+  quedarse sin hueco y recibir `503` (ver abajo).
 - **El runner del desk**, sin límites propios: `DockerRunner` (RELE-31, en `src/desk/runner/`)
   corre un comando de `desk.config.json` en un contenedor Docker desechable dentro del servicio
   `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)). Hace una
   ejecución a la vez: una segunda propuesta mientras corre otra espera a que quede libre dentro de su plazo
   de 25 s, y si no llega a tiempo recibe `503` con `Retry-After: 60` y no guarda nada (RELE-58). Sus
   topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar por variable de
-  entorno. J4 y J6 siguen en los workflows `relevo-judge` y
-  `relevo-repro` hasta RELE-53. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
+  entorno. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
   topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
   cada instalación, a un tmpfs de 2 GiB y 200 000 ficheros antes de copiarse al host; cada checkout se queda en
@@ -232,16 +235,17 @@ agente ── relevo-client ───────┤
                                ├── HTTP ── relevo-desk ── store SQLite (unidades, leases, envíos,
 adversario ────────────────────┤             │             repros, tokens)
 cliente de lectura ────────────┘             ├── juez J1–J6 ── GitPort (git), ForgePort, ChecksPort
-                                             │                 (informes de relevo-judge y relevo-repro)
-                                             └── entrada ── HttpRunner ── HTTP (red interna) ──
-                                                            relevo-runner ── DockerRunner (Docker)
+                                             │                 └── J4 y J6 ──┐
+                                             └── entrada ────────────────────┴── HttpRunner ── HTTP
+                                                  (red interna) ── relevo-runner ── DockerRunner (Docker)
 ```
 
 - `relevo-mcp` es un cliente fino: no decide nada, solo traduce cada tool a una petición. `relevo-client`
   usa su mismo cliente HTTP (`DeskClient`) para esperar un lease y latir; tampoco decide nada del desk.
 - `relevo-desk` (`src/http/`) autentica por token, aplica el scope de cada ruta y llama al store y al juez.
 - El juez (`src/desk/judge/`) habla con el exterior solo a través de sus puertos: git (`ExecGitPort`), el
-  forge y los checks (`GithubForge` y `GithubChecks`, RELE-22).
+  forge y los checks (`GithubForge` y `GithubChecks`, RELE-22) y, para J4 y J6, el runner
+  (`RunnerJudgeRuns` sobre `HttpRunner`, RELE-53).
 - `relevo-runner` (`src/runner-service/`) es el único proceso con acceso a Docker: el desk le pide cada
   ejecución por HTTP y nunca toca el socket de Docker; el runner no ve el store, ni los tokens de los
   agentes, ni el token de GitHub.
@@ -309,6 +313,22 @@ biseca los commits desde la última noche verde con las mutaciones que sobrevivi
 PR culpables, para arreglarlo hacia delante. Un commit cuya suite está en rojo no cuenta como bueno: se salta. Si no
 hay nada que bisecar (ningún log, o la última noche verde es el mismo commit), el issue se abre igual, sin culpable.
 
+### La señal de la migración
+
+`node scripts/migration-signal.mjs` cuenta, para cada función del framework que `relief` va dejando (`seguimiento`,
+`guardian`, `merge`, `hooks`), cuántas unidades seguidas se han mergeado en `main` desde la última vez que un PR
+volvió a ella. Un PR que vuelve lo dice con el trailer `Framework-Fallback: <función> <motivo>` en un commit; ese
+trailer reinicia la racha de su función y no la de las demás. Una función se puede retirar en `relief` a las 10
+(`guardian 10/10 ready`). Un valor que no es una de las cuatro (como `bootstrap`) se lista y no reinicia nada.
+
+```bash
+RELEVO_DESK_URL=https://desk.example RELEVO_TOKEN=<token reader> node scripts/migration-signal.mjs [--repo o/n] [--ref origin/main] [--json]
+```
+
+Solo lee: `git log --first-parent` de la ref y, del desk, `GET /desk/v1/units` (con `state=merged`) y el envío `ACCEPTED` de
+cada unidad (`GET /desk/v1/units/:id/submissions`), una petición cada 2 s. Una unidad se coloca en `main` por el
+`(#N)` de su commit squash; si su PR no está en `main`, sale como «unplaced» y no cuenta.
+
 ## Servidor HTTP del desk
 
 ```bash
@@ -336,8 +356,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
-- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs, check runs y, con
-  `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`. Lo único que escribe es
+- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs y check runs. `GithubChecks`
+  todavía sabe descargar, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`,
+  pero el juez ya no los pide (RELE-53) y lo que sigue sobre artefactos se borra con esos workflows. Lo único que escribe es
   la repetición de los jobs fallidos de J5 (RELE-61), que necesita `actions: write`; sin ese permiso
   GitHub la rechaza y el rojo se cobra como antes. Con `auto_merge` también mergea, lo que pide
   `pull_requests: write`, y `contents: read` para comprobar que la base del unit está en la rama por defecto
@@ -744,9 +765,12 @@ envuelve `DockerRunner` y el desk le pide cada ejecución con `HttpRunner`. Sus 
 API pública del desk ni van en su tabla de rutas:
 
 - `POST /run`, con `Authorization: Bearer <RELEVO_RUNNER_SECRET>`: el cuerpo es un `RunRequest` sin su
-  señal (`repo`, `commit` de 40 hex, `command` y `argv`), estricto, con cada entrada de `argv` dentro de la
-  más larga que puede salir de un `desk.config.json` válido con la ruta y el caso ya puestos (13 246
-  caracteres) y unos 2,3 MiB como mucho en total; la respuesta,
+  señal (`repo`, `commit` de 40 hex, `command`, `argv` y, opcional, `overlay`), estricto, con cada entrada
+  de `argv` dentro de la más larga que puede salir de un `desk.config.json` válido con la ruta y el caso ya
+  puestos (13 246 caracteres) y unos 2,4 MiB como mucho en total. `overlay` (RELE-53) es `{commit, paths}`:
+  hasta 50 rutas del repo que el runner copia de ese commit sobre el checkout antes de instalar y ejecutar
+  (`git checkout <commit> -- <rutas>`, con las rutas leídas literalmente); una ruta que el commit no tiene es
+  una ejecución perdida. El runner mide también el árbol de ese commit contra su tope de checkout. La respuesta,
   el `RunResult`, también validado y de 16 MiB como mucho (uno mayor vuelve como ejecución perdida). El
   secreto se compara en tiempo constante; uno que falta o no coincide es `401` sin más detalle. Un cuerpo
   demasiado grande es `413`, y uno que no cumple, `400`. Si el cliente corta la conexión (la entrada agotó
@@ -756,8 +780,9 @@ API pública del desk ni van en su tabla de rutas:
   hasta que se acabe el plazo de quien llama (RELE-58). Cualquier otro `503` sí es una ejecución perdida.
   Una llamada de `HttpRunner` dura como mucho 290 s: el `fetch` de Node deja de esperar las cabeceras a los
   300 s, y el servicio solo responde al acabar la ejecución, así que una ejecución más larga se pierde para
-  quien llame sin plazo propio (la entrada tiene 25 s). La única que llama, la entrada de
-  propuestas, ejecuta sus tres pasadas una detrás de otra, y `DockerRunner` acota el disco de cada
+  quien llame sin plazo propio (la entrada tiene 25 s; J4 y J6 no tienen, así que una ejecución suya de más
+  de 290 s es `FAULT runner_lost`). Llaman la entrada de propuestas, que ejecuta sus tres pasadas una
+  detrás de otra, y J4 y J6 (RELE-53), una ejecución detrás de otra; `DockerRunner` acota el disco de cada
   ejecución pero no cuántas corren juntas. Una ejecución cancelada sigue ocupando su sitio hasta que
   termina de verdad (hasta que su contenedor se borra).
 - `GET /health` responde `{"ok": true}` sin secreto, para el healthcheck del contenedor; cualquier otra

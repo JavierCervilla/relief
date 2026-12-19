@@ -67,8 +67,8 @@
     { "id": "tokens-store", "from": "tokens", "to": "store", "label": "sha256" }
   ],
   "cards": [
-    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Leases, envios, juez J1-J6 y adversario", "Sesiones, lecturas, decisiones, disputas y peticiones de agentes", "Runner Docker aparte (RELE-57)"] },
-    { "dot": "amber", "title": "Lo que aun no", "items": ["Arreglos H8 y H9 antes del juez (RELE-57)", "J4/J6 en el runner (RELE-53) y despliegue"] },
+    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Leases, envios, juez J1-J6 y adversario", "Sesiones, lecturas, decisiones, disputas y peticiones de agentes", "Runner Docker aparte: entrada, J4 y J6 (RELE-53)"] },
+    { "dot": "amber", "title": "Lo que aun no", "items": ["Arreglos H8 y H9 antes del juez (RELE-57)", "Borrar los workflows del juez (tras RELE-53)"] },
     { "dot": "cyan", "title": "La flecha que no existe", "items": ["El desk no llama a ningun modelo", "No recibe ni enruta credenciales de modelos"] }
   ]
 }

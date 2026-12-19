@@ -56,10 +56,15 @@ export type ReproReport = z.infer<typeof ReproReportSchema>;
 export type ReproRun = ReproReport["head_runs"][number];
 export type ReproCase = ReproRun["cases"][number];
 
+/** The report when `value` is a valid report of `reproCommit`; null otherwise. */
+export function checkReproReport(value: unknown, reproCommit: string): ReproReport | null {
+  const report = ReproReportSchema.safeParse(value);
+  if (!report.success || report.data.repro_commit !== reproCommit) return null;
+  return report.data;
+}
+
 /** The report when `raw` is a valid report of `reproCommit`; null otherwise. */
 export function parseReproReport(raw: string | null, reproCommit: string): ReproReport | null {
   if (raw === null || raw.length > MAX_REPORT_CHARS) return null;
-  const report = ReproReportSchema.safeParse(parseJson(raw));
-  if (!report.success || report.data.repro_commit !== reproCommit) return null;
-  return report.data;
+  return checkReproReport(parseJson(raw), reproCommit);
 }

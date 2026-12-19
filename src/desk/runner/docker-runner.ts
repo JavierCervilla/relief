@@ -20,10 +20,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { RunnerPort, RunRequest, RunResult } from "../ports.js";
+import type {
+  RunnerPort, RunOverlay, RunRequest, RunResult,
+} from "../ports.js";
 import { Sha1Hex } from "../primitives.js";
 import {
-  addWorktree, checkTreeSize, removeRunDir, type GitContext,
+  addWorktree, applyOverlay, checkTreeSize, removeRunDir, type GitContext,
 } from "./checkout.js";
 import { RunnerConfigSchema, type RunnerConfigInput } from "./config.js";
 import { ensureDeps, type DepsContext } from "./deps.js";
@@ -34,6 +36,7 @@ import {
 import { SpawnExecPort, type ExecPort } from "./exec.js";
 import { EXHAUSTED } from "./exhausted.js";
 import { lost, readReport, toResult, type ReportRead } from "./result.js";
+import { RunOverlaySchema } from "./wire.js";
 
 const MAX_REPORT_BYTES = 32 * 1024 * 1024;
 /** The reader's two frame lines, on top of the report's bytes. */
@@ -48,7 +51,11 @@ const message = (error: unknown): string =>
  * `signal`: the caller stopped waiting (RELE-22); no install or test step
  * starts, a running test step is killed, and no report is read.
  */
-type RunContext = DepsContext & GitContext & { signal?: AbortSignal | undefined };
+type RunContext = DepsContext & GitContext & {
+  signal?: AbortSignal | undefined;
+  /** Files copied over the checkout before the install (RELE-53). */
+  overlay?: RunOverlay | undefined;
+};
 
 const CANCELLED = "runner: cancelled: the caller stopped waiting";
 
@@ -86,8 +93,16 @@ export class DockerRunner implements RunnerPort {
     if (!commit.success || (request.argv[0] ?? "") === "") {
       return lost("runner: the request has no full commit SHA or no program");
     }
+    const overlay = request.overlay === undefined
+      ? undefined
+      : RunOverlaySchema.safeParse(request.overlay).data;
+    if (request.overlay !== undefined && overlay === undefined) {
+      return lost("runner: the request's overlay is not valid");
+    }
     if (request.signal?.aborted === true) return lost(CANCELLED);
-    const ctx: RunContext = { ...this.#ctx, retained: [], signal: request.signal };
+    const ctx: RunContext = {
+      ...this.#ctx, retained: [], signal: request.signal, overlay,
+    };
     return withRetained(await this.#inRunDir(ctx, commit.data, request.argv),
       ctx.retained);
   }
@@ -108,10 +123,8 @@ export class DockerRunner implements RunnerPort {
 
   async #inDir(ctx: RunContext, dir: string, commit: string, argv: string[]) {
     const checkout = join(dir, "checkout");
-    const tooBig = await checkTreeSize(ctx, commit);
-    if (tooBig !== null) return lost(`runner: ${tooBig}`);
-    const gitError = await addWorktree(ctx, checkout, commit);
-    if (gitError !== null) return lost(`runner: checkout failed: ${gitError}`);
+    const fault = await this.#checkout(ctx, checkout, commit);
+    if (fault !== null) return lost(`runner: ${fault}`);
     // A budget spent during the checkout starts no install.
     if (cancelled(ctx)) return lost(CANCELLED);
     const deps = await ensureDeps(ctx, checkout);
@@ -122,6 +135,24 @@ export class DockerRunner implements RunnerPort {
     // commit carries (a symlink, say) fails here, never mounted or followed.
     await mkdir(join(checkout, "node_modules"));
     return this.#container(ctx, { checkout, modules: deps.modules }, argv);
+  }
+
+  /**
+   * null once the worktree is at `commit` with the overlay on it, else why
+   * not. The overlay's commit is measured too: its tree holds the base's
+   * files and the overlaid ones.
+   */
+  async #checkout(ctx: RunContext, checkout: string, commit: string) {
+    const commits = [commit, ...(ctx.overlay ? [ctx.overlay.commit] : [])];
+    for (const each of commits) {
+      const tooBig = await checkTreeSize(ctx, each);
+      if (tooBig !== null) return tooBig;
+    }
+    const gitError = await addWorktree(ctx, checkout, commit);
+    if (gitError !== null) return `checkout failed: ${gitError}`;
+    if (ctx.overlay === undefined) return null;
+    const overlaid = await applyOverlay(ctx, checkout, ctx.overlay);
+    return overlaid === null ? null : `overlay failed: ${overlaid}`;
   }
 
   #container(

@@ -1,10 +1,10 @@
 {
   "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
-  "canvasVersion": "1797643961-721c",
+  "canvasVersion": "1797650619-92dc",
   "screens": 70,
-  "generatedAt": "2026-12-19T02:38:26.766Z",
-  "sourceCommit": "1d4fac0377d1df9354fd36dc134230306f3d9876",
-  "uiHash": "sha256:123eed7d81a078a3cd7710b7592b701febf4b4f3fca58a98617a1bc82e63825d",
+  "generatedAt": "2026-12-19T03:23:45.181Z",
+  "sourceCommit": "f8486d985a7eb18f1799926311d799a564424801",
+  "uiHash": "sha256:8da49e8f8343f287013c68f6821e5eee4eaf78e1cb1efc29ee383516ede02aff",
   "files": {
     ".living-canvas/screens.mjs": "24010c50b0f2c507cce29e742bc3ffe54cf3a142e6314e4318d67360aa422199",
     "docs/contracts/examples/Unit.approved.json": "733268a3533fb0557b7c0a3a2f26c3e8e3ff9f40887428cc5b3a84cdb9ce2acc",
@@ -19,7 +19,7 @@
     "src/desk/feature-request-protocol.ts": "be99bfdc7fc868d5eb6a64a26ce54660c31a29a6712d08dbe005c81a2c7b7746",
     "src/desk/glob-match.ts": "10460418f43239fe4fe82e4dfeb337be4d1ce898563603a8393bf1ad70605aad",
     "src/desk/intake-checks.ts": "2dcdd03df2c818be7f9368f6dad5acd94bd5f360683711b2cd75af33d0205838",
-    "src/desk/ports.ts": "2575805b645896d7f27f1ef8e43b312ff366772bc7275eaa2cd0c8e12d493c90",
+    "src/desk/ports.ts": "3263d56814b90e14afb4a9f865a02450970a5cdf9e5cbfe036558a422ab965d6",
     "src/desk/primitives.ts": "3f3fa32505f2e1d8d8fe7cf2d84ba822dca236709aaa3cde4e84d6bc3025ed15",
     "src/desk/protocol.ts": "f95b8688541efdfcae757ba645d1023fd279bc6ed55d0c07eaae915fe6b9af86",
     "src/desk/readings.ts": "68708c61976142455a5c90da4e6a51e94930c0010c27c8a644e780c09f9ea318",

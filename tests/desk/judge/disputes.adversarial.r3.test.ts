@@ -44,7 +44,7 @@ beforeEach(() => {
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
   const git = ancestryGit([...MAIN_SIDE, [BASE, HEAD2], [BASE, HEAD3]]);
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git, forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git, forge, checks, runs: checks };
 });
 afterEach(() => h.dispose());
 

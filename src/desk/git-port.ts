@@ -16,6 +16,11 @@ const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const TIMEOUT_MS = 30_000;
 /** No external diff tool and no textconv filter: the desk reads what is stored, not a rendering. */
 const DIFF = ["diff-tree", "-r", "-z", "-M", "--no-ext-diff", "--no-textconv"];
+/**
+ * A branch name `mergeBase` takes: plain characters, no `..`, `//`, `@{`, leading `-` or `.`, and
+ * no trailing `/`, `.` or `.lock`. It comes from the forge (the default branch), never from an agent.
+ */
+const BRANCH = /^(?![-./])(?!.*(?:\.\.|\/\/|\/\.|\.lock$|[/.]$))[A-Za-z0-9._/-]{1,200}$/;
 const STATUSES: ReadonlySet<string> = new Set(["A", "M", "D", "R", "C", "T", "U", "X"]);
 
 /**
@@ -133,6 +138,19 @@ export class ExecGitPort implements GitPort {
       return (await this.#git(["rev-parse", "--verify", "--quiet", name])).trim();
     } catch (error) {
       // git ran and said no (no such path, not a commit); no exit at all is an outage.
+      if (typeof (error as { code?: unknown }).code === "number") return null;
+      throw error;
+    }
+  }
+
+  async mergeBase(commit: string, branch: string): Promise<string | null> {
+    if (!BRANCH.test(branch)) return null;
+    const args = ["merge-base", Sha1Hex.parse(commit), `refs/remotes/origin/${branch}`];
+    try {
+      const base = (await this.#git(args)).trim();
+      return Sha1Hex.safeParse(base).success ? base : null;
+    } catch (error) {
+      // git ran and said no (no common ancestor, no such ref); no exit at all is an outage.
       if (typeof (error as { code?: unknown }).code === "number") return null;
       throw error;
     }

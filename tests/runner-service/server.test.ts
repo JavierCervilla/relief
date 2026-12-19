@@ -9,7 +9,7 @@ import type { Server } from "node:http";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { RunRequest } from "../../src/desk/ports.js";
+import { MAX_OVERLAY_PATHS, type RunRequest } from "../../src/desk/ports.js";
 import {
   MAX_TEMPLATE_ARGS, PATH_PLACEHOLDER, TEST_ID_PLACEHOLDER, resolveCommand,
 } from "../../src/desk/config.js";
@@ -104,6 +104,26 @@ describe("POST /run — auth", () => {
 });
 
 describe("POST /run — the body", () => {
+  it("an overlay reaches the runner as sent (RELE-53), and at its longest it fits under the cap", async () => {
+    const paths = Array.from({ length: MAX_OVERLAY_PATHS }, (_, i) => `tests/${String(i).padStart(2, "0")}${"a".repeat(280)}.test.ts`);
+    const overlay = { commit: "d".repeat(40), paths };
+    const res = await post({ ...REQUEST, overlay });
+    expect(res.status).toBe(200);
+    expect(runner.requests[0]?.overlay).toEqual(overlay);
+  });
+
+  it.each([
+    ["no paths", { commit: "d".repeat(40), paths: [] }],
+    ["a short commit", { commit: "d".repeat(7), paths: ["tests/a.test.ts"] }],
+    ["a path out of the work tree", { commit: "d".repeat(40), paths: ["../etc/passwd"] }],
+    ["a pathspec", { commit: "d".repeat(40), paths: [":(glob)**"] }],
+    ["an unknown key", { commit: "d".repeat(40), paths: ["tests/a.test.ts"], mode: "x" }],
+  ])("an overlay with %s is 400, and nothing runs", async (_what, overlay) => {
+    const res = await post({ ...REQUEST, overlay });
+    expect(res.status).toBe(400);
+    expect(runner.requests).toHaveLength(0);
+  });
+
   it("a body over the cap is 413, and nothing runs", async () => {
     const res = await post({ ...REQUEST, argv: ["x".repeat(MAX_RUN_BODY_BYTES)] });
     expect(res.status).toBe(413);

@@ -19,6 +19,7 @@ import { GithubChecks } from "../desk/github/checks.js";
 import { GithubForge } from "../desk/github/forge.js";
 import type { IntakePorts } from "../desk/intake.js";
 import type { JudgeDeps } from "../desk/judge/judge.js";
+import { RunnerJudgeRuns } from "../desk/judge/runs.js";
 import { HttpRunner } from "../desk/runner/http-runner.js";
 import { RUNNER_SECRET, SECRET_ERROR } from "../desk/runner/wire.js";
 import { setting } from "./config.js";
@@ -148,7 +149,10 @@ export function buildJudge(
   return {
     ok: true,
     value: {
-      judge: { config, git, forge, checks, merger: forge },
+      judge: {
+        config, git, forge, checks, merger: forge,
+        runs: new RunnerJudgeRuns(runner, config),
+      },
       intake: { config, git, runner, checks },
     },
   };
