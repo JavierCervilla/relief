@@ -6,7 +6,7 @@
  * screen missed.
  */
 
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import type { Result } from "../api/call.js";
 import {
@@ -28,29 +28,46 @@ function refusal(answer: Failure, onExpired: () => void): Outcome | null {
   return null;
 }
 
+type Patch = (now: TokenListing[]) => TokenListing[];
+
+/**
+ * Only the latest read may land (RELE-86 R1): a patch made while a read is
+ * on its way discards that read and starts another, so an older list never
+ * overwrites what the person just did.
+ */
 function useList(onExpired: () => void) {
   const [list, setList] = useState<TokenListing[] | null>(null);
   const [failure, setFailure] = useState<Outcome | null>(null);
+  const latest = useRef(0);
+  const pending = useRef(false);
   const reload = useCallback(() => {
+    const mine = ++latest.current;
+    pending.current = true;
     void getTokens(fetch).then((answer) => {
+      if (mine !== latest.current) return;
+      pending.current = false;
       if (!answer.ok) return setFailure(refusal(answer, onExpired));
       setFailure(null);
       setList(answer.data.tokens);
     });
   }, [onExpired]);
   useEffect(reload, [reload]);
-  return { list, setList, failure, reload };
+  const patch = (change: Patch) => {
+    setList((now) => change(now ?? []));
+    if (pending.current) reload();
+  };
+  return { list, patch, failure, reload };
 }
 
-type SetList = ReturnType<typeof useList>["setList"];
+type ListPatch = ReturnType<typeof useList>["patch"];
 
 interface MintDeps {
   onExpired: () => void;
-  setList: SetList;
+  patch: ListPatch;
   reload: () => void;
 }
 
-function useMint({ onExpired, setList, reload }: MintDeps) {
+function useMint({ onExpired, patch, reload }: MintDeps) {
   const [minted, setMinted] = useState<Minted | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Outcome | null>(null);
@@ -69,20 +86,20 @@ function useMint({ onExpired, setList, reload }: MintDeps) {
     }
     setError(null);
     setMinted(answer.data);
-    setList((now) => withMinted(now ?? [], answer.data.listing));
+    patch((now) => withMinted(now, answer.data.listing));
     return true;
   };
   return { minted, kept: () => setMinted(null), busy, error, mint };
 }
 
 export function useDeskTokens(onExpired: () => void) {
-  const { list, setList, failure, reload } = useList(onExpired);
-  const minting = useMint({ onExpired, setList, reload });
+  const { list, patch, failure, reload } = useList(onExpired);
+  const minting = useMint({ onExpired, patch, reload });
   const revoke = async (prefix: string): Promise<Outcome | null> => {
     const answer = await revokeToken(fetch, prefix);
     // A 404 means no live token has that prefix: what was asked holds.
     const gone = answer.ok || answer.status === 404;
-    if (gone) setList((now) => withoutToken(now ?? [], prefix));
+    if (gone) patch((now) => withoutToken(now, prefix));
     if (answer.ok) return null;
     if (answer.status !== 401) reload();
     return gone ? null : refusal(answer, onExpired);

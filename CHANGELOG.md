@@ -11,6 +11,9 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   decir «The desk refused it»: el token ya estaba muerto, que era lo pedido.
 - **Tras un revoke o una creación que fallan, la pantalla vuelve a leer la lista** del desk: un token creado cuya
   respuesta se perdió aparece en la lista y se puede revocar.
+- **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
+  anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
+  de hacer.
 
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 

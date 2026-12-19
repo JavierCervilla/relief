@@ -3,20 +3,19 @@
  * promise (CHANGELOG RELE-86): the list follows the desk; after a failed revoke or mint the screen
  * reads the list again, so a token minted whose answer was lost shows up and can be revoked.
  *
- * H1 ENDURECIMIENTO (A4, retry): the mint's answer is lost, the screen re-reads the list, and the
+ * H1 (A4, retry): the mint's answer is lost, the screen re-reads the list, and the
  * person presses «Retry» on the mint's band while that read is still on its way. The retry's token
  * is added to the list, then the older read lands and replaces the whole list: the token the person
  * has just been shown, and kept, is missing from «Live tokens» while the desk holds it. Whichever
  * answer lands last wins, not whichever request was sent last.
  *
- * H2 ENDURECIMIENTO (A1, concurrency): same race on the revoke side. While the re-read after a lost
+ * H2 (A1, concurrency): same race on the revoke side. While the re-read after a lost
  * mint is on its way, the person revokes another token; the older read lands and the revoked row
  * comes back as live.
  *
  * Both need the re-read to be slower than a person's next click (a slow or loaded desk), so the
- * entry is made on purpose: a reload of the page tells the truth. The correct behaviour sits inside
- * `assert.rejects`: each test is green while the finding is open and turns red once it is fixed
- * (then drop the `rejects`).
+ * entry is made on purpose: a reload of the page tells the truth. Fixed in RELE-86 round 2: a patch
+ * made while a read is on its way discards that read and starts another. These tests now guard it.
  */
 
 import assert from "node:assert/strict";
@@ -88,7 +87,7 @@ async function loseMintAndHoldReread(page) {
   return { release: () => release(), heldSeen };
 }
 
-test("H1 ENDURECIMIENTO (A4): «Retry» after a lost mint, then the older re-read drops the retried token", async () => {
+test("H1 (A4, fixed): «Retry» after a lost mint, then the older re-read drops the retried token", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   try {
@@ -108,15 +107,13 @@ test("H1 ENDURECIMIENTO (A4): «Retry» after a lost mint, then the older re-rea
     // Control: the desk holds the lost token and the retried one.
     assert.equal((await deskTokens(page)).length, before + 2);
     const seen = await liveCount(page);
-    await assert.rejects(async () => {
-      assert.equal(seen, before + 2, "the screen counts every live token the desk holds");
-    }, "fix-forward H1: an older list read lands after the retried mint and drops its row");
+    assert.equal(seen, before + 2, "the screen counts every live token the desk holds");
   } finally {
     await context.close();
   }
 });
 
-test("H2 ENDURECIMIENTO (A1): a token revoked while the re-read is on its way comes back as live", async () => {
+test("H2 (A1, fixed): a token revoked while the re-read is on its way comes back as live", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   try {
@@ -139,9 +136,7 @@ test("H2 ENDURECIMIENTO (A1): a token revoked while the re-read is on its way co
     const live = await deskTokens(page);
     assert.equal(live.length, shown);
     const seen = await liveCount(page);
-    await assert.rejects(async () => {
-      assert.equal(seen, live.length, "a revoked token does not come back on the list");
-    }, "fix-forward H2: an older list read lands after a revoke and shows the revoked token again");
+    assert.equal(seen, live.length, "a revoked token does not come back on the list");
   } finally {
     await context.close();
   }

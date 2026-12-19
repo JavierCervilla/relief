@@ -1,10 +1,10 @@
 {
   "canvas": "https://claude.ai/artifact/WE4HFCUgucESz5bF27od8P",
-  "canvasVersion": "1797691261-a1f6",
+  "canvasVersion": "1797692348-fb40",
   "screens": 82,
-  "generatedAt": "2026-12-19T14:41:05.459Z",
-  "sourceCommit": "1a967d8cba2b608e5cc510de4f69aee4f9abbfd5",
-  "uiHash": "sha256:5236014e49340ef31a699c6e1c15905619f659532b96c197f890cce6a20bc32a",
+  "generatedAt": "2026-12-19T14:59:16.161Z",
+  "sourceCommit": "e5ac3dc6f2842d1742120f59a6d391f29ace33b6",
+  "uiHash": "sha256:3f09703c3fd8b751d9bc6e8ab7d38739377791415124fd42e38989e5585629bd",
   "files": {
     ".living-canvas/screens.mjs": "df34d18d945cb5666352cfe9e994e7b5dc06f464024df192f9f16655cefedc6d",
     "docs/contracts/examples/Unit.approved.json": "733268a3533fb0557b7c0a3a2f26c3e8e3ff9f40887428cc5b3a84cdb9ce2acc",
@@ -84,7 +84,7 @@
     "web/src/auth/sign-in-state.ts": "4ac8716b1e6d47b1d27517ac0ea3eee6ad0b4389c01d262b8bc18ef1ce831ec6",
     "web/src/auth/sign-in.ts": "42b9af97f8c13cad627149dbcff11a439854fb2b0bb43e661476101604e2ffbe",
     "web/src/desk-tokens/draft.ts": "9b18e116a53f7b0765c71e54b3ded8b49c7b2bde11dcd6a8770721fb96b0b2d9",
-    "web/src/desk-tokens/use-desk-tokens.ts": "30cc1d7c6462108a88a1fd08bda651887957328edd842afa7776ec296d4b461d",
+    "web/src/desk-tokens/use-desk-tokens.ts": "7d195db680fe10e4a67c19d403a007a12d091d5521820d59d205f9ef72126b27",
     "web/src/i18n/context.tsx": "e9aa2f73e69dfbc72cbd9fa3b116ec6f78ba99d277bb8d721a7f9a016feb6afb",
     "web/src/i18n/en-inbox.ts": "cd4c368673d7f113202cc94647bc63fc03084fa13d35a872c272ac9716b8bb84",
     "web/src/i18n/en-requests.ts": "b87e8e9499a2a9cdbcefae5e10783feefb1fb9f500a8fc85656f8d75fce7cd74",
