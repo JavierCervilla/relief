@@ -23,6 +23,7 @@ export const SECTIONS: readonly Section[] = [
   { path: "/disputes", name: "nav.disputes", counts: "disputes" },
   { path: "/requests", name: "nav.requests", counts: "requests" },
   { path: "/ledger", name: "nav.ledger", counts: null },
+  { path: "/tokens", name: "nav.tokens", counts: null },
 ];
 
 /** The section's count in `tally`; null when it counts nothing or is unread. */
