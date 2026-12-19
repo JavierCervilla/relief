@@ -60,7 +60,9 @@ function escapeRe(s) {
 // Removes what is quoted (cited UI text, code, paths) and the configured proper nouns.
 export function stripQuoted(text, properNouns = []) {
   let s = String(text).normalize("NFC");
-  s = s.replace(/«[^»]*»/g, " ").replace(/`[^`]*`/g, " ").replace(/"[^"\n]*"/g, " ").replace(/“[^”]*”/g, " ");
+  // Innermost first, so a citation that cites a name between «» is removed whole (T-677).
+  while (/«[^«»]*»/.test(s)) s = s.replace(/«[^«»]*»/g, " ");
+  s = s.replace(/`[^`]*`/g, " ").replace(/"[^"\n]*"/g, " ").replace(/“[^”]*”/g, " ");
   // URLs go after the quotes: `\S+` would swallow a closing quote, and the prose up to the next quote would go with it.
   s = s.replace(/https?:\/\/\S+/g, " ");
   // Author and copyright lines carry people's names, which may be accented. After URLs, so a URL that says copyright
@@ -377,6 +379,53 @@ export function messageLines(text) {
   return lexMarkdown(kept.join("\n"));
 }
 
+// T-677: a «…» or “…” citation can wrap onto the next lines of the same comment, prose paragraph or message, and it is
+// quoted text there too. An opener left open at the end of a segment is matched with the first closer in the next
+// segments of the same type on consecutive lines, CITATION_LINES lines at most; without a closer nothing is hidden.
+const CITATION_PAIRS = [["«", "»"], ["“", "”"]];
+const CITATION_LINES = 4;
+
+// The first opener of `text` left unclosed, and how many are open at its end.
+function unclosed(text, open, close) {
+  const stack = [];
+  for (let k = 0; k < text.length; k++) {
+    if (text[k] === open) stack.push(k);
+    else if (text[k] === close) stack.pop();
+  }
+  return { at: stack.length ? stack[0] : -1, depth: stack.length };
+}
+
+// The segment and index of the closer that ends `depth` open citations, nested ones counted; null if none in reach.
+function closeIn(run, i, open, close, depth) {
+  for (let j = i + 1; j < run.length && run[j].line - run[i].line < CITATION_LINES; j++) {
+    if (run[j].line !== run[j - 1].line + 1) return null;
+    for (let k = 0; k < run[j].text.length; k++) {
+      if (run[j].text[k] === open) depth++;
+      else if (run[j].text[k] === close && --depth === 0) return { j, end: k };
+    }
+  }
+  return null;
+}
+
+function joinRun(run) {
+  for (let i = 0; i < run.length; i++) {
+    for (const [open, close] of CITATION_PAIRS) {
+      const { at, depth } = unclosed(run[i].text, open, close);
+      const found = at < 0 ? null : closeIn(run, i, open, close, depth);
+      if (!found) continue;
+      run[i].text = run[i].text.slice(0, at);
+      for (let k = i + 1; k < found.j; k++) run[k].text = "";
+      run[found.j].text = ` ${run[found.j].text.slice(found.end + 1)}`;
+    }
+  }
+}
+
+export function joinCitations(segs) {
+  const out = segs.map((seg) => ({ ...seg }));
+  for (const type of new Set(out.map((seg) => seg.type))) joinRun(out.filter((seg) => seg.type === type));
+  return out;
+}
+
 // ---------------------------------------------------------------- config
 
 const DEFAULT_EXCLUDE = ["**/node_modules/**", "**/.git/**", "**/dist/**", "**/build/**", "**/.next/**", "**/coverage/**", "**/vendor/**", ".english-gate/**", "**/*.min.js"];
@@ -514,7 +563,7 @@ function scanFile(ctx, file, src, onlyLines) {
   const isInterface = matchesAny(ctx.config.interface, file);
   const take = (seg) => !onlyLines || onlyLines.has(seg.line);
   const opts = { properNouns: ctx.config.properNouns };
-  for (const seg of extractText(src, kind)) {
+  for (const seg of joinCitations(extractText(src, kind))) {
     if (!take(seg)) continue;
     const prose = seg.type === "comment" || (seg.type === "prose" && !isInterface);
     if (prose && looksSpanish(seg.text, opts)) ctx.findings.push({ where: `${file}:${seg.line}`, area: areaOf(file), text: seg.text });
@@ -554,7 +603,7 @@ const clip = (s) => {
 };
 
 function scanMessage(ctx, label, text) {
-  for (const seg of messageLines(text)) {
+  for (const seg of joinCitations(messageLines(text))) {
     if (looksSpanish(seg.text, { properNouns: ctx.config.properNouns })) ctx.findings.push({ where: `${label}:${seg.line}`, area: label.split(" ")[0], text: seg.text });
   }
 }
@@ -577,6 +626,8 @@ const SELF_TEST = [
   ["shell", "cat <<'EOF'\n# Título\nEOF\n# después\n", [4]],
   ["python", 'def f():\n    """Devuelve el total de la cesta."""\n', [2]],
   ["markdown", "Texto para los demás\n```\nla salida del comando\n```\n", [1]],
+  ["c", "// It says «la salida del\n// comando» and stops\n", []],
+  ["c", "// It says «la salida del\n// comando» y para los demás\n", [2]],
 ];
 
 function selfTest() {
@@ -584,7 +635,7 @@ function selfTest() {
   for (const [kind, input, expected] of SELF_TEST) {
     let got;
     if (kind === "detect") got = looksSpanish(input);
-    else got = extractText(input, kind).filter((s) => (s.type === "comment" || s.type === "prose") && looksSpanish(s.text)).map((s) => s.line);
+    else got = joinCitations(extractText(input, kind)).filter((s) => (s.type === "comment" || s.type === "prose") && looksSpanish(s.text)).map((s) => s.line);
     if (JSON.stringify(got) !== JSON.stringify(expected)) failures.push(`${kind} ${JSON.stringify(input)}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
   }
   if (failures.length) {
