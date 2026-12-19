@@ -41,7 +41,7 @@ function Judged({ view, changes }: FactsProps) {
         {t("facts.lines", { n })}
       </Fact>
       <Fact name={t("facts.adversary")} on={false}>
-        {t("facts.minutes", { n: adversarial.timebox_min })}
+        {adversarial.required ? t("facts.minutes", { n: adversarial.timebox_min }) : t("facts.notRun")}
       </Fact>
     </>
   );

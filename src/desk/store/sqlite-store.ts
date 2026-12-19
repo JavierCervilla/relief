@@ -23,6 +23,7 @@ import type { MergeOutcome } from "../ports.js";
 import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
   AgentContextSchema,
+  CHORE_SKIPS,
   DecisionIdSchema,
   DecisionKindSchema,
   DecisionSchema,
@@ -135,20 +136,31 @@ const allPass = (steps: Judgement["steps"]): boolean =>
   steps.length === JudgeStepSchema.options.length &&
   steps.every((s, i) => s.step === JudgeStepSchema.options[i] && s.status === "pass");
 
-/**
- * The same check the wire does: a verdict the response could not carry is never stored. ACCEPTED
- * only from J6 (`fromJ6`), and only with J1-J6 all `pass`.
- */
+/** J1-J6, in that order: J4 and J6 `not_applicable`, every other one `pass` (a chore's, RELE-82). */
+const choreAllPass = (steps: Judgement["steps"]): boolean =>
+  steps.length === JudgeStepSchema.options.length &&
+  steps.every((s, i) => {
+    const name = JudgeStepSchema.options[i];
+    const skipped = (CHORE_SKIPS as readonly string[]).includes(s.step);
+    return s.step === name && s.status === (skipped ? "not_applicable" : "pass");
+  });
+
 /** What `recordMerge` stores: a merge commit is a full commit id, a reason one of the closed list. */
 const MergeOutcomeSchema = z.discriminatedUnion("merged", [
   z.object({ merged: z.literal(true), sha: z.string().regex(/^[0-9a-f]{40}$/) }).strict(),
   z.object({ merged: z.literal(false), reason: z.enum(["head_moved", "not_mergeable", "wrong_base", "forbidden"]) }).strict(),
 ]);
 
-function checkedJudgement(id: string, judgement: Judgement, fromJ6 = false): string {
+/**
+ * ACCEPTED comes from J6 with J1-J6 passed, or (`fromJ5`, RELE-82) from the J4-J5 poller with a
+ * chore's steps; `recordVerdictOp` then checks that the unit is a chore.
+ */
+function checkedJudgement(id: string, judgement: Judgement, from: "J6" | "J5" | null = null): string {
   const { verdict, reason, steps } = judgement;
-  if (verdict === "ACCEPTED" && !(fromJ6 && allPass(steps))) throw new Error("ACCEPTED only from J6, with J1-J6 passed");
-  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40), unreviewed: unreviewedFor(verdict) });
+  const fromJ6 = from === "J6" && allPass(steps);
+  const fromJ5 = from === "J5" && choreAllPass(steps);
+  if (verdict === "ACCEPTED" && !fromJ6 && !fromJ5) throw new Error("ACCEPTED only from J6 with J1-J6 passed, or a chore's from J5");
+  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: "0".repeat(40), unreviewed: unreviewedFor(verdict, steps) });
   return SubmissionIdSchema.parse(id);
 }
 
@@ -361,7 +373,7 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   recordVerdict(id: string, judgement: Judgement): void {
-    const submissionId = checkedJudgement(id, judgement);
+    const submissionId = checkedJudgement(id, judgement, "J5");
     this.#tx((now) => recordVerdictOp(this.#db, submissionId, judgement, now));
   }
 
@@ -391,7 +403,7 @@ export class SqliteDeskStore implements DeskStore {
   }
 
   recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading, queueMerge = false): void {
-    const submissionId = checkedJudgement(id, judgement, true);
+    const submissionId = checkedJudgement(id, judgement, "J6");
     // A dispute's runs are read back by people: never store what the list could not answer.
     for (const r of repros) ReproRunsSchema.parse(r.runs);
     this.#tx((now) => recordAdversarialOp(this.#db, submissionId, judgement, repros, seen, now, queueMerge));

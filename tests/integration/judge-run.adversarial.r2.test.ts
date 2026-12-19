@@ -17,7 +17,7 @@ import { redStep } from "../../src/desk/judge/red-step.js";
 import { parseJudgeReport } from "../../src/desk/judge/report.js";
 import { testIdPattern } from "../../src/desk/vitest-report.js";
 import { TempRepo, fromJudgeReport } from "../desk/judge/scenarios.js";
-import { unitFixture } from "../desk/store/helpers.js";
+import { unitFixture, redOf } from "../desk/store/helpers.js";
 
 const SCRIPT = resolve(".github/relevo/judge-run.mjs");
 const SETTINGS = "settings.json";
@@ -99,7 +99,7 @@ function intake(name: string, path: string, testId: string): string[] {
 }
 
 async function j4(name: string, path: string, testId: string): Promise<string> {
-  const unit = { ...unitFixture(1), red_test: { ...unitFixture(1).red_test, path, test_id: testId } };
+  const unit = { ...unitFixture(1), red_test: { ...redOf(unitFixture(1)), path, test_id: testId } };
   const outcome = await redStep(unit, heads[name] ?? "", fromJudgeReport(raw[name] ?? null));
   return typeof outcome === "string" ? outcome : "fault" in outcome ? `FAULT ${outcome.fault}` : `REJECTED ${outcome.reason}`;
 }

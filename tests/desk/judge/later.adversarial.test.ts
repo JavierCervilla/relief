@@ -14,7 +14,7 @@ import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { Judgement, PendingVerdict } from "../../../src/desk/store/desk-store.js";
 import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import type { Unit } from "../../../src/desk/unit.js";
-import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
+import { Harness, leaseId, next, unitFixture, redOf } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL, RED, redCase, reportOf } from "./scenarios.js";
 
 const HEAD = "a".repeat(40);
@@ -131,7 +131,7 @@ describe("J4 probes: forged and edge reports (held)", () => {
 
   it("NFD title against an NFC test_id, a path with ./ or a different case: never green", async () => {
     const unit = unitFixture(1);
-    unit.red_test = { ...unit.red_test, test_id: "café > expires".normalize("NFC") };
+    unit.red_test = { ...redOf(unit), test_id: "café > expires".normalize("NFC") };
     const nfd = { file: RED, ancestorTitles: ["café".normalize("NFD")], title: "expires", status: "passed" };
     checks.reports.set(HEAD, runsWith(...[1, 2, 3].map(() => ({ load_error: false, cases: [nfd] }))));
     expect((await judgeLater(pendingOf(unit), deps)).steps[3]?.status).toBe("fail");
@@ -143,7 +143,7 @@ describe("J4 probes: forged and edge reports (held)", () => {
 
   it("a red test title with ' > ' inside cannot be spoofed by a split one in another file", async () => {
     const unit = unitFixture(1);
-    unit.red_test = { ...unit.red_test, test_id: "a > b" };
+    unit.red_test = { ...redOf(unit), test_id: "a > b" };
     const split = { file: "tests/desk/other.test.ts", ancestorTitles: ["a"], title: "b", status: "passed" };
     checks.reports.set(HEAD, runsWith(...[1, 2, 3].map(() => ({ load_error: false, cases: [split] }))));
     expect(verdictOf(await judgeLater(pendingOf(unit), deps))).toBe("FAULT no_test_report");

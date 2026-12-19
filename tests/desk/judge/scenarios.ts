@@ -14,7 +14,7 @@ import { parseReproReport, type ReproReport } from "../../../src/desk/judge/repr
 import type { Evidence, JudgeRunsPort, ReproRunsRequest } from "../../../src/desk/judge/runs.js";
 import { MAX_BLOB_BYTES, type ChecksPort, type ForgePort, type PullRequestFacts, type RetryRed } from "../../../src/desk/ports.js";
 import type { Unit } from "../../../src/desk/unit.js";
-import { unitFixture } from "../store/helpers.js";
+import { unitFixture, redOf } from "../store/helpers.js";
 
 export const RED = "tests/desk/lease-expiry.test.ts";
 export const SOURCE = "src/desk/store/lease.ts";
@@ -172,7 +172,7 @@ type ReportCase = { file: string; ancestorTitles: string[]; title: string; statu
 
 /** One case of the example unit's red test (`RED`, its test_id), with `status`. */
 export function redCase(status: ReportCase["status"] = "passed", file = RED): ReportCase {
-  const titles = unitFixture(1).red_test.test_id.split(" > ");
+  const titles = redOf(unitFixture(1)).test_id.split(" > ");
   return { file, ancestorTitles: titles.slice(0, -1), title: titles.at(-1) ?? "", status };
 }
 

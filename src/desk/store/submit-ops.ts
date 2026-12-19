@@ -16,7 +16,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "./desk-store.js";
-import { ownLease, readUnit, setUnitState, unitState } from "./lease-rows.js";
+import { ownLease, readUnit, refuseOffLane, setUnitState, unitState } from "./lease-rows.js";
 import { resetStreak } from "./lease-rules.js";
 import { settleRejected } from "./verdict-rules.js";
 
@@ -145,6 +145,7 @@ function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement
 export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || row.judged === 1) return;
+  refuseOffLane(db, row.lease_id, proposed.steps);
   const judgement = bindOrRefuse(db, row, proposed);
   const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
   db.prepare(
@@ -170,7 +171,7 @@ export function readSubmission(db: DatabaseSync, handle: string, id: string): Su
   const row = rowById(db, id);
   if (row?.handle !== handle) return null;
   const steps = JSON.parse(row.steps) as SubmissionResponse["steps"];
-  return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha, unreviewed: unreviewedFor(row.verdict) };
+  return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha, unreviewed: unreviewedFor(row.verdict, steps) };
 }
 
 /** `status.precision`: the sender's verdicts of the last 30 days. */

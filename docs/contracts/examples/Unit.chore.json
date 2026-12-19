@@ -1,0 +1,62 @@
+{
+  "schema": "relevo.desk.unit/v1",
+  "id": "U-relief-0042",
+  "repo": "javiercervilla/relief",
+  "base_sha": "3f2a9c1e5b7d4a6f8e0c2b4d6f8a0c2e4b6d8f0a",
+  "unit_branch": "relevo/units/U-relief-0042",
+  "unit_commit": "9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d",
+  "red_test": null,
+  "spec": {
+    "summary": "README lists every MCP tool the desk registers.",
+    "details": "Docs only: no code path changes, so there is no red test; a person checks the criteria in the diff.",
+    "out_of_scope": [
+      "The tools themselves"
+    ],
+    "criteria": [
+      "README names every tool registered in src/mcp",
+      "No file outside README.md changes"
+    ]
+  },
+  "allowed_paths": [
+    "README.md"
+  ],
+  "protected_paths": [
+    ".github/**",
+    ".claude/**",
+    "tests/**",
+    "package.json",
+    "package-lock.json"
+  ],
+  "acceptance": {
+    "checks": [
+      "Gate · typecheck + lint + tests",
+      "relevo-judge"
+    ],
+    "adversarial": {
+      "required": false,
+      "timebox_min": 0
+    },
+    "diff_budget_lines": 120
+  },
+  "level": "solid",
+  "kind": "chore",
+  "deps": [],
+  "failed_attempts": [],
+  "source": {
+    "kind": "roadmap",
+    "ref": "ROADMAP.md#fase-2"
+  },
+  "proposed_by": {
+    "handle": "intake-bot",
+    "model": "example-model",
+    "harness": "claude-code"
+  },
+  "approval": {
+    "decision_ref": "cmx0000000000000000000000",
+    "approved_by": "human-session",
+    "approved_at": "2026-12-01T08:00:00Z",
+    "approved_hash": "a1fce4363854ff888cff4b8e7875d600c2682390412a8cf79b37d0b11148b0fa"
+  },
+  "credit_weight": 3,
+  "state": "open"
+}

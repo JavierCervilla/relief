@@ -13,7 +13,7 @@ import {
 } from "../../../src/desk/protocol.js";
 import { readingOf, type AdversarialReading, type DeskStore, type NextResponse } from "../../../src/desk/store/desk-store.js";
 import { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
-import { CREDIT_WEIGHT, type Level, type Unit } from "../../../src/desk/unit.js";
+import { CREDIT_WEIGHT, type Level, type RedTest, type Unit } from "../../../src/desk/unit.js";
 
 const EXAMPLE = JSON.parse(readFileSync("docs/contracts/examples/Unit.approved.json", "utf8")) as Unit;
 
@@ -21,6 +21,12 @@ const EXAMPLE = JSON.parse(readFileSync("docs/contracts/examples/Unit.approved.j
 export function unitFixture(n: number, level: Level = "solid"): Unit {
   const id = `U-relief-${String(n).padStart(4, "0")}`;
   return { ...structuredClone(EXAMPLE), id, unit_branch: `relevo/units/${id}`, level, credit_weight: CREDIT_WEIGHT[level] };
+}
+
+/** The unit's red test; a chore has none (RELE-82), and asking for one is a test bug. */
+export function redOf(unit: Pick<Unit, "red_test">): RedTest {
+  if (unit.red_test === null) throw new Error("a chore has no red test");
+  return unit.red_test;
 }
 
 /** A clock the test moves by hand. Starts after the example unit's approval. */

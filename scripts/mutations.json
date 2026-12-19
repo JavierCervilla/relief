@@ -612,14 +612,14 @@
     "id": "RI4",
     "what": "intake — a proposal without source passes the schema",
     "file": "src/desk/protocol.ts",
-    "from": "    source: SourceSchema,\n    proposed_by: IdentitySchema,\n  })\n  .strict();\nexport const ProposalResponseSchema",
-    "to": "    source: SourceSchema.optional(),\n    proposed_by: IdentitySchema,\n  })\n  .strict();\nexport const ProposalResponseSchema"
+    "from": "    source: SourceSchema,\n    proposed_by: IdentitySchema,\n  })\n  .strict()\n  .superRefine((p, ctx) => {",
+    "to": "    source: SourceSchema.optional(),\n    proposed_by: IdentitySchema,\n  })\n  .strict()\n  .superRefine((p, ctx) => {"
   },
   {
     "id": "RI5",
     "what": "intake — red_test.cmd is not checked against the closed list",
     "file": "src/desk/intake-checks.ts",
-    "from": "  if (!Object.hasOwn(config.commands, proposal.red_test.cmd)) {",
+    "from": "  if (!Object.hasOwn(config.commands, red.cmd)) {",
     "to": "  if (false as boolean) {"
   },
   {
@@ -647,7 +647,7 @@
     "id": "RI9",
     "what": "intake — red_test.path need not be in the diff",
     "file": "src/desk/intake-checks.ts",
-    "from": "  if (!changes.some((c) => c.path === proposal.red_test.path)) {",
+    "from": "  if (red !== null && !changes.some((c) => c.path === red.path)) {",
     "to": "  if (false as boolean) {"
   },
   {
@@ -794,8 +794,8 @@
     "id": "RI30",
     "what": "intake — the test runs before the cheap checks",
     "file": "src/desk/intake.ts",
-    "from": "  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;\n  const red = await redEvidence(proposal, deps.runner, deps.config, signal);",
-    "to": "  const red = await redEvidence(proposal, deps.runner, deps.config, signal);\n  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;"
+    "from": "  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;\n  // A chore has no red test (RELE-82): nothing runs, a person reads its criteria when publishing.\n  const red = proposal.red_test === null ? null : await redEvidence(proposal, deps.runner, deps.config, signal);",
+    "to": "  // A chore has no red test (RELE-82): nothing runs, a person reads its criteria when publishing.\n  const red = proposal.red_test === null ? null : await redEvidence(proposal, deps.runner, deps.config, signal);\n  const problem = await within(cheapProblem(proposal, deps), signal);\n  if (problem !== null) return problem;"
   },
   {
     "id": "RI31",
@@ -843,8 +843,8 @@
     "id": "RI37",
     "what": "I2 — the failure excerpt the human reads is not in the approval hash",
     "file": "src/desk/approval-hash.ts",
-    "from": "failure_hash, failure_excerpt },",
-    "to": "failure_hash },"
+    "from": "  return { path, test_id, cmd, failure_hash, failure_excerpt };",
+    "to": "  return { path, test_id, cmd, failure_hash };"
   },
   {
     "id": "RI38",
@@ -899,7 +899,7 @@
     "id": "RI45",
     "what": "intake — a test id starting with - reaches the runner",
     "file": "src/desk/intake-checks.ts",
-    "from": "  if (proposal.red_test.test_id.startsWith(\"-\")) return",
+    "from": "  if (red.test_id.startsWith(\"-\")) return",
     "to": "  if (false as boolean) return"
   },
   {
@@ -1159,7 +1159,7 @@
     "what": "RELE-26 H4 — a job that needs a job with a job-level if counts as a check on main",
     "file": "tests/desk/ci-jobs.ts",
     "from": "    if (\"if\" in job) return `needs «${next}», which has a job-level if`;",
-    "to": "    if (\"\\u0000\" in job) return `needs «${next}», which has a job-level if`;"
+    "to": "    spec: { summary: unit.spec.summary, details: unit.spec.details, out_of_scope: unit.spec.out_of_scope },"
   },
   {
     "id": "RC9",
@@ -1907,15 +1907,15 @@
     "id": "RM18",
     "what": "RELE-10 I9 — failure_excerpt goes out unfenced",
     "file": "src/mcp/render.ts",
-    "from": "      failure_excerpt: take(\"red_test.failure_excerpt\", unit.red_test.failure_excerpt),",
-    "to": "      failure_excerpt: unit.red_test.failure_excerpt,"
+    "from": "    failure_excerpt: take(\"red_test.failure_excerpt\", red.failure_excerpt),",
+    "to": "    failure_excerpt: red.failure_excerpt,"
   },
   {
     "id": "RM19",
     "what": "RELE-10 I9 — test_id goes out unfenced",
     "file": "src/mcp/render.ts",
-    "from": "      test_id: take(\"red_test.test_id\", unit.red_test.test_id),",
-    "to": "      test_id: unit.red_test.test_id,"
+    "from": "    test_id: take(\"red_test.test_id\", red.test_id),",
+    "to": "    test_id: red.test_id,"
   },
   {
     "id": "RM20",
@@ -2040,7 +2040,7 @@
     "id": "RM37",
     "what": "RELE-10 r2 H1 — red_test.path goes out unfenced",
     "file": "src/mcp/render.ts",
-    "from": "      path: take(\"red_test.path\", unit.red_test.path),\n",
+    "from": "    path: take(\"red_test.path\", red.path),\n",
     "to": ""
   },
   {
@@ -2306,7 +2306,7 @@
     "id": "RJ11",
     "what": "RELE-11 J3 — the red test is protected only if a glob already names it",
     "file": "src/desk/judge/scope-step.ts",
-    "from": "  return [...new Set([...lists.flat(), unit.red_test.path])];",
+    "from": "  const red = unit.red_test === null ? [] : [unit.red_test.path];\n  return [...new Set([...lists.flat(), ...red])];",
     "to": "  return [...new Set(lists.flat())];"
   },
   {
@@ -2565,7 +2565,7 @@
     "id": "DS48",
     "what": "RELE-11 — the store records a verdict the wire could not carry",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40), unreviewed: unreviewedFor(verdict) });\n",
+    "from": "  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40), unreviewed: unreviewedFor(verdict, steps) });\n",
     "to": ""
   },
   {
@@ -2845,8 +2845,8 @@
     "id": "RJ53",
     "what": "RELE-12 — J5 runs before J4, so a red J5 decides over a red J4",
     "file": "src/desk/judge/judge.ts",
-    "from": "    [\"J4\", () => redStep(p.unit, p.head_sha, deps.runs)],\n    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],",
-    "to": "    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],\n    [\"J4\", () => redStep(p.unit, p.head_sha, deps.runs)],"
+    "from": "    [\"J4\", () => (isChore(p.unit) ? Promise.resolve(\"pass\") : redStep(p.unit, p.head_sha, deps.runs))],\n    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],",
+    "to": "    [\"J5\", () => checksStep(p.unit, p.head_sha, deps.checks)],\n    [\"J4\", () => (isChore(p.unit) ? Promise.resolve(\"pass\") : redStep(p.unit, p.head_sha, deps.runs))],"
   },
   {
     "id": "RJ54",
@@ -2894,7 +2894,7 @@
     "id": "RJ60",
     "what": "RELE-12 — runner_lost always lands on J4, even when J4 passed and J5 waits",
     "file": "src/desk/judge/judge.ts",
-    "from": "?.step ?? \"J4\";",
+    "from": "?.step ?? first;",
     "to": "&& false ? \"J5\" : \"J4\";"
   },
   {
@@ -2929,7 +2929,7 @@
     "id": "DS63",
     "what": "RELE-12 — the store records ACCEPTED before J6",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "  if (verdict === \"ACCEPTED\" && !(fromJ6 && allPass(steps))) throw new Error(\"ACCEPTED only from J6, with J1-J6 passed\");\n",
+    "from": "  if (verdict === \"ACCEPTED\" && !fromJ6 && !fromJ5) throw new Error(\"ACCEPTED only from J6 with J1-J6 passed, or a chore's from J5\");\n",
     "to": ""
   },
   {
@@ -3993,15 +3993,15 @@
     "id": "DS114",
     "what": "RELE-13 — recordVerdict records ACCEPTED with J1-J6 passed",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "!(fromJ6 && allPass(steps))",
-    "to": "!allPass(steps)"
+    "from": "  const fromJ5 = from === \"J5\" && choreAllPass(steps);",
+    "to": "  const fromJ5 = from === \"J5\" && allPass(steps);"
   },
   {
     "id": "DS115",
     "what": "RELE-13 — recordAdversarial records ACCEPTED with a rung not passed",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "!(fromJ6 && allPass(steps))",
-    "to": "!fromJ6"
+    "from": "  const fromJ6 = from === \"J6\" && allPass(steps);",
+    "to": "  const fromJ6 = from === \"J6\";"
   },
   {
     "id": "DS116",
@@ -7409,21 +7409,112 @@
     "id": "DP28",
     "what": "RELE-79 — the desk declares nothing unreviewed on an ACCEPTED",
     "file": "src/desk/protocol.ts",
-    "from": "return verdict === \"ACCEPTED\" ? [...UNREVIEWED] : [];",
-    "to": "return verdict === \"ACCEPTED\" ? [\"ui_shape\"] : [];"
+    "from": "  return choreSteps(steps) ? [...UNREVIEWED, ...CHORE_UNREVIEWED] : [...UNREVIEWED];",
+    "to": "  return [\"ui_shape\"];"
   },
   {
     "id": "DS124",
     "what": "RELE-79 — the unit's list of submissions drops what was not reviewed",
     "file": "src/desk/store/unit-list-ops.ts",
-    "from": "    unreviewed: unreviewedFor(row.verdict),\n",
-    "to": "    unreviewed: [],\n"
+    "from": "unreviewed: unreviewedFor(row.verdict, parsed) };",
+    "to": "unreviewed: [] };"
   },
   {
     "id": "DS125",
     "what": "RELE-79 — reading a submission names nothing unreviewed",
     "file": "src/desk/store/submit-ops.ts",
-    "from": "unreviewed: unreviewedFor(row.verdict) };",
+    "from": "unreviewed: unreviewedFor(row.verdict, steps) };",
     "to": "unreviewed: [] };"
+  },
+  {
+    "id": "CH1",
+    "what": "RELE-82 — a fix or a feature goes without a red test",
+    "file": "src/desk/unit.ts",
+    "from": "  if (chore !== (unit.red_test === null)) {",
+    "to": "  if (chore && unit.red_test !== null) {"
+  },
+  {
+    "id": "CH2",
+    "what": "RELE-82 — a chore goes without its criteria",
+    "file": "src/desk/unit.ts",
+    "from": "  if (chore !== (unit.spec.criteria !== undefined)) {",
+    "to": "  if (!chore && unit.spec.criteria !== undefined) {"
+  },
+  {
+    "id": "CH3",
+    "what": "RELE-82 — accepted() lets a fix skip J4 and J6",
+    "file": "src/desk/judge/judge.ts",
+    "from": "  const chore = unit !== undefined && isChore(unit);",
+    "to": "  const chore = true;"
+  },
+  {
+    "id": "CH5",
+    "what": "RELE-82 — a chore's ACCEPTED does not name behavior and criteria",
+    "file": "src/desk/protocol.ts",
+    "from": "  return CHORE_UNREVIEWED.every((name) => s.unreviewed.includes(name) === chore);",
+    "to": "  return chore || CHORE_UNREVIEWED.every((name) => !s.unreviewed.includes(name));"
+  },
+  {
+    "id": "CH6",
+    "what": "RELE-82 — not_applicable on a rung other than J4 and J6",
+    "file": "src/desk/protocol.ts",
+    "from": "  return na.length === 0 || (na.length === CHORE_SKIPS.length && choreSteps(steps));",
+    "to": "  return true;"
+  },
+  {
+    "id": "CH7",
+    "what": "RELE-82 — a chore's criteria go out unfenced",
+    "file": "src/mcp/render.ts",
+    "from": "criteria: unit.spec.criteria.map((line, i) => take(`spec.criteria[${i}]`, line))",
+    "to": "criteria: unit.spec.criteria"
+  },
+  {
+    "id": "CH8",
+    "what": "RELE-82 — the criteria are not in the approval hash",
+    "file": "src/desk/approval-hash.ts",
+    "from": "    spec: unit.spec,",
+    "to": "    spec: { summary: unit.spec.summary, details: unit.spec.details, out_of_scope: unit.spec.out_of_scope },"
+  },
+  {
+    "id": "CH9",
+    "what": "RELE-82 — a chore's ACCEPTED from J5 is stored without checking the steps' order and completeness",
+    "file": "src/desk/store/sqlite-store.ts",
+    "from": "  const fromJ5 = from === \"J5\" && choreAllPass(steps);",
+    "to": "  const fromJ5 = from === \"J5\";"
+  },
+  {
+    "id": "CH10",
+    "what": "RELE-82 — the J4-J5 poller stores not_applicable on a fix's submission",
+    "file": "src/desk/store/verdict-ops.ts",
+    "from": "  refuseOffLane(db, row.lease_id, judgement.steps);",
+    "to": ""
+  },
+  {
+    "id": "CH11",
+    "what": "RELE-82 — the judge's first record stores not_applicable on a fix's submission",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "  refuseOffLane(db, row.lease_id, proposed.steps);",
+    "to": ""
+  },
+  {
+    "id": "CH12",
+    "what": "RELE-82 — a blank criterion passes intake",
+    "file": "src/desk/unit.ts",
+    "from": "untrustedLine(300).refine((c) => c.trim() !== \"\", \"a criterion says something\")",
+    "to": "untrustedLine(300)"
+  },
+  {
+    "id": "CH13",
+    "what": "RELE-82 — a chore declares the adversarial pass it never gets",
+    "file": "src/desk/unit.ts",
+    "from": "  kind === \"chore\" ? { required: false, timebox_min: 0 } : { required: true, timebox_min: 30 };",
+    "to": "  kind === \"chore\" ? { required: true, timebox_min: 30 } : { required: true, timebox_min: 30 };"
+  },
+  {
+    "id": "CH14",
+    "what": "RELE-82 — a unit's adversarial pass is not tied to its kind",
+    "file": "src/desk/unit.ts",
+    "from": "    if (unit.acceptance.adversarial.required === (unit.kind === \"chore\")) {",
+    "to": "    if (false) {"
   }
 ]

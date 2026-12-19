@@ -22,7 +22,7 @@ import { redEvidence, type RedEvidence } from "./intake-red.js";
 import type { ChecksPort, GitPort, RunnerPort } from "./ports.js";
 import { ProposalRequestSchema, type ProposalResponseSchema } from "./protocol.js";
 import type { DeskStore, UnitDraft } from "./store/desk-store.js";
-import { UNIT_SCHEMA_ID, type Unit } from "./unit.js";
+import { adversarialFor, UNIT_SCHEMA_ID, type Unit } from "./unit.js";
 
 export type ProposalResponse = z.infer<typeof ProposalResponseSchema>;
 
@@ -60,19 +60,19 @@ const union = (...lists: ReadonlyArray<readonly string[]>): string[] => [...new 
  * The unit as proposed. `protected_paths` = the defaults ∪ the repo's extras ∪ its test globs (every
  * test file, the red test included: intake checked that it matches one) ∪ the proposal's extras.
  */
-function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence): UnitDraft {
+function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence | null): UnitDraft {
   return {
     schema: UNIT_SCHEMA_ID,
     repo: config.repo,
     base_sha: proposal.base_sha,
     unit_commit: proposal.unit_commit,
-    red_test: { ...proposal.red_test, ...red },
+    red_test: proposal.red_test === null || red === null ? null : { ...proposal.red_test, ...red },
     spec: proposal.spec,
     allowed_paths: proposal.allowed_paths,
     protected_paths: union(DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, proposal.protected_paths),
     acceptance: {
       checks: [...config.required_checks],
-      adversarial: { required: true, timebox_min: 30 },
+      adversarial: adversarialFor(proposal.kind),
       diff_budget_lines: config.diff_budget_lines[proposal.level],
     },
     level: proposal.level,
@@ -130,8 +130,9 @@ export async function intake(
   const proposal = parsed.data;
   const problem = await within(cheapProblem(proposal, deps), signal);
   if (problem !== null) return problem;
-  const red = await redEvidence(proposal, deps.runner, deps.config, signal);
-  if ("accepted" in red) return red;
+  // A chore has no red test (RELE-82): nothing runs, a person reads its criteria when publishing.
+  const red = proposal.red_test === null ? null : await redEvidence(proposal, deps.runner, deps.config, signal);
+  if (red !== null && "accepted" in red) return red;
   // The store counts again inside its transaction: two proposals racing past queueProblem stop here.
   const stored = deps.store.propose(draftOf(proposal, deps.config, red), deps.config.max_pending_proposals, deadline);
   if ("error" in stored) {

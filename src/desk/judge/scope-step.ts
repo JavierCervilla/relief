@@ -24,13 +24,15 @@ const REGULAR_FILE = "100644";
 const scope = (detail: string): Red => ({ reason: "scope_violation", detail });
 
 /**
- * The repo's defaults ∪ its extras and test globs ∪ the unit's own list ∪ its red test. The unit
+ * The repo's defaults ∪ its extras and test globs ∪ the unit's own list ∪ its red test (a chore has
+ * none, RELE-82). The unit
  * already carries the first three from intake; they are joined again so a unit stored otherwise
  * cannot drop them (the repo adds, never removes).
  */
 export function protectedGlobs(unit: Unit, config: DeskConfig): string[] {
   const lists = [DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, unit.protected_paths];
-  return [...new Set([...lists.flat(), unit.red_test.path])];
+  const red = unit.red_test === null ? [] : [unit.red_test.path];
+  return [...new Set([...lists.flat(), ...red])];
 }
 
 const touched = (c: FileChange): string[] => (c.oldPath === null ? [c.path] : [c.oldPath, c.path]);

@@ -79,6 +79,7 @@ export class RunnerJudgeRuns implements JudgeRunsPort {
   }
 
   async red(unit: Unit, headSha: string): Promise<Evidence<JudgeReport>> {
+    if (unit.red_test === null) throw new Error("a chore has no red test to run");
     const { path, test_id, cmd } = unit.red_test;
     const key = JSON.stringify(["red", unit.repo, headSha, cmd, path, test_id]);
     return this.#ask(key, async () => {

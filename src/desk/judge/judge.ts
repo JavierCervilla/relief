@@ -15,7 +15,8 @@
 import type { DeskConfig } from "../config.js";
 import type { ChecksPort, ForgePort, GitPort, MergePort } from "../ports.js";
 import type { Judgement, PendingVerdict, SubmissionCase, SubmissionResponse } from "../store/desk-store.js";
-import type { Unit } from "../unit.js";
+import { CHORE_SKIPS } from "../protocol.js";
+import { isChore, type Unit } from "../unit.js";
 import { checksStep } from "./checks-step.js";
 import { leaseStep } from "./lease-step.js";
 import { fault, type Fault, type LaterOutcome, type Red } from "./red.js";
@@ -62,7 +63,24 @@ async function descendantStep(unit: Unit, headSha: string, git: GitPort): Promis
   return ancestor ? null : { reason: "not_descendant", detail: "unit_commit is not an ancestor of head_sha" };
 }
 
+const skipped: readonly StepName[] = CHORE_SKIPS;
+
+/**
+ * A chore's steps (RELE-82): J4 and J6 `not_applicable`, whatever the pipeline wrote on them, so
+ * no reader takes a skipped rung for one that ran. Any other unit's steps are left as they are.
+ */
+export function laneOf(unit: Pick<Unit, "kind">, j: Judgement): Judgement {
+  if (!isChore(unit)) return j;
+  const steps = j.steps.map((s): Step => (skipped.includes(s.step) ? { step: s.step, status: "not_applicable" } : s));
+  return { ...j, steps };
+}
+
 export async function judge(c: SubmissionCase, deps: JudgeDeps): Promise<Judgement> {
+  const judgement = await judgeEarly(c, deps);
+  return c.unit === null ? judgement : laneOf(c.unit, judgement);
+}
+
+async function judgeEarly(c: SubmissionCase, deps: JudgeDeps): Promise<Judgement> {
   const lease = await leaseStep(c, deps.forge);
   if ("reason" in lease) return rejected([], "J1", lease);
   if (lease.repo.toLowerCase() !== deps.config.repo.toLowerCase()) throw new Error("no clone of the unit's repo");
@@ -92,11 +110,14 @@ export async function movedHead(p: { pr_url: string; head_sha: string }, forge: 
 }
 
 /**
- * The only ACCEPTED: J1-J6 all `pass`, in order. Anything else throws, so no caller can build an
- * ACCEPTED around a rung that did not pass.
+ * The only ACCEPTED: J1-J6 all `pass`, in order, or for a chore (RELE-82, `unit` given) J4 and J6
+ * `not_applicable` and the rest `pass`. Anything else throws, so no caller can build an ACCEPTED
+ * around a rung that did not pass.
  */
-export function accepted(steps: readonly Step[]): Judgement {
-  const ok = steps.length === ORDER.length && steps.every((s, i) => s.step === ORDER[i] && s.status === "pass");
+export function accepted(steps: readonly Step[], unit?: Pick<Unit, "kind">): Judgement {
+  const chore = unit !== undefined && isChore(unit);
+  const held = (s: Step): boolean => s.status === "pass" || (chore && skipped.includes(s.step) && s.status === "not_applicable");
+  const ok = steps.length === ORDER.length && steps.every((s, i) => s.step === ORDER[i] && held(s));
   if (!ok) throw new Error("ACCEPTED needs J1-J6 passed");
   return { verdict: "ACCEPTED", reason: null, steps: [...steps] };
 }
@@ -109,10 +130,17 @@ export function accepted(steps: readonly Step[]): Judgement {
  * cannot be reached; the caller keeps the submission as it is.
  */
 export async function judgeLater(p: PendingVerdict, deps: JudgeDeps): Promise<Judgement> {
+  const later = await judgeLaterSteps(p, deps);
+  // A chore has no J6 (RELE-82): J5 green is its ACCEPTED.
+  if (isChore(p.unit) && later.verdict === null && !waiting(later)) return accepted(laneOf(p.unit, later).steps, p.unit);
+  return laneOf(p.unit, later);
+}
+
+async function judgeLaterSteps(p: PendingVerdict, deps: JudgeDeps): Promise<Judgement> {
   const moved = await movedHead(p, deps.forge);
   if (moved !== null) return moved;
   const steps: Array<[StepName, () => Promise<LaterOutcome>]> = [
-    ["J4", () => redStep(p.unit, p.head_sha, deps.runs)],
+    ["J4", () => (isChore(p.unit) ? Promise.resolve("pass") : redStep(p.unit, p.head_sha, deps.runs))],
     ["J5", () => checksStep(p.unit, p.head_sha, deps.checks)],
   ];
   const passed: StepName[] = [...EARLY];
@@ -133,9 +161,11 @@ export const waiting = (j: Judgement): boolean =>
  * The deadline passed with J4 or J5 still waiting, or with the ports not answering (`null`): FAULT
  * runner_lost on the first rung that waits (J4 when nothing answered).
  */
-export function runnerLost(j: Judgement | null): Judgement {
-  const step = j?.steps.find((s) => (s.step === "J4" || s.step === "J5") && s.status === "pending")?.step ?? "J4";
+export function runnerLost(j: Judgement | null, unit?: Pick<Unit, "kind">): Judgement {
+  const lane = unit ?? { kind: "fix" };
+  const first = isChore(lane) ? "J5" : "J4";
+  const step = j?.steps.find((s) => (s.step === "J4" || s.step === "J5") && s.status === "pending")?.step ?? first;
   const passed = ORDER.slice(0, ORDER.indexOf(step));
   const why = step === "J4" ? "the red test's runs did not finish before the judge's deadline" : "CI did not report on head_sha before the judge's deadline";
-  return rejected(passed, step, fault("runner_lost", why));
+  return laneOf(lane, rejected(passed, step, fault("runner_lost", why)));
 }

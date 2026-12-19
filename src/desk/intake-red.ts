@@ -18,13 +18,16 @@ export interface RedEvidence {
   failure_excerpt: string;
 }
 
+type Red = NonNullable<ProposalRequest["red_test"]>;
+
 async function runAll(
   proposal: ProposalRequest,
+  red: Red,
   runner: RunnerPort,
   config: DeskConfig,
   signal: AbortSignal,
 ): Promise<RunResult[]> {
-  const { path, test_id, cmd } = proposal.red_test;
+  const { path, test_id, cmd } = red;
   const argv = resolveCommand(config.commands[cmd] ?? [], path, test_id);
   const results: RunResult[] = [];
   // One after the other: the runs share one checkout, and a parallel run would race it.
@@ -36,7 +39,7 @@ async function runAll(
 }
 
 /** What makes one run unusable as evidence, whatever its case did. */
-function runProblem(run: RunResult, red: ProposalRequest["red_test"]): Rejection | null {
+function runProblem(run: RunResult, red: Red): Rejection | null {
   if (run.exitCode === null) return reject("runner_error", "a run did not finish on its own");
   if (run.loadError) return reject("load_error", "the test file failed to load");
   const ran = run.cases.filter((c) => c.status !== "skipped");
@@ -58,9 +61,11 @@ export async function redEvidence(
   /** Intake's time budget (`budget.ts`); none, no budget. */
   signal: AbortSignal = new AbortController().signal,
 ): Promise<RedEvidence | Rejection> {
-  const results = await runAll(proposal, runner, config, signal);
+  const red = proposal.red_test;
+  if (red === null) throw new Error("a chore has no red test to run");
+  const results = await runAll(proposal, red, runner, config, signal);
   for (const run of results) {
-    const problem = runProblem(run, proposal.red_test);
+    const problem = runProblem(run, red);
     if (problem !== null) return problem;
   }
   const reds = results.filter(isRed);

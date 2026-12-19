@@ -18,6 +18,7 @@ import { intake, type IntakeResult } from "../../src/desk/intake.js";
 import type { RunResult } from "../../src/desk/ports.js";
 import { parseVitestJson } from "../../src/desk/vitest-report.js";
 import { added, proposal, run, world, type World } from "./intake-fakes.js";
+import { redOf } from "./store/helpers.js";
 
 let w: World;
 beforeEach(() => {
@@ -77,7 +78,7 @@ describe("A6 · normalization erases the values a failure compares", () => {
     w.runner.results = [routeFailure("/units/U-relief-0001")];
     const outcome = await intake(proposal(), w);
     if (!outcome.accepted) throw new Error(`rejected: ${outcome.reason}`);
-    expect(outcome.unit.red_test.failure_excerpt).toContain("'/units/U-relief-0001'");
+    expect(redOf(outcome.unit).failure_excerpt).toContain("'/units/U-relief-0001'");
   });
 });
 

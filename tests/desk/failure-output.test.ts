@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { UnitSchema } from "../../src/desk/unit.js";
+import { RedTestSchema } from "../../src/desk/unit.js";
 import {
   MAX_OUTPUT_CHARS,
   EXCERPT_MAX_BYTES,
@@ -108,7 +108,7 @@ describe("failure excerpt — at most 4 KiB, fit for the untrusted-text contract
   it("replaces hidden and bidi codepoints, keeps tabs and newlines, never empty", () => {
     const excerpt = failureExcerpt("a\u202eb\u200bc\td\ne\u0000");
     expect(excerpt).toBe("a\ufffdb\ufffdc\td\ne\ufffd");
-    expect(UnitSchema.shape.red_test.shape.failure_excerpt.safeParse(excerpt).success).toBe(true);
+    expect(RedTestSchema.shape.failure_excerpt.safeParse(excerpt).success).toBe(true);
     expect(failureExcerpt("")).toBe("(no output)");
   });
 });

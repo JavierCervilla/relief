@@ -47,6 +47,9 @@ const unit = (n, state) => {
   return { ...structuredClone(example), id, unit_branch: `relevo/units/${id}`, state, approval };
 };
 for (const n of [12, 13, 14]) store.seed(unit(n, "proposed"));
+// A proposed chore (RELE-82): no red test, criteria to check in the diff.
+const chore = JSON.parse(readFileSync(join(ROOT, "docs/contracts/examples/Unit.chore.json"), "utf8"));
+store.seed({ ...chore, state: "proposed", approval: null });
 for (const n of [10, 8]) store.seed(unit(n, "needs_review"));
 for (const n of [9, 7]) store.seed(unit(n, "open"));
 // Sample feature requests (RELE-71) from fictional agents: two marked by a person, three open.

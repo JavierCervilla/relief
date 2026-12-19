@@ -29,7 +29,7 @@ import {
   stored,
   waitingFor,
 } from "./repro-fakes.js";
-import { unitFixture } from "../store/helpers.js";
+import { unitFixture, redOf } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL } from "./scenarios.js";
 
 const FIXTURE = readFileSync("tests/desk/judge/fixtures/repro-report.v1.json", "utf8");
@@ -271,7 +271,7 @@ describe("J6: the delivery, CI and the report", () => {
     expect(checks.calls).toEqual([]);
     expect(checks.reproRequests).toEqual([{
       repo: "javiercervilla/relief",
-      command: unitFixture(1).red_test.cmd,
+      command: redOf(unitFixture(1)).cmd,
       repro_commit: REPRO_COMMIT,
       base_sha: BASE,
       repros: [{ path: REPRO, test_id: REPRO_ID }, { path: ratchet.path, test_id: ratchet.test_id }],

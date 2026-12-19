@@ -1,6 +1,8 @@
 /**
  * The reading column (brief RELE-37 §5.3): what the proposer says the
- * unit is, and the failure the person has to judge, all fenced. A field
+ * unit is, and the failure the person has to judge, all fenced; a chore
+ * (RELE-82) has no failure, and shows the criteria the person checks in
+ * the diff in its place. A field
  * the desk now holds differently than when it was read says «changed».
  */
 
@@ -37,9 +39,23 @@ function Part(props: PartProps) {
   );
 }
 
+function Criteria({ view, changes }: Props) {
+  const { t } = useI18n();
+  const criteria = view.spec.criteria ?? [];
+  return (
+    <Part title={t("review.criteria")}
+      on={touched(changes, "spec.criteria")}>
+      <Fence by={view.proposed_by}>
+        <ul>{criteria.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      </Fence>
+    </Part>
+  );
+}
+
 function Failure({ view, changes }: Props) {
   const { t } = useI18n();
   const test = view.red_test;
+  if (test === null) return <Criteria view={view} changes={changes} />;
   const lines = test.failure_excerpt.split("\n");
   return (
     <Part title={t("review.failure")} on={touched(changes, "red_test")}>

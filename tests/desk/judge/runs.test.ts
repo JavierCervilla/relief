@@ -12,7 +12,7 @@ import type { ReproReport } from "../../../src/desk/judge/repro-report.js";
 import { MAX_KEPT, RunnerJudgeRuns, type Evidence, type ReproRunsRequest } from "../../../src/desk/judge/runs.js";
 import type { CaseResult, RunRequest, RunResult } from "../../../src/desk/ports.js";
 import { FakeRunner } from "../intake-fakes.js";
-import { unitFixture } from "../store/helpers.js";
+import { unitFixture, redOf } from "../store/helpers.js";
 
 const HEAD = "a".repeat(40);
 const OTHER_HEAD = "b".repeat(40);
@@ -20,7 +20,7 @@ const REPRO_COMMIT = "d".repeat(40);
 const BASE = "e".repeat(40);
 const config = loadDeskConfig("desk.config.json");
 const unit = unitFixture(1);
-const { path: RED, test_id: RED_ID } = unit.red_test;
+const { path: RED, test_id: RED_ID } = redOf(unit);
 
 const titled = (file: string, testId: string, status: CaseResult["status"]): CaseResult => {
   const titles = testId.split(" > ");
@@ -55,7 +55,7 @@ describe("J4 on the runner", () => {
     expect(done.head_sha).toBe(HEAD);
     expect(done.runs).toEqual([0, 1, 2].map(() => ({ load_error: false, cases: [titled(RED, RED_ID, "passed")] })));
     const argv = ["npx", "vitest", "run", RED, "-t", expect.stringMatching(/^\^.*\$$/)];
-    expect(runner.requests).toEqual([0, 1, 2].map(() => ({ repo: unit.repo, commit: HEAD, command: unit.red_test.cmd, argv })));
+    expect(runner.requests).toEqual([0, 1, 2].map(() => ({ repo: unit.repo, commit: HEAD, command: redOf(unit).cmd, argv })));
   });
 
   it("asked again while it runs, the job is not started twice", async () => {
@@ -130,7 +130,7 @@ describe("J6 on the runner", () => {
   const SIBLING = "repro > sibling";
   const request: ReproRunsRequest = {
     repo: unit.repo,
-    command: unit.red_test.cmd,
+    command: redOf(unit).cmd,
     repro_commit: REPRO_COMMIT,
     base_sha: BASE,
     repros: [{ path: BREAK, test_id: "repro > breaks" }, { path: BREAK, test_id: SIBLING }],

@@ -2,7 +2,7 @@
  * What a desk tool returns: text for a model (I9). Every field an agent or a proposer wrote goes
  * inside `wrapUntrusted`, one fence per field and one nonce per tool output, and its place in the
  * JSON says where to find it. Fenced, from a unit: `red_test.path`, `red_test.test_id`,
- * `red_test.failure_excerpt`, `spec.summary`, `spec.details`, each `spec.out_of_scope` line,
+ * `red_test.failure_excerpt`, `spec.summary`, `spec.details`, each `spec.out_of_scope` line, each `spec.criteria` line (RELE-82),
  * `allowed_paths`, `protected_paths` and `deps` (one fence per list, an entry per line), `source.ref`,
  * `proposed_by.handle`, `model` and `harness`, and of each failed attempt its `model`, `harness` and,
  * when present, `tried`, `suspected_cause` and `best_attempt_ref`. Outside, as JSON: what the desk or
@@ -16,7 +16,7 @@
 import { newNonce, wrapUntrusted } from "../desk/fence.js";
 import type { FeatureRequest } from "../desk/feature-request-protocol.js";
 import type { SubmissionResponse } from "../desk/store/desk-store.js";
-import type { Unit } from "../desk/unit.js";
+import type { RedTest, Unit } from "../desk/unit.js";
 
 /** A field written by an agent or a proposer: its path in the answer, and its text. */
 export interface Fenced {
@@ -32,6 +32,17 @@ export interface Parts {
 
 export const FENCED_HERE = "[written by an agent: fenced below]";
 
+/** The red test with its agent-written fields fenced; a chore has none (RELE-82). */
+function redParts(red: RedTest | null, take: (path: string, text: string) => string): RedTest | null {
+  if (red === null) return null;
+  return {
+    ...red,
+    path: take("red_test.path", red.path),
+    test_id: take("red_test.test_id", red.test_id),
+    failure_excerpt: take("red_test.failure_excerpt", red.failure_excerpt),
+  };
+}
+
 /** The unit with its agent-written fields moved out to fences. */
 export function unitParts(unit: Unit, at = "unit"): Parts {
   const fenced: Fenced[] = [];
@@ -41,16 +52,13 @@ export function unitParts(unit: Unit, at = "unit"): Parts {
   };
   const owned = {
     ...unit,
-    red_test: {
-      ...unit.red_test,
-      path: take("red_test.path", unit.red_test.path),
-      test_id: take("red_test.test_id", unit.red_test.test_id),
-      failure_excerpt: take("red_test.failure_excerpt", unit.red_test.failure_excerpt),
-    },
+    red_test: redParts(unit.red_test, take),
     spec: {
       summary: take("spec.summary", unit.spec.summary),
       details: take("spec.details", unit.spec.details),
       out_of_scope: unit.spec.out_of_scope.map((line, i) => take(`spec.out_of_scope[${i}]`, line)),
+      // A chore's criteria (RELE-82) are agent-written too.
+      ...(unit.spec.criteria === undefined ? {} : { criteria: unit.spec.criteria.map((line, i) => take(`spec.criteria[${i}]`, line)) }),
     },
     // From the proposal body, globs a proposer chose (protected_paths also holds the repo's own).
     allowed_paths: take("allowed_paths", unit.allowed_paths.join("\n")),

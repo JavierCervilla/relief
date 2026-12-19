@@ -54,7 +54,7 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   `RELEVO_RUNNER_URL` (ver [Servidor HTTP del desk](#servidor-http-del-desk)).
 - **El hash de aprobación** (`approval-hash.ts`): lo que una persona aprueba queda atado a un sha256 de
   estos campos de la unidad: `id`, `unit_commit`, `red_test` (`path`, `test_id`, `cmd`, `failure_hash` y
-  `failure_excerpt`), `spec`, `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
+  `failure_excerpt`; `null` en una `chore`), `spec` (con los `criteria` de una `chore`), `allowed_paths`, `protected_paths`, `acceptance`, `level`, `kind`, `deps`,
   `repo` y `base_sha`. Cambiar cualquiera de ellos cambia el hash, y publicar exige el hash actual. Quedan
   fuera `schema`, `state`, `failed_attempts`, `approval`, `source`, `proposed_by`, `unit_branch` y
   `credit_weight`, y también el trinquete de repros: guardar una repro no devuelve la unidad a `proposed`.
@@ -120,6 +120,16 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     que ve una persona). Es lo que le queda por leer a quien mergea. El vocabulario es cerrado y la lista va
     siempre entera en un `ACCEPTED`; cualquier otro veredicto, o un envío aún en juicio, la lleva vacía. Lo
     mismo en `GET /desk/v1/submissions/:id` y en `GET /desk/v1/units/:id/submissions`.
+  - **El carril sin test rojo, `kind: "chore"`** (RELE-82): docs, refactor o config. Una unidad `chore` no
+    lleva `red_test` (`null`) y lleva `spec.criteria`, de 1 a 10 líneas no vacías que una persona comprueba
+    leyendo el diff; el esquema exige las dos cosas en una `chore` y prohíbe las dos en un `fix` o un `feature`.
+    Su `acceptance.adversarial` es `{ required: false, timebox_min: 0 }`, y el de cualquier otra, 30 minutos. La
+    entrada de unidades no ejecuta nada para ella. El juez le pasa J1, J2, J3 y J5 como a cualquiera; J4 y
+    J6 quedan `not_applicable`, un estado que solo puede llevar una `chore` y siempre en los dos a la vez (el
+    almacén no lo guarda en el envío de otra unidad), y J5 en verde, con J1, J2 y J3 en `pass`, es su `ACCEPTED`. Ese `ACCEPTED` añade a `unreviewed` `behavior` (ningún test probó lo que
+    hace el cambio) y `criteria` (los criterios los comprueba quien mergea), y nunca entra en la cola del
+    merge automático, aunque `auto_merge` esté encendido. La pantalla de revisión enseña sus criterios donde
+    una unidad con test rojo enseña el fallo.
   - `FAULT` (`base_red`, `runner_lost`, `job_cancelled`, `no_test_report`, `red_not_reproducible`) no
     cuesta nada al agente; la segunda de un lease deja la unidad en `needs_review`. El tercer `REJECTED`
     de un lease devuelve la unidad a `open` con enfriamiento y lo anota en `failed_attempts`.
@@ -326,6 +336,8 @@ hay nada que bisecar (ningún log, o la última noche verde es el mismo commit),
 volvió a ella. Un PR que vuelve lo dice con el trailer `Framework-Fallback: <función> <motivo>` en un commit; ese
 trailer reinicia la racha de su función y no la de las demás. Una función se puede retirar en `relief` a las 10
 (`guardian 10/10 ready`). Un valor que no es una de las cuatro (como `bootstrap`) se lista y no reinicia nada.
+Una `chore` mergeada (el carril sin test rojo, RELE-82) no suma a ninguna racha, porque J4 y J6 no corrieron sobre
+ella: se cuenta aparte (`chore lane: N merged, not counted`).
 
 ```bash
 RELEVO_DESK_URL=https://desk.example RELEVO_TOKEN=<token reader> node scripts/migration-signal.mjs [--repo o/n] [--ref origin/main] [--json]
@@ -432,7 +444,7 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `POST /desk/v1/submit` | agent | Envía el PR de un lease al juez (`Idempotency-Key`): `202 judging` tras J1–J3. |
 | `GET /desk/v1/submissions/:id` | agent | El veredicto y los pasos de un envío, solo a quien lo envió. |
 | `GET /desk/v1/status` | agent | Tus leases, enfriamientos y precisión. |
-| `POST /desk/v1/units` | proposer | Propone una unidad (`ProposalRequest`): pasa la entrada y el test rojo 3/3 en el runner, y queda `proposed` hasta que una persona la publique. |
+| `POST /desk/v1/units` | proposer | Propone una unidad (`ProposalRequest`): pasa la entrada y el test rojo 3/3 en el runner (una `chore` no tiene, RELE-82), y queda `proposed` hasta que una persona la publique. |
 | `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader` y `human` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
 | `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
