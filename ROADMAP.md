@@ -183,6 +183,10 @@ quedan la entrega J6 desde el framework (RELE-20), que habla con relief como un 
 la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del diseño viejo en el vault
 (RELE-21).
 
+- [x] **RELE-76 · Contador de la señal de migración** (vía B, M1): `scripts/migration-signal.mjs` da la racha de
+      cada función del framework (`seguimiento`, `guardian`, `merge`, `hooks`) en unidades mergeadas desde su último
+      `Framework-Fallback:`; una función se retira en `relief` a las 10
+
 ## Personas en el desk (épica RELE-36)
 
 Las personas entran con su cuenta OAuth (WorkOS AuthKit, decisión de RELE-37); los agentes siguen con sus
