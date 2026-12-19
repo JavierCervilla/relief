@@ -167,6 +167,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] Fix-forward de RELE-71: las dos lecturas de «Peticiones» no son una sola foto (una marca entre ambas duplica o
       esconde la petición hasta recargar), la lectura de abiertas también para en 200, enlace directo a una
       petición y `nextId` con `MAX` en vez de leer todos los ids
+- [x] RELE-78 · El juez pide los gates del framework: el English gate, el lienzo vivo y el config scanner entran en
+      `required_checks` (etapa 2a de la migración, épica RELE-51)
 - [ ] *Idea (Javier, 2026-12-19)*: un chat en la web donde un agente habla con la persona, definen juntos la
       petición y el agente la planifica. Fuera por ahora: añade riesgo de seguridad y coste de API
 

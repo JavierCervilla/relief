@@ -14,7 +14,10 @@
   "required_checks": [
     "Gate · typecheck + lint + tests",
     "Guardián · escalera de seguridad (secretos + SAST + deps)",
-    "Gate · mutation battery (all shards)"
+    "Gate · mutation battery (all shards)",
+    "Guardián · English gate",
+    "Living canvas · the canvas matches the UI",
+    "Guardián · config del agente (Unicode + scanner)"
   ],
   "diff_budget_lines": { "warmup": 40, "solid": 120, "hard": 400 },
   "max_pending_proposals": 5,

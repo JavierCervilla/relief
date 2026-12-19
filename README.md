@@ -127,7 +127,11 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
-  qué cuenta como test, rutas protegidas, checks requeridos, presupuesto de diff y `auto_merge`.
+  qué cuenta como test, rutas protegidas, checks requeridos, presupuesto de diff y `auto_merge`. Este repo
+  pide seis checks (RELE-78): el gate, la escalera de seguridad, la batería de mutaciones, el English gate
+  (`.english-gate/`), el lienzo vivo y el config scanner del agente; gate-lint no, porque solo avisa. Cada uno
+  corre también en los commits de `main`, porque la entrada y J5 lo leen ahí: en `main` el English gate mira las
+  líneas y los commits de cada push.
 - **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): con él, el
   juez hace squash merge del PR de un envío `ACCEPTED` en la misma pasada, y solo del `head_sha` que juzgó
   (GitHub rechaza el merge si la rama se movió). Antes de mergear vuelve a leer el PR: solo mergea uno
@@ -253,7 +257,8 @@ vive en el vault del framework, en `trayectorias/RELE-4/artifacts/design_desk.md
 ```bash
 npm install
 npm run gate     # typecheck + lint + tests + mutaciones + smoke. CI corre además los gates del
-                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente), que
+                 # Guardián (gate-lint, escalera de seguridad, Unicode, config del agente, English
+                 # gate, lienzo vivo), que
                  # necesitan herramientas que quizá no tengas en local: un gate local verde no basta
 npm run build
 ```
