@@ -304,6 +304,22 @@ biseca los commits desde la última noche verde con las mutaciones que sobrevivi
 PR culpables, para arreglarlo hacia delante. Un commit cuya suite está en rojo no cuenta como bueno: se salta. Si no
 hay nada que bisecar (ningún log, o la última noche verde es el mismo commit), el issue se abre igual, sin culpable.
 
+### La señal de la migración
+
+`node scripts/migration-signal.mjs` cuenta, para cada función del framework que `relief` va dejando (`seguimiento`,
+`guardian`, `merge`, `hooks`), cuántas unidades seguidas se han mergeado en `main` desde la última vez que un PR
+volvió a ella. Un PR que vuelve lo dice con el trailer `Framework-Fallback: <función> <motivo>` en un commit; ese
+trailer reinicia la racha de su función y no la de las demás. Una función se puede retirar en `relief` a las 10
+(`guardian 10/10 ready`). Un valor que no es una de las cuatro (como `bootstrap`) se lista y no reinicia nada.
+
+```bash
+RELEVO_DESK_URL=https://desk.example RELEVO_TOKEN=<token reader> node scripts/migration-signal.mjs [--repo o/n] [--ref origin/main] [--json]
+```
+
+Solo lee: `git log --first-parent` de la ref y, del desk, `GET /desk/v1/units` (con `state=merged`) y el envío `ACCEPTED` de
+cada unidad (`GET /desk/v1/units/:id/submissions`), una petición cada 2 s. Una unidad se coloca en `main` por el
+`(#N)` de su commit squash; si su PR no está en `main`, sale como «unplaced» y no cuenta.
+
 ## Servidor HTTP del desk
 
 ```bash

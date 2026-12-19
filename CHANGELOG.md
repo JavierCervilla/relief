@@ -5,6 +5,15 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — RELE-76: el contador de la señal de migración (2026-12-19)
+
+- **`scripts/migration-signal.mjs`** cuenta la racha de cada función del framework (`seguimiento`, `guardian`,
+  `merge`, `hooks`): unidades del desk mergeadas en `main` desde el último commit con `Framework-Fallback: <función>`.
+  Un fallback reinicia solo su función; a las 10 dice `ready`. Solo lee (`git log` y dos rutas `GET` del desk con un
+  token `reader`) y nunca enseña el token ni el texto de un error del desk.
+- **La spec decía `GET /desk/v1/decisions`**, pero ese registro solo guarda decisiones de personas; las unidades
+  mergeadas y su PR salen de `GET /desk/v1/units` (con `state=merged`) y de sus envíos.
+
 ### Añadido — RELE-71: los agentes piden funcionalidades y una persona las marca (2026-12-19)
 
 - **Un agente pide lo que le falta**: con un token `agent`, `adversary` o `proposer`, la tool MCP
