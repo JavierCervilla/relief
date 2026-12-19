@@ -39,10 +39,12 @@ function Part(props: PartProps) {
   );
 }
 
-function Criteria({ view, changes, criteria }: Props & { criteria: readonly string[] }) {
+function Criteria({ view, changes }: Props) {
   const { t } = useI18n();
+  const criteria = view.spec.criteria ?? [];
   return (
-    <Part title={t("review.criteria")} on={touched(changes, "spec.criteria")}>
+    <Part title={t("review.criteria")}
+      on={touched(changes, "spec.criteria")}>
       <Fence by={view.proposed_by}>
         <ul>{criteria.map((c, i) => <li key={i}>{c}</li>)}</ul>
       </Fence>
@@ -53,9 +55,7 @@ function Criteria({ view, changes, criteria }: Props & { criteria: readonly stri
 function Failure({ view, changes }: Props) {
   const { t } = useI18n();
   const test = view.red_test;
-  if (test === null) {
-    return <Criteria view={view} changes={changes} criteria={view.spec.criteria ?? []} />;
-  }
+  if (test === null) return <Criteria view={view} changes={changes} />;
   const lines = test.failure_excerpt.split("\n");
   return (
     <Part title={t("review.failure")} on={touched(changes, "red_test")}>
