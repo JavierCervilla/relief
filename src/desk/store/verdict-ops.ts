@@ -60,7 +60,7 @@ function stillPending(db: DatabaseSync, row: SubmissionRow): boolean {
 export function recordVerdictOp(db: DatabaseSync, id: string, judgement: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || !stillPending(db, row)) return;
-  refuseOffLane(db, row.lease_id, judgement.steps);
+  refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
     judgement.reason,
