@@ -12,7 +12,7 @@ import { ExecGitPort } from "../../src/desk/git-port.js";
 import type { JudgeDeps } from "../../src/desk/judge/judge.js";
 import type { GitPort } from "../../src/desk/ports.js";
 import type { Judgement } from "../../src/desk/store/desk-store.js";
-import { FakeForge, FakeJudgeChecks, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
+import { FakeForge, judgePorts, PR_URL, TempRepo } from "../desk/judge/scenarios.js";
 import { seen, unitFixture } from "../desk/store/helpers.js";
 import { DeskHttp } from "./helpers.js";
 
@@ -81,13 +81,17 @@ class GatedGit implements GitPort {
   blobId(commit: string, path: string) {
     return this.#real.blobId(commit, path);
   }
+
+  mergeBase(commit: string, branch: string) {
+    return this.#real.mergeBase(commit, branch);
+  }
 }
 
 let desk: DeskHttp;
 let git: GatedGit;
 beforeEach(async () => {
   git = new GatedGit(repo.dir);
-  const judge: JudgeDeps = { config: loadDeskConfig("desk.config.json"), git, forge: new FakeForge(), checks: new FakeJudgeChecks() };
+  const judge: JudgeDeps = { config: loadDeskConfig("desk.config.json"), git, forge: new FakeForge(), ...judgePorts() };
   desk = await DeskHttp.start(undefined, judge);
 });
 afterEach(() => desk.close());

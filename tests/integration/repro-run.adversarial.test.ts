@@ -114,7 +114,9 @@ async function j6(repros: Array<[string, string]>): Promise<string[]> {
   forge.open(PR_URL, "alice", head);
   const checks = new FakeJudgeChecks();
   if (raw !== null) checks.reproReports.set(repro, raw);
-  const deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: new ExecGitPort(repo.dir), forge, checks };
+  const deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: new ExecGitPort(repo.dir), forge, checks, runs: checks };
+  // The desk's synced clone holds the default branch as origin's: J6 takes the merge base with it.
+  repo.git("update-ref", "refs/remotes/origin/main", "main");
   const named = repros.map(([path, testId], i) => stored(i + 1, { path, test_id: testId }));
   const pending = waitingFor(named);
   const unit = { ...pending.unit, base_sha: forkPoint, unit_commit: unitCommit };

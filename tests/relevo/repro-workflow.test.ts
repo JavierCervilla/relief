@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { DEADLINE_MS } from "../../.github/relevo/repro-run.mjs";
-import { REPRO_CHECK } from "../../src/desk/judge/adversarial-step.js";
 
 interface Step {
   if?: string;
@@ -59,7 +58,7 @@ describe("the relevo-repro workflow", () => {
   });
 
   it("is one job named as the check run J6 reads, with a timeout inside the 60 % rule", () => {
-    expect(jobs.map((job) => job.name)).toEqual([REPRO_CHECK]);
+    expect(jobs.map((job) => job.name)).toEqual(["relevo-repro"]);
     // The script's deadline plus about a minute of install, at most 60 % of the job's limit.
     expect(DEADLINE_MS / 60_000 + 1).toBeLessThanOrEqual(0.6 * (jobs[0]?.["timeout-minutes"] ?? 0));
   });

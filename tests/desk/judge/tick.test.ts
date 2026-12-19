@@ -8,7 +8,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JudgeDeps } from "../../../src/desk/judge/judge.js";
-import { JUDGE_CHECK } from "../../../src/desk/judge/red-step.js";
 import { judgeTick, startJudgeLoop } from "../../../src/desk/judge/tick.js";
 import type { PullRequestFacts } from "../../../src/desk/ports.js";
 import type { Judgement } from "../../../src/desk/store/desk-store.js";
@@ -17,6 +16,9 @@ import { SqliteTokenStore } from "../../../src/desk/store/token-store.js";
 import { createDeskHttpServer } from "../../../src/http/server.js";
 import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL, reportOf } from "./scenarios.js";
+
+/** Runs the runner lost: a FAULT decided at once, on J4. */
+const LOST = { lost: "a run on the runner did not end on its own" };
 
 const PR_9 = "https://github.com/javiercervilla/relief/pull/9";
 const HEAD = "a".repeat(40);
@@ -34,7 +36,7 @@ beforeEach(() => {
   store = h.open();
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks, runs: checks };
 });
 afterEach(() => h.dispose());
 
@@ -72,7 +74,7 @@ describe("a pass", () => {
   it("a forge that throws on one submission does not stop the others", async () => {
     const stuck = judging("alice", 1);
     const fine = judging("bob", 2, PR_9, HEAD_2);
-    checks.set(HEAD_2, JUDGE_CHECK, "cancelled");
+    checks.redRuns.set(HEAD_2, LOST);
     const real = forge.pullRequest.bind(forge);
     forge.pullRequest = async (url: string): Promise<PullRequestFacts | null> => {
       if (url === PR_URL) throw new Error("forge unreachable");
@@ -80,14 +82,14 @@ describe("a pass", () => {
     };
     await tick();
     expect(verdict("alice", stuck)).toBe("judging");
-    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    expect(verdict("bob", fine)).toBe("FAULT runner_lost");
   });
 
   it("two passes at once record one verdict", async () => {
     const id = judging("alice", 1);
-    checks.set(HEAD, JUDGE_CHECK, "cancelled");
+    checks.redRuns.set(HEAD, LOST);
     await Promise.all([tick(), tick()]);
-    expect(verdict("alice", id)).toBe("FAULT job_cancelled");
+    expect(verdict("alice", id)).toBe("FAULT runner_lost");
     expect(store.unit("U-relief-0001")?.state).toBe("leased");
   });
 });
@@ -96,13 +98,13 @@ describe("a port or a record that misbehaves on one submission (fix round 1)", (
   it("a forge that never answers is cut off at the call limit: the others are judged, and at 60 min it is runner_lost", async () => {
     const hung = judging("alice", 1);
     const fine = judging("bob", 2, PR_9, HEAD_2);
-    checks.set(HEAD_2, JUDGE_CHECK, "cancelled");
+    checks.redRuns.set(HEAD_2, LOST);
     const real = forge.pullRequest.bind(forge);
     forge.pullRequest = (url: string) => (url === PR_URL ? new Promise(() => undefined) : real(url));
     const done = (limitMs: number) =>
       Promise.race([judgeTick(store, deps, h.clock.now(), limitMs).then(() => true), new Promise((r) => setTimeout(() => r(false), 500))]);
     expect(await done(20)).toBe(true);
-    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    expect(verdict("bob", fine)).toBe("FAULT runner_lost");
     h.clock.advance(60);
     expect(await done(20)).toBe(true);
     expect(verdict("alice", hung)).toBe("FAULT runner_lost");
@@ -111,7 +113,7 @@ describe("a port or a record that misbehaves on one submission (fix round 1)", (
   it("a record that throws on one submission does not stop the pass", async () => {
     const bad = judging("alice", 1);
     const fine = judging("bob", 2, PR_9, HEAD_2);
-    checks.set(HEAD, JUDGE_CHECK, "cancelled").set(HEAD_2, JUDGE_CHECK, "cancelled");
+    checks.redRuns.set(HEAD, LOST).set(HEAD_2, LOST);
     const record = store.recordVerdict.bind(store);
     const flaky = new Proxy(store, {
       get: (target, key) =>
@@ -124,14 +126,14 @@ describe("a port or a record that misbehaves on one submission (fix round 1)", (
     });
     await judgeTick(flaky, deps, h.clock.now());
     expect(verdict("alice", bad)).toBe("judging");
-    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    expect(verdict("bob", fine)).toBe("FAULT runner_lost");
   });
 });
 
 describe("the deadline: 60 min from J1-J3", () => {
   it("J4 still pending at 59 min keeps judging; at 60 min it is FAULT runner_lost on J4", async () => {
     const id = judging("alice", 1);
-    checks.set(HEAD, JUDGE_CHECK, null);
+    checks.redRuns.set(HEAD, "running");
     h.clock.advance(59);
     await tick();
     expect(verdict("alice", id)).toBe("judging");

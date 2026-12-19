@@ -44,7 +44,7 @@ function depsWith(reportText: string): JudgeDeps {
   forge.open(PR_URL, "alice", HEAD);
   const checks = new FakeJudgeChecks();
   checks.reproReports.set(REPRO_COMMIT, reportText);
-  return { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+  return { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks, runs: checks };
 }
 
 describe("A4/A6 · one repro that does not load drops every other repro of the delivery", () => {
@@ -139,7 +139,7 @@ describe("A5 · two passes at once: the deadline lands on an open dispute", () =
     const forge = new FakeForge();
     forge.open(PR_URL, "alice", HEAD);
     const checks = new FakeJudgeChecks();
-    const deps: JudgeDeps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks };
+    const deps: JudgeDeps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit(), forge, checks, runs: checks };
     await judgeTick(store, deps, h.clock.now());
     const delivery = {
       schema: "relevo.desk.repros/v1" as const,

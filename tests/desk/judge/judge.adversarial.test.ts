@@ -14,7 +14,7 @@ import { loadDeskConfig } from "../../../src/desk/config.js";
 import { ExecGitPort } from "../../../src/desk/git-port.js";
 import { judge, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { leaseBranch, type Judgement } from "../../../src/desk/store/desk-store.js";
-import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, SOURCE, unitOf, type Built } from "./scenarios.js";
+import { buildRepo, judgePorts, FakeForge, PR_URL, SOURCE, unitOf, type Built } from "./scenarios.js";
 
 let built: Built;
 let forge: FakeForge;
@@ -26,7 +26,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(() => {
   forge = new FakeForge();
-  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
+  deps = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, ...judgePorts() };
 });
 
 const STORE_DIR = "src/desk/store/";

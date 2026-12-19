@@ -103,8 +103,14 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       (RELE-22) debe devolver la rama del head (`headRef`)
 - [ ] RELE-55 · Forja propia sobre git (Forgejo + Forgejo Actions, adaptador de ForgePort/ChecksPort),
       épica posterior
-- [ ] RELE-53 · El desk ejecuta J4 y J6 con el runner; los workflows `relevo-judge` y `relevo-repro` quedan
-      solo como respaldo (separado de RELE-31 el 2026-12-11: no está en el camino crítico)
+- [x] **RELE-53 · El desk ejecuta J4 y J6 con el runner**: el test rojo 3 veces en el head y cada repro 3
+      veces en `repro_commit` y 3 en su base (con los ficheros de repro copiados por el `overlay` del
+      runner), fuera de la pasada del sondeo y de una en una. Javier eligió (2026-12-19) que el desk lea
+      solo el runner: los workflows `relevo-judge` y `relevo-repro` siguen en el repo sin que nadie los lea
+- [ ] Seguimiento de RELE-53: borrar los workflows `relevo-judge` y `relevo-repro`, sus scripts y tests,
+      y la lectura de artefactos de `GithubChecks` (`judgeReport`, `reproReport`); guardar en el store lo
+      que corre el runner, para que un desk reiniciado no lo repita; un hueco para la entrada de unidades
+      mientras corren J4 y J6 (hoy recibe `503`)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
       comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
       del alcance: el merge lo hace una persona en GitHub

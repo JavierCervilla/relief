@@ -7,12 +7,12 @@
 
 import { z } from "zod";
 
-import type { RunResult } from "../ports.js";
+import { MAX_OVERLAY_PATHS, type RunResult } from "../ports.js";
 import {
   MAX_TEMPLATE_ARG, MAX_TEMPLATE_ARGS, PATH_PLACEHOLDER, TEST_ID_PLACEHOLDER,
 } from "../config.js";
 import {
-  CommandIdSchema, KIB, MAX_REPO_PATH, RepoSchema, Sha1Hex,
+  CommandIdSchema, KIB, MAX_REPO_PATH, RepoPathSchema, RepoSchema, Sha1Hex,
 } from "../primitives.js";
 import { MAX_TEST_ID } from "../unit.js";
 
@@ -56,11 +56,24 @@ export const MAX_WIRE_ARG = Math.max(
   filled(TEST_ID_PLACEHOLDER, 2 * MAX_TEST_ID + 2),
 );
 
+/** An overlay at its longest on the wire: every path at its longest, escaped. */
+const MAX_OVERLAY_BYTES = MAX_OVERLAY_PATHS * (MAX_REPO_PATH * 6 + 3) + KIB;
+
 /**
  * The runner service's body cap: every entry at its longest, each UTF-16
- * unit as a six-byte JSON escape at worst, plus the other fields.
+ * unit as a six-byte JSON escape at worst, the overlay at its longest, plus
+ * the other fields.
  */
-export const MAX_RUN_BODY_BYTES = MAX_TEMPLATE_ARGS * MAX_WIRE_ARG * 6 + 4 * KIB;
+export const MAX_RUN_BODY_BYTES =
+  MAX_TEMPLATE_ARGS * MAX_WIRE_ARG * 6 + MAX_OVERLAY_BYTES + 4 * KIB;
+
+/** RunRequest.overlay (RELE-53): the files J6 copies onto the base. */
+export const RunOverlaySchema = z
+  .object({
+    commit: Sha1Hex,
+    paths: z.array(RepoPathSchema).min(1).max(MAX_OVERLAY_PATHS),
+  })
+  .strict();
 
 export const RunRequestWireSchema = z
   .object({
@@ -68,6 +81,7 @@ export const RunRequestWireSchema = z
     commit: Sha1Hex,
     command: CommandIdSchema,
     argv: z.array(z.string().max(MAX_WIRE_ARG)).min(1).max(MAX_TEMPLATE_ARGS),
+    overlay: RunOverlaySchema.optional(),
   })
   .strict();
 

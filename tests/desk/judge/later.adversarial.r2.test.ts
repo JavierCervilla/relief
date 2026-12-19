@@ -32,7 +32,7 @@ beforeEach(() => {
   forge = new FakeForge();
   forge.open(PR_URL, "alice", HEAD);
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: {} as JudgeDeps["git"], forge, checks, runs: checks };
 });
 
 const pending: PendingVerdict = { id: "S-0123456789", handle: "alice", pr_url: PR_URL, head_sha: HEAD, unit: unitFixture(1), judgedAt: 0 };

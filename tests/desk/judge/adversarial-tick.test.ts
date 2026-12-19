@@ -6,7 +6,6 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { REPRO_CHECK } from "../../../src/desk/judge/adversarial-step.js";
 import type { JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { AdversarialReading, Judgement } from "../../../src/desk/store/desk-store.js";
@@ -14,6 +13,9 @@ import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
 import { ancestryGit, BASE, GREEN3, HEAD, RED3, REPRO, REPRO_COMMIT, REPRO_ID, MAIN_SIDE, reproReportOf } from "./repro-fakes.js";
 import { FakeForge, FakeJudgeChecks, PR_URL } from "./scenarios.js";
+
+/** Runs the runner lost: a FAULT decided at once, on J6. */
+const LOST = { lost: "a run on the runner did not end on its own" };
 
 const PR_9 = "https://github.com/javiercervilla/relief/pull/9";
 const HEAD_2 = "c".repeat(40);
@@ -31,7 +33,7 @@ beforeEach(() => {
   store = h.open();
   forge = new FakeForge();
   checks = new FakeJudgeChecks();
-  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit([...MAIN_SIDE, [BASE, HEAD_2]]), forge, checks };
+  deps = { config: { repo: "javiercervilla/relief" } as JudgeDeps["config"], git: ancestryGit([...MAIN_SIDE, [BASE, HEAD_2]]), forge, checks, runs: checks };
 });
 afterEach(() => h.dispose());
 
@@ -131,12 +133,12 @@ describe("the J6 round", () => {
     const fine = judging("bob", 2, PR_9, HEAD_2);
     await tick();
     deliver(fine, HEAD_2, COMMIT_2);
-    checks.set(COMMIT_2, REPRO_CHECK, "cancelled");
+    checks.reproRuns.set(COMMIT_2, LOST);
     const real = forge.pullRequest.bind(forge);
     forge.pullRequest = (url: string) => (url === PR_URL ? new Promise(() => undefined) : real(url));
     const done = await Promise.race([tick(20).then(() => true), new Promise((r) => setTimeout(() => r(false), 500))]);
     expect(done).toBe(true);
-    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    expect(verdict("bob", fine)).toBe("FAULT runner_lost");
     expect(verdict("alice", hung)).toBe("judging");
   });
 
@@ -146,7 +148,7 @@ describe("the J6 round", () => {
     await tick();
     deliver(bad);
     deliver(fine, HEAD_2, COMMIT_2);
-    checks.set(REPRO_COMMIT, REPRO_CHECK, "cancelled").set(COMMIT_2, REPRO_CHECK, "cancelled");
+    checks.reproRuns.set(REPRO_COMMIT, LOST).set(COMMIT_2, LOST);
     const record = store.recordAdversarial.bind(store);
     const flaky = new Proxy(store, {
       get: (target, key) =>
@@ -159,7 +161,7 @@ describe("the J6 round", () => {
     });
     await judgeTick(flaky, deps, h.clock.now());
     expect(verdict("alice", bad)).toBe("judging");
-    expect(verdict("bob", fine)).toBe("FAULT job_cancelled");
+    expect(verdict("bob", fine)).toBe("FAULT runner_lost");
   });
 
   it("two passes at once record one verdict", async () => {
@@ -197,14 +199,14 @@ describe("J6's deadlines", () => {
     const id = judging("alice", 1);
     await tick();
     deliver(id);
-    checks.set(REPRO_COMMIT, REPRO_CHECK, null);
+    checks.reproRuns.set(REPRO_COMMIT, "running");
     h.clock.advance(89);
     await tick();
     expect(verdict("alice", id)).toBe("judging");
     h.clock.advance(1);
     await tick();
     expect(verdict("alice", id)).toBe("FAULT runner_lost");
-    expect(j6(id)?.detail).toBe("not your code: CI did not report on the repros before the judge's deadline");
+    expect(j6(id)?.detail).toBe("not your code: the repros' runs did not finish before the judge's deadline");
   });
 
   it("ports that do not answer: FAULT runner_lost at the deadline too", async () => {

@@ -48,7 +48,7 @@ afterEach(() => h.dispose());
 
 function depsWith(autoMerge: boolean, merger?: MergePort): JudgeDeps {
   const config = { repo: "javiercervilla/relief", auto_merge: autoMerge } as JudgeDeps["config"];
-  return { config, git: ancestryGit(MAIN_SIDE), forge, checks, ...(merger === undefined ? {} : { merger }) };
+  return { config, git: ancestryGit(MAIN_SIDE), forge, checks, runs: checks, ...(merger === undefined ? {} : { merger }) };
 }
 
 /** A submission on unit 1 with J1-J3 passed, a delivery whose repro does not reproduce. */

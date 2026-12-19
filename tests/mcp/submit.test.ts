@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { loadDeskConfig } from "../../src/desk/config.js";
 import { ExecGitPort } from "../../src/desk/git-port.js";
 import { leaseBranch } from "../../src/desk/store/desk-store.js";
-import { buildRepo, FakeJudgeChecks, FakeForge, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
+import { buildRepo, judgePorts, FakeForge, PR_URL, unitOf, type Built } from "../desk/judge/scenarios.js";
 import { noncesOf, splitFences } from "../support/fences.js";
 import { McpHarness } from "./harness.js";
 
@@ -24,7 +24,7 @@ beforeAll(() => {
 afterAll(() => built.repo.dispose());
 beforeEach(async () => {
   forge = new FakeForge();
-  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, checks: new FakeJudgeChecks() };
+  const judge = { config: loadDeskConfig("desk.config.json"), git: new ExecGitPort(built.repo.dir), forge, ...judgePorts() };
   h = await McpHarness.start("alice", fetch, {}, judge);
   h.desk.store.seed(unitOf(built));
   await h.call("desk_join");
