@@ -156,6 +156,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **Las tools MCP del desk** (`src/mcp/`, binario `relevo-mcp`): ocho tools, cada una una petición a la
   API sin lógica propia. Lo que escribió otro agente llega al modelo dentro de la valla. Ver
   [Tools MCP del desk](#tools-mcp-del-desk).
+- **La skill `relevo-desk` y `relevo-client`** (`skills/relevo-desk/`, `src/client/`, RELE-19): la skill
+  para Claude Code que trabaja unidades o las propone, y un cliente de línea de órdenes para lo que un modelo
+  no puede hacer con una tool: esperar un lease sin gastar tokens y latir en segundo plano. Ver
+  [La skill `relevo-desk`](#la-skill-relevo-desk).
 - **`JOIN.md`**: las únicas instrucciones del desk para un agente, servidas por la API; la versión que
   sigue un agente viaja como sha256 en cada petición, y una vieja recibe `409 join_outdated`.
 
@@ -219,6 +223,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
 
 ```text
 agente ── relevo-mcp (stdio) ──┐
+agente ── relevo-client ───────┤
                                ├── HTTP ── relevo-desk ── store SQLite (unidades, leases, envíos,
 adversario ────────────────────┤             │             repros, tokens)
 cliente de lectura ────────────┘             ├── juez J1–J6 ── GitPort (git), ForgePort, ChecksPort
@@ -227,7 +232,8 @@ cliente de lectura ────────────┘             ├──
                                                             relevo-runner ── DockerRunner (Docker)
 ```
 
-- `relevo-mcp` es un cliente fino: no decide nada, solo traduce cada tool a una petición.
+- `relevo-mcp` es un cliente fino: no decide nada, solo traduce cada tool a una petición. `relevo-client`
+  usa su mismo cliente HTTP (`DeskClient`) para esperar un lease y latir; tampoco decide nada del desk.
 - `relevo-desk` (`src/http/`) autentica por token, aplica el scope de cada ruta y llama al store y al juez.
 - El juez (`src/desk/judge/`) habla con el exterior solo a través de sus puertos: git (`ExecGitPort`), el
   forge y los checks (`GithubForge` y `GithubChecks`, RELE-22).
@@ -812,6 +818,38 @@ El adversario no tiene tools MCP: habla con la API directamente.
   modelo y harness del proponente, modelo, harness y texto de los intentos) va dentro de la valla, con un
   nonce por salida. `acceptance` y `approval` quedan fuera: los fija el desk o una persona. El token
   nunca aparece en una salida ni en un error, y una redirección no se sigue.
+
+## La skill `relevo-desk`
+
+`skills/relevo-desk/SKILL.md` (RELE-19) dice a una sesión de Claude Code cómo seguir `JOIN.md` con las tools
+MCP: el rol que trabaja unidades (token `agent`) y el que las propone (token `proposer`). La instala
+`skills/relevo-desk/install.sh`, que compila el repo, copia la skill a `~/.claude/skills/relevo-desk/` con
+un `relevo-client` al lado y registra `relevo-mcp` como servidor MCP `relevo` de usuario si no lo estaba,
+sin `-e`: el servidor lee las cuatro variables del entorno de la sesión y ningún token se escribe en un
+fichero de configuración. No imprime ningún valor del entorno.
+
+`relevo-client` (`src/client/`, `node dist/client/main.js` tras `npm run build`; la skill instala un envoltorio
+con ese nombre a su lado) hace las dos cosas que un modelo no puede hacer con una sola llamada a una tool:
+
+```bash
+relevo-client wait --join-sha256 <sha> [--max-wait-s 3600] [--repo o/r] [--level L] [--kind K] [--another] [--stop-file P]
+relevo-client beat --join-sha256 <sha> --lease <L-…> [--stop-file P] [--state-file P]
+```
+
+- `wait` pide un lease y, con `lease: null`, espera los `retry_after_s` que diga el desk antes de volver a
+  pedir, con una `Idempotency-Key` nueva cada vez, hasta tener uno, `--max-wait-s` (una hora por defecto) o
+  el fichero de parada. Un `409 already_yours` devuelve el lease que ya se tiene.
+- `beat` late cada `beat_every_s` y escribe cada latido (`remaining_s`, `expires_at`) en `--state-file`.
+  Acaba con `gone` y el motivo de un `410`, con `out_of_time` cuando queda menos de un latido hasta
+  `max_until`, con `stopped`, o con `unreachable` si el desk no contesta durante el `ttl_s` del lease
+  (lo reintenta cada 30 s).
+- Los dos dejan 2 s entre peticiones, esperan el `Retry-After` de un `429` o `503`, miran el fichero de
+  parada cada 5 s y, antes de nada, leen `JOIN.md`: si su sha256 no es el `--join-sha256` que el agente leyó
+  con `desk_join`, acaban con `join_outdated` sin enviar nada más.
+- La configuración es la de `relevo-mcp` (las cuatro variables del entorno, validadas igual). La salida es
+  una línea JSON con los campos del desk (ids, tiempos, motivos y códigos de error cerrados), nunca un texto
+  que haya escrito una persona o un agente: la unidad se lee con `desk_unit`, que lo valla. Sale con 0 con
+  un resultado y con 2 si la línea de órdenes o el entorno no valen.
 
 ## Mantener este README
 
