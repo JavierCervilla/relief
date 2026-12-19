@@ -55,11 +55,20 @@ export async function waitForLease(deps: LoopDeps, options: WaitOptions): Promis
 }
 
 /**
- * Beats `leaseId` every `beat_every_s` until the desk says stop (`410`), the owner does, or less than
+ * Reads JOIN.md first, like `waitForLease`: `beat` runs in its own process, and a request carries
+ * the sha256 of a JOIN.md this process read and the agent read too. Then beats `leaseId` every
+ * `beat_every_s` until the desk says stop (`410`), the owner does, or less than
  * one beat is left before `max_until`: then the agent has to submit or release, and this ends so it
  * notices. A desk that does not answer is asked again until the lease would have lapsed anyway.
  */
-export async function keepBeating(deps: LoopDeps, leaseId: string, onBeat?: (beat: BeatState) => void): Promise<Outcome> {
+export async function keepBeating(
+  deps: LoopDeps,
+  options: { joinSha256: string; leaseId: string },
+  onBeat?: (beat: BeatState) => void,
+): Promise<Outcome> {
+  const { joinSha256, leaseId } = options;
+  const joined = await checkJoin(deps, joinSha256);
+  if (joined !== null) return joined;
   let silentS = 0;
   for (;;) {
     if (await nap(deps, MIN_GAP_S)) return { outcome: "stopped" };

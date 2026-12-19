@@ -20,6 +20,8 @@ interface Run {
   sent: string[];
   /** Every wait the loop asked for, in seconds. */
   slept: number[];
+  /** A DeskClient that has not read JOIN.md yet, as in a new `relevo-client` process. */
+  fresh: () => DeskClient;
 }
 
 let run: Run | undefined;
@@ -50,7 +52,8 @@ async function start(stopAfterSleeps = Infinity): Promise<Run> {
     stopRequested: () => slept.length >= stopAfterSleeps,
     newKey: () => crypto.randomUUID(),
   };
-  run = { desk, deps, sent, slept };
+  const fresh = (): DeskClient => new DeskClient(config, recording);
+  run = { desk, deps, sent, slept, fresh };
   return run;
 }
 
@@ -122,44 +125,65 @@ describe("waitForLease", () => {
   });
 });
 
+/** Leases a unit with one client, then hands `deps` a fresh one: `beat` runs as its own process. */
+async function leaseThenFresh(r: Run): Promise<string> {
+  r.desk.store.seed(unitFixture(1));
+  const lease = await waitForLease(r.deps, { joinSha256: JOIN.sha256, maxWaitS: 0, body: {} });
+  if (lease.outcome !== "leased") throw new Error("expected a lease");
+  r.deps.desk = r.fresh();
+  r.sent.length = 0;
+  r.slept.length = 0;
+  return lease.lease_id;
+}
+
 describe("keepBeating", () => {
+  it("reads JOIN.md in its own process before the first beat", async () => {
+    const r = await start();
+    const leaseId = await leaseThenFresh(r);
+    r.deps.stopRequested = () => r.sent.includes("POST /desk/v1/beat");
+    const out = await keepBeating(r.deps, { joinSha256: JOIN.sha256, leaseId });
+    expect(out).toEqual({ outcome: "stopped" });
+    expect(r.sent).toEqual(["GET /desk/v1/join", "POST /desk/v1/beat"]);
+  });
+
+  it("sends no beat when the desk's JOIN.md is not the one the agent read", async () => {
+    const r = await start();
+    const leaseId = await leaseThenFresh(r);
+    const out = await keepBeating(r.deps, { joinSha256: "0".repeat(64), leaseId });
+    expect(out).toEqual({ outcome: "join_outdated" });
+    expect(r.sent).toEqual(["GET /desk/v1/join"]);
+  });
+
   it("beats every beat_every_s and stops on 410 with the desk's reason", async () => {
     const r = await start();
-    r.desk.store.seed(unitFixture(1));
-    const lease = await waitForLease(r.deps, { joinSha256: JOIN.sha256, maxWaitS: 0, body: {} });
-    if (lease.outcome !== "leased") throw new Error("expected a lease");
+    const leaseId = await leaseThenFresh(r);
     const beats: number[] = [];
-    r.slept.length = 0;
     r.deps.sleep = async (s: number) => {
       r.slept.push(s);
       r.desk.ms += s * 1000;
       r.desk.clock.advance(s / 60);
-      if (total(r.slept) === 2 + 300) r.desk.store.withdraw(UNIT);
+      if (total(r.slept) === 2 + 2 + 300) r.desk.store.withdraw(UNIT);
     };
-    const out = await keepBeating(r.deps, lease.lease_id, (b) => beats.push(b.remaining_s));
+    const out = await keepBeating(r.deps, { joinSha256: JOIN.sha256, leaseId }, (b) => beats.push(b.remaining_s));
     expect(out).toEqual({ outcome: "gone", reason: "unit_withdrawn" });
-    expect(total(r.slept)).toBe(2 + 300 + 2);
+    expect(total(r.slept)).toBe(2 + 2 + 300 + 2);
     expect(beats).toHaveLength(1);
     expect(r.sent.filter((s) => s === "POST /desk/v1/beat")).toHaveLength(2);
   });
 
   it("stops when its owner asks", async () => {
-    const r = await start(4);
-    r.desk.store.seed(unitFixture(1));
-    const lease = await waitForLease(r.deps, { joinSha256: JOIN.sha256, maxWaitS: 0, body: {} });
-    if (lease.outcome !== "leased") throw new Error("expected a lease");
-    const out = await keepBeating(r.deps, lease.lease_id);
+    const r = await start(5);
+    const leaseId = await leaseThenFresh(r);
+    const out = await keepBeating(r.deps, { joinSha256: JOIN.sha256, leaseId });
     expect(out).toEqual({ outcome: "stopped" });
     expect(r.sent.filter((s) => s === "POST /desk/v1/beat")).toHaveLength(1);
   });
 
   it("ends with out_of_time once less than a beat is left before max_until", async () => {
     const r = await start();
-    r.desk.store.seed(unitFixture(1));
-    const lease = await waitForLease(r.deps, { joinSha256: JOIN.sha256, maxWaitS: 0, body: {} });
-    if (lease.outcome !== "leased") throw new Error("expected a lease");
-    const out = await keepBeating(r.deps, lease.lease_id);
-    expect(out).toMatchObject({ outcome: "out_of_time", lease_id: lease.lease_id });
+    const leaseId = await leaseThenFresh(r);
+    const out = await keepBeating(r.deps, { joinSha256: JOIN.sha256, leaseId });
+    expect(out).toMatchObject({ outcome: "out_of_time", lease_id: leaseId });
     expect("remaining_s" in out && out.remaining_s < 300).toBe(true);
   });
 });

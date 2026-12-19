@@ -31,7 +31,7 @@ function stateWriter(path: string | null, leaseId: string): ((beat: BeatState) =
 
 async function run(command: Command, deps: LoopDeps): Promise<Outcome> {
   if (command.kind === "wait") return waitForLease(deps, command);
-  return keepBeating(deps, command.leaseId, stateWriter(command.stateFile, command.leaseId));
+  return keepBeating(deps, command, stateWriter(command.stateFile, command.leaseId));
 }
 
 const command = parseCommand(process.argv.slice(2));
