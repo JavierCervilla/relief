@@ -1,17 +1,16 @@
-import type { Inbox } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
 import { navigate, plainClick } from "../router.js";
-import { SECTIONS, type Section } from "./sections.js";
+import { countOf, SECTIONS, type Section, type Tally } from "./sections.js";
 
 interface ItemProps {
   section: Section;
   current: boolean;
-  inbox: Inbox | null;
+  tally: Tally;
 }
 
-function NavItem({ section, current, inbox }: ItemProps) {
+function NavItem({ section, current, tally }: ItemProps) {
   const { t } = useI18n();
-  const count = inbox === null ? null : section.count(inbox);
+  const count = countOf(section, tally);
   const go = (event: MouseEvent) => {
     if (!plainClick(event)) return;
     event.preventDefault();
@@ -30,7 +29,7 @@ function NavItem({ section, current, inbox }: ItemProps) {
   );
 }
 
-export function Nav(props: { path: string; inbox: Inbox | null }) {
+export function Nav(props: { path: string; tally: Tally }) {
   const { t } = useI18n();
   return (
     <nav aria-label={t("nav.label")}>
@@ -39,7 +38,7 @@ export function Nav(props: { path: string; inbox: Inbox | null }) {
           key={s.path}
           section={s}
           current={s.path === props.path}
-          inbox={props.inbox}
+          tally={props.tally}
         />
       ))}
     </nav>

@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+
+import type { FeatureRequest } from "../api/feature-requests.js";
+import { countsOf, inState, openOf, withMark } from "./filter.js";
+
+function request(n: number, state: FeatureRequest["state"]): FeatureRequest {
+  const decision = state === "open"
+    ? null
+    : { by: "carol", at: "2026-12-19T11:00:00.000Z", reason: "Why." };
+  return {
+    id: `FR-relief-000${n}`, handle: "alice", scope: "agent",
+    title: `Title ${n}`, problem: "What it lacks.", tried: null,
+    unit_id: null, created_at: "2026-12-19T10:00:00.000Z", state, decision,
+  };
+}
+
+const LIST = [
+  request(1, "open"), request(2, "accepted"), request(3, "open"),
+  request(4, "dismissed"), request(5, "dismissed"),
+];
+
+describe("the requests' filter", () => {
+  it("counts each state", () => {
+    expect(countsOf(LIST)).toEqual({ open: 2, accepted: 1, dismissed: 2 });
+    expect(countsOf([])).toEqual({ open: 0, accepted: 0, dismissed: 0 });
+  });
+
+  it("keeps the requests of one state, in the desk's order", () => {
+    expect(inState(LIST, "open").map((r) => r.id))
+      .toEqual(["FR-relief-0001", "FR-relief-0003"]);
+    expect(inState(LIST, "accepted").map((r) => r.id))
+      .toEqual(["FR-relief-0002"]);
+  });
+
+  it("opens the chosen request when it is shown, else the first", () => {
+    const open = inState(LIST, "open");
+    expect(openOf(open, "FR-relief-0003")).toBe("FR-relief-0003");
+    expect(openOf(open, "FR-relief-0002")).toBe("FR-relief-0001");
+    expect(openOf(open, null)).toBe("FR-relief-0001");
+    expect(openOf([], "FR-relief-0001")).toBeNull();
+  });
+
+  it("a mark takes the request out of the open ones", () => {
+    const marked = { ...request(1, "accepted") };
+    const after = withMark(LIST, marked);
+    expect(after).toHaveLength(LIST.length);
+    expect(countsOf(after)).toEqual({ open: 1, accepted: 2, dismissed: 2 });
+    expect(inState(after, "open").map((r) => r.id))
+      .toEqual(["FR-relief-0003"]);
+  });
+});

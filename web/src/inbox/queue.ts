@@ -49,7 +49,7 @@ export function nextAfter(
 
 /** Where an arrow, Home or End moves the selection in `units`; or null. */
 export function step(
-  units: readonly UnitSummary[],
+  units: readonly { id: string }[],
   open: string | null,
   key: string,
 ): string | null {

@@ -7,6 +7,7 @@ import "./styles/palette.css";
 import "./styles/sign-in.css";
 import "./styles/inbox.css";
 import "./styles/inbox-decide.css";
+import "./styles/requests.css";
 
 import { render } from "preact";
 

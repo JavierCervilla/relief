@@ -1,14 +1,13 @@
-import type { Inbox } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
-import type { Section } from "../shell/sections.js";
+import { countOf, type Section, type Tally } from "../shell/sections.js";
 
 /**
  * A section of the shell before its screen exists (B3-B7): its title, how
  * many units wait in it by the desk's inbox, and nothing made up.
  */
-export function QueueScreen(props: { section: Section; inbox: Inbox | null }) {
+export function QueueScreen(props: { section: Section; tally: Tally }) {
   const { t } = useI18n();
-  const count = props.inbox === null ? null : props.section.count(props.inbox);
+  const count = countOf(props.section, props.tally);
   return (
     <>
       <header class="main__head">
