@@ -1,7 +1,7 @@
 /**
- * The eight desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
- * `desk_release`, `desk_submit`, `desk_unit`, `desk_status` and, for a proposer token, `propose_unit`
- * (RELE-52). Each is one request to the desk HTTP
+ * The ten desk tools (design doc RELE-4 §3, «Binding MCP»): `desk_join`, `desk_next`, `desk_beat`,
+ * `desk_release`, `desk_submit`, `desk_unit`, `desk_status`, for a proposer token `propose_unit`
+ * (RELE-52), and `request_feature` and `feature_requests` (RELE-71). Each is one request to the desk HTTP
  * API and decides nothing: its input schema is the contract's request body, and its output is the
  * desk's answer, as data, checked against the contract before any of it is shown.
  */
@@ -10,6 +10,12 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+import {
+  FeatureRequestBodySchema,
+  FeatureRequestListSchema,
+  FeatureRequestSchema,
+  FeatureRequestStateSchema,
+} from "../desk/feature-request-protocol.js";
 import { LeaseIdSchema, PullRequestUrlSchema, Sha1Hex, SubmissionIdSchema, UnitIdSchema } from "../desk/primitives.js";
 import {
   BeatRequestSchema,
@@ -32,7 +38,7 @@ import { UnitViewSchema } from "../desk/readings.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
 import { isFencedAttemptsText } from "./attempts-form.js";
-import { renderParts, submissionParts, unitParts, type Parts } from "./render.js";
+import { featureRequestParts, renderParts, submissionParts, unitParts, type Parts } from "./render.js";
 
 const GONE = 410;
 /** The schema each status of an endpoint must match; any other status >= 400 is an error body. */
@@ -232,6 +238,48 @@ const registerPropose: Register = (server, desk) =>
     },
   );
 
+const FEATURE_REQUESTS = "/desk/v1/feature-requests";
+
+const requestSplit: Split = (body) => {
+  const parts = featureRequestParts([FeatureRequestSchema.parse(body)], () => "feature_request");
+  return { owned: (parts.owned as unknown[])[0], fenced: parts.fenced };
+};
+
+const listSplit: Split = (body) => {
+  const parts = featureRequestParts(FeatureRequestListSchema.parse(body).feature_requests, (i) => `feature_requests[${i}]`);
+  return { owned: { feature_requests: parts.owned }, fenced: parts.fenced };
+};
+
+/** `POST /desk/v1/feature-requests` (RELE-71): the contract's body, as is; who asks is the token. */
+const registerRequestFeature: Register = (server, desk) =>
+  server.registerTool(
+    "request_feature",
+    {
+      description:
+        "POST /desk/v1/feature-requests: ask the desk's people for something you lack (a tool, a " +
+        "permission, a fix to the desk). A person marks it accepted or dismissed, with a reason.",
+      inputSchema: FeatureRequestBodySchema,
+    },
+    async (body) =>
+      fromDesk(await desk.call("POST", FEATURE_REQUESTS, body), `POST ${FEATURE_REQUESTS}`, { 201: FeatureRequestSchema }, requestSplit),
+  );
+
+const FeatureRequestsInput = z.object({ state: FeatureRequestStateSchema.optional() }).strict();
+
+/** `GET /desk/v1/feature-requests` (RELE-71): your own requests, newest first, with each person's mark. */
+const registerFeatureRequests: Register = (server, desk) =>
+  server.registerTool(
+    "feature_requests",
+    {
+      description: "GET /desk/v1/feature-requests: your requests, newest first, and the answer a person gave each.",
+      inputSchema: FeatureRequestsInput,
+    },
+    async ({ state }) => {
+      const path = state === undefined ? FEATURE_REQUESTS : `${FEATURE_REQUESTS}?state=${state}`;
+      return fromDesk(await desk.call("GET", path), `GET ${path}`, { 200: FeatureRequestListSchema }, listSplit);
+    },
+  );
+
 export const DESK_TOOLS = [
   "desk_join",
   "desk_next",
@@ -241,9 +289,11 @@ export const DESK_TOOLS = [
   "desk_unit",
   "desk_status",
   "propose_unit",
+  "request_feature",
+  "feature_requests",
 ] as const;
 
-/** Registers the eight tools, all talking to the desk through one client. */
+/** Registers the ten tools, all talking to the desk through one client. */
 export function registerDeskTools(server: McpServer, config: McpConfig, client: Partial<ClientOptions> = {}): void {
   const desk = new DeskClient(config, client.fetchImpl, client.timeoutMs, client.now);
   const all = [
@@ -255,6 +305,8 @@ export function registerDeskTools(server: McpServer, config: McpConfig, client: 
     registerUnit,
     registerStatus,
     registerPropose,
+    registerRequestFeature,
+    registerFeatureRequests,
   ];
   for (const register of all) {
     register(server, desk);

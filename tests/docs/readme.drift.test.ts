@@ -22,11 +22,15 @@ const NOT_YET = "## Qué no hay todavía";
 const CONFIG = { deskUrl: "http://127.0.0.1:9", token: `rlv_${"A".repeat(43)}`, model: "m", harness: "h" };
 
 const ROUTE_ROW = /^\| `((?:GET|POST|PUT|PATCH|DELETE) \/\S+)` \| ([^|]+) \|/gm;
-/** Tool names: `desk_*`, and `propose_*` since RELE-52's `propose_unit`. */
-const TOOL_ROW = /^\| `((?:desk|propose)_[a-z_]+)` \|/gm;
+/**
+ * Tool names: `desk_*`, `propose_*` since RELE-52's `propose_unit`, and RELE-71's `request_feature`
+ * and `feature_requests`.
+ */
+const TOOL_ROW = /^\| `((?:desk|propose|request|feature)_[a-z_]+)` \|/gm;
 /** A method and a desk path, also when the prose wraps between them. */
 const ROUTE_MENTION = /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/desk\/[^\s`),]+)/g;
-const TOOL_MENTION = /\b(?:desk|propose)_[a-z_]+\b/g;
+/** An error code such as `feature_request_refused` shares a tool's prefix but is not a tool. */
+const TOOL_MENTION = /\b(?:desk|propose|request|feature)_[a-z_]+\b(?<!_refused)/g;
 
 /** The README without its «Qué no hay todavía» section. */
 function withoutNotYet(text: string): string {

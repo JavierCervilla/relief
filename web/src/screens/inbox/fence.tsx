@@ -9,7 +9,8 @@ import type { ComponentChildren } from "preact";
 import type { UnitView } from "../../api/units.js";
 import { useI18n } from "../../i18n/context.js";
 
-type Author = UnitView["proposed_by"];
+/** A proposer, or an agent that asked for a feature (RELE-71). */
+type Author = UnitView["proposed_by"] | { handle: string; scope: string };
 
 interface Props {
   by: Author;
@@ -21,7 +22,8 @@ interface Props {
 
 export function Fence({ by, mono, compact, children }: Props) {
   const { t } = useI18n();
-  const full = `${by.handle} · ${by.model} · ${by.harness}`;
+  const full = "scope" in by ? `${by.handle} · ${by.scope}`
+    : `${by.handle} · ${by.model} · ${by.harness}`;
   const who = compact === true ? by.handle : full;
   return (
     <div

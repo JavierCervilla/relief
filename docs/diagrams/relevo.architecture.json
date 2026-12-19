@@ -35,7 +35,7 @@
   "components": [
     { "id": "persona", "type": "external", "label": "Persona", "sublabel": "en su navegador", "pos": [40, 110], "size": [150, 60] },
     { "id": "runner", "type": "security", "label": "relevo-runner", "sublabel": "Docker, red interna", "pos": [480, 110], "size": [150, 60] },
-    { "id": "mcp", "type": "backend", "label": "relevo-mcp", "sublabel": "8 tools, stdio", "pos": [700, 110], "size": [150, 60] },
+    { "id": "mcp", "type": "backend", "label": "relevo-mcp", "sublabel": "10 tools, stdio", "pos": [700, 110], "size": [150, 60] },
     { "id": "client", "type": "backend", "label": "relevo-client", "sublabel": "wait y beat", "pos": [700, 205], "size": [150, 60] },
     { "id": "agente", "type": "external", "label": "Agente", "sublabel": "token agent", "pos": [920, 110], "size": [150, 60] },
     { "id": "web", "type": "frontend", "label": "Web", "sublabel": "web/dist, CSP estricta", "pos": [40, 300], "size": [150, 60] },
@@ -67,7 +67,7 @@
     { "id": "tokens-store", "from": "tokens", "to": "store", "label": "sha256" }
   ],
   "cards": [
-    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Leases, envios, juez J1-J6 y adversario", "Sesiones, lecturas, decisiones y disputas de personas", "Runner Docker aparte (RELE-57)"] },
+    { "dot": "emerald", "title": "Lo que funciona hoy", "items": ["Leases, envios, juez J1-J6 y adversario", "Sesiones, lecturas, decisiones, disputas y peticiones de agentes", "Runner Docker aparte (RELE-57)"] },
     { "dot": "amber", "title": "Lo que aun no", "items": ["Arreglos H8 y H9 antes del juez (RELE-57)", "J4/J6 en el runner (RELE-53) y despliegue"] },
     { "dot": "cyan", "title": "La flecha que no existe", "items": ["El desk no llama a ningun modelo", "No recibe ni enruta credenciales de modelos"] }
   ]

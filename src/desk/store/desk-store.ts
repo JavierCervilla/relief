@@ -25,6 +25,7 @@ import type {
   WithdrawReasonSchema,
 } from "../protocol.js";
 import type { DisputePageSchema, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
+import type { FeatureRequest, FeatureRequestBody, FeatureRequestState, RequesterScope } from "../feature-request-protocol.js";
 import type { MergeOutcome } from "../ports.js";
 import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
@@ -337,6 +338,26 @@ export type ReproDecideResult =
   | NotFound
   | { error: "already_decided"; decision_id: string };
 
+/** A feature request as the store takes it (RELE-71): who asks comes from the token, never the body. */
+export interface FeatureRequestInput {
+  repo: string;
+  handle: string;
+  scope: RequesterScope;
+  body: FeatureRequestBody;
+}
+/** `queue_full`: the handle has its limit of open requests; `invalid_unit`: `unit_id` names no unit. */
+export type FeatureRequestResult = { request: FeatureRequest } | { error: "queue_full" } | { error: "invalid_unit" };
+export interface FeatureRequestQuery {
+  handle?: string | undefined;
+  state?: FeatureRequestState | undefined;
+}
+/** A person's mark on a feature request: never back to `open`. */
+export interface FeatureRequestMark {
+  by: string;
+  state: "accepted" | "dismissed";
+  reason: string;
+}
+
 export interface DeskStore {
   /**
    * Test path: stores a unit as validated by UnitSchema (an id already present throws). The real
@@ -432,5 +453,15 @@ export interface DeskStore {
   recordMerge(id: string, outcome: MergeOutcome): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
+  /**
+   * A new `open` feature request (RELE-71), unless the handle already has `maxOpen` open ones; the
+   * count and the write are one transaction.
+   */
+  requestFeature(input: FeatureRequestInput, maxOpen: number): FeatureRequestResult;
+  /** Newest first: all of them, or one handle's; of one state when given. */
+  featureRequests(query: FeatureRequestQuery): FeatureRequest[];
+  featureRequest(id: string): FeatureRequest | null;
+  /** A person's mark, over the last one; null for an unknown id. */
+  decideFeatureRequest(id: string, mark: FeatureRequestMark): FeatureRequest | null;
   close(): void;
 }

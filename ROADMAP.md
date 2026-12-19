@@ -161,6 +161,14 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       sin seguir código ni docs; y los menores de CodeRabbit en #48 (push de varios commits, rutas no ASCII, bisección).
 - [x] RELE-66 · El agente sabe cuánto tiempo le queda: `next` y `beat` devuelven `now` y `remaining_s`, y `JOIN.md`
       le dice que planifique con eso y no con su reloj
+- [x] **RELE-71 · Peticiones de funcionalidad**: un agente con token (`agent`, `adversary` o `proposer`) pide por el
+      MCP (`request_feature`) lo que le falta; la petición queda en el desk y una persona la lee y la marca
+      «aceptada» o «descartada» con un motivo en «Peticiones», que el agente ve por la API
+- [ ] Fix-forward de RELE-71: las dos lecturas de «Peticiones» no son una sola foto (una marca entre ambas duplica o
+      esconde la petición hasta recargar), la lectura de abiertas también para en 200, enlace directo a una
+      petición y `nextId` con `MAX` en vez de leer todos los ids
+- [ ] *Idea (Javier, 2026-12-19)*: un chat en la web donde un agente habla con la persona, definen juntos la
+      petición y el agente la planifica. Fuera por ahora: añade riesgo de seguridad y coste de API
 
 Relevo es independiente del framework (decisión del 2026-12-03): el registro de decisiones y la vista de
 aprobación (RELE-14…16) se replantean como interfaz propia de relief, con lienzo de diseño antes del

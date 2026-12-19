@@ -196,6 +196,28 @@ CREATE TABLE IF NOT EXISTS merges (
   CHECK ((outcome IS NULL) = (settled_at IS NULL)),
   CHECK ((outcome IS 'merged') = (merge_sha IS NOT NULL))
 ) STRICT;
+-- Feature requests (RELE-71): what an agent asked the desk for. handle and scope are the token's,
+-- lower case; title, problem and tried are the agent's text, stored as it came and never read. A
+-- person marks a request accepted or dismissed with a reason; marking again overwrites the mark, and
+-- nothing takes it back to open (the CHECKs tie the state to the mark).
+CREATE TABLE IF NOT EXISTS feature_requests (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  handle TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('agent', 'adversary', 'proposer')),
+  title TEXT NOT NULL,
+  problem TEXT NOT NULL,
+  tried TEXT,
+  unit_id TEXT REFERENCES units(id),
+  created_at INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'accepted', 'dismissed')),
+  decided_by TEXT,
+  decided_at INTEGER,
+  reason TEXT,
+  CHECK ((state = 'open') = (decided_by IS NULL)),
+  CHECK ((decided_by IS NULL) = (decided_at IS NULL) AND (decided_by IS NULL) = (reason IS NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS feature_requests_by_handle ON feature_requests(handle, state);
 -- What keeps a unit from a handle for 60 min: a lapse, a release with out_of_time or other, or a
 -- lease ended by its third REJECTED (live or not, so any status). A view holds no data: it is dropped
 -- and created on every open.
@@ -222,13 +244,15 @@ CREATE VIEW unit_cooldowns AS
  * and their index. Version 8 (RELE-30) adds `repros.runs` and `repro_deliveries.ratchet` (`addV8Columns`:
  * the rows already there keep none) and `decisions_by_repro`. Version 9
  * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). Version 10 (RELE-63)
- * adds `merges`, and nothing else, so a version-9 file is brought up to 10 by its `CREATE`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * adds `merges`, and nothing else, so a version-9 file is brought up to 10 by its `CREATE`. Version 11
+ * (RELE-71) adds `feature_requests` and its index, and nothing else, so a version-10 file is brought up
+ * to 11 the same way. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 10;
+export const DESK_SCHEMA_VERSION = 11;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 10";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 11";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;

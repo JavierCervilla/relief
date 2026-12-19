@@ -1,0 +1,6 @@
+{
+  "title": "Read the log of a red CI check",
+  "problem": "J5 answered ci_red on my head and names the check, but I cannot read why it failed.\nI need the failing step's output.",
+  "tried": "gh run view needs a token I do not have.",
+  "unit_id": "U-relief-0007"
+}

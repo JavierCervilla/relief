@@ -33,6 +33,8 @@ const DESK_TOOLS = [
   "desk_unit",
   "desk_status",
   "propose_unit",
+  "request_feature",
+  "feature_requests",
 ];
 /** `tools/list` answers the six desk tools, as the real binary does. */
 const LISTS_DESK = `s.setRequestHandler(ListToolsRequestSchema, () => ({ tools: ${JSON.stringify(

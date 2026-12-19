@@ -1,6 +1,6 @@
 /**
  * The MCP surface of the desk server, over an in-memory transport: only the `tools` capability, no
- * `instructions`, exactly the eight desk tools on every `tools/list` page, an unlisted tool not
+ * `instructions`, exactly the ten desk tools on every `tools/list` page, an unlisted tool not
  * callable, and prompts, resources and completion not served. The smoke (`scripts/smoke.mjs`) pins
  * the same on the built binary; this is the fast copy the mutation battery runs.
  */
@@ -16,7 +16,7 @@ import { z } from "zod";
 import { leaseBranch } from "../../src/desk/store/desk-store.js";
 import { createDeskServer } from "../../src/server.js";
 
-const EIGHT = [
+const TEN = [
   "desk_beat",
   "desk_join",
   "desk_next",
@@ -24,7 +24,9 @@ const EIGHT = [
   "desk_status",
   "desk_submit",
   "desk_unit",
+  "feature_requests",
   "propose_unit",
+  "request_feature",
 ];
 /** RELE-1's retired tools. */
 const UNLISTED = ["list_tasks", "get_task", "claim_task", "release_task", "submit_result"];
@@ -67,8 +69,8 @@ describe("desk MCP surface", () => {
     expect(client.getInstructions()).toBeUndefined();
   });
 
-  it("lists exactly the eight desk tools, following every nextCursor page", async () => {
-    expect((await allTools()).map((tool) => tool.name).sort()).toEqual(EIGHT);
+  it("lists exactly the ten desk tools, following every nextCursor page", async () => {
+    expect((await allTools()).map((tool) => tool.name).sort()).toEqual(TEN);
   });
 
   it("every input schema is closed and has no handle: who calls is the token's business", async () => {

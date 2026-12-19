@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { inboxPath, inboxUnitOf } from "../inbox/route.js";
-import { sectionOf } from "./sections.js";
+import { countOf, sectionOf, SECTIONS, type Section } from "./sections.js";
 
 describe("the section of a path", () => {
   it("is exact for each section", () => {
@@ -10,6 +10,20 @@ describe("the section of a path", () => {
     expect(sectionOf("/review/x")).toBeNull();
     expect(sectionOf("/nowhere")).toBeNull();
   });
+
+  it("«Requests» is a section, before «Ledger», counting open requests",
+    () => {
+      expect(SECTIONS.map((s) => s.path)).toEqual(
+        ["/inbox", "/review", "/disputes", "/requests", "/ledger"],
+      );
+      const requests = SECTIONS[3] as Section;
+      expect(sectionOf("/requests")).toBe(requests);
+      expect(requests.name).toBe("nav.requests");
+      expect(countOf(requests, { inbox: null, requests: 3 })).toBe(3);
+      expect(countOf(requests, { inbox: null, requests: null })).toBeNull();
+      const inbox = SECTIONS[0] as Section;
+      expect(countOf(inbox, { inbox: null, requests: 3 })).toBeNull();
+    });
 
   it("an open unit of the inbox is still «Inbox»", () => {
     expect(sectionOf("/inbox")?.path).toBe("/inbox");

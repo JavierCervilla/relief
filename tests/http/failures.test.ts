@@ -45,6 +45,10 @@ function fakeStore(status: () => unknown): DeskStore {
     pendingMerges: refuse,
     recordMerge: refuse,
     withdraw: refuse,
+    requestFeature: refuse,
+    featureRequests: refuse,
+    featureRequest: refuse,
+    decideFeatureRequest: refuse,
     close: () => undefined,
   };
 }
