@@ -11,6 +11,14 @@ import { z } from "zod";
 
 import { IntakeTimeout } from "../budget.js";
 import { MAX_REPRO_RUNS, ReproRunRecordSchema, ReproVerdictSchema } from "../dispute-protocol.js";
+import {
+  FeatureRequestBodySchema,
+  FeatureRequestDecisionBodySchema,
+  FeatureRequestIdSchema,
+  FeatureRequestStateSchema,
+  RequesterScopeSchema,
+  type FeatureRequest,
+} from "../feature-request-protocol.js";
 import type { MergeOutcome } from "../ports.js";
 import { HandleSchema, RepoSchema, Sha256Hex, SubmissionIdSchema, UnitIdSchema } from "../primitives.js";
 import {
@@ -43,6 +51,10 @@ import type {
   DeskStore,
   DisputePage,
   DisputeQuery,
+  FeatureRequestInput,
+  FeatureRequestMark,
+  FeatureRequestQuery,
+  FeatureRequestResult,
   Inbox,
   Judgement,
   NextInput,
@@ -76,6 +88,7 @@ import {
 import { decideOp, DecisionInputSchema, withdrawRows } from "./decide-ops.js";
 import { decisionsPage } from "./decision-ops.js";
 import { decideReproOp, disputesPage } from "./dispute-ops.js";
+import { decideFeatureRequestOp, featureRequestOp, featureRequestsOp, readFeatureRequest } from "./feature-request-ops.js";
 import { beatLease, releaseLease } from "./lease-ops.js";
 import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.js";
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
@@ -396,6 +409,37 @@ export class SqliteDeskStore implements DeskStore {
   withdraw(unitId: string): boolean {
     const id = UnitIdSchema.parse(unitId);
     return this.#tx((now) => withdrawRows(this.#db, id, now));
+  }
+
+  requestFeature(input: FeatureRequestInput, maxOpen: number): FeatureRequestResult {
+    if (!Number.isInteger(maxOpen) || maxOpen < 1) throw new RangeError("maxOpen");
+    const checked: FeatureRequestInput = {
+      repo: RepoSchema.parse(input.repo),
+      handle: handleOf(input.handle),
+      scope: RequesterScopeSchema.parse(input.scope),
+      body: FeatureRequestBodySchema.parse(input.body),
+    };
+    return this.#tx((now) => featureRequestOp(this.#db, checked, maxOpen, now));
+  }
+
+  featureRequests(query: FeatureRequestQuery): FeatureRequest[] {
+    const checked: FeatureRequestQuery = {
+      handle: query.handle === undefined ? undefined : handleOf(query.handle),
+      state: query.state === undefined ? undefined : FeatureRequestStateSchema.parse(query.state),
+    };
+    return this.#tx(() => featureRequestsOp(this.#db, checked));
+  }
+
+  featureRequest(id: string): FeatureRequest | null {
+    const checked = FeatureRequestIdSchema.parse(id);
+    return this.#tx(() => readFeatureRequest(this.#db, checked));
+  }
+
+  decideFeatureRequest(id: string, mark: FeatureRequestMark): FeatureRequest | null {
+    const checked = FeatureRequestIdSchema.parse(id);
+    const { state, reason } = FeatureRequestDecisionBodySchema.parse({ state: mark.state, reason: mark.reason });
+    const decided = { by: handleOf(mark.by), state, reason };
+    return this.#tx((now) => decideFeatureRequestOp(this.#db, checked, decided, now));
   }
 
   close(): void {

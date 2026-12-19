@@ -23,6 +23,18 @@ describe("desk.config.json", () => {
     expect(DeskConfigSchema.parse(rest).max_pending_proposals).toBe(5);
   });
 
+  // RELE-71: open feature requests per handle, 1 to 50, 5 when the file does not say.
+  it("max_pending_feature_requests defaults to 5 and takes an integer from 1 to 50", () => {
+    expect(base().max_pending_feature_requests).toBe(5);
+    const rest: Record<string, unknown> = { ...base() };
+    delete rest.max_pending_feature_requests;
+    expect(DeskConfigSchema.parse(rest).max_pending_feature_requests).toBe(5);
+    for (const ok of [1, 50]) expect(DeskConfigSchema.safeParse({ ...rest, max_pending_feature_requests: ok }).success).toBe(true);
+    for (const bad of [0, 51, 2.5, "5"]) {
+      expect(DeskConfigSchema.safeParse({ ...rest, max_pending_feature_requests: bad }).success, String(bad)).toBe(false);
+    }
+  });
+
   // RELE-63: the desk merges only where a person turned it on.
   it("auto_merge is off by default and takes only a boolean", () => {
     const rest: Record<string, unknown> = { ...base() };

@@ -316,6 +316,36 @@ describe("store schema version", () => {
     after.close();
   });
 
+  it("a version-10 file (before feature requests) is brought up to version 11: its data stays, requests are taken", () => {
+    const path = join(dir, "v10.db");
+    const before = open(path);
+    before.seed(unitFixture(1));
+    const tokens = new SqliteTokenStore({ path, clock: () => new Date() });
+    const agent = tokens.mint("agent", "alice");
+    tokens.close();
+    before.close();
+    const raw = new DatabaseSync(path);
+    raw.exec("DROP TABLE feature_requests; PRAGMA user_version = 10");
+    const tablesBefore = raw.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+    raw.close();
+    const after = open(path);
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(DESK_SCHEMA_VERSION).toBe(11);
+    expect(after.unit("U-relief-0001")?.id).toBe("U-relief-0001");
+    const body = { title: "t", problem: "p", unit_id: "U-relief-0001" };
+    const asked = after.requestFeature({ repo: "javiercervilla/relief", handle: "alice", scope: "agent", body }, 5);
+    expect(asked).toMatchObject({ request: { id: "FR-relief-0001", unit_id: "U-relief-0001" } });
+    after.close();
+    const check = new DatabaseSync(path);
+    const tablesAfter = check.prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name <> 'feature_requests' ORDER BY name").all();
+    check.close();
+    // Everything that was there is as it was: the upgrade only adds.
+    expect(tablesAfter).toEqual(tablesBefore);
+    const tokensAfter = new SqliteTokenStore({ path, clock: () => new Date() });
+    expect(tokensAfter.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    tokensAfter.close();
+  });
+
   it("a store from a newer desk is refused", () => {
     const path = join(dir, "new.db");
     open(path).close();

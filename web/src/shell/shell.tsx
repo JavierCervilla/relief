@@ -6,32 +6,33 @@
 import type { ComponentChildren } from "preact";
 import { useCallback, useMemo, useState } from "preact/hooks";
 
-import { endSession, type Inbox, type Session } from "../api/client.js";
+import { endSession, type Session } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
 import { inboxUnitOf } from "../inbox/route.js";
 import { InboxScreen } from "../screens/inbox/inbox.js";
 import { QueueScreen } from "../screens/queue.js";
+import { RequestsScreen } from "../screens/requests/requests.js";
 import { shellCommands } from "./commands.js";
 import { useConnection } from "./connection.js";
 import { LangSwitch } from "./lang-switch.js";
 import { Brand } from "./logo.js";
 import { Nav } from "./nav.js";
 import { Palette } from "./palette.js";
-import { sectionOf, SECTIONS, type Section } from "./sections.js";
+import { sectionOf, SECTIONS, type Section, type Tally } from "./sections.js";
 import { SessionBox } from "./session.js";
 import { signOutOutcome } from "./sign-out.js";
 
 interface SidebarProps {
   path: string;
-  inbox: Inbox | null;
+  tally: Tally;
   foot: ComponentChildren;
 }
 
-function Sidebar({ path, inbox, foot }: SidebarProps) {
+function Sidebar({ path, tally, foot }: SidebarProps) {
   return (
     <aside class="sidebar">
       <Brand class="sidebar__brand" />
-      <Nav path={path} inbox={inbox} />
+      <Nav path={path} tally={tally} />
       <div class="sidebar__spacer" />
       <div class="sidebar__foot">{foot}</div>
     </aside>
@@ -71,10 +72,13 @@ interface ScreenProps {
   onExpired: () => void;
 }
 
-/** «Inbox» has its screen (RELE-44); the other sections, not yet. */
+/** «Inbox» (RELE-44) and «Requests» (RELE-71) have their screens. */
 function Screen({ path, section, conn, onExpired }: ScreenProps) {
+  if (section.path === "/requests") {
+    return <RequestsScreen onExpired={onExpired} onMarked={conn.refresh} />;
+  }
   if (section.path !== "/inbox") {
-    return <QueueScreen section={section} inbox={conn.inbox} />;
+    return <QueueScreen section={section} tally={conn} />;
   }
   const unitId = inboxUnitOf(path);
   return (
@@ -99,7 +103,7 @@ export function Shell({ path, session, ...leave }: Props) {
   );
   return (
     <div class="shell">
-      <Sidebar path={section.path} inbox={conn.inbox} foot={foot} />
+      <Sidebar path={section.path} tally={conn} foot={foot} />
       <main class="main">
         <Screen path={path} section={section} conn={conn}
           onExpired={leave.onExpired} />

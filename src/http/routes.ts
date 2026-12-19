@@ -1,6 +1,6 @@
 /**
  * The endpoints of this release of `relevo.desk/v1` (RELE-9, RELE-10, RELE-11, RELE-13, RELE-38, RELE-17, RELE-39, RELE-40,
- * RELE-30, RELE-41, RELE-52) and who may
+ * RELE-30, RELE-41, RELE-52, RELE-71) and who may
  * call each.
  */
 
@@ -15,10 +15,17 @@ import {
 } from "../desk/protocol.js";
 import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
+import { FeatureRequestBodySchema, FeatureRequestDecisionBodySchema } from "../desk/feature-request-protocol.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { attemptsHandler } from "./attempts.js";
 import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
 import { decisionsHandler } from "./decisions-handler.js";
+import {
+  featureRequestDecisionHandler,
+  featureRequestHandler,
+  featureRequestsHandler,
+  requestFeatureHandler,
+} from "./feature-request-handlers.js";
 import { reproDecisionHandler, reprosHandler } from "./dispute-handlers.js";
 import { inboxHandler, unitHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
@@ -46,6 +53,10 @@ const PROPOSER = ["proposer"] as const;
 const JOIN_SCOPES = [...ANY_SCOPE, "proposer"] as const;
 /** What a person decided is read by people and by any client with a read token, never by agents. */
 const READERS = ["reader", "human"] as const;
+/** Who asks for a feature (RELE-71): every agent of the desk, whatever it does there. */
+const REQUESTERS = ["agent", "adversary", "proposer"] as const;
+/** Feature requests are read by readers and people (all) and by their requesters (their own). */
+const FEATURE_READERS = [...REQUESTERS, ...READERS] as const;
 
 function statusHandler(ctx: HandlerContext): Reply {
   return json(200, ctx.store.status(agentHandle(ctx)), StatusResponseSchema);
@@ -86,6 +97,8 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/units", { scopes: READERS, body: null, agentHeaders: false, run: unitsHandler }],
   ["GET /desk/v1/inbox", { scopes: READERS, body: null, agentHeaders: false, run: inboxHandler }],
   ["GET /desk/v1/repros", { scopes: READERS, body: null, agentHeaders: false, run: reprosHandler }],
+  ["POST /desk/v1/feature-requests", { scopes: REQUESTERS, body: FeatureRequestBodySchema, agentHeaders: false, run: requestFeatureHandler }],
+  ["GET /desk/v1/feature-requests", { scopes: FEATURE_READERS, body: null, agentHeaders: false, run: featureRequestsHandler }],
   ["POST /desk/v1/session", { scopes: ["person"], exchange }],
   ["GET /desk/v1/login", { scopes: ["public"], serve: loginClientHandler }],
   ["GET /desk/v1/session", session(sessionHandler)],
@@ -108,7 +121,8 @@ const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
  * Every route as «METHOD path», with `:id` where it takes one. It is what `matchRoute` serves and what
  * the README documents (RELE-33). The `:id` routes are tried in this order and the first match wins,
  * so `/units/:id/attempts`, `/units/:id/submissions` and the decisions of RELE-40 go before `/units/:id`.
- * `/repros/:id/decision` (RELE-30) shares its prefix with no other route.
+ * `/repros/:id/decision` (RELE-30) shares its prefix with no other route. RELE-71's
+ * `/feature-requests/:id/decision` goes before `/feature-requests/:id` for the same reason.
  */
 export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
@@ -118,6 +132,8 @@ export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ["POST /desk/v1/units/:id/reject", decision(RejectRequestSchema, rejectHandler)],
   ["POST /desk/v1/units/:id/withdraw", decision(WithdrawRequestSchema, withdrawHandler)],
   ["POST /desk/v1/repros/:id/decision", decision(ReproDecisionRequestSchema, reproDecisionHandler)],
+  ["POST /desk/v1/feature-requests/:id/decision", decision(FeatureRequestDecisionBodySchema, featureRequestDecisionHandler)],
+  ["GET /desk/v1/feature-requests/:id", { scopes: FEATURE_READERS, body: null, agentHeaders: false, run: featureRequestHandler }],
   ["GET /desk/v1/units/:id", UNIT_ROUTE],
   ["GET /desk/v1/submissions/:id", SUBMISSION_ROUTE],
 ]);

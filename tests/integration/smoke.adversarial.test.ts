@@ -5,7 +5,7 @@
  * Each case puts a fake `dist/index.js` in a copy of the repo and runs the real smoke against it.
  * `it.fails` = reproduced break (the smoke should go red and exits 0); `it` = attack that held.
  *
- * Since RELE-10 the smoke expects the desk tools (eight since RELE-52), so every fake registers them: otherwise each
+ * Since RELE-10 the smoke expects the desk tools (eight since RELE-52, ten since RELE-71), so every fake registers them: otherwise each
  * would go red on the missing tools and none would test its attack. The control case must pass.
  */
 
@@ -52,6 +52,8 @@ const DESK_TOOLS = [
   "desk_unit",
   "desk_status",
   "propose_unit",
+  "request_feature",
+  "feature_requests",
 ];
 /** The desk tools on an McpServer `s`. */
 const SIX = `for (const n of ${JSON.stringify(DESK_TOOLS)}) s.registerTool(n, {}, () => ({ content: [] }));`;

@@ -1,0 +1,16 @@
+{
+  "feature_requests": [
+    {
+      "id": "FR-relief-0001",
+      "handle": "alice",
+      "scope": "agent",
+      "title": "Read the log of a red CI check",
+      "problem": "J5 answered ci_red on my head and names the check, but I cannot read why it failed.",
+      "tried": null,
+      "unit_id": null,
+      "created_at": "2026-12-19T10:00:00.000Z",
+      "state": "dismissed",
+      "decision": { "by": "carol", "at": "2026-12-19T12:00:00.000Z", "reason": "The check's page links its log." }
+    }
+  ]
+}

@@ -1,9 +1,11 @@
 import type { MessageKey } from "./en.js";
 import { esInbox } from "./es-inbox.js";
+import { esRequests } from "./es-requests.js";
 
 /** The Spanish catalog: the same keys as the English one, all of them. */
 export const es: Readonly<Record<MessageKey, string>> = {
   ...esInbox,
+  ...esRequests,
   "nav.label": "Secciones",
   "nav.inbox": "Bandeja",
   "nav.review": "A revisar",
