@@ -2565,7 +2565,7 @@
     "id": "DS48",
     "what": "RELE-11 — the store records a verdict the wire could not carry",
     "file": "src/desk/store/sqlite-store.ts",
-    "from": "  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40) });\n",
+    "from": "  SubmissionResponseSchema.parse({ verdict, reason, steps, head_sha: \"0\".repeat(40), unreviewed: unreviewedFor(verdict) });\n",
     "to": ""
   },
   {
@@ -7369,5 +7369,40 @@
     "file": "src/desk/git-port.ts",
     "from": "    if (!BRANCH.test(branch)) return null;\n",
     "to": ""
+  },
+  {
+    "id": "DP26",
+    "what": "RELE-79 — an ACCEPTED on the wire may name nothing as unreviewed",
+    "file": "src/desk/protocol.ts",
+    "from": "(s.verdict === \"ACCEPTED\") === s.unreviewed.length > 0",
+    "to": "(s.verdict === \"ACCEPTED\" || s.unreviewed.length === 0)"
+  },
+  {
+    "id": "DP27",
+    "what": "RELE-79 — the unreviewed list may name one item twice",
+    "file": "src/desk/protocol.ts",
+    "from": "new Set(s.unreviewed).size === s.unreviewed.length && ",
+    "to": ""
+  },
+  {
+    "id": "DP28",
+    "what": "RELE-79 — the desk declares nothing unreviewed on an ACCEPTED",
+    "file": "src/desk/protocol.ts",
+    "from": "return verdict === \"ACCEPTED\" ? [...UNREVIEWED] : [];",
+    "to": "return verdict === \"ACCEPTED\" ? [\"ui_shape\"] : [];"
+  },
+  {
+    "id": "DS124",
+    "what": "RELE-79 — the unit's list of submissions drops what was not reviewed",
+    "file": "src/desk/store/unit-list-ops.ts",
+    "from": "    unreviewed: unreviewedFor(row.verdict),\n",
+    "to": "    unreviewed: [],\n"
+  },
+  {
+    "id": "DS125",
+    "what": "RELE-79 — reading a submission names nothing unreviewed",
+    "file": "src/desk/store/submit-ops.ts",
+    "from": "unreviewed: unreviewedFor(row.verdict) };",
+    "to": "unreviewed: [] };"
   }
 ]

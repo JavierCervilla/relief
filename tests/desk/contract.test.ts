@@ -308,8 +308,8 @@ describe("unit rules", () => {
 });
 
 describe("protocol rules", () => {
-  const submission = (verdict: unknown, reason: unknown) =>
-    parse("SubmissionResponse", { verdict, reason, steps: [], head_sha: "a".repeat(40) }).success;
+  const submission = (verdict: unknown, reason: unknown, unreviewed: unknown = verdict === "ACCEPTED" ? ["ui_shape"] : []) =>
+    parse("SubmissionResponse", { verdict, reason, steps: [], head_sha: "a".repeat(40), unreviewed }).success;
 
   it("a verdict carries a reason of its own kind", () => {
     expect(submission("REJECTED", "scope_violation")).toBe(true);
@@ -319,6 +319,17 @@ describe("protocol rules", () => {
     expect(submission("ACCEPTED", null)).toBe(true);
     expect(submission("ACCEPTED", "ci_red")).toBe(false);
     expect(submission(null, "ci_red")).toBe(false);
+  });
+
+  it("an ACCEPTED names what J1-J6 did not review, and only an ACCEPTED (RELE-79)", () => {
+    const body = { verdict: "ACCEPTED", reason: null, steps: [], head_sha: "a".repeat(40) };
+    expect(parse("SubmissionResponse", body).success).toBe(false);
+    expect(submission("ACCEPTED", null, [])).toBe(false);
+    expect(submission("ACCEPTED", null, ["ui_shape", "ui_shape"])).toBe(false);
+    expect(submission("ACCEPTED", null, ["tests"])).toBe(false);
+    expect(submission("ACCEPTED", null, ["plan_drift", "scope_judgement", "ui_shape"])).toBe(true);
+    expect(submission("REJECTED", "ci_red", ["ui_shape"])).toBe(false);
+    expect(submission(null, null, ["ui_shape"])).toBe(false);
   });
 
   it.each([

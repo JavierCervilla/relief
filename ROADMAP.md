@@ -109,6 +109,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       veces en `repro_commit` y 3 en su base (con los ficheros de repro copiados por el `overlay` del
       runner), fuera de la pasada del sondeo y de una en una. Javier eligió (2026-12-19) que el desk lea
       solo el runner: los workflows `relevo-judge` y `relevo-repro` siguen en el repo sin que nadie los lea
+- [x] **RELE-79 · El veredicto dice lo que J1–J6 no miró**: un `ACCEPTED` lleva `unreviewed` (deriva de
+      plan, juicio de alcance y forma de UI), y el esquema no valida uno sin él
 - [ ] Seguimiento de RELE-53: borrar los workflows `relevo-judge` y `relevo-repro`, sus scripts y tests,
       y la lectura de artefactos de `GithubChecks` (`judgeReport`, `reproReport`); guardar en el store lo
       que corre el runner, para que un desk reiniciado no lo repita; un hueco para la entrada de unidades

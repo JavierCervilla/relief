@@ -180,6 +180,21 @@ export const VerdictReasonSchema = z.enum([...REJECTED_REASONS, ...FAULT_REASONS
 const rejected = new Set<string>(REJECTED_REASONS);
 const fault = new Set<string>(FAULT_REASONS);
 
+/**
+ * What J1-J6 never look at (RELE-79), named on every ACCEPTED so the person who merges knows what is
+ * still theirs to read: whether the change still does what the unit's spec asks beyond its red test
+ * (`plan_drift`), whether what it changes inside `allowed_paths` is the change the unit needs
+ * (`scope_judgement`), and what a person sees (`ui_shape`). A closed vocabulary: a step that comes to
+ * review one of these takes it out of the list, and a client never guesses what a new name means.
+ */
+export const UNREVIEWED = ["plan_drift", "scope_judgement", "ui_shape"] as const;
+export const UnreviewedSchema = z.enum(UNREVIEWED);
+
+/** The verdict's `unreviewed`: the whole list on an ACCEPTED, none otherwise, since only it hands work over. */
+export function unreviewedFor(verdict: "ACCEPTED" | "REJECTED" | "FAULT" | null): (typeof UNREVIEWED)[number][] {
+  return verdict === "ACCEPTED" ? [...UNREVIEWED] : [];
+}
+
 export const SubmissionResponseSchema = z
   .object({
     verdict: z.enum(["ACCEPTED", "REJECTED", "FAULT"]).nullable(),
@@ -196,13 +211,18 @@ export const SubmissionResponseSchema = z
       )
       .max(6),
     head_sha: Sha1Hex,
+    unreviewed: z.array(UnreviewedSchema).max(UNREVIEWED.length),
   })
   .strict()
   .refine((s) => {
     if (s.verdict === "REJECTED") return s.reason !== null && rejected.has(s.reason);
     if (s.verdict === "FAULT") return s.reason !== null && fault.has(s.reason);
     return s.reason === null;
-  }, "the reason must belong to the verdict, and ACCEPTED or pending carry none");
+  }, "the reason must belong to the verdict, and ACCEPTED or pending carry none")
+  .refine(
+    (s) => new Set(s.unreviewed).size === s.unreviewed.length && (s.verdict === "ACCEPTED") === s.unreviewed.length > 0,
+    "an ACCEPTED names what J1-J6 did not review, once each; any other verdict names nothing",
+  );
 
 /** The contract of the adversarial pass's delivery (RELE-13, J6). */
 export const REPRO_DELIVERY_SCHEMA = "relevo.desk.repros/v1";

@@ -5,6 +5,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
+import { unreviewedFor } from "../protocol.js";
 import { INBOX_OLDEST, MAX_UNIT_SUBMISSIONS, MAX_UNITS_PAGE } from "../readings.js";
 import type { Unit } from "../unit.js";
 import { encodeCursor } from "./decision-ops.js";
@@ -128,6 +129,7 @@ export function unitSubmissionsOp(db: DatabaseSync, unitId: string): UnitSubmiss
     ...row,
     submitted_at: iso(created_at),
     steps: JSON.parse(steps) as SubmissionResponse["steps"],
+    unreviewed: unreviewedFor(row.verdict),
   }));
   return { unit_id: unitId, submissions, more: rows.length > MAX_UNIT_SUBMISSIONS };
 }

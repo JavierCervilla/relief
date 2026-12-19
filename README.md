@@ -114,6 +114,12 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     en verde, o desde que una persona decide la última disputa abierta del envío.
   - `ACCEPTED` solo sale de J6, con J1–J6 en `pass` sobre el mismo head, una entrega registrada y ninguna
     disputa abierta. `ACCEPTED` no es un merge: el merge lo hace una persona.
+  - Un `ACCEPTED` dice lo que J1–J6 no miró, en `unreviewed` (RELE-79): `plan_drift` (si el cambio hace lo
+    que pide la spec de la unidad más allá de poner verde su test rojo), `scope_judgement` (si lo que cambia
+    dentro de `allowed_paths` es el cambio que la unidad necesita; J3 solo mira las rutas) y `ui_shape` (lo
+    que ve una persona). Es lo que le queda por leer a quien mergea. El vocabulario es cerrado y la lista va
+    siempre entera en un `ACCEPTED`; cualquier otro veredicto, o un envío aún en juicio, la lleva vacía. Lo
+    mismo en `GET /desk/v1/submissions/:id` y en `GET /desk/v1/units/:id/submissions`.
   - `FAULT` (`base_red`, `runner_lost`, `job_cancelled`, `no_test_report`, `red_not_reproducible`) no
     cuesta nada al agente; la segunda de un lease deja la unidad en `needs_review`. El tercer `REJECTED`
     de un lease devuelve la unidad a `open` con enfriamiento y lo anota en `failed_attempts`.
