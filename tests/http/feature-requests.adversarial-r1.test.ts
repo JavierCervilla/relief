@@ -10,6 +10,7 @@ import { loadDeskConfig } from "../../src/desk/config.js";
 import { FeatureRequestListSchema, FeatureRequestSchema } from "../../src/desk/feature-request-protocol.js";
 import { SqliteSessionStore } from "../../src/desk/store/session-store.js";
 import { FakeChecks, FakeGit, FakeRunner } from "../desk/intake-fakes.js";
+import { withOpen } from "../../web/src/requests/filter.js";
 import { DeskHttp, JOIN, type Answer } from "./helpers.js";
 
 const WEB = "https://relevo.example.test";
@@ -136,10 +137,12 @@ describe("A10 · the 200 cap against the web's «Open» filter", () => {
   // and filters «Open» from it; the sidebar counts `?state=open` (connection.ts). Once 200 newer
   // requests were marked, an older open one is counted in the sidebar but is in no list a person
   // can open, so nobody can mark it and the agent's place in the queue is never freed.
-  it.fails("every open request the sidebar counts is in the list the «Requests» screen filters", async () => {
+  // Fixed in RELE-71 round 2: the screen also reads `?state=open` and joins it (withOpen). Permanent gate.
+  it("every open request the sidebar counts is in the list the «Requests» screen filters", async () => {
     const opened = season(3, 200);
     const counted = FeatureRequestListSchema.parse((await asWeb(`${PATH}?state=open`)).body).feature_requests;
-    const screen = FeatureRequestListSchema.parse((await asWeb(PATH)).body).feature_requests;
+    const all = FeatureRequestListSchema.parse((await asWeb(PATH)).body).feature_requests;
+    const screen = withOpen(all, counted);
     const shownOpen = screen.filter((r) => r.state === "open").map((r) => r.id);
     expect(counted.map((r) => r.id).sort()).toEqual([...opened].sort());
     expect(shownOpen.sort()).toEqual([...opened].sort());

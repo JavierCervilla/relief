@@ -1,4 +1,7 @@
-/** «Requests»' list, read from the desk once, and each mark put back in. */
+/**
+ * «Requests»' list, read from the desk once (every open request, and the
+ * newest marked ones), and each mark put back in.
+ */
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
@@ -7,7 +10,7 @@ import {
   type FeatureRequest,
 } from "../api/feature-requests.js";
 import { failed, type Outcome } from "../inbox/outcome.js";
-import { withMark } from "./filter.js";
+import { withMark, withOpen } from "./filter.js";
 
 export interface Requests {
   /** Null until the first answer. */
@@ -26,12 +29,15 @@ export function useRequests(onExpired: () => void): Requests {
   const reload = useCallback(() => {
     const mine = (turn.current += 1);
     setLoading(true);
-    void getFeatureRequests(fetch, null).then((answer) => {
+    const reads = [getFeatureRequests(fetch, null), getFeatureRequests(fetch, "open")] as const;
+    void Promise.all(reads).then(([all, open]) => {
       if (mine !== turn.current) return;
       setLoading(false);
-      if (answer.status === 401) return onExpired();
-      setFailure(answer.ok ? null : failed(answer));
-      if (answer.ok) setList(answer.data.feature_requests);
+      if (all.status === 401 || open.status === 401) return onExpired();
+      if (!all.ok) return setFailure(failed(all));
+      if (!open.ok) return setFailure(failed(open));
+      setFailure(null);
+      setList(withOpen(all.data.feature_requests, open.data.feature_requests));
     });
   }, [onExpired]);
   useEffect(reload, [reload]);

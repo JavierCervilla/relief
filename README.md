@@ -557,7 +557,7 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   `wrong_state` lo dicen y la quitan de la lista; sin respuesta o con un `5xx`, «Retry». El desk vuelve a
   comprobar hash, estado y sesión en cada escritura: la web no decide nada.
 - «Requests» («Peticiones», `/requests`, RELE-71): las peticiones de funcionalidad de los agentes, de
-  `GET /desk/v1/feature-requests` (las 200 más recientes), con filtros «Open», «Accepted» y «Dismissed» y su cuenta;
+  `GET /desk/v1/feature-requests` (todas las abiertas, de `?state=open`, y las 200 más recientes), con filtros «Open», «Accepted» y «Dismissed» y su cuenta;
   el menú lateral cuenta las abiertas. El texto del agente va vallado y «not verified». «Accept» y «Dismiss» abren
   una hoja con el estado y un motivo obligatorio que llama a `POST …/decision`; una ya marcada enseña la decisión
   (quién, cuándo y por qué, fuera de la valla) y «Change the mark». La selección no va en la dirección: una

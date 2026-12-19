@@ -42,3 +42,15 @@ export function withMark(
 ): FeatureRequest[] {
   return list.map((r) => (r.id === marked.id ? marked : r));
 }
+
+/**
+ * The screen's list: every open request from the `?state=open` read, and the
+ * marked ones from the newest-first read. The unfiltered read stops at 200, so
+ * an older open request is only in the first (RELE-71 A10).
+ */
+export function withOpen(
+  all: readonly FeatureRequest[],
+  open: readonly FeatureRequest[],
+): FeatureRequest[] {
+  return [...open, ...all.filter((r) => r.state !== "open")];
+}

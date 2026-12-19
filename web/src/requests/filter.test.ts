@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureRequest } from "../api/feature-requests.js";
-import { countsOf, inState, openOf, withMark } from "./filter.js";
+import { countsOf, inState, openOf, withMark, withOpen } from "./filter.js";
 
 function request(n: number, state: FeatureRequest["state"]): FeatureRequest {
   const decision = state === "open"
@@ -47,5 +47,19 @@ describe("the requests' filter", () => {
     expect(countsOf(after)).toEqual({ open: 1, accepted: 2, dismissed: 2 });
     expect(inState(after, "open").map((r) => r.id))
       .toEqual(["FR-relief-0003"]);
+  });
+
+  it("keeps an open request the capped newest-first read left out", () => {
+    const capped = [request(2, "accepted"), request(4, "dismissed")];
+    const open = [request(1, "open"), request(3, "open")];
+    const list = withOpen(capped, open);
+    expect(inState(list, "open").map((r) => r.id))
+      .toEqual(["FR-relief-0001", "FR-relief-0003"]);
+    expect(countsOf(list)).toEqual({ open: 2, accepted: 1, dismissed: 1 });
+  });
+
+  it("takes the open requests from the open read only", () => {
+    const list = withOpen(LIST, [request(3, "open")]);
+    expect(inState(list, "open").map((r) => r.id)).toEqual(["FR-relief-0003"]);
   });
 });

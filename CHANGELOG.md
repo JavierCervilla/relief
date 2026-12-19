@@ -12,6 +12,7 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   si la hay, la unidad a la que bloquea. Cada handle tiene como mucho 5 abiertas (`max_pending_feature_requests`).
 - **Una persona la lee y la marca** en la nueva pantalla «Peticiones» de la web: «Aceptada» o «Descartada», siempre
   con motivo, y puede cambiar la marca después. El texto del agente se enseña vallado y «sin verificar».
+  La pantalla lee aparte todas las abiertas, así que una antigua no se pierde detrás de las 200 más recientes.
 - **El agente ve la respuesta**: `feature_requests` (o `GET /desk/v1/feature-requests`) le devuelve las suyas con su
   marca y el motivo; nunca las de otro agente.
 - **El store pasa a la versión 11** (tabla `feature_requests`); un fichero de la versión 10 se sube al abrirlo.
