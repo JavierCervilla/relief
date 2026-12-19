@@ -7369,5 +7369,26 @@
     "file": "src/desk/git-port.ts",
     "from": "    if (!BRANCH.test(branch)) return null;\n",
     "to": ""
+  },
+  {
+    "id": "RC11",
+    "what": "RELE-78 — required_checks drops the English gate",
+    "file": "desk.config.json",
+    "from": ",\n    \"Guardián · English gate\"",
+    "to": ""
+  },
+  {
+    "id": "RC12",
+    "what": "RELE-78 — required_checks drops the living canvas",
+    "file": "desk.config.json",
+    "from": ",\n    \"Living canvas · the canvas matches the UI\"",
+    "to": ""
+  },
+  {
+    "id": "RC13",
+    "what": "RELE-78 — required_checks drops the agent config scanner",
+    "file": "desk.config.json",
+    "from": ",\n    \"Guardián · config del agente (Unicode + scanner)\"",
+    "to": ""
   }
 ]

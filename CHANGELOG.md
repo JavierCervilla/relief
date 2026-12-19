@@ -5,6 +5,19 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — RELE-78: el juez pide los gates del framework (2026-12-19)
+
+- **Tres checks más en `required_checks`**: el English gate, el lienzo vivo y el config scanner del agente. Las
+  unidades aprobadas desde ahora solo se aceptan con los tres en verde, además del gate, la escalera de seguridad y
+  la batería; una unidad ya aprobada conserva los checks con que se congeló. gate-lint se queda fuera porque solo
+  avisa.
+- **El English gate se instala en este repo** (`.english-gate/`, skill `english-gate` de AgenticFramework): bloquea
+  el texto técnico en español que añade un PR (líneas, commits, título y cuerpo). README, CHANGELOG, ROADMAP, los
+  textos en español de la web y las pantallas del lienzo son interfaz. Corre también en cada push a `main`, sobre lo
+  que ese push añade, porque la entrada de propuestas y J5 leen los checks requeridos en `main`.
+- **La comprobación de `required_checks` lee todos los workflows**, no solo `ci.yml`, y exige que cada check
+  requerido salga de un único job.
+
 ### Añadido — RELE-76: el contador de la señal de migración (2026-12-19)
 
 - **`scripts/migration-signal.mjs`** cuenta la racha de cada función del framework (`seguimiento`, `guardian`,

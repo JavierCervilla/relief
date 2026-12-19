@@ -3,10 +3,13 @@
  * (`baseChecksProblem`) on a commit of `main`. A CI job renamed, a matrix shard added or dropped,
  * or a job that does not run on `main` would leave a name no check run there ever has, and every
  * proposal would come back `base_checks_red`: units silently unpublishable. This pins every entry
- * to a check `.github/workflows/ci.yml` produces on a push to `main` (see `ci-jobs.ts`).
+ * to a check one workflow of `.github/workflows/` produces on a push to `main` (see `ci-jobs.ts`).
+ * A check run is named after its job whatever the file (RELE-78: the English gate and the living
+ * canvas keep the workflows their installers own), and a name two workflows produce would leave
+ * intake reading whichever ran last, so each required name comes from exactly one job.
  */
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
@@ -23,13 +26,21 @@ const jobNamed = (name: string): Job => Object.values(workflow.jobs).find((job) 
 const needsOf = (job: Job): unknown[] => [job["needs"] ?? []].flat();
 const stepsOf = (job: Job): Job[] => (Array.isArray(job["steps"]) ? (job["steps"] as Job[]) : []);
 
-describe("desk.config.json required_checks", () => {
-  const checks = ciChecks(readFileSync(".github/workflows/ci.yml", "utf8"));
+const WORKFLOWS = ".github/workflows";
+const workflowFiles = readdirSync(WORKFLOWS).filter((file) => /\.ya?ml$/.test(file));
+const FRAMEWORK_GATES = [
+  "Guardián · English gate",
+  "Living canvas · the canvas matches the UI",
+  "Guardián · config del agente (Unicode + scanner)",
+];
 
-  it.each(loadDeskConfig("desk.config.json").required_checks)("«%s» is a check ci.yml produces on main", (name) => {
-    const check = checks.find((c) => c.name === name);
-    expect(check, `no job in ci.yml is named «${name}»`).toBeDefined();
-    expect(check?.refused ?? null, `«${name}» cannot be required`).toBeNull();
+describe("desk.config.json required_checks", () => {
+  const checks = workflowFiles.flatMap((file) => ciChecks(readFileSync(`${WORKFLOWS}/${file}`, "utf8")));
+
+  it.each(loadDeskConfig("desk.config.json").required_checks)("«%s» is a check a workflow produces on main", (name) => {
+    const named = checks.filter((c) => c.name === name);
+    expect(named.length, `jobs named «${name}» across ${WORKFLOWS}`).toBe(1);
+    expect(named[0]?.refused ?? null, `«${name}» cannot be required`).toBeNull();
   });
 
   // J5 reads the unit's checks, frozen from this list. The battery is one check that needs the whole
@@ -60,5 +71,12 @@ describe("desk.config.json required_checks", () => {
     expect(loadDeskConfig("desk.config.json").required_checks).toContain(
       "Guardián · escalera de seguridad (secretos + SAST + deps)",
     );
+  });
+
+  // RELE-78 (migration epic RELE-51, stage 2a): the framework's deterministic gates are part of
+  // every unit's acceptance, so the desk's judge asks for what cierre-guardian asked for. gate-lint
+  // stays out: it only warns since T-591.
+  it.each(FRAMEWORK_GATES)("requires the framework gate «%s»", (name) => {
+    expect(loadDeskConfig("desk.config.json").required_checks).toContain(name);
   });
 });
