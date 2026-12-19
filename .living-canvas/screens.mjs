@@ -295,6 +295,39 @@ function inboxScreens(lang, width = 1440) {
   return width === 390 ? boards.filter((b) => /rechazar|cambio/.test(b.id)) : boards;
 }
 
+// «Requests» (RELE-71). The demo desk seeds five sample requests from fictional agents; a mark is never sent.
+const REQUEST_READY = (page) => page.locator(".panel .review").waitFor();
+const REQUESTS = { en: { accept: "Accept", accepted: /^Accepted · / }, es: { accept: "Aceptar", accepted: /^Aceptadas · / } };
+
+function requestScreens(lang, width = 1440) {
+  const boards = [
+    shellScreen("Peticiones", "/requests", "Peticiones · abierta", lang, { width, ready: REQUEST_READY }),
+    shellScreen("Peticiones-marcar", "/requests", "Peticiones · marcar con motivo", lang, {
+      width,
+      ready: async (page) => {
+        await REQUEST_READY(page);
+        await page.locator(".action-bar button").filter({ hasText: REQUESTS[lang].accept }).first().click();
+        await page.locator("[role=dialog] textarea").fill(lang === "es" ? "Tiene sentido: el código del juez ya existe, solo falta exponerlo al token agent." : "It makes sense: the judge's reason code exists, it only needs exposing to the agent token.");
+        await page.locator("[role=dialog] textarea").blur();
+      },
+    }),
+    shellScreen("Peticiones-marcada", "/requests", "Peticiones · ya marcada", lang, {
+      width,
+      ready: async (page) => {
+        await REQUEST_READY(page);
+        await page.getByRole("button", { name: REQUESTS[lang].accepted }).click();
+        await page.locator(".panel .review .part").first().waitFor();
+      },
+    }),
+    shellScreen("Peticiones-vacio", "/requests", "Peticiones · ninguna", lang, {
+      width,
+      setup: (page) => page.route("**/desk/v1/feature-requests*", (route) => route.fulfill(json(200, { feature_requests: [] }))),
+      ready: (page) => page.locator(".empty").waitFor(),
+    }),
+  ];
+  return width === 390 ? boards.filter((b) => /^Peticiones-(en|es)/.test(b.id) || /marcar/.test(b.id)) : boards;
+}
+
 function forLang(lang) {
   return [
     ...Object.keys(SIGN_IN).map((key) => signInScreen(key, lang)),
@@ -322,6 +355,7 @@ function forLang(lang) {
       ready: signOutRefused(lang),
     }),
     ...inboxScreens(lang),
+    ...requestScreens(lang),
     // A mid width (RELE-44 round 3, H1): the Inbox stacks the list above the unit below about 1240 px.
     shellScreen("Inbox-820", "/inbox", "Inbox a 820 px (iPad vertical)", lang, { width: 820, ready: REVIEW_READY }),
   ];
@@ -333,10 +367,11 @@ function phoneFor(lang) {
     shellScreen("Inbox", "/inbox", "Inbox, con contadores", lang, { width: 390 }),
     shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { width: 390, ready: openPalette }),
     ...inboxScreens(lang, 390),
+    ...requestScreens(lang, 390),
   ];
 }
 
-const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro" };
+const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro", "/requests": "Peticiones" };
 
 export default {
   title: "Relevo · todas las pantallas",

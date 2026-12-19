@@ -556,6 +556,12 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   marca los campos aprobados que cambiaron con su antes y después y pide firmar otra vez; `already_decided` y
   `wrong_state` lo dicen y la quitan de la lista; sin respuesta o con un `5xx`, «Retry». El desk vuelve a
   comprobar hash, estado y sesión en cada escritura: la web no decide nada.
+- «Requests» («Peticiones», `/requests`, RELE-71): las peticiones de funcionalidad de los agentes, de
+  `GET /desk/v1/feature-requests` (las 200 más recientes), con filtros «Open», «Accepted» y «Dismissed» y su cuenta;
+  el menú lateral cuenta las abiertas. El texto del agente va vallado y «not verified». «Accept» y «Dismiss» abren
+  una hoja con el estado y un motivo obligatorio que llama a `POST …/decision`; una ya marcada enseña la decisión
+  (quién, cuándo y por qué, fuera de la valla) y «Change the mark». La selección no va en la dirección: una
+  petición no se comparte por enlace.
 - `scripts/demo-desk.mjs` arranca el desk construido sobre un store temporal con unidades de ejemplo y un
   emisor de mentira en el puerto siguiente, con el que se ven todos los estados de «Sign in» sin poder
   entrar; para ver el armazón abre una sesión directamente en el store y deja su cookie en un fichero del
@@ -566,10 +572,10 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
 Todas las pantallas de la web, tal como son, viven en un lienzo de Design generado desde la web en marcha
 con datos de prueba (skill `living-canvas` de AgenticFramework): la página pública, «Sign in» en cada estado (inicio, el
 acceso que no terminó, sin login web en el desk, sin conexión con «Try again», sesión caducada, «Check your email», entrando y «You're
-not on this desk»), el armazón y «Inbox» (la revisión, rechazar con motivo, la unidad que cambió, ya
-decidida, el desk sin responder y nada por aprobar, y la revisión también a 820 px; Needs review, Disputes, Ledger, Needs review, Disputes, Ledger, el menú ⌘K abierto,
-sin conexión con el desk (reintentando y sin conexión) y el error al
-salir), en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
+not on this desk»), el armazón, «Inbox» (la revisión, rechazar con motivo, la unidad que cambió, ya
+decidida, el desk sin responder y nada por aprobar, y la revisión también a 820 px), «Requests» (abierta, marcar
+con motivo, ya marcada y ninguna), Needs review, Disputes, Ledger, el menú ⌘K abierto, sin conexión con el desk
+(reintentando y sin conexión) y el error al salir, en inglés y en español, a 1440 px y a 390 px donde cambia la maquetación.
 
 - `.living-canvas/screens.mjs` declara esas pantallas. Al cargarse arranca `scripts/demo-desk.mjs` (con el
   desk y la web construidos) y lo para al terminar; los estados que la mesa de ejemplo no alcanza sola son

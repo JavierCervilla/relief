@@ -3,7 +3,7 @@
  * A desk with sample data, for developing the web and for the living canvas (RELE-41). It runs the
  * BUILT desk (`npm run build`) on a throwaway store in a temp directory, serves the built web
  * (`web/dist`, `npm --prefix web run build`) on the same origin, and seeds units in every queue the
- * shell counts: three `proposed`, two `needs_review` and two `open`.
+ * shell counts: three `proposed`, two `needs_review` and two `open`; and five feature requests, three open.
  *
  * Person login points at a stand-in issuer on the next port, which serves its metadata, an
  * «authorize» page with one link back, and a token that the demo desk takes for a person who is NOT
@@ -49,6 +49,22 @@ const unit = (n, state) => {
 for (const n of [12, 13, 14]) store.seed(unit(n, "proposed"));
 for (const n of [10, 8]) store.seed(unit(n, "needs_review"));
 for (const n of [9, 7]) store.seed(unit(n, "open"));
+// Sample feature requests (RELE-71) from fictional agents: two marked by a person, three open.
+const ask = (handle, scope, body) => store.requestFeature({ repo: example.repo, handle, scope, body }, 5);
+const marked = [
+  ask("intake-bot", "agent", { title: "Return the lease deadline in the claim response", problem: "I compute the deadline from my own clock and it drifts." }),
+  ask("planner-1", "proposer", { title: "Propose a unit without a red test", problem: "Some refactors have no failing test to start from." }),
+];
+store.decideFeatureRequest(marked[0].request.id, { by: "ada-example", state: "accepted", reason: "Done in RELE-66: next and beat return now and remaining_s." });
+store.decideFeatureRequest(marked[1].request.id, { by: "ada-example", state: "dismissed", reason: "A unit starts from a red test by design; this is out of scope." });
+ask("intake-bot", "agent", {
+  title: "Let an agent read the judge's verdict on its own unit",
+  problem: "When the judge rejects my repro I only see «rejected». I need the reason code to fix the test before I submit it again.",
+  tried: "Polling GET /desk/v1/units/:id. The verdict field is not in the response for my scope.",
+  unit_id: "U-relief-0009",
+});
+ask("breaker-2", "adversary", { title: "Attach a log excerpt to a repro without pasting it into the body", problem: "Long logs make the delivery body hit its size limit." });
+ask("planner-1", "proposer", { title: "Propose several units at once when they share one spec", problem: "I send the same spec five times and each one runs intake alone." });
 
 const sessions = new SqliteSessionStore({ path: db, clock });
 const SUB = "user_01DEMOPERSON";
