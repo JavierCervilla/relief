@@ -5,13 +5,21 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-84: el carril `chore` también en J6 (2026-12-19)
+
+- **El almacén rechaza `not_applicable` en el envío de un `fix` o un `feature` también cuando lo escribe J6**, no
+  solo J1–J5.
+- **Una `chore` nunca entra en la cola del adversario**: el almacén rechaza un J5 en verde sin veredicto en una
+  `chore`, porque para ella J5 en verde es su `ACCEPTED`.
+
 ### Añadido — RELE-82: el carril para trabajo sin test rojo (2026-12-19)
 
 - **Una clase nueva de unidad, `kind: "chore"`**, para docs, refactor o config, que no tienen test rojo. No lleva
   `red_test` (`null`) y lleva `spec.criteria`: de 1 a 10 líneas no vacías que una persona comprueba leyendo el
-  diff, dentro del hash de aprobación. Su `acceptance.adversarial` dice que no tiene pase adversario
-  (`required: false`, 0 minutos), y la pantalla de revisión pone «No se hace» en el adversario. El esquema exige las dos cosas en una `chore` y no deja ninguna en un `fix` o un
-  `feature`. `POST /desk/v1/units` no ejecuta nada para ella.
+  diff, dentro del hash de aprobación. El esquema exige no tener test rojo y tener criterios en una `chore`, y
+  no deja ninguna de las dos cosas en un `fix` o un `feature`. Su `acceptance.adversarial` dice que no tiene
+  pase adversario (`required: false`, 0 minutos), y la pantalla de revisión pone «No se hace» en el
+  adversario. `POST /desk/v1/units` no ejecuta nada para ella.
 - **El juez le pasa J1, J2, J3 y J5**; J4 y J6 quedan `not_applicable` (un estado nuevo de un paso, que solo
   puede llevar una `chore`: el almacén lo rechaza en el envío de otra unidad) y J5 en verde, con J1, J2 y J3 en
   `pass` y en orden, es su `ACCEPTED`. Ese `ACCEPTED` añade `behavior` y `criteria` a

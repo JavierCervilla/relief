@@ -5,6 +5,7 @@
  */
 
 import { useI18n } from "../../i18n/context.js";
+import { adversaryFact } from "../../inbox/adversary.js";
 import { touched } from "../../inbox/changed.js";
 import { Fence } from "./fence.js";
 import { Fact, Lists, Sha, type FactsProps } from "./facts-parts.js";
@@ -34,6 +35,7 @@ function What({ view, changes }: FactsProps) {
 function Judged({ view, changes }: FactsProps) {
   const { t } = useI18n();
   const { diff_budget_lines: n, adversarial } = view.acceptance;
+  const adversary = adversaryFact(adversarial);
   const budget = touched(changes, "acceptance.diff_budget_lines");
   return (
     <>
@@ -41,7 +43,7 @@ function Judged({ view, changes }: FactsProps) {
         {t("facts.lines", { n })}
       </Fact>
       <Fact name={t("facts.adversary")} on={false}>
-        {adversarial.required ? t("facts.minutes", { n: adversarial.timebox_min }) : t("facts.notRun")}
+        {t(adversary.key, adversary.vars)}
       </Fact>
     </>
   );

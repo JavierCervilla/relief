@@ -113,6 +113,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       plan, juicio de alcance y forma de UI), y el esquema no valida uno sin él
 - [x] **RELE-82 · El carril para trabajo sin test rojo**: la unidad `chore`, sin J4 ni J6, con criterios que
       lee una persona y lo no probado declarado en `unreviewed`; cuenta aparte en la señal de la migración
+- [x] **RELE-84 · El carril `chore` también en J6**: `not_applicable` rechazado en el envío de otra unidad
+      por las tres vías que escriben pasos, y una `chore` nunca entra en la cola del adversario
 - [ ] Seguimiento de RELE-53: borrar los workflows `relevo-judge` y `relevo-repro`, sus scripts y tests,
       y la lectura de artefactos de `GithubChecks` (`judgeReport`, `reproReport`); guardar en el store lo
       que corre el runner, para que un desk reiniciado no lo repita; un hueco para la entrada de unidades

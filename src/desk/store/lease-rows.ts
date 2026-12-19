@@ -84,9 +84,22 @@ export function leaseIsChore(db: DatabaseSync, leaseId: string): boolean {
   return unit !== null && isChore(unit);
 }
 
-/** `not_applicable` is a chore's alone: any other unit's steps carrying it are refused (RELE-82). */
-export function refuseOffLane(db: DatabaseSync, leaseId: string, steps: ReadonlyArray<{ status: string }>): void {
-  if (steps.some((s) => s.status === "not_applicable") && !leaseIsChore(db, leaseId)) {
+/**
+ * The chore lane (RELE-82, RELE-84), on every path that writes a submission's steps: `not_applicable`
+ * is a chore's alone, and a chore's green J5 is its ACCEPTED, so its steps never wait for J6 with J5
+ * passed and no verdict.
+ */
+export function refuseOffLane(
+  db: DatabaseSync,
+  leaseId: string,
+  judgement: { verdict: string | null; steps: ReadonlyArray<{ step: string; status: string }> },
+): void {
+  const chore = leaseIsChore(db, leaseId);
+  if (!chore && judgement.steps.some((s) => s.status === "not_applicable")) {
     throw new Error("not_applicable is a chore's alone");
+  }
+  const j5Green = judgement.steps.some((s) => s.step === "J5" && s.status === "pass");
+  if (chore && judgement.verdict === null && j5Green) {
+    throw new Error("a chore's green J5 is its ACCEPTED: it never waits for J6");
   }
 }

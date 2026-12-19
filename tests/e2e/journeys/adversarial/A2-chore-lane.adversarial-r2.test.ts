@@ -4,7 +4,8 @@
  * other unit's steps (`refuseOffLane`), and a chore never gets the adversarial pass
  * (`acceptance.adversarial` `{ required: false, timebox_min: 0 }`, «No se hace»). `it.fails` is an
  * open hardening finding: its body asserts the promise and goes red the day the store keeps it, so
- * the fix-forward is noticed. `it` is a probe the desk held, which stays as a gate.
+ * the fix-forward is noticed. `it` is a probe the desk held, or a finding fixed in RELE-84
+ * (`fixed:`); both stay as gates.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +50,7 @@ function fixWaitingForJ6(): string {
 }
 
 describe("A2: the third write path of a submission's steps (sibling of refuseOffLane)", () => {
-  it.fails("hardening: recordAdversarial refuses not_applicable on a fix's submission", () => {
+  it("fixed: recordAdversarial refuses not_applicable on a fix's submission", () => {
     const id = fixWaitingForJ6();
     const waiting = store.pendingAdversarial().find((p) => p.id === id);
     if (waiting === undefined) throw new Error("the fix does not wait for J6");
@@ -72,7 +73,7 @@ describe("A2: the third write path of a submission's steps (sibling of refuseOff
 });
 
 describe("A5: a chore in the adversary's queue (acceptance.adversarial.required false)", () => {
-  it.fails("hardening: the store keeps a chore out of J6, whatever the poller writes", () => {
+  it("fixed: the store keeps a chore out of J6, whatever the poller writes", () => {
     store.seed(choreOf(unitFixture(1)));
     const id = submitted("alice", "chore-j6");
     const judging = [step("J4", "not_applicable"), step("J5", "pending"), step("J6", "not_applicable")];
@@ -86,6 +87,16 @@ describe("A5: a chore in the adversary's queue (acceptance.adversarial.required 
     // The unit says «No se hace» for the adversary, yet the pass is offered it for 30 minutes.
     const offered = store.adversarialPending("bob").pending.map((p) => p.submission_id);
     expect(offered).not.toContain(id);
+  });
+});
+
+describe("A5: a chore's green J5 on the judge's first record (RELE-84, Guardián round 1)", () => {
+  it("fixed: recordJudgement refuses a chore's green J5 with no verdict, so J6 never sees it", () => {
+    store.seed(choreOf(unitFixture(1)));
+    const id = submitted("alice", "chore-first");
+    const green = [step("J4", "not_applicable"), step("J5", "pass"), step("J6", "not_applicable")];
+    expect(() => store.recordJudgement(id, { verdict: null, reason: null, steps: [...EARLY, ...green] })).toThrow();
+    expect(store.pendingAdversarial().map((p) => p.id)).not.toContain(id);
   });
 });
 
