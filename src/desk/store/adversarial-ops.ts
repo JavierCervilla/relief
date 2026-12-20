@@ -222,6 +222,18 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
 }
 
 /**
+ * A chore never gets J6 (RELE-82), even one at rest in the J6 queue from before RELE-84: whatever J6
+ * decided, its green J5 is its ACCEPTED, on the steps it already has (J4 and J6 not_applicable), with
+ * no repro decided and no merge queued, so it leaves the queue instead of waiting there for good.
+ */
+function acceptChoreAtRest(db: DatabaseSync, row: SubmissionRow, now: number): void {
+  const judgement: Judgement = { verdict: "ACCEPTED", reason: null, steps: JSON.parse(row.steps) as Judgement["steps"] };
+  db.prepare("UPDATE submissions SET verdict = ?, reason = NULL WHERE id = ?").run(judgement.verdict, row.id);
+  settle(db, row, judgement, now);
+  reopenOrphans(db);
+}
+
+/**
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
  * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
@@ -241,9 +253,7 @@ export function recordAdversarialOp(
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
   if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
-  // A chore never gets J6 (RELE-82), even one at rest in the J6 queue from before RELE-84: no step of
-  // it is written here, so its J4 and J6 stay not_applicable and no merge is queued.
-  if (leaseIsChore(db, row.lease_id)) throw new Error("a chore never gets J6: its green J5 is its ACCEPTED");
+  if (leaseIsChore(db, row.lease_id)) return acceptChoreAtRest(db, row, now);
   refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
