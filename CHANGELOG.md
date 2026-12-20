@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
+
+- **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
+  el servidor): vigila la web, los esquemas del desk que ella importa, sus manifiestos, `.living-canvas/screens.mjs`
+  y el desk de demostración. Un arreglo del desk cabe así en una unidad sin regenerar el lienzo. Retira la parte de
+  RELE-64 que vigilaba lo que responde a las rutas de la web; esas rutas siguen fijadas por su test.
+
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
 - **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin
