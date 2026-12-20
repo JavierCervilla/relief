@@ -18,6 +18,7 @@ import type { MergePort } from "../ports.js";
 import { ADVERSARY_DELIVERY_MS, readingOf, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
 import type { PendingMerge } from "../store/merge-ops.js";
 import { adversarialStep, adversaryLost, type AdversarialDecision } from "./adversarial-step.js";
+import { atDeadline } from "./checks-step.js";
 import { judgeLater, runnerLost, waiting, type JudgeDeps } from "./judge.js";
 
 /** How long J4-J5 may wait for CI, counted from when J1-J3 were recorded. */
@@ -55,9 +56,11 @@ interface Pass {
 }
 
 async function judgeOne({ store, deps, now, limitMs }: Pass, p: PendingVerdict): Promise<void> {
-  const judgement = await laterOrNull(p, deps, limitMs);
+  const late = now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS;
+  // Past the deadline, a known red on the head is charged, not lost with main's unfinished run.
+  const judgement = await laterOrNull(p, late ? { ...deps, checks: atDeadline(deps.checks) } : deps, limitMs);
   const undecided = judgement === null || waiting(judgement);
-  if (undecided && now.getTime() - p.judgedAt >= JUDGE_DEADLINE_MS) store.recordVerdict(p.id, runnerLost(judgement, p.unit));
+  if (undecided && late) store.recordVerdict(p.id, runnerLost(judgement, p.unit));
   else if (judgement !== null && !undecided) store.recordVerdict(p.id, judgement);
 }
 
