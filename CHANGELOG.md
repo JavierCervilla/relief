@@ -12,6 +12,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   y el desk de demostración. Un arreglo del desk cabe así en una unidad sin regenerar el lienzo. Retira la parte de
   RELE-64 que vigilaba lo que responde a las rutas de la web; esas rutas siguen fijadas por su test.
 
+### Corregido — U-relief-0012: un rojo conocido no se pierde porque `main` no termine (2026-12-20)
+
+- **Un check requerido en rojo en el `head_sha` acaba como `REJECTED ci_red` al llegar el plazo del juez**, aunque el
+  último commit de `main` no haya terminado ese check. Antes se convertía en `FAULT runner_lost` («no es tu código»).
+
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
 - **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin

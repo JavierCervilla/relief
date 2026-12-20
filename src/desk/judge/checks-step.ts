@@ -33,6 +33,27 @@ async function redOutcome(unit: Unit, headSha: string, reds: readonly string[], 
   return fault("base_red", `check red on ${base} too: ${reds[0] ?? ""}`);
 }
 
+/**
+ * The checks as J5 reads them once the judge's deadline has passed: a run on the default branch that
+ * never finished no longer excuses a finished red on the head. It reads as green, so that red is
+ * charged as ci_red, never turned into FAULT runner_lost, and no rerun is left to wait for. The
+ * head's own runs read as they are: a head with no finished run is still runner_lost.
+ */
+export function atDeadline(checks: ChecksPort): ChecksPort {
+  const settled = (c: string | null): string | null => (WAITING.has(c) || CANCELLED.has(c) ? "success" : c);
+  return {
+    baseBranch: (repo) => checks.baseBranch(repo),
+    conclusions: async (repo, sha, names) => {
+      const got = await checks.conclusions(repo, sha, names);
+      if (sha !== (await checks.baseBranch(repo))) return got;
+      return Object.fromEntries(names.map((name) => [name, settled(got[name] ?? null)]));
+    },
+    judgeReport: (repo, sha) => checks.judgeReport(repo, sha),
+    retryRed: () => Promise.resolve("spent"),
+    reproReport: (repo, sha) => checks.reproReport(repo, sha),
+  };
+}
+
 export async function checksStep(unit: Unit, headSha: string, checks: ChecksPort): Promise<LaterOutcome> {
   const names = unit.acceptance.checks;
   const got = await checks.conclusions(unit.repo, headSha, names);
