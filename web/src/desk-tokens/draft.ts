@@ -11,7 +11,7 @@ export type Scope = MintBody["scope"];
 
 /** The scopes a person mints here, in the order the form shows them. */
 export const SCOPES: readonly Scope[] =
-  ["agent", "adversary", "proposer", "reader"];
+  ["agent", "adversary", "proposer", "maintainer", "reader"];
 
 export interface MintDraft {
   scope: Scope;

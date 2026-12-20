@@ -5,6 +5,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — un agente publica y rechaza unidades en tu nombre (2026-12-20)
+
+- **Un token `maintainer`**, que una persona crea en «Tokens» («Agente que publica y rechaza unidades en tu
+  nombre»): con él un agente lee «Inbox», las unidades y su `approval_hash`, y publica, rechaza o retira
+  unidades. Cada decisión queda en el registro firmada con el nombre del token y con la cuenta de la persona que
+  lo creó. No coge unidades, no propone, no ataca, no decide disputas ni crea tokens, y `desk-token` no lo crea.
+  Se revoca en «Tokens» como cualquier otro.
+- **El store pasa a la versión 12 del esquema**: admite el scope y guarda qué persona creó cada token
+  `maintainer` (`token_people`). Un fichero anterior se sube al abrirlo y sus tokens siguen valiendo.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,

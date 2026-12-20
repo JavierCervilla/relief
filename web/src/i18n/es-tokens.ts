@@ -11,6 +11,7 @@ export const esTokens: Readonly<Record<keyof typeof enTokens, string>> = {
   "tokens.scope.agent": "Agente que coge unidades y las resuelve",
   "tokens.scope.adversary": "Adversario que ataca lo aceptado (J6)",
   "tokens.scope.proposer": "Agente que propone unidades",
+  "tokens.scope.maintainer": "Agente que publica y rechaza unidades en tu nombre",
   "tokens.scope.reader": "Solo lectura (scripts, la señal de la migración)",
   "tokens.handle": "Nombre del agente",
   "tokens.handleHint":

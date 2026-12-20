@@ -9,6 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
 
+import { PersonSubSchema } from "../protocol.js";
 import { HandleSchema, TokenFormatSchema } from "../primitives.js";
 import { openDeskDb } from "./sqlite-schema.js";
 
@@ -18,6 +19,7 @@ export const TokenScopeSchema = z.enum([
   "human",
   "adversary",
   "proposer",
+  "maintainer",
 ]);
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 
@@ -27,10 +29,12 @@ export type TokenScope = z.infer<typeof TokenScopeSchema>;
  * one. An adversary is our own `qa-adversario`, minted only by whoever runs the desk (J6). A
  * proposer (RELE-52) is the agent that proposes units: its handle is that agent's name on the desk. A
  * `human` carries a handle only when it is a person's session (RELE-38): a `desk-token` human
- * token names nobody, so it stays null.
+ * token names nobody, so it stays null. A `maintainer` (RELE-51) is an agent a person lets publish,
+ * reject and withdraw units in their name: `sub` is that person, who minted it on the web.
  */
 export type TokenRecord =
   | { scope: "agent" | "adversary" | "proposer"; handle: string }
+  | { scope: "maintainer"; handle: string; sub: string }
   | { scope: "reader"; handle: null }
   | { scope: "human"; handle: string | null };
 
@@ -39,6 +43,7 @@ const WITH_HANDLE: ReadonlySet<TokenScope> = new Set([
   "agent",
   "adversary",
   "proposer",
+  "maintainer",
 ]);
 
 /** 32 random bytes in base64url: 43 characters. */
@@ -91,16 +96,43 @@ export class SqliteTokenStore {
   /** `mint`, with the row `list` will show for the new token (RELE-85: the web shows it at once). */
   mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing } {
     const checked = TokenScopeSchema.parse(scope);
+    if (checked === "maintainer") throw new Error("a maintainer token names the person who mints it: mint it in «Tokens», with a session");
     if (WITH_HANDLE.has(checked) !== (handle !== undefined)) {
       throw new Error("a handle goes with the agent, adversary and proposer scopes only");
     }
     const who = handle === undefined ? null : HandleSchema.parse(handle).toLowerCase();
-    const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
-    const hash = hashToken(token);
-    const at = this.#clock().getTime();
+    const { token, hash, at } = this.#fresh();
     this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, checked, who, at);
     const listing = { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope: checked, handle: who, created_at: new Date(at).toISOString() };
     return { token, listing };
+  }
+
+  /**
+   * A `maintainer` token (RELE-51): an agent that publishes, rejects and withdraws units in the name
+   * of the person `sub`, who mints it from their session. No CLI mints one: a CLI names no person.
+   */
+  mintMaintainer(handle: string, sub: string): { token: string; listing: TokenListing } {
+    const who = HandleSchema.parse(handle).toLowerCase();
+    const person = PersonSubSchema.parse(sub);
+    const { token, hash, at } = this.#fresh();
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, 'maintainer', ?, ?)").run(hash, who, at);
+      this.#db.prepare("INSERT INTO token_people (hash, sub) VALUES (?, ?)").run(hash, person);
+      this.#db.exec("COMMIT");
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+    const listing: TokenListing = { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope: "maintainer", handle: who, created_at: new Date(at).toISOString() };
+    return { token, listing };
+  }
+
+  /** A new random token, its sha256 (all the store keeps) and the instant it is minted. */
+  #fresh(): { token: string; hash: string; at: number } {
+    const token = TOKEN_PREFIX + randomBytes(TOKEN_BYTES).toString("base64url");
+    const hash = hashToken(token);
+    return { token, hash, at: this.#clock().getTime() };
   }
 
   /**
@@ -111,12 +143,15 @@ export class SqliteTokenStore {
   authenticate(token: string): TokenRecord | null {
     if (!TokenFormatSchema.safeParse(token).success) return null;
     const presented = hashToken(token);
-    const row = this.#db.prepare("SELECT hash, scope, handle FROM tokens WHERE hash = ?").get(presented) as
-      | { hash: string; scope: TokenScope; handle: string | null }
+    const row = this.#db
+      .prepare("SELECT t.hash, t.scope, t.handle, p.sub FROM tokens t LEFT JOIN token_people p ON p.hash = t.hash WHERE t.hash = ?")
+      .get(presented) as
+      | { hash: string; scope: TokenScope; handle: string | null; sub: string | null }
       | undefined;
     if (row === undefined) return null;
     if (!timingSafeEqual(Buffer.from(row.hash, "hex"), Buffer.from(presented, "hex"))) return null;
-    const { scope, handle } = row;
+    const { scope, handle, sub } = row;
+    if (scope === "maintainer") return handle === null || sub === null ? null : { scope, handle, sub };
     if (scope === "agent" || scope === "adversary" || scope === "proposer") {
       return handle === null ? null : { scope, handle };
     }

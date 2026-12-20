@@ -4,10 +4,14 @@
  * handlers. The token goes out once, in the mint's answer; the store keeps only its sha256.
  */
 
-import { HashPrefixSchema } from "../desk/store/token-store.js";
+import type { z } from "zod";
+
+import { HashPrefixSchema, type TokenListing } from "../desk/store/token-store.js";
 import { MintedTokenSchema, MintTokenRequestSchema, TokenListSchema } from "../desk/token-protocol.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
+
+type MintedToken = { token: string; listing: TokenListing };
 
 export function tokensHandler(ctx: HandlerContext): Reply {
   return json(200, { tokens: ctx.tokens.list() }, TokenListSchema);
@@ -15,8 +19,17 @@ export function tokensHandler(ctx: HandlerContext): Reply {
 
 export function mintTokenHandler(ctx: HandlerContext): Reply {
   const body = MintTokenRequestSchema.parse(ctx.body);
-  const minted = body.scope === "reader" ? ctx.tokens.mintListed("reader") : ctx.tokens.mintListed(body.scope, body.handle);
+  const minted = mintFor(ctx, body);
+  if (minted === null) return failure("forbidden_scope", "a maintainer token is minted from a person's session");
   return json(201, minted, MintedTokenSchema);
+}
+
+/** The new token; a maintainer's (RELE-51) names the person whose session mints it. */
+function mintFor(ctx: HandlerContext, body: z.infer<typeof MintTokenRequestSchema>): MintedToken | null {
+  if (body.scope === "reader") return ctx.tokens.mintListed("reader");
+  if (body.scope !== "maintainer") return ctx.tokens.mintListed(body.scope, body.handle);
+  const session = ctx.who.session;
+  return session === null ? null : ctx.tokens.mintMaintainer(body.handle, session.sub);
 }
 
 /** The `:id` is a hash prefix from the list; nothing is revoked unless it names exactly one token. */

@@ -21,6 +21,9 @@ function decider(ctx: HandlerContext): Decider | JsonReply {
   const id = UnitIdSchema.safeParse(ctx.param);
   if (!id.success) return failure("bad_request", "not a unit id");
   const session = ctx.who.session;
+  // A maintainer token (RELE-51) decides in the name of the person who minted it: its handle signs,
+  // that person's `sub` answers for it.
+  if (ctx.who.scope === "maintainer") return { by: ctx.who.handle, sub: ctx.who.sub, unitId: id.data };
   if (session === null) return failure("forbidden_scope", "deciding needs a person's session: a desk token names nobody");
   return { by: session.handle, sub: session.sub, unitId: id.data };
 }
@@ -49,7 +52,7 @@ function decide(ctx: HandlerContext, input: (who: { by: string; sub: string }) =
 
 export function publishHandler(ctx: HandlerContext): JsonReply {
   // The unit's approval refuses a handle shaped like a credential, which the decision would take.
-  const by = ctx.who.session?.handle;
+  const by = ctx.who.scope === "maintainer" ? ctx.who.handle : ctx.who.session?.handle;
   if (by !== undefined && !ApprovalSchema.shape.approved_by.safeParse(by).success) {
     return failure("forbidden_scope", "your handle cannot sign an approval: ask whoever runs the desk");
   }
