@@ -10,6 +10,33 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Una `chore` que ya esperaba J6 en el fichero del store** (escrita antes de RELE-84 o a mano) ya no aparece en
   `GET /desk/v1/adversarial/pending`: la cola del adversario la deja fuera por el tipo de su unidad, sin migrar filas.
 
+### Añadido — el desk emite los tokens de cada sesión de agente (2026-12-20)
+
+- **Un token `issuer`**, que una persona crea en «Tokens» («Emisor: tus sesiones piden con él sus tokens, que
+  caducan en 24 h»): es la única credencial que hay que poner en el entorno. Con él, cada sesión pide al arrancar
+  su propio token `agent`, `adversary` o `proposer` con `POST /desk/v1/tokens/issue`.
+- **El token emitido caduca a las 24 horas** y lleva un nombre generado: el nombre pedido, un guion y 8
+  caracteres de su huella, así que dos sesiones con el mismo nombre nunca son el mismo agente.
+- **Un `issuer` no emite tokens `maintainer`, `human`, `reader` ni `issuer`**, tiene como mucho 100 tokens vivos,
+  y al revocarlo en «Tokens» se revocan todos los que emitió. Un token caducado deja de valer y sale de la lista.
+- **El store pasa a la versión 13 del esquema**: admite el scope y guarda cuándo caduca cada token emitido
+  (`token_expiry`). Un fichero anterior se sube al abrirlo, y sus tokens `maintainer` conservan su persona.
+
+### Corregido — U-relief-0010: `GET /desk/v1/decisions` rechaza un cursor que el desk no dio (2026-12-20)
+
+- **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
+  `400 bad_request` en vez de leer una página desde donde apunte. Los cursores que da el desk siguen valiendo.
+
+### Añadido — un agente publica y rechaza unidades en tu nombre (2026-12-20)
+
+- **Un token `maintainer`**, que una persona crea en «Tokens» («Agente que publica y rechaza unidades en tu
+  nombre»): con él un agente lee «Inbox», las unidades y su `approval_hash`, y publica, rechaza o retira
+  unidades. Cada decisión queda en el registro firmada con el nombre del token y con la cuenta de la persona que
+  lo creó. No coge unidades, no propone, no ataca, no decide disputas ni crea tokens, y `desk-token` no lo crea.
+  Se revoca en «Tokens» como cualquier otro.
+- **El store pasa a la versión 12 del esquema**: admite el scope y guarda qué persona creó cada token
+  `maintainer` (`token_people`). Un fichero anterior se sube al abrirlo y sus tokens siguen valiendo.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
@@ -26,6 +53,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
   anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
   de hacer.
+
+### Corregido — U-relief-0009: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
+
+- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
+  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
 
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 

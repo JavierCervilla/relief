@@ -79,11 +79,11 @@ function walk(roots: string[], prune: (path: string) => boolean): Set<string> {
  * changes who sees which screen, or what it gets.
  */
 const WEB_ROUTES: Record<string, { scopes: readonly string[]; handler: string }> = {
-  "GET /desk/v1/inbox": { scopes: ["reader", "human"], handler: "src/http/readings-handlers.ts#inboxHandler" },
-  "GET /desk/v1/units": { scopes: ["reader", "human"], handler: "src/http/readings-handlers.ts#unitsHandler" },
-  "GET /desk/v1/units/:id": { scopes: ["agent", "reader", "human"], handler: "src/http/readings-handlers.ts#unitHandler" },
-  "POST /desk/v1/units/:id/publish": { scopes: ["human"], handler: "src/http/decide-handlers.ts#publishHandler" },
-  "POST /desk/v1/units/:id/reject": { scopes: ["human"], handler: "src/http/decide-handlers.ts#rejectHandler" },
+  "GET /desk/v1/inbox": { scopes: ["reader", "human", "maintainer"], handler: "src/http/readings-handlers.ts#inboxHandler" },
+  "GET /desk/v1/units": { scopes: ["reader", "human", "maintainer"], handler: "src/http/readings-handlers.ts#unitsHandler" },
+  "GET /desk/v1/units/:id": { scopes: ["agent", "reader", "human", "maintainer"], handler: "src/http/readings-handlers.ts#unitHandler" },
+  "POST /desk/v1/units/:id/publish": { scopes: ["human", "maintainer"], handler: "src/http/decide-handlers.ts#publishHandler" },
+  "POST /desk/v1/units/:id/reject": { scopes: ["human", "maintainer"], handler: "src/http/decide-handlers.ts#rejectHandler" },
   "GET /desk/v1/login": { scopes: ["public"], handler: "src/http/session.ts#loginClientHandler" },
   "POST /desk/v1/session": { scopes: ["person"], handler: "src/http/session.ts#exchange" },
   "GET /desk/v1/session": { scopes: ["human"], handler: "src/http/session.ts#sessionHandler" },

@@ -16,7 +16,7 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "./desk-store.js";
-import { ownLease, readUnit, refuseOffLane, setUnitState, unitState } from "./lease-rows.js";
+import { leaseIsChore, ownLease, readUnit, refuseOffLane, setUnitState, unitState } from "./lease-rows.js";
 import { resetStreak } from "./lease-rules.js";
 import { settleRejected } from "./verdict-rules.js";
 
@@ -118,11 +118,12 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   return { submission: caseOf(db, row, holdUnit(db, row)), judged: false };
 }
 
-/** J1 red, every later step skipped. */
-function leaseInvalid(detail: string): Judgement {
-  const steps = JudgeStepSchema.options.map((step): Judgement["steps"][number] =>
-    step === "J1" ? { step, status: "fail", detail } : { step, status: "skipped" },
-  );
+/** J1 red, every later step skipped; on a chore J4 and J6 stay `not_applicable` (judge.ts laneOf). */
+function leaseInvalid(detail: string, chore: boolean): Judgement {
+  const steps = JudgeStepSchema.options.map((step): Judgement["steps"][number] => {
+    if (step === "J1") return { step, status: "fail", detail };
+    return { step, status: chore && (step === "J4" || step === "J6") ? "not_applicable" : "skipped" };
+  });
   return { verdict: "REJECTED", reason: "lease_invalid", steps };
 }
 
@@ -135,10 +136,11 @@ function leaseInvalid(detail: string): Judgement {
  */
 function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement): Judgement {
   if (judgement.steps[0]?.status !== "pass") return judgement;
+  const chore = leaseIsChore(db, row.lease_id);
   if (ownLease(db, row.handle, row.lease_id)?.status !== "live") {
-    return leaseInvalid("the lease lapsed or ended while the judge worked");
+    return leaseInvalid("the lease lapsed or ended while the judge worked", chore);
   }
-  if (prConflict(db, row)) return leaseInvalid("one pull request per lease: the lease or the pull request is bound to another");
+  if (prConflict(db, row)) return leaseInvalid("one pull request per lease: the lease or the pull request is bound to another", chore);
   return judgement;
 }
 
