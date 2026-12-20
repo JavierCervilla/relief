@@ -15,6 +15,7 @@ import { failure, type JsonReply } from "./reply.js";
 export interface TokenAuthority {
   authenticate(token: string): TokenRecord | null;
   mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing };
+  nameFits(name: string): boolean;
   mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing };
   mintMaintainer(handle: string, sub: string): { token: string; listing: TokenListing };
   list(): TokenListing[];

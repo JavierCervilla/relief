@@ -98,8 +98,12 @@ export class SqliteTokenStore {
   /**
    * A token minted on the web (RELE-51): its name is a label, and its handle is generated, the name in
    * lower case, a hyphen and the first 8 hex of the token's sha256, so two tokens with one name are
-   * two agents. A name has at most `TOKEN_NAME_MAX` characters, so the handle fits in 39.
+   * two agents. A name has at most `TOKEN_NAME_MAX` characters (`nameFits`), so the handle fits in 39.
    */
+  nameFits(name: string): boolean {
+    return name.length <= TOKEN_NAME_MAX;
+  }
+
   mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing } {
     const label = HandleSchema.parse(name).toLowerCase();
     if (label.length > TOKEN_NAME_MAX) throw new Error(`a name has at most ${TOKEN_NAME_MAX} characters`);

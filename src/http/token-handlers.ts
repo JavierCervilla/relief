@@ -6,14 +6,12 @@
 
 import type { z } from "zod";
 
-import { HashPrefixSchema, TOKEN_NAME_MAX, type TokenListing } from "../desk/store/token-store.js";
+import { HashPrefixSchema, type TokenListing } from "../desk/store/token-store.js";
 import { MintedTokenSchema, MintTokenRequestSchema, TokenListSchema } from "../desk/token-protocol.js";
 import { failure, json, type Reply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
 
 type MintedToken = { token: string; listing: TokenListing };
-/** The scopes minted with a generated handle (RELE-51): the name in the body is a label. */
-const NAMED: ReadonlySet<string> = new Set(["agent", "adversary", "proposer"]);
 
 export function tokensHandler(ctx: HandlerContext): Reply {
   return json(200, { tokens: ctx.tokens.list() }, TokenListSchema);
@@ -21,9 +19,7 @@ export function tokensHandler(ctx: HandlerContext): Reply {
 
 export function mintTokenHandler(ctx: HandlerContext): Reply {
   const body = MintTokenRequestSchema.parse(ctx.body);
-  if ("handle" in body && NAMED.has(body.scope) && body.handle.length > TOKEN_NAME_MAX) {
-    return failure("bad_request", `a token's name has at most ${TOKEN_NAME_MAX} characters: its handle adds 9 from its hash`);
-  }
+  if (isNamed(body) && !ctx.tokens.nameFits(body.handle)) return failure("bad_request", "a token's name has at most 30 characters");
   const minted = mintFor(ctx, body);
   if (minted === null) return failure("forbidden_scope", "a maintainer token is minted from a person's session");
   return json(201, minted, MintedTokenSchema);
@@ -31,7 +27,7 @@ export function mintTokenHandler(ctx: HandlerContext): Reply {
 
 /** The new token; a maintainer's (RELE-51) names the person whose session mints it. */
 function mintFor(ctx: HandlerContext, body: z.infer<typeof MintTokenRequestSchema>): MintedToken | null {
-  if (body.scope === "agent" || body.scope === "adversary" || body.scope === "proposer") return ctx.tokens.mintNamed(body.scope, body.handle);
+  if (isNamed(body)) return ctx.tokens.mintNamed(body.scope, body.handle);
   if (body.scope === "reader") return ctx.tokens.mintListed("reader");
   if (body.scope !== "maintainer") return ctx.tokens.mintListed(body.scope, body.handle);
   const session = ctx.who.session;
@@ -46,4 +42,11 @@ export function revokeTokenHandler(ctx: HandlerContext): Reply {
   if (result === "none") return failure("not_found", "no token with that hash prefix");
   if (result === "ambiguous") return failure("bad_request", "that prefix names more than one token: give more of the hash");
   return { kind: "empty", status: 204, headers: {} };
+}
+
+type MintRequest = z.infer<typeof MintTokenRequestSchema>;
+
+/** Minted with a generated handle (RELE-51): the name in the body is a label, not the identity. */
+function isNamed(body: MintRequest): body is { scope: "agent" | "adversary" | "proposer"; handle: string } {
+  return body.scope === "agent" || body.scope === "adversary" || body.scope === "proposer";
 }
