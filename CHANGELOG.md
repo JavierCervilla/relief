@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0017: `already_decided` nombra la última decisión aunque dos compartan milisegundo
+
+- Rechazar o retirar una unidad nunca queda fechado antes que su decisión anterior: si las dos caen en el mismo
+  milisegundo, la nueva va un milisegundo después. Así el registro las lee en el orden en que se tomaron y
+  `409 already_decided` nombra la última, no una al azar.
+
 ### Cambiado — las unidades escriben su entrada del changelog aparte (2026-12-20)
 
 - **Una unidad del desk deja su entrada en `changes/<id de la unidad>.md`** en vez de tocar este fichero, y el
