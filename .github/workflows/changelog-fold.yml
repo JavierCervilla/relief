@@ -1,0 +1,63 @@
+# Folds the desk units' changelog fragments into CHANGELOG.md after each merge to main (decision of
+# 2026-12-20). A unit writes its entry to changes/<unit id>.md, so two units in flight never conflict on
+# CHANGELOG.md; this moves the fragments under «[No publicado]» and deletes them.
+#
+# The fold is pushed with the workflow's own token, and GitHub starts no push workflow for that push. So
+# that main's tip still has the checks intake and J5 read on a commit of main (desk.config.json's
+# `required_checks`), it dispatches those workflows on main once the fold is pushed.
+name: Changelog fold
+on:
+  push:
+    branches: [main]
+    paths: ["changes/**"]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  # One fold at a time; a merge that lands meanwhile is folded by the run its own push queues.
+  group: changelog-fold
+  cancel-in-progress: false
+jobs:
+  fold:
+    name: Changelog · fold the units' fragments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          check-latest: true
+          package-manager-cache: false
+      - name: Fold, commit and push
+        id: fold
+        run: |
+          node scripts/changelog-fold.mjs
+          if [ -z "$(git status --porcelain -- CHANGELOG.md changes)" ]; then
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- CHANGELOG.md changes
+          git commit -m "chore(changelog): fold the units' fragments into CHANGELOG.md"
+          # A merge can land between the checkout and the push: rebase on it, at most three times.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git pull --rebase origin main
+          done
+          echo "could not push the fold after three attempts" >&2
+          exit 1
+      - name: Run main's required checks on the fold
+        if: steps.fold.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in ci.yml english-gate.yml living-canvas.yml; do
+            gh workflow run "$workflow" --ref main
+          done

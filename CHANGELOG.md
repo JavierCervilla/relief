@@ -5,6 +5,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — las unidades escriben su entrada del changelog aparte (2026-12-20)
+
+- **Una unidad del desk deja su entrada en `changes/<id de la unidad>.md`** en vez de tocar este fichero, y el
+  workflow `changelog-fold` la pasa aquí después del merge. Antes, dos unidades que añadían su línea arriba
+  chocaban en cuanto se mergeaba una: el PR de la otra se quedaba sin CI y el juez la daba por perdida.
+- **`ci.yml`, `english-gate.yml` y `living-canvas.yml` se pueden lanzar a mano** (`workflow_dispatch`): el
+  volcado los lanza en `main` para que su último commit tenga los checks que leen la entrada y J5.
+
 ### Añadido — el desk emite los tokens de cada sesión de agente (2026-12-20)
 
 - **Un token `issuer`**, que una persona crea en «Tokens» («Emisor: tus sesiones piden con él sus tokens, que

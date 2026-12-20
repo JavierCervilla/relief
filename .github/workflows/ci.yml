@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  # The changelog fold's push starts no workflow: it dispatches this one on main (changelog-fold.yml).
+  workflow_dispatch:
 
 permissions:
   contents: read

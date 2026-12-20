@@ -2,6 +2,7 @@
   "exclude": [],
   "interface": [
     "CHANGELOG.md",
+    "changes/*.md",
     "ROADMAP.md",
     "README.md",
     "web/src/i18n/es*.ts",
