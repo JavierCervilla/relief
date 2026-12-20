@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 import { KIB, RepoPathSchema, SubmissionIdSchema, Timestamp, UnitIdSchema, untrustedBlock } from "./primitives.js";
-import { DecisionIdSchema, MAX_DECISION_NOTE, ReproClassSchema, ReproIdSchema, ReproSchema } from "./protocol.js";
+import { DecisionIdSchema, DecisionNoteSchema, ReproClassSchema, ReproIdSchema, ReproSchema } from "./protocol.js";
 
 /** The most disputes one page of `GET /desk/v1/repros` carries. */
 export const MAX_DISPUTES_PAGE = 50;
@@ -72,7 +72,7 @@ export const ReproVerdictSchema = z.enum(["sustain", "dismiss"]);
 
 /** `POST /desk/v1/repros/:id/decision`. */
 export const ReproDecisionRequestSchema = z
-  .object({ decision: ReproVerdictSchema, note: untrustedBlock(MAX_DECISION_NOTE).optional() })
+  .object({ decision: ReproVerdictSchema, note: DecisionNoteSchema.optional() })
   .strict();
 
 /** A dispute decided: the repro's new status and the `D-` of the decision. */

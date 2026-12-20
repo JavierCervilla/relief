@@ -378,6 +378,12 @@ export const DECISION_SCHEMA = "relevo.desk.decision/v1";
 export const MAX_DECISIONS_PAGE = 50;
 /** The longest note a person can leave on a decision. */
 export const MAX_DECISION_NOTE = 2 * KIB;
+const UTF8 = new TextEncoder();
+/** A person's note on a decision: at most `MAX_DECISION_NOTE` bytes of UTF-8, whatever its alphabet. */
+export const DecisionNoteSchema = untrustedBlock(MAX_DECISION_NOTE).refine(
+  (s) => UTF8.encode(s).length <= MAX_DECISION_NOTE,
+  "more than 2 KiB in UTF-8",
+);
 
 /**
  * Every kind a person can decide, declared whole from v1 so a reader does not break when the next
@@ -419,7 +425,7 @@ export const DecisionSchema = z
     repro_id: ReproIdSchema.nullable(),
     by: HandleSchema,
     sub: PersonSubSchema,
-    note: untrustedBlock(MAX_DECISION_NOTE).nullable(),
+    note: DecisionNoteSchema.nullable(),
     reason: DecisionReasonSchema.nullable(),
     approved_hash: Sha256Hex.nullable(),
     at: Timestamp,
