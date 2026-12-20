@@ -5,8 +5,9 @@
  * is green on the repo's default branch (RELE-62), FAULT base_red when every red check is red there too (the same red set: the
  * base is broken, not the fix). While a red check's run on that branch has not finished (or was cancelled),
  * J5 stays `pending`, and the judge's deadline bounds the wait (runner_lost). A red decides before a
- * cancelled run, and a cancelled run before one still running. Before ci_red, the red check's
- * workflow run is rerun once (RELE-61, `ChecksPort.retryRed`): J5 stays `pending` while that run
+ * cancelled run, and a cancelled run before one still running; a check skipped because a check it
+ * needs was cancelled (`NEEDS`) is not red, since it was skipped behind the cancellation. Before
+ * ci_red, the red check's workflow run is rerun once (RELE-61, `ChecksPort.retryRed`): J5 stays `pending` while that run
  * still has jobs going and while its rerun runs, and charges only the red of a run already retried.
  *
  * `gate_red` is never emitted: `desk.config.json` does not tell gates from tests, and a rule built on
@@ -20,6 +21,15 @@ import { CANCELLED, WAITING } from "./red-step.js";
 
 const isRed = (conclusion: string | null): boolean =>
   conclusion !== "success" && !WAITING.has(conclusion) && !CANCELLED.has(conclusion);
+
+/**
+ * The required checks a required check waits for in its workflow (`needs` in `.github/workflows/ci.yml`):
+ * when one of them is cancelled, GitHub skips the check behind it. Only that skip is the cancellation's
+ * shadow; a check skipped in another workflow is still red.
+ */
+const NEEDS: Readonly<Record<string, readonly string[]>> = {
+  "Gate · mutation battery (all shards)": ["Gate · typecheck + lint + tests"],
+};
 
 async function redOutcome(unit: Unit, headSha: string, reds: readonly string[], checks: ChecksPort): Promise<LaterOutcome> {
   const base = await checks.baseBranch(unit.repo);
@@ -37,7 +47,9 @@ export async function checksStep(unit: Unit, headSha: string, checks: ChecksPort
   const names = unit.acceptance.checks;
   const got = await checks.conclusions(unit.repo, headSha, names);
   const conclusion = (name: string): string | null => got[name] ?? null;
-  const reds = names.filter((name) => isRed(conclusion(name)));
+  const behind = (name: string): boolean =>
+    conclusion(name) === "skipped" && (NEEDS[name] ?? []).some((need) => CANCELLED.has(conclusion(need)));
+  const reds = names.filter((name) => isRed(conclusion(name)) && !behind(name));
   if (reds.length > 0) return redOutcome(unit, headSha, reds, checks);
   const cancelled = names.find((name) => CANCELLED.has(conclusion(name)));
   if (cancelled !== undefined) return fault("job_cancelled", `check cancelled: ${cancelled}`);
