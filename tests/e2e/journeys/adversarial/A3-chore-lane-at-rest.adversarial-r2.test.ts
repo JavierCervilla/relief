@@ -65,7 +65,7 @@ function choreAtRestInJ6(): string {
 }
 
 describe("A3: a chore already waiting for J6 in the store file (rows at rest)", () => {
-  it.fails("hardening: the adversary is never offered a chore, even one at rest in the J6 queue", () => {
+  it("hardening: the adversary is never offered a chore, even one at rest in the J6 queue", () => {
     const id = choreAtRestInJ6();
     // CHANGELOG RELE-84: «Una `chore` nunca entra en la cola del adversario».
     expect(store.adversarialPending("bob").pending.map((p) => p.submission_id)).not.toContain(id);
