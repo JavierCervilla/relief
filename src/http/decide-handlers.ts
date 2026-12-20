@@ -9,6 +9,7 @@ import type { z } from "zod";
 
 import { DecidedResponseSchema, type PublishRequestSchema, type RejectRequestSchema, type WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { UnitIdSchema } from "../desk/primitives.js";
+import { noteFits } from "../desk/store/decision-note.js";
 import type { DecideResult, DecisionInput } from "../desk/store/desk-store.js";
 import { ApprovalSchema } from "../desk/unit.js";
 import { failure, json, type JsonReply } from "./reply.js";
@@ -47,7 +48,9 @@ function answer(unitId: string, result: DecideResult): JsonReply {
 function decide(ctx: HandlerContext, input: (who: { by: string; sub: string }) => DecisionInput): JsonReply {
   const who = decider(ctx);
   if ("kind" in who) return who;
-  return answer(who.unitId, ctx.store.decide(who.unitId, input({ by: who.by, sub: who.sub })));
+  const decision = input({ by: who.by, sub: who.sub });
+  if (!noteFits(decision.note)) return failure("bad_request", "a note has at most 2 KiB of UTF-8");
+  return answer(who.unitId, ctx.store.decide(who.unitId, decision));
 }
 
 export function publishHandler(ctx: HandlerContext): JsonReply {

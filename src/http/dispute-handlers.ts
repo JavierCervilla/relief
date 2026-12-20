@@ -10,6 +10,7 @@ import { z } from "zod";
 import { DisputePageSchema, ReproDecidedResponseSchema, type ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
 import { ReproIdSchema } from "../desk/protocol.js";
 import { decodeCursor } from "../desk/store/decision-ops.js";
+import { noteFits } from "../desk/store/decision-note.js";
 import type { ReproDecideResult } from "../desk/store/desk-store.js";
 import { REPRO_ID_PATTERN } from "../desk/store/dispute-ops.js";
 import { readQuery } from "./readings-handlers.js";
@@ -43,5 +44,6 @@ export function reproDecisionHandler(ctx: HandlerContext): JsonReply {
   if (session === null) return failure("forbidden_scope", "deciding needs a person's session: a desk token names nobody");
   const body = ctx.body as z.infer<typeof ReproDecisionRequestSchema>;
   const input = { kind: body.decision, by: session.handle, sub: session.sub, note: body.note ?? null };
+  if (!noteFits(input.note)) return failure("bad_request", "a note has at most 2 KiB of UTF-8");
   return answer(id.data, ctx.store.decideRepro(id.data, input));
 }

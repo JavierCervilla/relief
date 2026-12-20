@@ -12,11 +12,12 @@ import { approvalHash } from "../approval-hash.js";
 import { DecisionSchema, RejectReasonSchema, WithdrawReasonSchema } from "../protocol.js";
 import type { Unit } from "../unit.js";
 import { insertDecision } from "./decision-ops.js";
+import { StoredNoteSchema } from "./decision-note.js";
 import type { DecideResult, DecisionInput } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
 import { publishUnit } from "./publish-ops.js";
 
-const who = { by: DecisionSchema.shape.by, sub: DecisionSchema.shape.sub, note: DecisionSchema.shape.note.optional() };
+const who = { by: DecisionSchema.shape.by, sub: DecisionSchema.shape.sub, note: StoredNoteSchema.optional() };
 const hash = DecisionSchema.shape.approved_hash.unwrap();
 
 /** A decision as the record will carry it: the contract's fields, and each kind its own reason. */
