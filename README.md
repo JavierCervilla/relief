@@ -452,6 +452,11 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   rutas, tampoco uno `human`. Solo un `issuer` crea otros tokens, por su propia ruta y únicamente tokens de
   agente que caducan: si se filtra, se revoca en «Tokens» y caen con él todos los que emitió.
 
+El nombre que se da en «Tokens» a un token `agent`, `adversary` o `proposer` es una etiqueta, no su identidad: su
+`handle` se genera, el nombre en minúsculas, un guion y los 8 primeros hex del sha256 del token, así que dos tokens
+con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; uno más largo es `400 bad_request`.
+`desk-token` sigue usando el `handle` que se le da.
+
 ### Rutas
 
 | Ruta | Scopes | Qué hace |

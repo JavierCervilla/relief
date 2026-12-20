@@ -94,6 +94,8 @@ export interface TokenListing {
 export const HASH_PREFIX_LENGTH = 8;
 /** How a token is named to revoke it: never the token itself, which would land in shell history. */
 export const HashPrefixSchema = z.string().regex(/^[0-9a-f]{8,64}$/);
+/** A web-minted token's name: its generated handle adds a hyphen and 8 hex, 9 of a handle's 39. */
+export const TOKEN_NAME_MAX = 30;
 
 export interface TokenStoreOptions {
   path: string;
@@ -115,6 +117,22 @@ export class SqliteTokenStore {
    */
   mint(scope: TokenScope, handle?: string): string {
     return this.mintListed(scope, handle).token;
+  }
+
+  /**
+   * A token minted on the web (RELE-51): its name is a label, and its handle is generated, the name in
+   * lower case, a hyphen and the first 8 hex of the token's sha256, so two tokens with one name are
+   * two agents. A name has at most `TOKEN_NAME_MAX` characters (`nameFits`), so the handle fits in 39.
+   */
+  nameFits(name: string): boolean {
+    return name.length <= TOKEN_NAME_MAX;
+  }
+
+  mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing } {
+    const { token, hash, at } = this.#fresh();
+    const handle = HandleSchema.parse(`${name.toLowerCase()}-${hash.slice(0, HASH_PREFIX_LENGTH)}`);
+    this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, scope, handle, at);
+    return { token, listing: { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope, handle, created_at: new Date(at).toISOString() } };
   }
 
   /** `mint`, with the row `list` will show for the new token (RELE-85: the web shows it at once). */

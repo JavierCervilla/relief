@@ -142,6 +142,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La comprobación de `required_checks` lee todos los workflows**, no solo `ci.yml`, y exige que cada check
   requerido salga de un único job.
 
+### Cambiado — U-relief-0016: los tokens creados en la web tienen identidad propia (2026-12-20)
+
+- Un token `agent`, `adversary` o `proposer` creado en «Tokens» se identifica como su nombre en minúsculas, un guion y
+  los 8 primeros hex de su sha256: dos tokens con el mismo nombre ya no actúan como el mismo agente. Un nombre de más
+  de 30 caracteres es `400 bad_request`. `desk-token` y los tokens ya guardados no cambian.
+
 ### Añadido — RELE-76: el contador de la señal de migración (2026-12-19)
 
 - **`scripts/migration-signal.mjs`** cuenta la racha de cada función del framework (`seguimiento`, `guardian`,
