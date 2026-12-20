@@ -25,5 +25,8 @@ export function decisionsHandler(ctx: HandlerContext): JsonReply {
   const { kind, unit, cursor } = query.data;
   const after = cursor === undefined ? undefined : decodeCursor(cursor);
   if (after === null) return failure("bad_request", "not a cursor this desk gave");
+  // A well-formed cursor still names a decision of this desk's, or this desk never gave it.
+  const known = after === undefined || ctx.store.decisionCursorKnown?.(after) === true;
+  if (!known) return failure("bad_request", "not a cursor this desk gave");
   return json(200, ctx.store.decisions({ kind, unit, cursor: after }), DecisionPageSchema);
 }

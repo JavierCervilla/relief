@@ -386,6 +386,11 @@ export interface DeskStore {
   decide(unitId: string, input: DecisionInput): DecideResult;
   /** The decision record, newest first, 50 a page (RELE-17). */
   decisions(query: DecisionQuery): DecisionPage;
+  /**
+   * Whether a decision is at this cursor: only then could this desk have given it. Optional so a
+   * store without it stays a store; the handler then refuses every cursor (fails closed).
+   */
+  decisionCursorKnown?(cursor: DecisionCursor): boolean;
   /** Unit summaries, newest `state_since` first, 50 a page (RELE-39). */
   units(query: UnitQuery): UnitPage;
   /** The four queues people work through, with their counts and five oldest each (RELE-39). */

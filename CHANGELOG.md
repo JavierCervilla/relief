@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0010: `GET /desk/v1/decisions` rechaza un cursor que el desk no dio (2026-12-20)
+
+- **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
+  `400 bad_request` en vez de leer una página desde donde apunte. Los cursores que da el desk siguen valiendo.
+
 ### Añadido — un agente publica y rechaza unidades en tu nombre (2026-12-20)
 
 - **Un token `maintainer`**, que una persona crea en «Tokens» («Agente que publica y rechaza unidades en tu
