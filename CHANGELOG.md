@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0008: una `chore` nunca recibe el veredicto del adversario (2026-12-20)
+
+- **Una `chore` que ya esperaba J6 en el fichero del store** (escrita antes de RELE-84 o a mano) no recibe el
+  `ACCEPTED` del adversario: sale de la cola de J6 con su propio `ACCEPTED`, el de su J5 en verde, así que J4 y J6
+  siguen `not_applicable` y no se pone en cola ningún merge sin que lo lea una persona. Tampoco se queda en la
+  cola para siempre cuando vence el plazo de entrega del adversario.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
