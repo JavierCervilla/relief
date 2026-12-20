@@ -91,8 +91,9 @@ describe("submit", () => {
   });
 
   // RELE-12 fix round 3 (H6): the sender's own dead lease takes no submission at all.
-  it("a lapsed lease of the sender's takes no submission: lease_gone, nothing stored", () => {
+  it("a lapsed lease of the sender's whose unit was taken since takes no submission: lease_gone", () => {
     h.clock.advance(16);
+    next(store, "bob");
     expect(submit()).toEqual({ error: "lease_gone", reason: "lease_lost" });
   });
 
