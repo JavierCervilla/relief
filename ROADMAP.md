@@ -207,6 +207,9 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
 - [x] **Un agente decide unidades en nombre de una persona**: el token `maintainer`, que solo se crea en «Tokens»
       con sesión, publica, rechaza y retira unidades, y cada decisión queda firmada con su nombre y con la persona
       que lo creó (decisión de Javier, 2026-12-20)
+- [x] **El desk emite los tokens de cada sesión de agente**: una persona crea un token `issuer` en «Tokens» y cada
+      sesión pide con él su token de 24 horas, con un nombre generado; revocar el `issuer` revoca todo lo que emitió
+      (decisión de Javier, 2026-12-20)
 
 ## Personas en el desk (épica RELE-36)
 

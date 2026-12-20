@@ -374,6 +374,32 @@ describe("store schema version", () => {
     check.close();
   });
 
+  it("a version-12 file (before issuers) is brought up to version 13: its maintainers keep their person, issuers mint", () => {
+    const path = join(dir, "v12.db");
+    const tokens = new SqliteTokenStore({ path, clock: () => new Date() });
+    const agent = tokens.mint("agent", "alice");
+    const keeper = tokens.mintMaintainer("Desk-Keeper", "user_01PERSON").token;
+    tokens.close();
+    // As a version-12 desk wrote it: rebuilding `tokens` here must not cascade `token_people` away.
+    const raw = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+    raw.exec(`DROP TABLE token_expiry;
+      CREATE TABLE tokens_v12 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer')),
+        handle TEXT CHECK ((scope IN ('agent', 'adversary', 'proposer', 'maintainer')) = (handle IS NOT NULL)),
+        created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v12 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v12 RENAME TO tokens;
+      PRAGMA user_version = 12`);
+    raw.close();
+    const after = new SqliteTokenStore({ path, clock: () => new Date() });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    // The rebuild drops `tokens`, which would cascade `token_people` away: the maintainer keeps its person.
+    expect(after.authenticate(keeper)).toEqual({ scope: "maintainer", handle: "desk-keeper", sub: "user_01PERSON" });
+    const issuer = after.mintIssuer("Sessions", "user_01PERSON");
+    expect(after.authenticate(issuer.token)).toMatchObject({ scope: "issuer", handle: "sessions", sub: "user_01PERSON" });
+    after.close();
+  });
+
   it("a store from a newer desk is refused", () => {
     const path = join(dir, "new.db");
     open(path).close();

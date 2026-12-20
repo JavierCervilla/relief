@@ -3986,7 +3986,8 @@
                 "agent",
                 "adversary",
                 "proposer",
-                "maintainer"
+                "maintainer",
+                "issuer"
               ]
             },
             "handle": {
@@ -4037,7 +4038,8 @@
                 "human",
                 "adversary",
                 "proposer",
-                "maintainer"
+                "maintainer",
+                "issuer"
               ]
             },
             "handle": {
@@ -4092,7 +4094,8 @@
                   "human",
                   "adversary",
                   "proposer",
-                  "maintainer"
+                  "maintainer",
+                  "issuer"
                 ]
               },
               "handle": {
