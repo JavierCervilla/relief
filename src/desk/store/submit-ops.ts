@@ -17,7 +17,7 @@ import {
   type SubmitResult,
 } from "./desk-store.js";
 import { leaseIsChore, ownLease, readUnit, refuseOffLane, setUnitState } from "./lease-rows.js";
-import { lapsedReason } from "./lease-ops.js";
+import { beatLease, lapsedReason } from "./lease-ops.js";
 import { resetStreak } from "./lease-rules.js";
 import { settleRejected } from "./verdict-rules.js";
 
@@ -152,10 +152,19 @@ function bindOrRefuse(db: DatabaseSync, row: SubmissionRow, judgement: Judgement
   return judgement;
 }
 
+/** Sent on a lease a beat would revive (not one that lapsed later): J1's pass revives it as the beat would. */
+function reviveSentLapsed(db: DatabaseSync, row: SubmissionRow, now: number): void {
+  const lease = ownLease(db, row.handle, row.lease_id);
+  const sent = db.prepare("SELECT created_at AS at FROM submissions WHERE id = ?").get(row.id) as { at: number };
+  if (lease === undefined || lease.status === "live" || sent.at < lease.expires_at) return;
+  if (lapsedReason(db, row.handle, lease, now) === null) beatLease(db, row.handle, row.lease_id, now);
+}
+
 export function recordJudgementOp(db: DatabaseSync, id: string, proposed: Judgement, now: number): void {
   const row = rowById(db, id);
   if (row === undefined || row.judged === 1) return;
   refuseOffLane(db, row.lease_id, proposed);
+  if (proposed.steps[0]?.status === "pass") reviveSentLapsed(db, row, now);
   const judgement = bindOrRefuse(db, row, proposed);
   const bound = judgement.steps[0]?.status === "pass" ? 1 : 0;
   db.prepare(
