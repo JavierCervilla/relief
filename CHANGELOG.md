@@ -57,6 +57,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La pantalla de revisión enseña los criterios** de una `chore` donde una unidad con test rojo enseña el fallo,
   y el lienzo vivo tiene su pantalla.
 
+### Corregido — U-relief-0011: una tarea `chore` en reposo no entra en la cola del adversario (2026-12-20)
+
+- `adversarialPending` deja fuera los envíos de unidades `chore` por el tipo de su unidad, también los que quedaron en
+  reposo con J5 en verde y sin veredicto (filas anteriores a RELE-84 o escritas a mano), sin migrar ninguna fila.
+
 ### Añadido — RELE-79: el veredicto dice lo que J1–J6 no miró (2026-12-19)
 
 - **Un envío `ACCEPTED` lleva `unreviewed`**: la lista de lo que el juez no revisó, para que quien mergea sepa
