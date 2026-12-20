@@ -441,6 +441,10 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 - Una persona con sesión hace lo mismo desde la web, en «Tokens» (`/desk/v1/tokens`, RELE-85): crea tokens
   `agent`, `adversary`, `proposer`, `maintainer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
   rutas, tampoco uno `human`: un token filtrado no puede crear otros.
+- El nombre que se da en «Tokens» a un token `agent`, `adversary` o `proposer` es una etiqueta, no su identidad: su
+  `handle` se genera, el nombre en minúsculas, un guion y los 8 primeros hex del sha256 del token, así que dos tokens
+  con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; uno más largo es `400 bad_request`.
+  `desk-token` sigue usando el `handle` que se le da.
 
 ### Rutas
 
