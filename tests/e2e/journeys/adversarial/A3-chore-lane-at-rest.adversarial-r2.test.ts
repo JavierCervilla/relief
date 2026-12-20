@@ -93,7 +93,7 @@ describe("A3: a chore already waiting for J6 in the store file (rows at rest)", 
 });
 
 describe("A2: a chore's lease that lapses while the judge works (the store's own J1 refusal)", () => {
-  it.fails("hardening: the store's lease_invalid on a chore keeps J4 and J6 not_applicable", () => {
+  it("hardening: the store's lease_invalid on a chore keeps J4 and J6 not_applicable", () => {
     store.seed(choreOf(unitFixture(1)));
     const id = submitted("alice", "chore-lapse");
     h.clock.advance(16);
