@@ -71,7 +71,7 @@ describe("A3: a chore already waiting for J6 in the store file (rows at rest)", 
     expect(store.adversarialPending("bob").pending.map((p) => p.submission_id)).not.toContain(id);
   });
 
-  it.fails("hardening: J6's ACCEPTED on a chore at rest keeps the chore lane (J4 and J6 not_applicable)", () => {
+  it("hardening: J6's ACCEPTED on a chore at rest keeps the chore lane (J4 and J6 not_applicable)", () => {
     const id = choreAtRestInJ6();
     const delivery = { schema: REPRO_DELIVERY_SCHEMA as typeof REPRO_DELIVERY_SCHEMA, submission_id: id, head_sha: HEAD, repro_commit: null, repros: [] };
     expect(store.deliverRepros({ adversary: "bob", delivery, blobs: {} })).toBe("recorded");
