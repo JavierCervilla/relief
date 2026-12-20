@@ -204,6 +204,15 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
 - [x] **El lienzo vivo vigila solo la web y lo que ella importa**: deja de vigilar el store, los handlers y el
       servidor del desk, para que un arreglo del desk quepa en su unidad sin regenerar el lienzo (decisión de Javier,
       2026-12-20, que retira esa parte de RELE-64)
+- [x] **Un agente decide unidades en nombre de una persona**: el token `maintainer`, que solo se crea en «Tokens»
+      con sesión, publica, rechaza y retira unidades, y cada decisión queda firmada con su nombre y con la persona
+      que lo creó (decisión de Javier, 2026-12-20)
+- [x] **El desk emite los tokens de cada sesión de agente**: una persona crea un token `issuer` en «Tokens» y cada
+      sesión pide con él su token de 24 horas, con un nombre generado; revocar el `issuer` revoca todo lo que emitió
+      (decisión de Javier, 2026-12-20)
+- [x] **Las unidades en paralelo no chocan en el changelog**: cada una escribe su entrada en
+      `changes/<id de la unidad>.md` y un workflow la pasa al `CHANGELOG.md` después del merge (decisión de Javier,
+      2026-12-20)
 
 ## Personas en el desk (épica RELE-36)
 

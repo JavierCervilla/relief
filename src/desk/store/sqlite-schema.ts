@@ -5,13 +5,13 @@
 
 import { DatabaseSync } from "node:sqlite";
 
-/** The columns of `tokens`: one text for a fresh file and for the version-9 rebuild. */
+/** The columns of `tokens`: one text for a fresh file and for the version-13 rebuild. */
 const TOKEN_COLUMNS = `
   hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
   scope TEXT NOT NULL CHECK (
-    scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),
+    scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer', 'issuer')),
   handle TEXT CHECK (
-    (scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)),
+    (scope IN ('agent', 'adversary', 'proposer', 'maintainer', 'issuer')) = (handle IS NOT NULL)),
   created_at INTEGER NOT NULL
 `;
 
@@ -74,6 +74,20 @@ CREATE TABLE IF NOT EXISTS publications (
 -- agent, adversary (RELE-13) or proposer (RELE-52) token carries its handle, lower case: the API
 -- takes the caller's identity from here, never from a request body.
 CREATE TABLE IF NOT EXISTS tokens (${TOKEN_COLUMNS}) STRICT;
+-- The person who minted a maintainer token (RELE-51): its decisions answer to that person's sub.
+-- Revoking the token removes its row. An issuer token (RELE-51) names its person here too.
+CREATE TABLE IF NOT EXISTS token_people (
+  hash TEXT PRIMARY KEY REFERENCES tokens(hash) ON DELETE CASCADE,
+  sub TEXT NOT NULL
+) STRICT;
+-- A token an issuer issued (RELE-51): when it stops working, and the issuer's hash, whose
+-- revocation removes it. A token without a row here never expires.
+CREATE TABLE IF NOT EXISTS token_expiry (
+  hash TEXT PRIMARY KEY REFERENCES tokens(hash) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  issued_by TEXT NOT NULL CHECK (length(issued_by) = 64)
+) STRICT;
+CREATE INDEX IF NOT EXISTS token_expiry_by_issuer ON token_expiry(issued_by);
 -- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
 -- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
 -- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
@@ -246,27 +260,39 @@ CREATE VIEW unit_cooldowns AS
  * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). Version 10 (RELE-63)
  * adds `merges`, and nothing else, so a version-9 file is brought up to 10 by its `CREATE`. Version 11
  * (RELE-71) adds `feature_requests` and its index, and nothing else, so a version-10 file is brought up
- * to 11 the same way. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * to 11 the same way. Version 12 (RELE-51) adds the `maintainer` token scope
+ * (`REBUILD_TOKENS`, as in version 4) and `token_people`, which a file older than 12 has no row for.
+ * Version 13 (RELE-51) adds the `issuer` token scope (`REBUILD_TOKENS`, keeping `token_people`'s rows
+ * in a version-12 file) and `token_expiry`, which a file older than 13 has no row for. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 11;
+export const DESK_SCHEMA_VERSION = 13;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 11";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 13";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
 
 /**
- * Every version before 9 has `tokens` with an older CHECK (versions 1-3: no
- * `adversary`; 4-8: no `proposer`): rebuilt with its rows, which keep
- * authenticating.
+ * Every version before 13 has `tokens` with an older CHECK (versions 1-3: no
+ * `adversary`; 4-8: no `proposer`; 9-11: no `maintainer`; 12: no `issuer`): rebuilt
+ * with its rows, which keep authenticating.
  */
 const REBUILD_TOKENS = `CREATE TABLE tokens_new (${TOKEN_COLUMNS}) STRICT;
 INSERT INTO tokens_new (hash, scope, handle, created_at)
   SELECT hash, scope, handle, created_at FROM tokens;
 DROP TABLE tokens;
 ALTER TABLE tokens_new RENAME TO tokens;`;
+
+/**
+ * Version 12 has `token_people`, whose rows `DROP TABLE tokens` would cascade away (foreign keys are
+ * on): they are kept aside and put back, so a maintainer token keeps its person.
+ */
+const REBUILD_TOKENS_KEEPING_PEOPLE = `CREATE TEMP TABLE token_people_kept AS SELECT hash, sub FROM token_people;
+${REBUILD_TOKENS}
+INSERT INTO token_people (hash, sub) SELECT hash, sub FROM temp.token_people_kept;
+DROP TABLE temp.token_people_kept;`;
 
 /**
  * Versions 2 and 3 have `submissions` without `j6_since`. A submission already waiting for J6 (J5
@@ -319,7 +345,8 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
     if (version === 2) db.exec(V2_TO_V3);
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
-    if (version >= 1 && version < 9) db.exec(REBUILD_TOKENS);
+    if (version >= 1 && version < 12) db.exec(REBUILD_TOKENS);
+    if (version === 12) db.exec(REBUILD_TOKENS_KEEPING_PEOPLE);
     if (version >= 1 && version < 7) addUnitTimes(db, now);
     if (version >= 4 && version < 8) addV8Columns(db);
     db.exec(DDL);

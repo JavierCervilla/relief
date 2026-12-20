@@ -16,7 +16,7 @@ import {
 import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
 import { FeatureRequestBodySchema, FeatureRequestDecisionBodySchema } from "../desk/feature-request-protocol.js";
-import { MintTokenRequestSchema } from "../desk/token-protocol.js";
+import { IssueTokenRequestSchema, MintTokenRequestSchema } from "../desk/token-protocol.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { attemptsHandler } from "./attempts.js";
 import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
@@ -35,7 +35,7 @@ import { json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
 import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
-import { mintTokenHandler, revokeTokenHandler, tokensHandler } from "./token-handlers.js";
+import { issueTokenHandler, mintTokenHandler, revokeTokenHandler, tokensHandler } from "./token-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
 const AGENT = ["agent"] as const;
@@ -52,9 +52,13 @@ const PROPOSER = ["proposer"] as const;
  * JOIN.md is the desk's only instructions; the MCP reads it before any
  * tool call, a proposer's too.
  */
-const JOIN_SCOPES = [...ANY_SCOPE, "proposer"] as const;
+const JOIN_SCOPES = [...ANY_SCOPE, "proposer", "maintainer"] as const;
 /** What a person decided is read by people and by any client with a read token, never by agents. */
 const READERS = ["reader", "human"] as const;
+/** The lists a maintainer (RELE-51) decides from: what waits for a decision, as a person reads it. */
+const DECIDER_READERS = [...READERS, "maintainer"] as const;
+/** Who publishes, rejects and withdraws a unit: a person, or a maintainer in a person's name (RELE-51). */
+const UNIT_DECIDERS = ["human", "maintainer"] as const;
 /** Who asks for a feature (RELE-71): every agent of the desk, whatever it does there. */
 const REQUESTERS = ["agent", "adversary", "proposer"] as const;
 /** Feature requests are read by readers and people (all) and by their requesters (their own). */
@@ -102,8 +106,8 @@ const ROUTES = new Map<string, Route>([
   ["GET /desk/v1/adversarial/pending", { scopes: ADVERSARY, body: null, agentHeaders: false, run: adversarialPendingHandler }],
   ["POST /desk/v1/adversarial/repros", { scopes: ADVERSARY, body: ReproDeliverySchema, agentHeaders: false, run: reproDeliveryHandler }],
   ["GET /desk/v1/decisions", { scopes: READERS, body: null, agentHeaders: false, run: decisionsHandler }],
-  ["GET /desk/v1/units", { scopes: READERS, body: null, agentHeaders: false, run: unitsHandler }],
-  ["GET /desk/v1/inbox", { scopes: READERS, body: null, agentHeaders: false, run: inboxHandler }],
+  ["GET /desk/v1/units", { scopes: DECIDER_READERS, body: null, agentHeaders: false, run: unitsHandler }],
+  ["GET /desk/v1/inbox", { scopes: DECIDER_READERS, body: null, agentHeaders: false, run: inboxHandler }],
   ["GET /desk/v1/repros", { scopes: READERS, body: null, agentHeaders: false, run: reprosHandler }],
   ["POST /desk/v1/feature-requests", { scopes: REQUESTERS, body: FeatureRequestBodySchema, agentHeaders: false, run: requestFeatureHandler }],
   ["GET /desk/v1/feature-requests", { scopes: FEATURE_READERS, body: null, agentHeaders: false, run: featureRequestsHandler }],
@@ -113,8 +117,11 @@ const ROUTES = new Map<string, Route>([
   ["DELETE /desk/v1/session", session(endSessionHandler)],
   ["GET /desk/v1/tokens", session(tokensHandler)],
   ["POST /desk/v1/tokens", session(mintTokenHandler, MintTokenRequestSchema)],
+  ["POST /desk/v1/tokens/issue", { scopes: ["issuer"], body: IssueTokenRequestSchema, agentHeaders: false, run: issueTokenHandler }],
 ]);
-const UNIT_ROUTE: Route = { scopes: ANY_SCOPE, body: null, agentHeaders: true, run: unitHandler };
+/** A unit, to an agent fenced and to a reader, a person or a maintainer (RELE-51) whole, with its approval hash. */
+const UNIT_READERS = [...ANY_SCOPE, "maintainer"] as const;
+const UNIT_ROUTE: Route = { scopes: UNIT_READERS, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */
 const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
 /** Every submission of a unit (RELE-39), as JSON: readers and people only. */
@@ -124,6 +131,8 @@ const UNIT_SUBMISSIONS_ROUTE: Route = { scopes: READERS, body: null, agentHeader
  * names them (the handler refuses a `desk-token` human token, which names nobody).
  */
 const decision = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: HUMAN, body, agentHeaders: false, run });
+/** A decision on a unit (RELE-40): a person's session, or a maintainer token in its person's name (RELE-51). */
+const unitDecision = (body: TokenRoute["body"], run: TokenRoute["run"]): Route => ({ scopes: UNIT_DECIDERS, body, agentHeaders: false, run });
 /** A submission, to its sender only. */
 const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
 
@@ -138,9 +147,9 @@ export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
   ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
   ["GET /desk/v1/units/:id/submissions", UNIT_SUBMISSIONS_ROUTE],
-  ["POST /desk/v1/units/:id/publish", decision(PublishRequestSchema, publishHandler)],
-  ["POST /desk/v1/units/:id/reject", decision(RejectRequestSchema, rejectHandler)],
-  ["POST /desk/v1/units/:id/withdraw", decision(WithdrawRequestSchema, withdrawHandler)],
+  ["POST /desk/v1/units/:id/publish", unitDecision(PublishRequestSchema, publishHandler)],
+  ["POST /desk/v1/units/:id/reject", unitDecision(RejectRequestSchema, rejectHandler)],
+  ["POST /desk/v1/units/:id/withdraw", unitDecision(WithdrawRequestSchema, withdrawHandler)],
   ["POST /desk/v1/repros/:id/decision", decision(ReproDecisionRequestSchema, reproDecisionHandler)],
   ["POST /desk/v1/feature-requests/:id/decision", decision(FeatureRequestDecisionBodySchema, featureRequestDecisionHandler)],
   ["GET /desk/v1/feature-requests/:id", { scopes: FEATURE_READERS, body: null, agentHeaders: false, run: featureRequestHandler }],

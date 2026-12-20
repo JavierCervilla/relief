@@ -326,24 +326,78 @@ describe("store schema version", () => {
     before.close();
     const raw = new DatabaseSync(path);
     raw.exec("DROP TABLE feature_requests; PRAGMA user_version = 10");
-    const tablesBefore = raw.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+    const tablesBefore = raw.prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tokens', 'token_people') ORDER BY name").all();
     raw.close();
     const after = open(path);
     expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
-    expect(DESK_SCHEMA_VERSION).toBe(11);
     expect(after.unit("U-relief-0001")?.id).toBe("U-relief-0001");
     const body = { title: "t", problem: "p", unit_id: "U-relief-0001" };
     const asked = after.requestFeature({ repo: "javiercervilla/relief", handle: "alice", scope: "agent", body }, 5);
     expect(asked).toMatchObject({ request: { id: "FR-relief-0001", unit_id: "U-relief-0001" } });
     after.close();
     const check = new DatabaseSync(path);
-    const tablesAfter = check.prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name <> 'feature_requests' ORDER BY name").all();
+    // Version 12 rebuilds `tokens` and adds `token_people` (RELE-51): the next test checks those.
+    const later = "('feature_requests', 'tokens', 'token_people')";
+    const tablesAfter = check.prepare(`SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ${later} ORDER BY name`).all();
     check.close();
     // Everything that was there is as it was: the upgrade only adds.
     expect(tablesAfter).toEqual(tablesBefore);
     const tokensAfter = new SqliteTokenStore({ path, clock: () => new Date() });
     expect(tokensAfter.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
     tokensAfter.close();
+  });
+
+  it("a version-11 file (before maintainers) is brought up to version 12: its tokens stay, maintainers mint", () => {
+    const path = join(dir, "v11.db");
+    const tokens = new SqliteTokenStore({ path, clock: () => new Date() });
+    const agent = tokens.mint("agent", "alice");
+    tokens.close();
+    const raw = new DatabaseSync(path);
+    raw.exec(`DROP TABLE token_people;
+      CREATE TABLE tokens_v11 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),
+        handle TEXT CHECK ((scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)),
+        created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v11 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v11 RENAME TO tokens;
+      PRAGMA user_version = 11`);
+    raw.close();
+    const after = new SqliteTokenStore({ path, clock: () => new Date() });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    const minted = after.mintMaintainer("Desk-Keeper", "user_01PERSON");
+    expect(after.authenticate(minted.token)).toEqual({ scope: "maintainer", handle: "desk-keeper", sub: "user_01PERSON" });
+    expect(after.revokeByHashPrefix(minted.listing.hash_prefix)).toBe("revoked");
+    expect(after.authenticate(minted.token)).toBeNull();
+    after.close();
+    const check = new DatabaseSync(path);
+    expect(check.prepare("SELECT count(*) AS n FROM token_people").get()).toEqual({ n: 0 });
+    check.close();
+  });
+
+  it("a version-12 file (before issuers) is brought up to version 13: its maintainers keep their person, issuers mint", () => {
+    const path = join(dir, "v12.db");
+    const tokens = new SqliteTokenStore({ path, clock: () => new Date() });
+    const agent = tokens.mint("agent", "alice");
+    const keeper = tokens.mintMaintainer("Desk-Keeper", "user_01PERSON").token;
+    tokens.close();
+    // As a version-12 desk wrote it: rebuilding `tokens` here must not cascade `token_people` away.
+    const raw = new DatabaseSync(path, { enableForeignKeyConstraints: false });
+    raw.exec(`DROP TABLE token_expiry;
+      CREATE TABLE tokens_v12 (hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
+        scope TEXT NOT NULL CHECK (scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer')),
+        handle TEXT CHECK ((scope IN ('agent', 'adversary', 'proposer', 'maintainer')) = (handle IS NOT NULL)),
+        created_at INTEGER NOT NULL) STRICT;
+      INSERT INTO tokens_v12 SELECT * FROM tokens; DROP TABLE tokens; ALTER TABLE tokens_v12 RENAME TO tokens;
+      PRAGMA user_version = 12`);
+    raw.close();
+    const after = new SqliteTokenStore({ path, clock: () => new Date() });
+    expect(versionOf(path)).toBe(DESK_SCHEMA_VERSION);
+    expect(after.authenticate(agent)).toEqual({ scope: "agent", handle: "alice" });
+    // The rebuild drops `tokens`, which would cascade `token_people` away: the maintainer keeps its person.
+    expect(after.authenticate(keeper)).toEqual({ scope: "maintainer", handle: "desk-keeper", sub: "user_01PERSON" });
+    const issuer = after.mintIssuer("Sessions", "user_01PERSON");
+    expect(after.authenticate(issuer.token)).toMatchObject({ scope: "issuer", handle: "sessions", sub: "user_01PERSON" });
+    after.close();
   });
 
   it("a store from a newer desk is refused", () => {

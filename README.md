@@ -29,8 +29,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   envío, el veredicto, la cola y la entrega del adversario, con tipos estrictos. El JSON Schema versionado
   está en [`docs/contracts/`](docs/contracts/), con ejemplos que un test valida y un test de deriva que
   falla si el esquema y el código se separan (`npm run contract:emit` lo regenera).
-- **El store SQLite** (`store/`), en la versión 11 del esquema (`PRAGMA user_version`; un fichero de las
-  versiones 1 a 10 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
+- **El store SQLite** (`store/`), en la versión 12 del esquema (`PRAGMA user_version`; un fichero de las
+  versiones 1 a 11 se sube al abrirlo, y uno anterior a las versiones se rechaza): unidades, leases, envíos, entregas del adversario, el trinquete
   de repros, los tokens, las sesiones de personas y el registro de decisiones, en transacciones. Un lease es exclusivo, como mucho dos vivos por agente,
   caduca sin latido, y tres caducidades seguidas sin envío dejan al agente una hora sin leases. Cada unidad
   guarda cuándo entró (`proposed_at`) y cuándo llegó a su estado actual (`state_since`), escrito en la misma
@@ -41,6 +41,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   La versión 10 guarda los merges del desk (`merges`, RELE-63): uno por envío `ACCEPTED` con `auto_merge`,
   encolado en la misma transacción que el veredicto y cerrado una sola vez con lo que hizo GitHub.
   La versión 11 guarda las peticiones de funcionalidad de los agentes (`feature_requests`, RELE-71).
+  La versión 12 admite el scope `maintainer` y guarda qué persona creó cada token `maintainer`
+  (`token_people`, RELE-51). La versión 13 admite el scope `issuer` y guarda cuándo caduca cada token
+  emitido por un `issuer` y qué `issuer` lo emitió (`token_expiry`, RELE-51); al pasar de la 12 a la 13,
+  los tokens `maintainer` conservan su persona.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -406,8 +410,19 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   valor que no cumple no arranca, y ningún error repite un secreto. Cualquier fallo al hablar con el runner
   (sin respuesta, un estado que no es 2xx, una respuesta de más de 16 MiB o que no es un `RunResult`) es
   una ejecución perdida: un fallo del runner, nunca un veredicto sobre el agente.
-- Hay cinco scopes: `agent`, `adversary` y `proposer` llevan el nombre en el desk de quien los usa (letras,
-  dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human` no. Ese
+- Hay siete scopes: `agent`, `adversary`, `proposer`, `maintainer` e `issuer` llevan el nombre en el desk de quien los
+  usa (letras, dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human`
+  no. Un `maintainer` (RELE-51) es un agente al que una persona deja publicar, rechazar y retirar unidades
+  en su nombre: lee «Inbox», las unidades y su `approval_hash`, y cada decisión queda firmada con su nombre
+  y con el `sub` de la persona que lo creó. Solo se crea desde «Tokens», con sesión; `desk-token` no lo
+  crea, porque no nombra a ninguna persona. Un `issuer` (RELE-51) se crea igual, y solo sirve para emitir
+  tokens: con él, cada sesión de agente pide al arrancar su propio token `agent`, `adversary` o `proposer`
+  (`POST /desk/v1/tokens/issue`), así que la persona configura una sola credencial y no una por agente. El
+  token emitido caduca a las 24 horas y lleva un nombre generado: el `name` que se pide, en minúsculas y de
+  30 caracteres como mucho, un guion y los 8 primeros hex de su sha256, así que dos sesiones que piden el
+  mismo nombre nunca son el mismo agente. Un `issuer` no emite tokens `maintainer`, `human`, `reader` ni
+  `issuer`, tiene como mucho 100 tokens vivos a la vez (`429 rate_limited` después), y al revocarlo se
+  revocan todos los que emitió. Un token caducado ya no autentica y desaparece de la lista. Ese
   nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
   para todos los agentes basta (RELE-54). La cola, los enfriamientos y el rate limit cuentan por nombre, y
   el adversario no puede atacar un envío hecho con su mismo nombre. El PR de un lease sale de la rama
@@ -433,14 +448,20 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
 - Una persona con sesión hace lo mismo desde la web, en «Tokens» (`/desk/v1/tokens`, RELE-85): crea tokens
-  `agent`, `adversary`, `proposer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
-  rutas, tampoco uno `human`: un token filtrado no puede crear otros.
+  `agent`, `adversary`, `proposer`, `maintainer`, `issuer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
+  rutas, tampoco uno `human`. Solo un `issuer` crea otros tokens, por su propia ruta y únicamente tokens de
+  agente que caducan: si se filtra, se revoca en «Tokens» y caen con él todos los que emitió.
+
+El nombre que se da en «Tokens» a un token `agent`, `adversary` o `proposer` es una etiqueta, no su identidad: su
+`handle` se genera, el nombre en minúsculas, un guion y los 8 primeros hex del sha256 del token, así que dos tokens
+con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; uno más largo es `400 bad_request`.
+`desk-token` sigue usando el `handle` que se le da.
 
 ### Rutas
 
 | Ruta | Scopes | Qué hace |
 | --- | --- | --- |
-| `GET /desk/v1/join` | agent, reader, human, proposer | El `JOIN.md` del desk, con su sha256 en `X-Relevo-Join-Sha256`. |
+| `GET /desk/v1/join` | agent, reader, human, proposer, maintainer | El `JOIN.md` del desk, con su sha256 en `X-Relevo-Join-Sha256`. |
 | `POST /desk/v1/next` | agent | Pide un lease (`Idempotency-Key`), o dice por qué no hay ninguno. Con lease, dice también la hora del desk y los segundos que le quedan (`now`, `remaining_s`). |
 | `POST /desk/v1/beat` | agent | Mantiene vivo un lease y dice cuánto le queda (`now`, `remaining_s`); `410` quiere decir que se acabó. |
 | `POST /desk/v1/release` | agent | Suelta un lease con su motivo y lo que se intentó. |
@@ -448,14 +469,14 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/submissions/:id` | agent | El veredicto y los pasos de un envío, solo a quien lo envió. |
 | `GET /desk/v1/status` | agent | Tus leases, enfriamientos y precisión. |
 | `POST /desk/v1/units` | proposer | Propone una unidad (`ProposalRequest`): pasa la entrada y el test rojo 3/3 en el runner (una `chore` no tiene, RELE-82), y queda `proposed` hasta que una persona la publique. |
-| `GET /desk/v1/units/:id` | agent, reader, human | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader` y `human` reciben además `approval_hash`. |
+| `GET /desk/v1/units/:id` | agent, reader, human, maintainer | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader`, `human` y `maintainer` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
 | `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
-| `POST /desk/v1/units/:id/publish` | human | Publica una `proposed` con el `approved_hash` que se leyó: pasa a `approved`/`open` (solo una sesión de persona). |
-| `POST /desk/v1/units/:id/reject` | human | Rechaza una `proposed` con su `approved_hash` y un motivo: pasa a `withdrawn` (solo una sesión de persona). |
-| `POST /desk/v1/units/:id/withdraw` | human | Retira una unidad en circulación con un motivo y termina su lease vivo (solo una sesión de persona). |
-| `GET /desk/v1/units` | reader, human | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
-| `GET /desk/v1/inbox` | reader, human | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
+| `POST /desk/v1/units/:id/publish` | human, maintainer | Publica una `proposed` con el `approved_hash` que se leyó: pasa a `approved`/`open` (una sesión de persona, o un token `maintainer` en nombre de quien lo creó). |
+| `POST /desk/v1/units/:id/reject` | human, maintainer | Rechaza una `proposed` con su `approved_hash` y un motivo: pasa a `withdrawn` (una sesión de persona, o un token `maintainer`). |
+| `POST /desk/v1/units/:id/withdraw` | human, maintainer | Retira una unidad en circulación con un motivo y termina su lease vivo (una sesión de persona, o un token `maintainer`). |
+| `GET /desk/v1/units` | reader, human, maintainer | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
+| `GET /desk/v1/inbox` | reader, human, maintainer | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
 | `GET /desk/v1/repros` | reader, human | Las repros en disputa, las más antiguas primero, 50 por página (`?status=disputed`, obligatorio, y `?cursor=`). |
 | `POST /desk/v1/repros/:id/decision` | human | Decide una disputa: `sustain` la mantiene en el trinquete, `dismiss` la descarta (solo una sesión de persona). |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
@@ -470,7 +491,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |
 | `DELETE /desk/v1/session` | human | Revoca la sesión de la cookie y la borra del navegador (solo con cookie). |
 | `GET /desk/v1/tokens` | human | Los tokens del desk como los lista `desk-token --list`: scope, handle, fecha y 8 caracteres de su hash, nunca el token (solo con cookie). |
-| `POST /desk/v1/tokens` | human | Crea un token `agent`, `adversary` o `proposer` (con su `handle`) o `reader` y lo devuelve una sola vez; `human` solo con `desk-token` (solo con cookie). |
+| `POST /desk/v1/tokens` | human | Crea un token `agent`, `adversary`, `proposer`, `maintainer` o `issuer` (con su `handle`) o `reader` y lo devuelve una sola vez; `human` solo con `desk-token` (solo con cookie). |
+| `POST /desk/v1/tokens/issue` | issuer | Emite un token `agent`, `adversary` o `proposer` (`{scope, name}`) que caduca a las 24 horas, con un nombre generado a partir de `name`; lo devuelve una sola vez, con su `handle` y su `expires_at`. |
 | `DELETE /desk/v1/tokens/:id` | human | Revoca el token cuyo hash empieza por ese prefijo, si hay exactamente uno (solo con cookie). |
 
 - **Envíos**: tres por lease como mucho, sin contar los `FAULT`, y uno por `head_sha`; la misma
@@ -946,6 +968,13 @@ relevo-client beat --join-sha256 <sha> --lease <L-…> [--stop-file P] [--state-
   un resultado y con 2 si la línea de órdenes o el entorno no valen.
 
 ## Mantener este README
+
+Una unidad del desk no toca `CHANGELOG.md`: escribe su entrada en `changes/<id de la unidad>.md`, y el workflow
+`changelog-fold` (`.github/workflows/changelog-fold.yml`, en cada push a `main` que trae alguna) la pasa a «[No
+publicado]» y borra el fragmento (`scripts/changelog-fold.mjs`). Así dos unidades en vuelo no chocan en el
+changelog. Ese push lo hace el propio workflow, y GitHub no lanza ningún workflow por él, así que al terminar lanza
+a mano en `main` los de los checks que piden la entrada de unidades y J5 (`ci.yml`, `english-gate.yml` y
+`living-canvas.yml`).
 
 `README.md`, `CHANGELOG.md` y `ROADMAP.md` se actualizan en el mismo PR que cualquier cambio visible, y
 el README nunca dice lo que el código no hace (ver [`CLAUDE.md`](CLAUDE.md)). `tests/docs/readme.drift.test.ts`

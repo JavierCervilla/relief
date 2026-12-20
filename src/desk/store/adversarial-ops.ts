@@ -7,7 +7,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { MAX_ADVERSARIAL_PENDING } from "../protocol.js";
+import { CHORE_SKIPS, MAX_ADVERSARIAL_PENDING } from "../protocol.js";
 import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
@@ -23,7 +23,7 @@ import {
   type ReproStatus,
   type StoredRepro,
 } from "./desk-store.js";
-import { readUnit, refuseOffLane } from "./lease-rows.js";
+import { leaseIsChore, readUnit, refuseOffLane } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
 import { queueMergeOp } from "./merge-ops.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
@@ -72,11 +72,17 @@ function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
   return db.prepare(`${WAITING_ROWS} AND s.id = ?`).get(id) as WaitingRow | undefined;
 }
 
+/**
+ * The J6 queue the adversary reads. A chore never enters it (RELE-84), even one at rest with a
+ * green J5 and no verdict (a row from before RELE-84 or written by hand): it is left out by its
+ * unit's kind, so no row is migrated.
+ */
 export function adversarialPendingOp(db: DatabaseSync, adversary: string, now: number): AdversarialPending {
   const rows = db
     .prepare(
       `${WAITING_ROWS} AND s.handle != $adversary AND s.j6_since + $window > $now
          AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
+         AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = l.unit_id AND u.kind = 'chore')
        ORDER BY s.j6_since, s.rowid LIMIT $limit`,
     )
     .all({ adversary, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
@@ -222,6 +228,28 @@ function settle(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now:
 }
 
 /**
+ * A chore never gets J6 (RELE-82), even one at rest in the J6 queue from before RELE-84. When the
+ * pass decided at J6 (an ACCEPTED, a break, a lost runner), its green J5 is its ACCEPTED on the steps
+ * it already has. When it decided before J6 (the head moved: lease_invalid at J1), that verdict
+ * stands, on the chore's lane. Either way no repro is decided and no merge is queued, and the chore
+ * leaves the queue instead of waiting there for good.
+ */
+function recordChoreAtRest(db: DatabaseSync, row: SubmissionRow, judgement: Judgement, now: number): void {
+  const beforeJ6 = judgement.steps.some((s) => s.step !== "J6" && s.status === "fail");
+  const steps = beforeJ6 ? judgement.steps : (JSON.parse(row.steps) as Judgement["steps"]);
+  const lane = steps.map((s) => ((CHORE_SKIPS as readonly string[]).includes(s.step) ? { step: s.step, status: "not_applicable" as const } : s));
+  const decided: Judgement = beforeJ6 ? { ...judgement, steps: lane } : { verdict: "ACCEPTED", reason: null, steps: lane };
+  db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
+    decided.verdict,
+    decided.reason,
+    JSON.stringify(decided.steps),
+    row.id,
+  );
+  settle(db, row, decided, now);
+  reopenOrphans(db);
+}
+
+/**
  * Writes J6's judgement and the decision on each pending repro of the submission, then lets the
  * verdict move the lease and the unit, in this one transaction. A repro kept by an
  * `adversarial_break` joins the unit's ratchet here; a disputed one keeps the runs J6 read (RELE-30).
@@ -241,6 +269,7 @@ export function recordAdversarialOp(
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
   if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
+  if (leaseIsChore(db, row.lease_id)) return recordChoreAtRest(db, row, judgement, now);
   refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,

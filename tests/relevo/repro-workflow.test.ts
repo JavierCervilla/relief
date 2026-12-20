@@ -45,10 +45,12 @@ describe("the relevo-repro workflow", () => {
     expect(workflow.on).toEqual({ push: { branches: ["relevo/repros/**"] } });
   });
 
-  it("ci.yml does not run on those branches: pushes to main and pull requests only", () => {
+  it("ci.yml does not run on those branches: pushes to main, pull requests and a dispatch on main only", () => {
     const ci = parse(read("ci.yml")) as Workflow;
     expect(ci.on.push).toEqual({ branches: ["main"] });
-    expect(Object.keys(ci.on).sort()).toEqual(["pull_request", "push"]);
+    expect(Object.keys(ci.on).sort()).toEqual(["pull_request", "push", "workflow_dispatch"]);
+    // The dispatch is the changelog fold's, always with `--ref main`: no push to a repro branch starts it.
+    expect(read("changelog-fold.yml")).toMatch(/gh workflow run "\$workflow" --ref main/);
   });
 
   it("has a read-only token, no job-level override and no secret", () => {

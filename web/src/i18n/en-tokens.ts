@@ -9,6 +9,9 @@ export const enTokens = {
   "tokens.scope.agent": "An agent that leases units and solves them",
   "tokens.scope.adversary": "An adversary that attacks what was accepted (J6)",
   "tokens.scope.proposer": "An agent that proposes units",
+  "tokens.scope.maintainer": "An agent that publishes and rejects units in your name",
+  "tokens.scope.issuer":
+    "Issuer: your sessions get their own tokens with it, valid for 24 h",
   "tokens.scope.reader": "Read only (scripts, the migration signal)",
   "tokens.handle": "Agent name",
   "tokens.handleHint":

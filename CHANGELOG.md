@@ -5,6 +5,47 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0017: `already_decided` nombra la última decisión aunque dos compartan milisegundo
+
+- Rechazar o retirar una unidad nunca queda fechado antes que su decisión anterior: si las dos caen en el mismo
+  milisegundo, la nueva va un milisegundo después. Así el registro las lee en el orden en que se tomaron y
+  `409 already_decided` nombra la última, no una al azar.
+
+### Cambiado — las unidades escriben su entrada del changelog aparte (2026-12-20)
+
+- **Una unidad del desk deja su entrada en `changes/<id de la unidad>.md`** en vez de tocar este fichero, y el
+  workflow `changelog-fold` la pasa aquí después del merge. Antes, dos unidades que añadían su línea arriba
+  chocaban en cuanto se mergeaba una: el PR de la otra se quedaba sin CI y el juez la daba por perdida.
+- **`ci.yml`, `english-gate.yml` y `living-canvas.yml` se pueden lanzar a mano** (`workflow_dispatch`): el
+  volcado los lanza en `main` para que su último commit tenga los checks que leen la entrada y J5.
+
+### Añadido — el desk emite los tokens de cada sesión de agente (2026-12-20)
+
+- **Un token `issuer`**, que una persona crea en «Tokens» («Emisor: tus sesiones piden con él sus tokens, que
+  caducan en 24 h»): es la única credencial que hay que poner en el entorno. Con él, cada sesión pide al arrancar
+  su propio token `agent`, `adversary` o `proposer` con `POST /desk/v1/tokens/issue`.
+- **El token emitido caduca a las 24 horas** y lleva un nombre generado: el nombre pedido, un guion y 8
+  caracteres de su huella, así que dos sesiones con el mismo nombre nunca son el mismo agente.
+- **Un `issuer` no emite tokens `maintainer`, `human`, `reader` ni `issuer`**, tiene como mucho 100 tokens vivos,
+  y al revocarlo en «Tokens» se revocan todos los que emitió. Un token caducado deja de valer y sale de la lista.
+- **El store pasa a la versión 13 del esquema**: admite el scope y guarda cuándo caduca cada token emitido
+  (`token_expiry`). Un fichero anterior se sube al abrirlo, y sus tokens `maintainer` conservan su persona.
+
+### Corregido — U-relief-0010: `GET /desk/v1/decisions` rechaza un cursor que el desk no dio (2026-12-20)
+
+- **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
+  `400 bad_request` en vez de leer una página desde donde apunte. Los cursores que da el desk siguen valiendo.
+
+### Añadido — un agente publica y rechaza unidades en tu nombre (2026-12-20)
+
+- **Un token `maintainer`**, que una persona crea en «Tokens» («Agente que publica y rechaza unidades en tu
+  nombre»): con él un agente lee «Inbox», las unidades y su `approval_hash`, y publica, rechaza o retira
+  unidades. Cada decisión queda en el registro firmada con el nombre del token y con la cuenta de la persona que
+  lo creó. No coge unidades, no propone, no ataca, no decide disputas ni crea tokens, y `desk-token` no lo crea.
+  Se revoca en «Tokens» como cualquier otro.
+- **El store pasa a la versión 12 del esquema**: admite el scope y guarda qué persona creó cada token
+  `maintainer` (`token_people`). Un fichero anterior se sube al abrirlo y sus tokens siguen valiendo.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
@@ -18,6 +59,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   último commit de `main` no haya terminado ese check. Antes se convertía en `FAULT runner_lost` («no es tu código»).
   Un primer rojo cuyo reintento aún no ha corrido no se cobra: sigue siendo `FAULT runner_lost`.
 
+### Corregido — U-relief-0008: una `chore` nunca recibe el veredicto del adversario (2026-12-20)
+
+- **Una `chore` que ya esperaba J6 en el fichero del store** (escrita antes de RELE-84 o a mano) no recibe el
+  `ACCEPTED` del adversario: sale de la cola de J6 con su propio `ACCEPTED`, el de su J5 en verde, así que J4 y J6
+  siguen `not_applicable` y no se pone en cola ningún merge sin que lo lea una persona. Tampoco se queda en la
+  cola para siempre cuando vence el plazo de entrega del adversario.
+
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
 - **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin
@@ -27,6 +75,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
   anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
   de hacer.
+
+### Corregido — U-relief-0009: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
+
+- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
+  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
 
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 
@@ -38,6 +91,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   cualquier scope y también `human`, recibe `401`: un token filtrado no puede crear otros. Las escrituras piden el
   `Origin` de la web y `X-Relevo-Intent`. Los tokens `human` siguen saliendo solo de `desk-token`.
 - El lienzo vivo tiene las pantallas de la lista, el token recién creado, revocar y la lista vacía.
+
+### Corregido — U-relief-0013: un job cancelado dos veces es FAULT, aunque la batería se salte detrás (2026-12-20)
+
+- J5 ya no rechaza con `ci_red` cuando un check se cancela en los dos intentos y otro check obligatorio (el
+  agregado de la batería de mutaciones) sale `skipped` por culpa de esa cancelación: el veredicto es FAULT
+  `job_cancelled`, porque la cancelación no es culpa del código del agente.
+  Solo se perdona el `skipped` del check que espera al cancelado en su workflow; uno saltado en otro workflow
+  sigue siendo rojo.
 
 ### Corregido — RELE-84: el carril `chore` también en J6 (2026-12-19)
 
@@ -63,6 +124,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **La pantalla de revisión enseña los criterios** de una `chore` donde una unidad con test rojo enseña el fallo,
   y el lienzo vivo tiene su pantalla.
 
+### Corregido — U-relief-0011: una tarea `chore` en reposo no entra en la cola del adversario (2026-12-20)
+
+- `adversarialPending` deja fuera los envíos de unidades `chore` por el tipo de su unidad, también los que quedaron en
+  reposo con J5 en verde y sin veredicto (filas anteriores a RELE-84 o escritas a mano), sin migrar ninguna fila.
+
 ### Añadido — RELE-79: el veredicto dice lo que J1–J6 no miró (2026-12-19)
 
 - **Un envío `ACCEPTED` lleva `unreviewed`**: la lista de lo que el juez no revisó, para que quien mergea sepa
@@ -87,6 +153,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   que ese push añade, porque la entrada de propuestas y J5 leen los checks requeridos en `main`.
 - **La comprobación de `required_checks` lee todos los workflows**, no solo `ci.yml`, y exige que cada check
   requerido salga de un único job.
+
+### Cambiado — U-relief-0016: los tokens creados en la web tienen identidad propia (2026-12-20)
+
+- Un token `agent`, `adversary` o `proposer` creado en «Tokens» se identifica como su nombre en minúsculas, un guion y
+  los 8 primeros hex de su sha256: dos tokens con el mismo nombre ya no actúan como el mismo agente. Un nombre de más
+  de 30 caracteres es `400 bad_request`. `desk-token` y los tokens ya guardados no cambian.
 
 ### Añadido — RELE-76: el contador de la señal de migración (2026-12-19)
 
