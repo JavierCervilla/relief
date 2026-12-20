@@ -5,11 +5,6 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
-### Corregido — U-relief-0005: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
-
-- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
-  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
-
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
 - **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin
@@ -19,6 +14,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
   anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
   de hacer.
+
+### Corregido — U-relief-0005: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
+
+- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
+  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
 
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 
