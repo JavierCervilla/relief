@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0011: el adversario nunca recibe una `chore` (2026-12-20)
+
+- **Una `chore` que ya esperaba J6 en el fichero del store** (escrita antes de RELE-84 o a mano) ya no aparece en
+  `GET /desk/v1/adversarial/pending`: la cola del adversario la deja fuera por el tipo de su unidad, sin migrar filas.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
