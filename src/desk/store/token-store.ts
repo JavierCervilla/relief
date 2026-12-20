@@ -105,13 +105,10 @@ export class SqliteTokenStore {
   }
 
   mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing } {
-    const label = HandleSchema.parse(name).toLowerCase();
-    if (label.length > TOKEN_NAME_MAX) throw new Error(`a name has at most ${TOKEN_NAME_MAX} characters`);
     const { token, hash, at } = this.#fresh();
-    const prefix = hash.slice(0, HASH_PREFIX_LENGTH);
-    const handle = `${label}-${prefix}`;
+    const handle = HandleSchema.parse(`${name.toLowerCase()}-${hash.slice(0, HASH_PREFIX_LENGTH)}`);
     this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, scope, handle, at);
-    return { token, listing: { hash_prefix: prefix, scope, handle, created_at: new Date(at).toISOString() } };
+    return { token, listing: { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope, handle, created_at: new Date(at).toISOString() } };
   }
 
   /** `mint`, with the row `list` will show for the new token (RELE-85: the web shows it at once). */

@@ -44,9 +44,7 @@ export function revokeTokenHandler(ctx: HandlerContext): Reply {
   return { kind: "empty", status: 204, headers: {} };
 }
 
-type MintRequest = z.infer<typeof MintTokenRequestSchema>;
-
 /** Minted with a generated handle (RELE-51): the name in the body is a label, not the identity. */
-function isNamed(body: MintRequest): body is { scope: "agent" | "adversary" | "proposer"; handle: string } {
+function isNamed(body: z.infer<typeof MintTokenRequestSchema>): body is { scope: "agent" | "adversary" | "proposer"; handle: string } {
   return body.scope === "agent" || body.scope === "adversary" || body.scope === "proposer";
 }
