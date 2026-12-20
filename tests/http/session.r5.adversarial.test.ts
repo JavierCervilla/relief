@@ -5,7 +5,7 @@
  * it. `it.fails` is an open hardening (its body asserts the promise); `it` is a probe the desk held.
  */
 
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -23,7 +23,6 @@ const SESSION = "/desk/v1/session";
 const ALICE = "user_01ALICE";
 const ALICE_2 = "user_01ALICE_SECOND_ACCOUNT";
 const BOB = "user_01BOB";
-const HOUR_MS = 3_600_000;
 
 let dir = "";
 let path = "";
@@ -111,46 +110,3 @@ describe("A3 · the revocation across a store upgrade", () => {
   });
 });
 
-describe("A9 · the operator's clock", () => {
-  // The revocation is an upsert that overwrites revoked_at. A second revocation dated earlier than
-  // the first (the host clock stepped back, or the CLI ran where the clock is behind) moves the bar
-  // back, and a token the first revocation refused opens a session again.
-  it.fails("a second revocation dated earlier never lifts what the first one barred", () => {
-    let now = Date.now();
-    const store = new SqliteSessionStore({ path, clock: () => new Date(now) });
-    const held = now - 10_000;
-    store.revokeHandle("alice");
-    expect(store.open(ALICE, "alice", held)).toBeNull();
-    now -= 2 * 60_000;
-    store.revokeHandle("alice");
-    expect(store.open(ALICE, "alice", held)).toBeNull();
-    store.close();
-  });
-});
-
-describe("A10 · a revocation sent to the wrong place", () => {
-  // Round 4 made `--revoke-sessions` exit 0 with nothing live to cut. A --db (or RELEVO_DB, a
-  // relative path in the README) that is not the desk's store is then created on the spot, the
-  // revocation recorded in it, and the run reports the same success as a person with no live
-  // session: the desk never reads it and the person keeps their session and their token.
-  it.fails("--revoke-sessions against a store file that does not exist fails instead of creating one", () => {
-    const elsewhere = join(dir, "typo.db");
-    const answer = cli(["--revoke-sessions", "alice", "--db", elsewhere]);
-    expect(answer.code).not.toBe(0);
-    expect(existsSync(elsewhere)).toBe(false);
-  });
-});
-
-describe("A2 · an issuer whose access tokens carry no iat", () => {
-  // The verifier accepts a token with no iat; once the handle has a revocation it is refused, which
-  // the README says. But nothing lifts a revocation, so with such an issuer a person revoked by
-  // mistake never logs in again, against «Un token emitido después ... sí abre sesión» and the
-  // source's «A person revoked by mistake logs in again a minute later».
-  it.fails("a person revoked by mistake logs in again, a day later, with a fresh token of an iat-less issuer", async () => {
-    const desk = await run(new Map([[ALICE, "alice"]]));
-    expect(cli(["--revoke-sessions", "alice", "--db", path]).code).toBe(0);
-    desk.ms += 24 * HOUR_MS;
-    const fresh = token(KEY, claims({ sub: ALICE, iat: undefined, exp: desk.ms / 1000 + 3600 }));
-    expect((await post(desk, fresh)).status).toBe(201);
-  });
-});

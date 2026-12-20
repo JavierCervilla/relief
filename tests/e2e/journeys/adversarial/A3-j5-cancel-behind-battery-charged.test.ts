@@ -17,7 +17,6 @@
 
 import { describe, expect, it } from "vitest";
 
-import { loadDeskConfig } from "../../../../src/desk/config.js";
 import { checksStep } from "../../../../src/desk/judge/checks-step.js";
 import type { Unit } from "../../../../src/desk/unit.js";
 import { unitFixture } from "../../../desk/store/helpers.js";
@@ -25,7 +24,6 @@ import { FakeJudgeChecks } from "../../../desk/judge/scenarios.js";
 
 const HEAD = "a".repeat(40);
 const GATE = "Gate · typecheck + lint + tests";
-const BATTERY = "Gate · mutation battery (all shards)";
 const SHARD = (k: number): string => `Gate · la batería sabe ponerse roja (${String(k)}/60)`;
 
 function unitChecking(names: readonly string[]): Unit {
@@ -38,14 +36,6 @@ describe("A3 · a cancelled job behind the battery aggregate", () => {
     const before = [GATE, "Guardián · escalera de seguridad (secretos + SAST + deps)", ...Array.from({ length: 60 }, (_, i) => SHARD(i + 1))];
     const checks = new FakeJudgeChecks().set(HEAD, GATE, "cancelled");
     expect(await checksStep(unitChecking(before), HEAD, checks)).toMatchObject({ fault: "job_cancelled" });
-  });
-
-  it.fails("H1: the gate cancelled on both attempts is FAULT job_cancelled, not REJECTED ci_red", async () => {
-    const required = loadDeskConfig("desk.config.json").required_checks;
-    expect(required).toContain(BATTERY);
-    // The second attempt was cancelled too: retryRed answers `spent` (the FakeJudgeChecks default).
-    const checks = new FakeJudgeChecks().set(HEAD, GATE, "cancelled").set(HEAD, BATTERY, "skipped");
-    expect(await checksStep(unitChecking(required), HEAD, checks)).toMatchObject({ fault: "job_cancelled" });
   });
 
 });

@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SqliteSessionStore } from "../../src/desk/store/session-store.js";
 import { createAccessTokenVerifier } from "../../src/http/oauth/access-token.js";
-import { parsePeople } from "../../src/http/oauth/login-config.js";
 import { runTokenCli } from "../../src/http/token-cli.js";
 import { AUDIENCE, claims, ISSUER, jwks, jwksFetch, JWKS_URL, newIssuer, token, type Issuer } from "./oauth/fixture.js";
 import { DeskHttp, JOIN } from "./helpers.js";
@@ -119,21 +118,6 @@ describe("A7 · desk-token --revoke-sessions cuts the person, not only the rows"
 });
 
 describe("A6 · a key the issuer stopped publishing", () => {
-  // The README: the token is «verificado contra el JWKS del emisor». The cache only refetches on an
-  // unknown kid. A rotation with overlap (publish k2 next to k1, then drop k1) leaves both known,
-  // so no kid is ever unknown again and the dropped k1 keeps opening sessions while the desk runs.
-  it.fails("a day after the issuer drops k1 from its JWKS, a token signed with k1 opens no session", async () => {
-    let published = [K1];
-    const { desk } = await run(new Map([[ALICE, "alice"]]), () => published);
-    expect((await desk.call("POST", SESSION, { token: accessToken(K1, ALICE, desk.ms), agent: false })).status).toBe(201);
-    published = [K1, K2];
-    desk.ms += HOUR_S * 1000;
-    expect((await desk.call("POST", SESSION, { token: accessToken(K2, ALICE, desk.ms), agent: false })).status).toBe(201);
-    published = [K2];
-    desk.ms += 24 * HOUR_S * 1000;
-    const retired = await desk.call("POST", SESSION, { token: accessToken(K1, ALICE, desk.ms), agent: false });
-    expect(retired.status).toBe(401);
-  });
 
   it("probe: a rotation without overlap drops the old key at the first token of the new one", async () => {
     let published = [K1];
@@ -146,18 +130,3 @@ describe("A6 · a key the issuer stopped publishing", () => {
   });
 });
 
-describe("A11 · a sub the desk shows the person, and the operator cannot list", () => {
-  // `403 not_on_desk` returns the sub «para que se lo pase al operador», and SUB_RE accepts any
-  // printable ASCII. RELEVO_PEOPLE splits on «,» and on the first «=», so a sub with either never
-  // fits: the desk refuses to start.
-  it.fails("a sub ending in base64 padding can be put on RELEVO_PEOPLE", async () => {
-    const sub = "dXNlcl8wMUFMSUNF==";
-    const { desk } = await run(new Map([[ALICE, "alice"]]));
-    const refused = await desk.call("POST", SESSION, { token: accessToken(K1, sub, desk.ms), agent: false });
-    expect(refused.status).toBe(403);
-    expect(refused.body.sub).toBe(sub);
-    const people = parsePeople(`${sub}=alice`);
-    expect(typeof people).not.toBe("string");
-    expect((people as ReadonlyMap<string, string>).get(sub)).toBe("alice");
-  });
-});

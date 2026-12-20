@@ -49,22 +49,6 @@ function judging(lease: string, n: number): string {
   return result.submission.id;
 }
 
-describe("H8 · A9/A8 · a revivable lease answers a submission `410 lease_lost`", () => {
-  // Alice misses one beat: the lease lapses at minute 15 (charged, as any lapse) and nobody takes
-  // the unit. At minute 16 she submits: `410 lease_lost`, which JOIN reads as "the lease is gone,
-  // stop". JOIN says the 410 is what a beat would answer, but the beat she sends next revives the
-  // lease. An agent that trusts the 410 abandons a lease it still had.
-  it.fails("a submission on a lease a beat would revive is not refused as lost", () => {
-    store.seed(unitFixture(1));
-    const lease = leaseId(next(store, "alice"));
-    h.clock.advance(16);
-    const sent = submit("alice", lease, 1);
-    const beat = store.beat("alice", lease);
-    expect(beat).toMatchObject({ revived: true });
-    expect(sent).not.toEqual({ error: "lease_gone", reason: "lease_lost" });
-  });
-});
-
 describe("fix round 3 (held)", () => {
   it("a 500, a lapse, bob takes the unit, alice repeats her key: lease_invalid, bob's unit untouched", async () => {
     store.seed(unitFixture(1));

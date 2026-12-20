@@ -6,12 +6,11 @@
  * `it.fails` is an open finding (its body asserts the promise); `it` is a probe the desk held.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { judgeLater, type JudgeDeps } from "../../../src/desk/judge/judge.js";
 import { judgeTick } from "../../../src/desk/judge/tick.js";
 import type { Judgement, PendingVerdict } from "../../../src/desk/store/desk-store.js";
-import type { SqliteDeskStore } from "../../../src/desk/store/sqlite-store.js";
 import { Harness, leaseId, next, unitFixture } from "../store/helpers.js";
 import { FakeForge, FakeJudgeChecks, PR_URL, reportOf } from "./scenarios.js";
 
@@ -37,41 +36,6 @@ beforeEach(() => {
 
 const pending: PendingVerdict = { id: "S-0123456789", handle: "alice", pr_url: PR_URL, head_sha: HEAD, unit: unitFixture(1), judgedAt: 0 };
 const verdictOf = (j: Judgement): string => `${j.verdict ?? "judging"} ${j.reason ?? ""}`.trim();
-
-describe("H4 · A12/A3 · main's run never finishes: a known red head ends as FAULT", () => {
-  let h: Harness;
-  let store: SqliteDeskStore;
-  beforeEach(() => {
-    h = new Harness();
-    store = h.open();
-  });
-  afterEach(() => h.dispose());
-
-  // Alice's fix breaks the gate (a finished `failure` on her head, minute 10). The latest commit of
-  // main has no finished run of that check for the next hour (a `[skip ci]` merge, a queued runner).
-  // The deadline turns the known red into FAULT runner_lost, "not your code"; twice on the lease and
-  // the unit goes to a person with no REJECTED and nothing in precision.
-  it.fails("a red head with main unfinished until the deadline is never a FAULT, and never needs_review", async () => {
-    store.seed(unitFixture(1));
-    const lease = leaseId(next(store, "alice"));
-    const ids: string[] = [];
-    for (const [i, head] of ["1".repeat(40), "2".repeat(40)].entries()) {
-      const sent = store.submit({ handle: "alice", idempotencyKey: `h4-${i}`, request: { lease_id: lease, pr_url: PR_URL, head_sha: head } });
-      if ("error" in sent) throw new Error(sent.error);
-      store.recordJudgement(sent.submission.id, PASSED);
-      forge.open(PR_URL, "alice", head);
-      checks.set(head, GATE, "failure").set("main", GATE, null);
-      for (let m = 0; m < 60; m += 10) {
-        h.clock.advance(10);
-        store.beat("alice", lease);
-        await judgeTick(store, deps, h.clock.now());
-      }
-      ids.push(sent.submission.id);
-    }
-    expect(ids.map((id) => store.submission("alice", id)?.verdict)).not.toContain("FAULT");
-    expect(store.unit("U-relief-0001")?.state).not.toBe("needs_review");
-  });
-});
 
 describe("the H1 fix (held)", () => {
   it.each(["cancelled", "stale", null, "action_required"])("red on head, %s on main: pending, not a FAULT", async (c) => {

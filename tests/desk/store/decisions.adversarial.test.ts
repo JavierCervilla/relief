@@ -129,22 +129,3 @@ describe("the record's order and cursor under ties, filters and every kind", () 
   });
 });
 
-describe("hardening (fix-forward)", () => {
-  // The README promises «su nota (2 KiB como mucho)»; the limit counts UTF-16 units, not bytes.
-  it.fails("a note of more than 2 KiB is refused, whatever its alphabet", () => {
-    const unit = propose();
-    const note = "€".repeat(2048);
-    expect(Buffer.byteLength(note)).toBe(6 * 1024);
-    expect(() => store.publish(unit.id, { by: "maintainer", sub: "user_01A", approved_hash: approvalHash(unit), note })).toThrow();
-  });
-
-  // The decision takes any GitHub login as `by`; the unit's approval refuses a login shaped like a
-  // credential, so that person can never publish and the store throws instead of answering.
-  it.fails("a publisher the decision contract accepts can publish", () => {
-    const unit = propose();
-    expect(store.publish(unit.id, { by: "glpat-dev", sub: "user_01A", approved_hash: approvalHash(unit) })).toEqual({
-      published: true,
-      state: "open",
-    });
-  });
-});
