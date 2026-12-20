@@ -4,6 +4,7 @@
  * refusal writes nothing. `units.state_since` follows from the connection's trigger (RELE-39).
  */
 
+import { StoredNoteSchema } from "./decision-note.js";
 import type { DatabaseSync } from "node:sqlite";
 
 import { z } from "zod";
@@ -16,7 +17,7 @@ import type { DecideResult, DecisionInput } from "./desk-store.js";
 import { readUnit } from "./lease-rows.js";
 import { publishUnit } from "./publish-ops.js";
 
-const who = { by: DecisionSchema.shape.by, sub: DecisionSchema.shape.sub, note: DecisionSchema.shape.note.optional() };
+const who = { by: DecisionSchema.shape.by, sub: DecisionSchema.shape.sub, note: StoredNoteSchema.optional() };
 const hash = DecisionSchema.shape.approved_hash.unwrap();
 
 /** A decision as the record will carry it: the contract's fields, and each kind its own reason. */

@@ -80,6 +80,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Una `chore` nunca entra en la cola del adversario**: el almacén rechaza un J5 en verde sin veredicto en una
   `chore`, porque para ella J5 en verde es su `ACCEPTED`.
 
+### Corregido — U-relief-0014: la nota de una decisión cuenta bytes, no caracteres (2026-12-20)
+
+- El desk guarda la nota de una decisión (publicar, rechazar, retirar o decidir una disputa) solo si ocupa como
+  mucho 2 KiB de UTF-8, como promete el README. Antes contaba unidades UTF-16, y 2048 «€» (6 KiB) entraban.
+
 ### Añadido — RELE-82: el carril para trabajo sin test rojo (2026-12-19)
 
 - **Una clase nueva de unidad, `kind: "chore"`**, para docs, refactor o config, que no tienen test rojo. No lleva
