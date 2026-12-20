@@ -32,6 +32,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
   de hacer.
 
+### Corregido — U-relief-0009: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
+
+- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
+  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
+
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 
 - **Una pantalla «Tokens»** en la web del desk: quien entra con su cuenta crea tokens `agent`, `adversary`,
