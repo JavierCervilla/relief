@@ -16,6 +16,7 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 - **Un check requerido en rojo en el `head_sha` acaba como `REJECTED ci_red` al llegar el plazo del juez**, aunque el
   último commit de `main` no haya terminado ese check. Antes se convertía en `FAULT runner_lost` («no es tu código»).
+  Un primer rojo cuyo reintento aún no ha corrido no se cobra: sigue siendo `FAULT runner_lost`.
 
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
