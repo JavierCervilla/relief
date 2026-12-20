@@ -38,6 +38,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - J5 ya no rechaza con `ci_red` cuando un check se cancela en los dos intentos y otro check obligatorio (el
   agregado de la batería de mutaciones) sale `skipped` por culpa de esa cancelación: el veredicto es FAULT
   `job_cancelled`, porque la cancelación no es culpa del código del agente.
+  Solo se perdona el `skipped` del check que espera al cancelado en su workflow; uno saltado en otro workflow
+  sigue siendo rojo.
 
 ### Corregido — RELE-84: el carril `chore` también en J6 (2026-12-19)
 
