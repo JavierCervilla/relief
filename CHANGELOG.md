@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0004: una `chore` nunca recibe el veredicto del adversario (2026-12-20)
+
+- **Una `chore` que ya esperaba J6 en el fichero del store** (escrita antes de RELE-84 o a mano) no recibe el
+  `ACCEPTED` del adversario: el desk rechaza esa escritura, así que J4 y J6 siguen `not_applicable` y no se pone
+  en cola ningún merge sin que lo lea una persona.
+
 ### Corregido — RELE-86: la lista de «Tokens» no se queda atrás (2026-12-19)
 
 - **Revocar un token que ya no existe** (revocado en otra pestaña o con `desk-token --revoke`) quita su fila sin

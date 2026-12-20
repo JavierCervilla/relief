@@ -23,7 +23,7 @@ import {
   type ReproStatus,
   type StoredRepro,
 } from "./desk-store.js";
-import { readUnit, refuseOffLane } from "./lease-rows.js";
+import { leaseIsChore, readUnit, refuseOffLane } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
 import { queueMergeOp } from "./merge-ops.js";
 import { rowById, type SubmissionRow } from "./submit-ops.js";
@@ -241,6 +241,9 @@ export function recordAdversarialOp(
   const row = rowById(db, id);
   const waiting = waitingRow(db, id);
   if (row === undefined || waiting === undefined || !unchanged(db, waiting, seen) || !admissible(db, id, judgement)) return;
+  // A chore never gets J6 (RELE-82), even one at rest in the J6 queue from before RELE-84: no step of
+  // it is written here, so its J4 and J6 stay not_applicable and no merge is queued.
+  if (leaseIsChore(db, row.lease_id)) throw new Error("a chore never gets J6: its green J5 is its ACCEPTED");
   refuseOffLane(db, row.lease_id, judgement);
   db.prepare("UPDATE submissions SET verdict = ?, reason = ?, steps = ? WHERE id = ?").run(
     judgement.verdict,
