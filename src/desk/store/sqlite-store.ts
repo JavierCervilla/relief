@@ -45,6 +45,7 @@ import type {
   AgentIdentity,
   BeatResult,
   DecideResult,
+  DecisionCursor,
   DecisionInput,
   DecisionPage,
   DecisionQuery,
@@ -258,6 +259,11 @@ export class SqliteDeskStore implements DeskStore {
     const parsed = DecisionInputSchema.parse(input);
     const decided = { ...parsed, id: newDecisionId(), by: parsed.by.toLowerCase(), note: parsed.note ?? null };
     return this.#tx((now) => decideOp(this.#db, id, decided, now));
+  }
+
+  decisionCursorKnown(cursor: DecisionCursor): boolean {
+    const { at, id } = DecisionCursorSchema.parse(cursor);
+    return this.#db.prepare("SELECT 1 FROM decisions WHERE at = ? AND id = ?").get(at, id) !== undefined;
   }
 
   decisions(query: DecisionQuery): DecisionPage {

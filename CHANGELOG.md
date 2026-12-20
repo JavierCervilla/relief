@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0010: `GET /desk/v1/decisions` rechaza un cursor que el desk no dio (2026-12-20)
+
+- **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
+  `400 bad_request` en vez de leer una página desde donde apunte. Los cursores que da el desk siguen valiendo.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
