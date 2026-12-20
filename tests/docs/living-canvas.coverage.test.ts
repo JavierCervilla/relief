@@ -1,14 +1,12 @@
 /**
- * The living canvas's gate watches what the screens are made of (RELE-42, narrowed in RELE-64). `.living-canvas/lock.mjs
- * check` only goes red for a file its `ui` globs match. The web's bundle imports the desk's zod schemas, and the demo
- * desk that draws the canvas's data runs the built desk, so a screen depends on two import graphs: the web's, and the
- * desk's from what answers the routes the web calls. Both are walked here; the desk's walk stops only at SILENT, the
- * parts that paint nothing (the judge, the forge adapter, intake, the runner, and the route table with the handlers of
- * routes no screen calls). `ui` must name exactly the `src/` files reached: one missing lets a changed answer pass with
- * the gate green, one extra turns `main` red for a change no screen shows (before RELE-64 every desk unit did, since a
- * unit cannot restamp the lock). The route table is silent, so every route the web calls is pinned here: its scopes,
- * and the exact handler `matchRoute` serves it with (RELE-68: by identity, so a swapped or shadowed route is red).
- * SILENT prunes the desk's walk only: what the web imports joins the bundle, so the web's walk reaches all of it.
+ * The living canvas's gate watches what the web is made of (RELE-42, narrowed in RELE-64, and again on 2026-12-20).
+ * `.living-canvas/lock.mjs check` only goes red for a file its `ui` globs match. The web's bundle imports the desk's
+ * zod schemas, so the web's import graph is walked here and `ui` must name exactly the `src/` files it reaches: one
+ * missing lets a changed schema pass with the gate green, one extra turns a desk unit red for a change no screen's
+ * code holds. The desk's own code (the store, the handlers, the server) is not watched: Javier chose (2026-12-20)
+ * that a fix of the desk fits in its unit without regenerating the canvas, so a changed answer of the desk is seen in
+ * its tests and the routes below, not in the gate. Every route the web calls is pinned here: its scopes, and the
+ * exact handler `matchRoute` serves it with (RELE-68: by identity, so a swapped or shadowed route is red).
  */
 
 import { execFileSync } from "node:child_process";
@@ -64,22 +62,6 @@ const BUILD_FILES = [
   ".living-canvas/screens.mjs",
 ];
 
-/**
- * What paints nothing, never walked and never watched. Each entry says why. The route table (`routes.ts`) only binds
- * paths to handlers: the bindings of the routes the web calls are pinned by WEB_ROUTES below instead.
- */
-const SILENT = [
-  "src/desk/judge/", // decides verdicts; a screen reads the verdict through the store
-  "src/desk/github/", // the forge adapter
-  "src/desk/runner/", // runs batteries in the runner service
-  "src/desk/intake.ts", // checks a proposal before it is stored
-  "src/desk/intake-red.ts",
-  "src/http/judge-wiring.ts",
-  "src/http/routes.ts",
-  "src/http/main.ts", // process start-up: config and wiring
-];
-const silent = (path: string): boolean => SILENT.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
-
 function walk(roots: string[], prune: (path: string) => boolean): Set<string> {
   const seen = new Set<string>();
   const queue = [...roots];
@@ -120,23 +102,15 @@ const WEB_ROUTES: Record<string, { scopes: readonly string[]; handler: string }>
 };
 /** A concrete path for a route key's path: `:id` as a unit id. */
 const concrete = (path: string): string => path.replace(":id", "U-1");
-/** The modules that answer them: the walk of the desk starts here and at what the demo desk loads. */
-const HANDLERS = ["src/http/readings-handlers.ts", "src/http/decide-handlers.ts", "src/http/session.ts",
-  "src/http/feature-request-handlers.ts", "src/http/token-handlers.ts"];
 
-describe("the living canvas watches exactly what the screens are made of", () => {
+describe("the living canvas watches exactly what the web is made of", () => {
   const watches = lock.watcher(CONFIG);
-  const demo = join(ROOT, "scripts/demo-desk.mjs");
   const web = walk(webSources(join(ROOT, "web/src")), () => false);
-  const desk = walk([demo, ...HANDLERS.map((path) => join(ROOT, path))], silent);
-  const reached = [...new Set([...web, ...desk])].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
+  const reached = [...web].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
   const reachedSrc = reached.filter((path) => path.startsWith("src/"));
 
-  it("the walk reaches the schemas through the web, and the store, server and unit detail through the desk", () => {
-    for (const path of ["src/desk/readings.ts", "src/desk/primitives.ts", "src/desk/store/sqlite-store.ts",
-      "src/http/server.ts", "src/desk/approval-hash.ts", "src/desk/store/decision-ops.ts", "src/http/body.ts"]) {
-      expect(reached).toContain(path);
-    }
+  it("the walk reaches the schemas the web imports", () => {
+    for (const path of ["src/desk/readings.ts", "src/desk/primitives.ts"]) expect(reached).toContain(path);
   });
 
   it("every file reached and every build file is watched", () => {
@@ -149,9 +123,11 @@ describe("the living canvas watches exactly what the screens are made of", () =>
     expect(extra).toEqual([]);
   });
 
-  it("the judge, the forge adapter, intake, the runner and the route table are not watched", () => {
+  it("the desk's own code (store, handlers, server, judge, runner) is not watched", () => {
     const samples = ["src/desk/judge/judge.ts", "src/desk/github/checks.ts", "src/desk/intake.ts",
-      "src/desk/runner/checkout.ts", "src/http/judge-wiring.ts", "src/http/routes.ts"];
+      "src/desk/runner/checkout.ts", "src/http/judge-wiring.ts", "src/http/routes.ts",
+      "src/desk/store/sqlite-store.ts", "src/desk/store/adversarial-ops.ts", "src/http/server.ts",
+      "src/http/readings-handlers.ts"];
     expect(samples.filter((path) => existsSync(join(ROOT, path)))).toEqual(samples);
     expect(samples.filter((path) => watches(path))).toEqual([]);
   });
@@ -164,7 +140,6 @@ describe("the living canvas watches exactly what the screens are made of", () =>
     for (const [key, { scopes, handler }] of Object.entries(WEB_ROUTES)) {
       const [method = "", path = ""] = key.split(" ");
       const [module = "", name = ""] = handler.split("#");
-      expect(reachedSrc, `${key}: ${module} is not watched`).toContain(module);
       const route = matchRoute(method, concrete(path))?.route;
       expect(route, key).toBeDefined();
       expect([...(route?.scopes ?? [])].sort(), key).toEqual([...scopes].sort());
