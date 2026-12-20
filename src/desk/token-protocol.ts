@@ -9,9 +9,13 @@ import { z } from "zod";
 
 import { HandleSchema, Timestamp, TokenFormatSchema } from "./primitives.js";
 
-/** The web mints every agent's scope and read-only. An agent, adversary or proposer token names its Relevo handle; a reader token names nobody. */
+/**
+ * The web mints every agent's scope and read-only. An agent, adversary, proposer or maintainer token
+ * names its Relevo handle; a reader token names nobody. A maintainer (RELE-51) decides units in the
+ * name of the person who mints it.
+ */
 export const MintTokenRequestSchema = z.discriminatedUnion("scope", [
-  z.object({ scope: z.enum(["agent", "adversary", "proposer"]), handle: HandleSchema }).strict(),
+  z.object({ scope: z.enum(["agent", "adversary", "proposer", "maintainer"]), handle: HandleSchema }).strict(),
   z.object({ scope: z.literal("reader") }).strict(),
 ]);
 
@@ -19,7 +23,7 @@ export const MintTokenRequestSchema = z.discriminatedUnion("scope", [
 export const TokenListingSchema = z
   .object({
     hash_prefix: z.string().regex(/^[0-9a-f]{8}$/),
-    scope: z.enum(["agent", "reader", "human", "adversary", "proposer"]),
+    scope: z.enum(["agent", "reader", "human", "adversary", "proposer", "maintainer"]),
     handle: HandleSchema.nullable(),
     created_at: Timestamp,
   })
