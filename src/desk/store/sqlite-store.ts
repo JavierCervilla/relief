@@ -88,6 +88,7 @@ import {
   pendingAdversarialOp,
   recordAdversarialOp,
 } from "./adversarial-ops.js";
+import { StoredNoteSchema } from "./decision-note.js";
 import { decideOp, DecisionInputSchema, withdrawRows } from "./decide-ops.js";
 import { decisionsPage } from "./decision-ops.js";
 import { decideReproOp, disputesPage } from "./dispute-ops.js";
@@ -114,14 +115,14 @@ export interface SqliteDeskStoreOptions {
 const IdempotencyKeySchema = z.string().min(1).max(200);
 /** Who publishes, as the decision record will carry it (`DecisionSchema`). */
 const PublisherSchema = DecisionSchema.pick({ by: true, sub: true, note: true })
-  .extend({ approved_hash: Sha256Hex, note: DecisionSchema.shape.note.optional() })
+  .extend({ approved_hash: Sha256Hex, note: StoredNoteSchema.optional() })
   .strict();
 const DecisionCursorSchema = z.object({ at: z.int().min(0), id: DecisionIdSchema }).strict();
 const UnitCursorSchema = z.object({ at: z.int().min(0), id: UnitIdSchema }).strict();
 const DisputeCursorSchema = z.object({ at: z.int().min(0), id: ReproIdSchema }).strict();
 /** Who decides a dispute, as the decision record will carry it (`DecisionSchema`). */
 const ReproVerdictInputSchema = DecisionSchema.pick({ by: true, sub: true })
-  .extend({ kind: ReproVerdictSchema, note: DecisionSchema.shape.note.optional() })
+  .extend({ kind: ReproVerdictSchema, note: StoredNoteSchema.optional() })
   .strict();
 /** The runs a disputed repro keeps: what `GET /desk/v1/repros` must be able to answer. */
 const ReproRunsSchema = z.array(ReproRunRecordSchema).max(MAX_REPRO_RUNS).optional();
