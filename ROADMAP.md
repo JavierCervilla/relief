@@ -204,6 +204,9 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
 - [x] **El lienzo vivo vigila solo la web y lo que ella importa**: deja de vigilar el store, los handlers y el
       servidor del desk, para que un arreglo del desk quepa en su unidad sin regenerar el lienzo (decisión de Javier,
       2026-12-20, que retira esa parte de RELE-64)
+- [x] **Un agente decide unidades en nombre de una persona**: el token `maintainer`, que solo se crea en «Tokens»
+      con sesión, publica, rechaza y retira unidades, y cada decisión queda firmada con su nombre y con la persona
+      que lo creó (decisión de Javier, 2026-12-20)
 
 ## Personas en el desk (épica RELE-36)
 

@@ -10,6 +10,16 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
   `400 bad_request` en vez de leer una página desde donde apunte. Los cursores que da el desk siguen valiendo.
 
+### Añadido — un agente publica y rechaza unidades en tu nombre (2026-12-20)
+
+- **Un token `maintainer`**, que una persona crea en «Tokens» («Agente que publica y rechaza unidades en tu
+  nombre»): con él un agente lee «Inbox», las unidades y su `approval_hash`, y publica, rechaza o retira
+  unidades. Cada decisión queda en el registro firmada con el nombre del token y con la cuenta de la persona que
+  lo creó. No coge unidades, no propone, no ataca, no decide disputas ni crea tokens, y `desk-token` no lo crea.
+  Se revoca en «Tokens» como cualquier otro.
+- **El store pasa a la versión 12 del esquema**: admite el scope y guarda qué persona creó cada token
+  `maintainer` (`token_people`). Un fichero anterior se sube al abrirlo y sus tokens siguen valiendo.
+
 ### Cambiado — el lienzo vivo vigila solo la web (2026-12-20)
 
 - **El check «Living canvas» ya no se pone rojo por un cambio en el código propio del desk** (el store, los handlers,
@@ -26,6 +36,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - **Solo cuenta la lectura más reciente de la lista**: si la persona crea o revoca un token mientras una lectura
   anterior va de camino, esa lectura se descarta y se pide otra, así que una lista vieja nunca deshace lo que acaba
   de hacer.
+
+### Corregido — U-relief-0009: el `lease_invalid` del store respeta el carril `chore` (2026-12-20)
+
+- **Cuando el lease de una `chore` caduca mientras el juez trabaja**, el `REJECTED lease_invalid` que escribe el
+  store deja J4 y J6 en `not_applicable`, como el resto del carril, en vez de `skipped`.
 
 ### Añadido — RELE-85: los tokens del desk, desde la web (2026-12-19)
 

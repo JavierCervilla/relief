@@ -3985,7 +3985,8 @@
               "enum": [
                 "agent",
                 "adversary",
-                "proposer"
+                "proposer",
+                "maintainer"
               ]
             },
             "handle": {
@@ -4035,7 +4036,8 @@
                 "reader",
                 "human",
                 "adversary",
-                "proposer"
+                "proposer",
+                "maintainer"
               ]
             },
             "handle": {
@@ -4089,7 +4091,8 @@
                   "reader",
                   "human",
                   "adversary",
-                  "proposer"
+                  "proposer",
+                  "maintainer"
                 ]
               },
               "handle": {

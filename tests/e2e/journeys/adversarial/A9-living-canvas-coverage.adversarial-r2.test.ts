@@ -81,7 +81,7 @@ describe("harness: the coverage test runs in the copy and can go red", () => {
   }, SLOW);
 
   it("a change of the inbox's scopes in the route table is red (a change the test pins)", () => {
-    const edit = replaceIn(ROUTES, "scopes: READERS, body: null, agentHeaders: false, run: inboxHandler",
+    const edit = replaceIn(ROUTES, "scopes: DECIDER_READERS, body: null, agentHeaders: false, run: inboxHandler",
       "scopes: HUMAN, body: null, agentHeaders: false, run: inboxHandler");
     expect(coverageGreen(copyWith(edit))).toBe(false);
   }, SLOW);
@@ -89,7 +89,7 @@ describe("harness: the coverage test runs in the copy and can go red", () => {
   // A case whose edit no longer applies would fail for the wrong reason: its anchors are checked here.
   it("every edit below still finds its anchor", () => {
     const routes = readFileSync(join(ROOT, ROUTES), "utf8");
-    for (const anchor of ["decision(PublishRequestSchema, publishHandler)", "run: inboxHandler }",
+    for (const anchor of ["unitDecision(PublishRequestSchema, publishHandler)", "run: inboxHandler }",
       '  ["POST /desk/v1/units", PROPOSE_ROUTE],\n']) {
       expect(routes, anchor).toContain(anchor);
     }
@@ -102,8 +102,8 @@ describe("A9 ·a web route answered by other code than before, with the coverage
   // Publish and reject swapped in the route table: «Publicar» would reject. Both handlers live in a watched file,
   // so «answered by a function of a watched module» still holds.
   it("swapping the handlers of publish and reject turns the coverage test red", () => {
-    const edit = replaceIn(ROUTES, "decision(PublishRequestSchema, publishHandler)",
-      "decision(PublishRequestSchema, rejectHandler)");
+    const edit = replaceIn(ROUTES, "unitDecision(PublishRequestSchema, publishHandler)",
+      "unitDecision(PublishRequestSchema, rejectHandler)");
     expect(coverageGreen(copyWith(edit))).toBe(false);
   }, SLOW);
 

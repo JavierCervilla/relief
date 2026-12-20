@@ -5,13 +5,13 @@
 
 import { DatabaseSync } from "node:sqlite";
 
-/** The columns of `tokens`: one text for a fresh file and for the version-9 rebuild. */
+/** The columns of `tokens`: one text for a fresh file and for the version-12 rebuild. */
 const TOKEN_COLUMNS = `
   hash TEXT PRIMARY KEY CHECK (length(hash) = 64),
   scope TEXT NOT NULL CHECK (
-    scope IN ('agent', 'reader', 'human', 'adversary', 'proposer')),
+    scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer')),
   handle TEXT CHECK (
-    (scope IN ('agent', 'adversary', 'proposer')) = (handle IS NOT NULL)),
+    (scope IN ('agent', 'adversary', 'proposer', 'maintainer')) = (handle IS NOT NULL)),
   created_at INTEGER NOT NULL
 `;
 
@@ -74,6 +74,12 @@ CREATE TABLE IF NOT EXISTS publications (
 -- agent, adversary (RELE-13) or proposer (RELE-52) token carries its handle, lower case: the API
 -- takes the caller's identity from here, never from a request body.
 CREATE TABLE IF NOT EXISTS tokens (${TOKEN_COLUMNS}) STRICT;
+-- The person who minted a maintainer token (RELE-51): its decisions answer to that person's sub.
+-- Revoking the token removes its row.
+CREATE TABLE IF NOT EXISTS token_people (
+  hash TEXT PRIMARY KEY REFERENCES tokens(hash) ON DELETE CASCADE,
+  sub TEXT NOT NULL
+) STRICT;
 -- Submissions (RELE-11): one row per POST /submit that got past the caps, bound to the lease it
 -- names and to the handle that sent it. A submission on someone else's lease is kept too (the judge
 -- says lease_invalid), so its caps count against its sender only: 3 per (lease, handle), one per
@@ -246,21 +252,22 @@ CREATE VIEW unit_cooldowns AS
  * (RELE-52) adds the `proposer` token scope (`REBUILD_TOKENS`, as in version 4). Version 10 (RELE-63)
  * adds `merges`, and nothing else, so a version-9 file is brought up to 10 by its `CREATE`. Version 11
  * (RELE-71) adds `feature_requests` and its index, and nothing else, so a version-10 file is brought up
- * to 11 the same way. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * to 11 the same way. Version 12 (RELE-51) adds the `maintainer` token scope
+ * (`REBUILD_TOKENS`, as in version 4) and `token_people`, which a file older than 12 has no row for. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 11;
+export const DESK_SCHEMA_VERSION = 12;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 11";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 12";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
 
 /**
- * Every version before 9 has `tokens` with an older CHECK (versions 1-3: no
- * `adversary`; 4-8: no `proposer`): rebuilt with its rows, which keep
- * authenticating.
+ * Every version before 12 has `tokens` with an older CHECK (versions 1-3: no
+ * `adversary`; 4-8: no `proposer`; 9-11: no `maintainer`): rebuilt
+ * with its rows, which keep authenticating.
  */
 const REBUILD_TOKENS = `CREATE TABLE tokens_new (${TOKEN_COLUMNS}) STRICT;
 INSERT INTO tokens_new (hash, scope, handle, created_at)
@@ -319,7 +326,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version > DESK_SCHEMA_VERSION) throw new Error(`${path}: schema version ${version} is newer than this desk`);
     if (version === 2) db.exec(V2_TO_V3);
     if (version >= 2 && version < 4) v3ToV4Submissions(db, now);
-    if (version >= 1 && version < 9) db.exec(REBUILD_TOKENS);
+    if (version >= 1 && version < 12) db.exec(REBUILD_TOKENS);
     if (version >= 1 && version < 7) addUnitTimes(db, now);
     if (version >= 4 && version < 8) addV8Columns(db);
     db.exec(DDL);
