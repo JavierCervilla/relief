@@ -64,7 +64,10 @@ function record(db: DatabaseSync, unitId: string, d: CheckedDecision, now: numbe
   const reason = d.kind === "publish" ? null : d.reason;
   const approved_hash = d.kind === "withdraw" ? null : d.approved_hash;
   const { id, kind, by, sub, note } = d;
-  insertDecision(db, { id, kind, unit_id: unitId, repro_id: null, by, sub, note, reason, approved_hash, at: now });
+  // Never before the unit's latest decision: the id is random, so a tie on `at` would read in either order.
+  const prev = db.prepare("SELECT MAX(at) AS at FROM decisions WHERE unit_id = ?").get(unitId) as { at: number | null };
+  const at = Math.max(now, (prev.at ?? -1) + 1);
+  insertDecision(db, { id, kind, unit_id: unitId, repro_id: null, by, sub, note, reason, approved_hash, at });
 }
 
 function publish(db: DatabaseSync, unit: Unit, d: CheckedDecision & { kind: "publish" }, now: number): DecideResult {
