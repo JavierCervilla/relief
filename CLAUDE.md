@@ -2,6 +2,10 @@
 
 - `README.md`, `CHANGELOG.md` and `ROADMAP.md` are updated in the same PR as any visible change: a new or
   changed route, tool, scope, workflow, store version, verdict, configuration or limit.
+- A desk unit never edits `CHANGELOG.md`: its entry goes to `changes/<unit id>.md` (a `###` heading and its bullets,
+  in Spanish), and the `changelog-fold` workflow moves it under «[No publicado]» after the merge. Units start from
+  older bases, and two that both edit the top of the changelog conflict, so the second gets no CI and is lost.
+  A unit's proposal lists `changes/<unit id>.md` in `allowed_paths` and asks for that file in its spec.
 - The README never claims what the code does not do. What is planned goes under «Qué no hay todavía»,
   never as if it worked.
 - `tests/docs/readme.drift.test.ts` enforces the names: every route of `ROUTE_TABLE` (with its scopes)

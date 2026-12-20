@@ -964,6 +964,13 @@ relevo-client beat --join-sha256 <sha> --lease <L-…> [--stop-file P] [--state-
 
 ## Mantener este README
 
+Una unidad del desk no toca `CHANGELOG.md`: escribe su entrada en `changes/<id de la unidad>.md`, y el workflow
+`changelog-fold` (`.github/workflows/changelog-fold.yml`, en cada push a `main` que trae alguna) la pasa a «[No
+publicado]» y borra el fragmento (`scripts/changelog-fold.mjs`). Así dos unidades en vuelo no chocan en el
+changelog. Ese push lo hace el propio workflow, y GitHub no lanza ningún workflow por él, así que al terminar lanza
+a mano en `main` los de los checks que piden la entrada de unidades y J5 (`ci.yml`, `english-gate.yml` y
+`living-canvas.yml`).
+
 `README.md`, `CHANGELOG.md` y `ROADMAP.md` se actualizan en el mismo PR que cualquier cambio visible, y
 el README nunca dice lo que el código no hace (ver [`CLAUDE.md`](CLAUDE.md)). `tests/docs/readme.drift.test.ts`
 falla si una ruta de `ROUTE_TABLE` (`src/http/routes.ts`) o una tool que registra el servidor MCP falta
