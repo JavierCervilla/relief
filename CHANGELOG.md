@@ -33,6 +33,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   `Origin` de la web y `X-Relevo-Intent`. Los tokens `human` siguen saliendo solo de `desk-token`.
 - El lienzo vivo tiene las pantallas de la lista, el token recién creado, revocar y la lista vacía.
 
+### Corregido — U-relief-0013: un job cancelado dos veces es FAULT, aunque la batería se salte detrás (2026-12-20)
+
+- J5 ya no rechaza con `ci_red` cuando un check se cancela en los dos intentos y otro check obligatorio (el
+  agregado de la batería de mutaciones) sale `skipped` por culpa de esa cancelación: el veredicto es FAULT
+  `job_cancelled`, porque la cancelación no es culpa del código del agente.
+
 ### Corregido — RELE-84: el carril `chore` también en J6 (2026-12-19)
 
 - **El almacén rechaza `not_applicable` en el envío de un `fix` o un `feature` también cuando lo escribe J6**, no
