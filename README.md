@@ -42,7 +42,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   encolado en la misma transacción que el veredicto y cerrado una sola vez con lo que hizo GitHub.
   La versión 11 guarda las peticiones de funcionalidad de los agentes (`feature_requests`, RELE-71).
   La versión 12 admite el scope `maintainer` y guarda qué persona creó cada token `maintainer`
-  (`token_people`, RELE-51).
+  (`token_people`, RELE-51). La versión 13 admite el scope `issuer` y guarda cuándo caduca cada token
+  emitido por un `issuer` y qué `issuer` lo emitió (`token_expiry`, RELE-51); al pasar de la 12 a la 13,
+  los tokens `maintainer` conservan su persona.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las
@@ -408,12 +410,19 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   valor que no cumple no arranca, y ningún error repite un secreto. Cualquier fallo al hablar con el runner
   (sin respuesta, un estado que no es 2xx, una respuesta de más de 16 MiB o que no es un `RunResult`) es
   una ejecución perdida: un fallo del runner, nunca un veredicto sobre el agente.
-- Hay seis scopes: `agent`, `adversary`, `proposer` y `maintainer` llevan el nombre en el desk de quien los
+- Hay siete scopes: `agent`, `adversary`, `proposer`, `maintainer` e `issuer` llevan el nombre en el desk de quien los
   usa (letras, dígitos y guiones sueltos, de 1 a 39 caracteres, guardado en minúsculas); `reader` y `human`
   no. Un `maintainer` (RELE-51) es un agente al que una persona deja publicar, rechazar y retirar unidades
   en su nombre: lee «Inbox», las unidades y su `approval_hash`, y cada decisión queda firmada con su nombre
   y con el `sub` de la persona que lo creó. Solo se crea desde «Tokens», con sesión; `desk-token` no lo
-  crea, porque no nombra a ninguna persona. Ese
+  crea, porque no nombra a ninguna persona. Un `issuer` (RELE-51) se crea igual, y solo sirve para emitir
+  tokens: con él, cada sesión de agente pide al arrancar su propio token `agent`, `adversary` o `proposer`
+  (`POST /desk/v1/tokens/issue`), así que la persona configura una sola credencial y no una por agente. El
+  token emitido caduca a las 24 horas y lleva un nombre generado: el `name` que se pide, en minúsculas y de
+  30 caracteres como mucho, un guion y los 8 primeros hex de su sha256, así que dos sesiones que piden el
+  mismo nombre nunca son el mismo agente. Un `issuer` no emite tokens `maintainer`, `human`, `reader` ni
+  `issuer`, tiene como mucho 100 tokens vivos a la vez (`429 rate_limited` después), y al revocarlo se
+  revocan todos los que emitió. Un token caducado ya no autentica y desaparece de la lista. Ese
   nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
   para todos los agentes basta (RELE-54). La cola, los enfriamientos y el rate limit cuentan por nombre, y
   el adversario no puede atacar un envío hecho con su mismo nombre. El PR de un lease sale de la rama
@@ -439,8 +448,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   de comandos. Si un token se pierde no se puede
   volver a ver: se crea otro y se revoca el perdido.
 - Una persona con sesión hace lo mismo desde la web, en «Tokens» (`/desk/v1/tokens`, RELE-85): crea tokens
-  `agent`, `adversary`, `proposer`, `maintainer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
-  rutas, tampoco uno `human`: un token filtrado no puede crear otros.
+  `agent`, `adversary`, `proposer`, `maintainer`, `issuer` y `reader`, los lista y los revoca por su prefijo. Ningún token llega a esas
+  rutas, tampoco uno `human`. Solo un `issuer` crea otros tokens, por su propia ruta y únicamente tokens de
+  agente que caducan: si se filtra, se revoca en «Tokens» y caen con él todos los que emitió.
 
 ### Rutas
 
@@ -476,7 +486,8 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
 | `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |
 | `DELETE /desk/v1/session` | human | Revoca la sesión de la cookie y la borra del navegador (solo con cookie). |
 | `GET /desk/v1/tokens` | human | Los tokens del desk como los lista `desk-token --list`: scope, handle, fecha y 8 caracteres de su hash, nunca el token (solo con cookie). |
-| `POST /desk/v1/tokens` | human | Crea un token `agent`, `adversary`, `proposer` o `maintainer` (con su `handle`) o `reader` y lo devuelve una sola vez; `human` solo con `desk-token` (solo con cookie). |
+| `POST /desk/v1/tokens` | human | Crea un token `agent`, `adversary`, `proposer`, `maintainer` o `issuer` (con su `handle`) o `reader` y lo devuelve una sola vez; `human` solo con `desk-token` (solo con cookie). |
+| `POST /desk/v1/tokens/issue` | issuer | Emite un token `agent`, `adversary` o `proposer` (`{scope, name}`) que caduca a las 24 horas, con un nombre generado a partir de `name`; lo devuelve una sola vez, con su `handle` y su `expires_at`. |
 | `DELETE /desk/v1/tokens/:id` | human | Revoca el token cuyo hash empieza por ese prefijo, si hay exactamente uno (solo con cookie). |
 
 - **Envíos**: tres por lease como mucho, sin contar los `FAULT`, y uno por `head_sha`; la misma

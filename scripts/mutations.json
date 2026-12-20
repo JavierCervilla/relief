@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 12\"",
-    "to": "\"PRAGMA user_version = 13\""
+    "from": "\"PRAGMA user_version = 13\"",
+    "to": "\"PRAGMA user_version = 14\""
   },
   {
     "id": "RH84",
@@ -3965,8 +3965,8 @@
     "id": "DS110",
     "what": "RELE-13 — an adversary token carries no handle in the CHECK",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "(scope IN ('agent', 'adversary', 'proposer', 'maintainer')) = (handle IS NOT NULL)",
-    "to": "(scope IN ('agent', 'proposer', 'maintainer')) = (handle IS NOT NULL)"
+    "from": "(scope IN ('agent', 'adversary', 'proposer', 'maintainer', 'issuer')) = (handle IS NOT NULL)",
+    "to": "(scope IN ('agent', 'proposer', 'maintainer', 'issuer')) = (handle IS NOT NULL)"
   },
   {
     "id": "DS111",
@@ -5988,8 +5988,8 @@
     "id": "RP8",
     "what": "RELE-52 — the tokens CHECK has no proposer scope",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer')),",
-    "to": "scope IN ('agent', 'reader', 'human', 'adversary', 'maintainer')),"
+    "from": "scope IN ('agent', 'reader', 'human', 'adversary', 'proposer', 'maintainer', 'issuer')),",
+    "to": "scope IN ('agent', 'reader', 'human', 'adversary', 'maintainer', 'issuer')),"
   },
   {
     "id": "RP9",
@@ -7558,5 +7558,54 @@
     "file": "src/desk/store/token-store.ts",
     "from": "if (scope === \"maintainer\") return handle === null || sub === null ? null : { scope, handle, sub };",
     "to": "if (scope === \"maintainer\") return handle === null ? null : { scope, handle, sub: sub ?? \"nobody\" };"
+  },
+  {
+    "id": "IS1",
+    "what": "RELE-51 — an issued token never expires",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (row.expires_at !== null && row.expires_at <= this.#clock().getTime()) return null;",
+    "to": "if (row.expires_at !== null && row.expires_at < 0) return null;"
+  },
+  {
+    "id": "IS2",
+    "what": "RELE-51 — revoking an issuer leaves the tokens it issued alive",
+    "file": "src/desk/store/token-store.ts",
+    "from": "this.#db.prepare(\"DELETE FROM tokens WHERE hash IN (SELECT hash FROM token_expiry WHERE issued_by = ?)\").run(only.hash);",
+    "to": "void only;"
+  },
+  {
+    "id": "IS3",
+    "what": "RELE-51 — an issuer has no cap on its live tokens",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (live.n >= MAX_LIVE_ISSUED) return false;",
+    "to": "if (live.n < 0) return false;"
+  },
+  {
+    "id": "IS4",
+    "what": "RELE-51 — an issued token's handle is the bare name: two sessions share an identity",
+    "file": "src/desk/store/token-store.ts",
+    "from": "const handle = `${label}-${hash.slice(0, HASH_PREFIX_LENGTH)}`;",
+    "to": "const handle = label;"
+  },
+  {
+    "id": "IS5",
+    "what": "RELE-51 — an issuer issues maintainer tokens",
+    "file": "src/desk/token-protocol.ts",
+    "from": "    scope: z.enum([\"agent\", \"adversary\", \"proposer\"]),\n    name:",
+    "to": "    scope: z.enum([\"agent\", \"adversary\", \"proposer\", \"maintainer\"]),\n    name:"
+  },
+  {
+    "id": "IS6",
+    "what": "RELE-51 — the v12 upgrade cascades token_people away: maintainers lose their person",
+    "file": "src/desk/store/sqlite-schema.ts",
+    "from": "if (version === 12) db.exec(REBUILD_TOKENS_KEEPING_PEOPLE);",
+    "to": "if (version === 12) db.exec(REBUILD_TOKENS);"
+  },
+  {
+    "id": "IS7",
+    "what": "RELE-51 — a name of any length: the generated handle overflows 39",
+    "file": "src/desk/store/token-store.ts",
+    "from": "if (label.length > ISSUED_NAME_MAX) throw new Error",
+    "to": "if (label.length > 39) throw new Error"
   }
 ]

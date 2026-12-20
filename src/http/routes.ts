@@ -16,7 +16,7 @@ import {
 import { PublishRequestSchema, RejectRequestSchema, WithdrawRequestSchema } from "../desk/decide-protocol.js";
 import { ReproDecisionRequestSchema } from "../desk/dispute-protocol.js";
 import { FeatureRequestBodySchema, FeatureRequestDecisionBodySchema } from "../desk/feature-request-protocol.js";
-import { MintTokenRequestSchema } from "../desk/token-protocol.js";
+import { IssueTokenRequestSchema, MintTokenRequestSchema } from "../desk/token-protocol.js";
 import { adversarialPendingHandler, reproDeliveryHandler } from "./adversary-handlers.js";
 import { attemptsHandler } from "./attempts.js";
 import { publishHandler, rejectHandler, withdrawHandler } from "./decide-handlers.js";
@@ -35,7 +35,7 @@ import { json, type Reply } from "./reply.js";
 import type { HandlerContext, Route, TokenRoute } from "./route-types.js";
 import { endSessionHandler, exchange, loginClientHandler, sessionHandler } from "./session.js";
 import { submissionHandler, submitHandler } from "./submit-handlers.js";
-import { mintTokenHandler, revokeTokenHandler, tokensHandler } from "./token-handlers.js";
+import { issueTokenHandler, mintTokenHandler, revokeTokenHandler, tokensHandler } from "./token-handlers.js";
 
 export const JOIN_SHA256_HEADER = "X-Relevo-Join-Sha256";
 const AGENT = ["agent"] as const;
@@ -117,6 +117,7 @@ const ROUTES = new Map<string, Route>([
   ["DELETE /desk/v1/session", session(endSessionHandler)],
   ["GET /desk/v1/tokens", session(tokensHandler)],
   ["POST /desk/v1/tokens", session(mintTokenHandler, MintTokenRequestSchema)],
+  ["POST /desk/v1/tokens/issue", { scopes: ["issuer"], body: IssueTokenRequestSchema, agentHeaders: false, run: issueTokenHandler }],
 ]);
 /** A unit, to an agent fenced and to a reader, a person or a maintainer (RELE-51) whole, with its approval hash. */
 const UNIT_READERS = [...ANY_SCOPE, "maintainer"] as const;

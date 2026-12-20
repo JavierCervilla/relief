@@ -5,6 +5,18 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — el desk emite los tokens de cada sesión de agente (2026-12-20)
+
+- **Un token `issuer`**, que una persona crea en «Tokens» («Emisor: tus sesiones piden con él sus tokens, que
+  caducan en 24 h»): es la única credencial que hay que poner en el entorno. Con él, cada sesión pide al arrancar
+  su propio token `agent`, `adversary` o `proposer` con `POST /desk/v1/tokens/issue`.
+- **El token emitido caduca a las 24 horas** y lleva un nombre generado: el nombre pedido, un guion y 8
+  caracteres de su huella, así que dos sesiones con el mismo nombre nunca son el mismo agente.
+- **Un `issuer` no emite tokens `maintainer`, `human`, `reader` ni `issuer`**, tiene como mucho 100 tokens vivos,
+  y al revocarlo en «Tokens» se revocan todos los que emitió. Un token caducado deja de valer y sale de la lista.
+- **El store pasa a la versión 13 del esquema**: admite el scope y guarda cuándo caduca cada token emitido
+  (`token_expiry`). Un fichero anterior se sube al abrirlo, y sus tokens `maintainer` conservan su persona.
+
 ### Corregido — U-relief-0010: `GET /desk/v1/decisions` rechaza un cursor que el desk no dio (2026-12-20)
 
 - **Un cursor bien formado que no señala ninguna decisión de este desk** (de otro desk, o inventado) responde
