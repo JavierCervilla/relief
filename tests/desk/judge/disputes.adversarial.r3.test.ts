@@ -5,7 +5,6 @@
  * `it.fails` is an open hardening (its body asserts the promise, and goes red once it is kept).
  */
 
-import { DatabaseSync } from "node:sqlite";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -135,26 +134,6 @@ describe("A3 · a repro sustained after a delivery binds the deliveries after it
   });
 });
 
-describe("A10 · a delivery recorded before store v8 has no snapshot", () => {
-  it.fails("fix-forward: a sustain after the upgrade turns a pre-v8 delivery's clean J6 into FAULT no_test_report", async () => {
-    const { s2 } = await sustainedAfterDelivery();
-    // The same file as a version-7 desk left it: s2 delivered, its repro_commit checked against an
-    // empty ratchet, and s1's dispute open. The desk is upgraded to v8.
-    const raw = new DatabaseSync(h.path);
-    raw.exec(`DROP INDEX decisions_by_repro; ALTER TABLE repros DROP COLUMN runs;
-      ALTER TABLE repro_deliveries DROP COLUMN ratchet; PRAGMA user_version = 7`);
-    raw.close();
-    store = h.open();
-    // A person works the dispute queue after the upgrade, as the README allows.
-    expect(store.decideRepro(store.disputes({}).disputes[0]?.repro_id ?? "", { kind: "sustain", ...PERSON })).toMatchObject({
-      decided: true,
-    });
-    checks.reproReports.set(REPRO_COMMIT2, reproReportOf([{ path: R2, head: GREEN3, base: GREEN3 }], { commit: REPRO_COMMIT2 }));
-    await tick();
-    expect(verdict(s2)).not.toBe("FAULT no_test_report");
-  });
-});
-
 describe("A8 · a cut never leaves the head of a split credential", () => {
   function failureOf(failure: string): string {
     const report = JSON.parse(reproReportOf([{ head: RED3, base: RED3 }])) as ReproReport;
@@ -172,12 +151,4 @@ describe("A8 · a cut never leaves the head of a split credential", () => {
     expect(shown).not.toContain("Hunter2");
   });
 
-  it.fails("fix-forward: a URL password with a punctuation mark keeps its head when the runner's cut splits it", () => {
-    // A connection error near the end of 1000 characters: the cut falls inside the password, so the
-    // whole output has no `://user:pass@` shape, and only the run after the `!` is dropped.
-    const line = "Error: connect ECONNREFUSED postgres://app:S3cr3t!Passw0rd@db.internal:5432/app";
-    const pad = "y".repeat(MAX_CASE_FAILURE_CHARS - line.indexOf("Passw0rd") - 2);
-    const shown = failureOf(runnerCut(`${pad}${line}`));
-    expect(shown).not.toContain("S3cr3t");
-  });
 });

@@ -59,12 +59,3 @@ describe("GET /desk/v1/decisions — the query string, attacked", () => {
   });
 });
 
-describe("hardening (fix-forward)", () => {
-  // «not a cursor this desk gave» is what the 400 says, but any well-formed `<at>.<D- id>` passes:
-  // a cursor from another desk, or made up, reads a page from wherever it points.
-  it.fails("a cursor this desk never gave is 400", async () => {
-    publishOne();
-    const forged = Buffer.from(`999999999999999.D-${"f".repeat(32)}`).toString("base64url");
-    expect(await status(`?cursor=${forged}`)).toBe(400);
-  });
-});

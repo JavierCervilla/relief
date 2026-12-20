@@ -47,8 +47,4 @@ describe("H5 ENDURECIMIENTO (A5): more proposals than four pages", () => {
     expect(answer.ok && answer.data[0]?.id).toBe("U-relief-0001");
   });
 
-  it.fails("fix-forward H5: with 201, the proposal that waited longest is still the first", async () => {
-    const answer = await readQueue(deskPages(MAX_PAGES * PAGE + 1));
-    expect(answer.ok && answer.data[0]?.id).toBe("U-relief-0001");
-  });
 });

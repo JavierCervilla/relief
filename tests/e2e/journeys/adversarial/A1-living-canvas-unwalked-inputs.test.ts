@@ -27,12 +27,6 @@ function write(dir: string, path: string, text: string): void {
   writeFileSync(join(dir, path), text);
 }
 
-function rewrite(dir: string, path: string, from: string, to: string): void {
-  const text = readFileSync(join(dir, path), "utf8");
-  if (!text.includes(from)) throw new Error(`fixture drift: «${from}» not in ${path}`);
-  writeFileSync(join(dir, path), text.replace(from, to));
-}
-
 const lock = (dir: string, command: string) =>
   spawnSync("node", [".living-canvas/lock.mjs", command], { cwd: dir, encoding: "utf8" });
 
@@ -56,65 +50,7 @@ function afterEditing(change: Change): Outcome {
   }
 }
 
-/** The wanted behaviour: the coverage test refuses the tree, or the edit turns the gate red. */
-function expectCaught(outcome: Outcome): void {
-  expect(outcome.coverage !== 0 || outcome.staleCheck === 1, outcome.output).toBe(true);
-}
-
 describe("A1 · the gate and its coverage test miss what the web pulls in without a relative TS import", () => {
-  it.fails(
-    "H1 · a Vite query import (`?raw`) of a file outside `ui` is dropped by the walk, and editing that file keeps the gate green",
-    () => {
-      expectCaught(
-        afterEditing({
-          add: { "web/src/join-help.ts": 'import joinText from "../../JOIN.md?raw";\n\nexport const JOIN_HELP: string = joinText;\n' },
-          edit: (dir) => writeFileSync(join(dir, "JOIN.md"), `${readFileSync(join(dir, "JOIN.md"), "utf8")}\nOne more rule.\n`),
-        }),
-      );
-    },
-    120_000,
-  );
-
-  it.fails(
-    "H2 · a file in Vite's public dir (`web/public/`), linked from index.html, is not watched, and editing it keeps the gate green",
-    () => {
-      expectCaught(
-        afterEditing({
-          add: { "web/public/favicon.svg": '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1" fill="red"/></svg>\n' },
-          wire: (dir) => rewrite(dir, "web/index.html", "<title>Relevo</title>", '<title>Relevo</title>\n    <link rel="icon" href="/favicon.svg" />'),
-          edit: (dir) => {
-            rewrite(dir, "web/public/favicon.svg", "red", "blue");
-          },
-        }),
-      );
-    },
-    120_000,
-  );
-
-  it.fails(
-    "H3 · a mock module that `.living-canvas/screens.mjs` imports from tests/ is not walked nor watched, and editing it keeps the gate green",
-    () => {
-      const shared = "tests/e2e/journeys/mocks.mjs";
-      expectCaught(
-        afterEditing({
-          add: { [shared]: 'export const BUSY = "the desk is busy";\n' },
-          wire: (dir) => {
-            const screens = ".living-canvas/screens.mjs";
-            rewrite(dir, screens, 'import { fileURLToPath } from "node:url";', 'import { fileURLToPath } from "node:url";\nimport { BUSY } from "../tests/e2e/journeys/mocks.mjs";');
-            // The refused sign-out's body now takes its reason from the shared mock.
-            rewrite(
-              dir,
-              screens,
-              `body: '{"error":"unavailable","reason":"the desk is busy"}'`,
-              "body: JSON.stringify({ error: \"unavailable\", reason: BUSY })",
-            );
-          },
-          edit: (dir) => rewrite(dir, shared, "is busy", "is on fire"),
-        }),
-      );
-    },
-    120_000,
-  );
 
   it("held · an edit to a desk schema the web imports (src/desk/readings.ts) turns the gate red", () => {
     const outcome = afterEditing({

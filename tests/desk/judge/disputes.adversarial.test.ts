@@ -105,23 +105,6 @@ describe("A3 · a person's decision on an ended submission's dispute reaches int
   });
 });
 
-describe("A9 · a dispute waits «sin plazo», but the verdict after the decision needs CI's report again", () => {
-  it.fails("fix-forward: sustain after the repro report is gone (artifact retention) is still adversarial_break", async () => {
-    store.seed(unitFixture(1));
-    const lease = leaseId(next(store, "bob"));
-    const s1 = await sent(lease, HEAD, "adv-3");
-    deliver(s1, HEAD, REPRO_COMMIT, REPRO);
-    checks.reproReports.set(REPRO_COMMIT, reproReportOf([{ head: RED3, base: RED3 }]));
-    await tick();
-    // relevo-repro.yml keeps its report for 30 days; the person decides on day 31.
-    h.clock.advance(31 * 24 * 60);
-    checks.reproReports.delete(REPRO_COMMIT);
-    store.decideRepro(store.disputes({}).disputes[0]?.repro_id ?? "", { kind: "sustain", ...PERSON });
-    await tick();
-    expect(verdict(s1)).toBe("REJECTED adversarial_break");
-  });
-});
-
 describe("A8 · «uno con forma de credencial no se guarda», checked after the cut", () => {
   /** One disputed repro whose failed cases on the head print `failure`. */
   function runsWith(failure: string) {

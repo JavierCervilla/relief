@@ -24,7 +24,6 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 const PR_CREATED = "2026-12-20T00:00:00Z";
 // Spanish prose kept in a literal, so this file does not trip the gate itself.
 const SPANISH = "el texto queda oculto para los demás";
-const PAGER = `[\u00ab Previous](a.md)\n${SPANISH}\n[Next \u00bb](b.md)\n`;
 
 let dir: string;
 const git = (...args: string[]): string => {
@@ -73,14 +72,3 @@ it("control: the Spanish line alone is caught", () => {
   expect(out).toContain("docs/page.md:3:");
 });
 
-it.fails("H3: a Spanish line between two pager arrows in Markdown is caught", () => {
-  const { status, out } = gate(PAGER);
-  expect(status, out).toBe(1);
-  expect(out).toContain("docs/page.md:2:");
-});
-
-it.fails("H3: a Spanish line between two pager arrows in the PR body is caught", () => {
-  const { status, out } = gate("# Page\n", `## Summary\n\n${PAGER}`);
-  expect(status, out).toBe(1);
-  expect(out).toContain("pr-body.md:4:");
-});

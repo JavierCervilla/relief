@@ -198,6 +198,9 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
 - [x] **RELE-76 · Contador de la señal de migración** (vía B, M1): `scripts/migration-signal.mjs` da la racha de
       cada función del framework (`seguimiento`, `guardian`, `merge`, `hooks`) en unidades mergeadas desde su último
       `Framework-Fallback:`; una función se retira en `relief` a las 10
+- [ ] **Los arreglos pendientes, como unidades del desk**: los 44 casos `it.fails` abiertos salen de `main` (el
+      desk solo acepta tests rojos en ficheros nuevos y todo test está protegido) y cada uno vuelve como unidad con su
+      test rojo; está hecho cuando no queda ninguno sin proponer
 
 ## Personas en el desk (épica RELE-36)
 

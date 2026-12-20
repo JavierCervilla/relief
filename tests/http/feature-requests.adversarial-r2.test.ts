@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { loadDeskConfig } from "../../src/desk/config.js";
-import { FeatureRequestListSchema, FeatureRequestSchema, type FeatureRequest } from "../../src/desk/feature-request-protocol.js";
+import { FeatureRequestListSchema, type FeatureRequest } from "../../src/desk/feature-request-protocol.js";
 import { SqliteSessionStore } from "../../src/desk/store/session-store.js";
 import { FakeChecks, FakeGit, FakeRunner } from "../desk/intake-fakes.js";
 import { countsOf, withOpen } from "../../web/src/requests/filter.js";
@@ -42,7 +42,6 @@ afterEach(async () => {
 });
 
 const cookie = (): Record<string, string> => ({ cookie: `__Host-relevo_session=${carol}` });
-const ask = (token: string): Promise<Answer> => desk.call("POST", PATH, { token, body: BODY, agent: false });
 const read = async (path: string): Promise<FeatureRequest[]> =>
   FeatureRequestListSchema.parse((await desk.call("GET", path, { agent: false, headers: cookie() })).body).feature_requests;
 const mark = (id: string): Promise<Answer> =>
@@ -62,39 +61,7 @@ function openMany(handles: number, each: number): string[] {
   return ids;
 }
 
-describe("A5 · the two reads are not one snapshot", () => {
-  // use-requests.ts fires both reads with Promise.all; another person (or another tab) can mark a
-  // request between the two answers. The join then holds that request twice, or not at all.
-  it.fails("a request marked between the «open» and the full read is listed once, not twice", async () => {
-    const id = FeatureRequestSchema.parse((await ask(desk.tokens.mint("agent", "alice"))).body).id;
-    const open = await read(`${PATH}?state=open`);
-    expect((await mark(id)).status).toBe(200);
-    const all = await read(PATH);
-    const screen = withOpen(all, open);
-    expect(screen.filter((r) => r.id === id)).toHaveLength(1);
-    expect(countsOf(screen)).toEqual({ open: 0, accepted: 1, dismissed: 0 });
-  });
-
-  it.fails("a request marked between the full and the «open» read is still in some list", async () => {
-    const id = FeatureRequestSchema.parse((await ask(desk.tokens.mint("agent", "alice"))).body).id;
-    const all = await read(PATH);
-    expect((await mark(id)).status).toBe(200);
-    const open = await read(`${PATH}?state=open`);
-    const screen = withOpen(all, open);
-    expect(screen.map((r) => r.id)).toContain(id);
-  });
-});
-
 describe("A10 · «todas las abiertas» against the 200 cap of `?state=open`", () => {
-  // README and CHANGELOG now say the screen reads every open request. `?state=open` has the same
-  // LIMIT 200 (feature-request-ops.ts), so with more than 200 open at once the oldest one is in no
-  // list a person can open: nobody marks it and its agent's place in the queue is never freed.
-  it.fails("with 205 open requests (41 handles of 5) the oldest one is on the screen", async () => {
-    const opened = openMany(41, 5);
-    const screen = withOpen(await read(PATH), await read(`${PATH}?state=open`));
-    const shown = new Set(screen.filter((r) => r.state === "open").map((r) => r.id));
-    expect(opened.filter((id) => !shown.has(id))).toEqual([]);
-  });
 
   it("at exactly 200 open the screen shows every one of them, once", async () => {
     const opened = openMany(40, 5);

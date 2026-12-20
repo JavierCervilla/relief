@@ -89,27 +89,3 @@ describe("GET /desk/v1/units — the cursor, attacked", () => {
   });
 });
 
-describe("hardening (fix-forward)", () => {
-  // A person walks the list while agents work: a unit on a later page that changes state between
-  // two reads jumps above the cursor, so the walk never shows it (59 of 60 units seen).
-  it.fails("A3 · a walk of every page shows each unit that existed when it began", async () => {
-    for (let n = 1; n <= 60; n++) {
-      desk.store.seed(unitFixture(n));
-      desk.clock.advance(1);
-    }
-    const first = UnitPageSchema.parse((await get("/desk/v1/units")).body);
-    desk.clock.advance(1);
-    desk.store.withdraw("U-relief-0003");
-    const second = UnitPageSchema.parse((await get(`/desk/v1/units?cursor=${first.next_cursor ?? ""}`)).body);
-    const seen = new Set([...first.units, ...second.units].map((u) => u.id));
-    expect(seen.size).toBe(60);
-  });
-
-  // The decisions' known hardening, inherited: any well-formed `<at>.<unit id>` passes, so a
-  // made-up cursor reads a page from wherever it points instead of «not a cursor this desk gave».
-  it.fails("A1 · a cursor this desk never gave is 400", async () => {
-    desk.store.seed(unitFixture(1));
-    const forged = cursorOf("999999999999999.U-relief-0999");
-    expect((await get(`/desk/v1/units?cursor=${forged}`)).status).toBe(400);
-  });
-});

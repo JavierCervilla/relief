@@ -138,16 +138,6 @@ describe("F1 · A12 · the README's «tres [envíos] por lease como mucho»", ()
 // planned route, `POST /units` (README:105), or a path without its method, passes green.
 // ---------------------------------------------------------------------------------------------------
 
-describe("F2 · A12 · nonexistent routes the drift test cannot see", () => {
-  it.fails("the drift test goes red when «Qué funciona hoy» claims `POST /units` works", () => {
-    expect(driftOn({ readme: inWorking("- **Proponer unidades**: `POST /units` crea una unidad `proposed`.") })).not.toBe(0);
-  }, 60_000);
-
-  it.fails("the drift test goes red when «Qué funciona hoy» names a nonexistent desk path without its method", () => {
-    expect(driftOn({ readme: inWorking("- **Disputas**: una persona las resuelve en `/desk/v1/disputes` (GET).") })).not.toBe(0);
-  }, 60_000);
-});
-
 // ---------------------------------------------------------------------------------------------------
 // F3 · HARDENING · A12 · what «Qué no hay todavía» names is never checked to be absent, and a table row
 // anywhere counts as documented. Found when RELE-30 was planned: a route that lands with its row while
@@ -155,25 +145,6 @@ describe("F2 · A12 · nonexistent routes the drift test cannot see", () => {
 // then says a served route does not exist. RELE-30 removed its own bullet by hand; the probe now plants
 // a route of its own (`GET /desk/v1/disputes`) with both the row and the stale bullet.
 // ---------------------------------------------------------------------------------------------------
-
-describe("F3 · A12 · a served route the README still lists as not there yet", () => {
-  it.fails("the drift test goes red when a route lands but «Qué no hay todavía» still says it does not exist", () => {
-    const routes = (text: string): string =>
-      text.replace(
-        '  ["GET /desk/v1/join", {',
-        '  ["GET /desk/v1/disputes", { scopes: ["human"], body: null, agentHeaders: false, run: joinHandler }],\n  ["GET /desk/v1/join", {',
-      );
-    const row = "| `GET /desk/v1/disputes` | human | Las disputas. |";
-    const stale = "- **Disputas**: `GET /desk/v1/disputes` no existe todavía.";
-    const readme = (text: string): string => {
-      const at = "| `POST /desk/v1/adversarial/repros` |";
-      const line = text.split("\n").find((l) => l.startsWith(at));
-      if (line === undefined || !text.includes("## Qué no hay todavía\n")) throw new Error("anchor gone");
-      return text.replace(line, `${line}\n${row}`).replace("## Qué no hay todavía\n", `## Qué no hay todavía\n\n${stale}\n`);
-    };
-    expect(driftOn({ routes, readme })).not.toBe(0);
-  }, 60_000);
-});
 
 // ---------------------------------------------------------------------------------------------------
 // F4 · HARDENING · A1 (boundary input) · README:177 «RELEVO_HOST, la interfaz (por defecto 127.0.0.1 …)».
