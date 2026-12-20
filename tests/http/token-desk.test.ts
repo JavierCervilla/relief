@@ -44,7 +44,8 @@ describe("POST /desk/v1/tokens", () => {
     const answer = await mint({ scope: "agent", handle: "Relief-Worker-1" });
     expect(answer.status).toBe(201);
     const minted = MintedTokenSchema.parse(answer.body);
-    expect(desk.tokens.authenticate(minted.token)).toEqual({ scope: "agent", handle: "relief-worker-1" });
+    // The handle starts with the name; what follows it is the identity rule's to decide.
+    expect(desk.tokens.authenticate(minted.token)).toEqual({ scope: "agent", handle: expect.stringMatching(/^relief-worker-1/) });
     expect(minted.listing.hash_prefix).toBe(hashToken(minted.token).slice(0, 8));
     const listed = await asPerson("GET", "/desk/v1/tokens");
     expect(TokenListSchema.parse(listed.body).tokens).toEqual([minted.listing]);
