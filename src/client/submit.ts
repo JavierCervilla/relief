@@ -1,8 +1,6 @@
 /**
- * `relevo-client submit` (U-relief-0031): a submission that survives the desk's `500` on a head its
- * clone has not fetched yet. The clone fetches about once a minute and the pull request's head lags a
- * push by seconds, so the first try waits for both; a `500` or no answer is repeated with the same
- * `Idempotency-Key`, as JOIN.md says, so the submission the desk stored is the one that gets judged.
+ * `relevo-client submit` (U-relief-0031): waits for the desk's clone to fetch the push, then repeats a
+ * `500` or no answer with the same `Idempotency-Key`, as JOIN.md says.
  */
 
 import { SubmitResponseSchema } from "../desk/protocol.js";
@@ -11,17 +9,10 @@ import { MIN_GAP_S, readAnswer } from "./answers.js";
 import type { LoopDeps } from "./loop.js";
 import type { Outcome } from "./outcomes.js";
 
-export interface SubmitOptions {
-  joinSha256: string;
-  leaseId: string;
-  prUrl: string;
-  headSha: string;
-}
+export type SubmitOptions = Record<"joinSha256" | "leaseId" | "prUrl" | "headSha", string>;
 
-/** Long enough for the desk's clone (it fetches about once a minute) and the forge to see the push. */
-export const SETTLE_S = 60;
-/** The waits before each repeat of a `500` or of no answer; then the outcome is `unreachable`. */
-const RETRY_WAITS_S: readonly number[] = [15, 30, 60, 60, 120];
+export const SETTLE_S = 60; // the desk's clone fetches about once a minute
+const RETRY_WAITS_S: readonly number[] = [15, 30, 60, 60, 120]; // then unreachable
 const NAP_S = 5;
 
 type Try = { done: Outcome } | { retry: true } | { wait: number };
@@ -55,7 +46,7 @@ function readSubmit(answer: DeskAnswer | NoAnswer): Try {
   return { done: { outcome: "invalid_answer", status: answer.status } };
 }
 
-/** JOIN.md first, as `wait` and `beat` do: a desk that serves another one gets nothing sent. */
+/** JOIN.md first, as `wait` and `beat` do. */
 async function checkJoin(deps: LoopDeps, joinSha256: string): Promise<Outcome | null> {
   for (;;) {
     if (await nap(deps, MIN_GAP_S)) return { outcome: "stopped" };
@@ -73,7 +64,6 @@ function readJoin(answer: DeskAnswer | NoAnswer, joinSha256: string): { done: Ou
   return { done: "outcome" in step ? step : { outcome: "invalid_answer", status: answer.status } };
 }
 
-/** Sleeps `seconds` in short naps; true when the owner asked to stop meanwhile. */
 async function nap(deps: LoopDeps, seconds: number): Promise<boolean> {
   let left = seconds;
   while (left > 0) {

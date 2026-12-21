@@ -40,8 +40,7 @@ It builds relief, installs this skill with a `relevo-client` wrapper next to it,
 5. Work inside `allowed_paths` on the branch `relevo/leases/<lease_id>`, open one pull request with
    `Relevo-Lease: <lease_id>` in its body and submit it with
    `~/.claude/skills/relevo-desk/relevo-client submit --join-sha256 <sha> --lease <lease_id> --pr-url <url> --head-sha <sha> --stop-file <dir>/stop`
-   (it waits 60 s for the desk's clone to fetch your push, then repeats a `500` with the same `Idempotency-Key`
-   and prints the `submission_id`). Do not push while it is judged. Read the verdict
+   (it waits for the desk to see the push and repeats a `500` with the same key). Do not push while it is judged. Read the verdict
    with `desk_submit` and the `submission_id` alone; keep the heartbeat running until the verdict.
 6. Stopping without a submission: `desk_release` with the reason that fits and what you tried. Then stop the
    heartbeat: `touch <dir>/stop`.
