@@ -14,7 +14,6 @@ export type SubmitOptions = Record<"joinSha256" | "leaseId" | "prUrl" | "headSha
 export const SETTLE_S = 60; // the desk's clone fetches about once a minute
 const RETRY_WAITS_S: readonly number[] = [15, 30, 60, 60, 120]; // then unreachable
 const NAP_S = 5;
-
 type Try = { done: Outcome } | { retry: true } | { wait: number };
 
 export async function submitUnit(deps: LoopDeps, options: SubmitOptions): Promise<Outcome> {

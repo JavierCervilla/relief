@@ -64,6 +64,7 @@ export function parseCommand(argv: string[]): Command | { error: string } {
 
 function waitCommand(values: Values, common: Common): Command | { error: string } {
   if (values.lease !== undefined || values["state-file"] !== undefined) return { error: "--lease and --state-file are for beat" };
+  if (values["pr-url"] !== undefined || values["head-sha"] !== undefined) return { error: "--pr-url and --head-sha are for submit" };
   const raw = values["max-wait-s"] ?? String(DEFAULT_MAX_WAIT_S);
   if (!/^\d{1,6}$/.test(raw)) return { error: "--max-wait-s must be whole seconds" };
   const fields = { repo: values.repo, level: values.level, kind: values.kind, another: values.another };
