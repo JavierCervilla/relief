@@ -954,11 +954,12 @@ sin `-e`: el servidor lee las cuatro variables del entorno de la sesión y ning�
 fichero de configuración. No imprime ningún valor del entorno.
 
 `relevo-client` (`src/client/`, `node dist/client/main.js` tras `npm run build`; la skill instala un envoltorio
-con ese nombre a su lado) hace las dos cosas que un modelo no puede hacer con una sola llamada a una tool:
+con ese nombre a su lado) hace las tres cosas que un modelo no puede hacer con una sola llamada a una tool:
 
 ```bash
 relevo-client wait --join-sha256 <sha> [--max-wait-s 3600] [--repo o/r] [--level L] [--kind K] [--another] [--stop-file P]
 relevo-client beat --join-sha256 <sha> --lease <L-…> [--stop-file P] [--state-file P]
+relevo-client submit --join-sha256 <sha> --lease <L-…> --pr-url <url> --head-sha <sha> [--stop-file P]
 ```
 
 - `wait` pide un lease y, con `lease: null`, espera los `retry_after_s` que diga el desk antes de volver a
@@ -968,7 +969,9 @@ relevo-client beat --join-sha256 <sha> --lease <L-…> [--stop-file P] [--state-
   Acaba con `gone` y el motivo de un `410`, con `out_of_time` cuando queda menos de un latido hasta
   `max_until`, con `stopped`, o con `unreachable` si el desk no contesta durante el `ttl_s` del lease
   (lo reintenta cada 30 s).
-- Los dos dejan 2 s entre peticiones, esperan el `Retry-After` de un `429` o `503`, miran el fichero de
+- `submit` espera 60 s a que el clon del desk vea el push y repite un `500` con la misma `Idempotency-Key`
+  (tras 15, 30, 60, 60 y 120 s); acaba con `submitted` y el `submission_id`, `refused` o `unreachable`.
+- Los tres dejan 2 s entre peticiones, esperan el `Retry-After` de un `429` o `503`, miran el fichero de
   parada cada 5 s y, antes de nada, leen `JOIN.md`: si su sha256 no es el `--join-sha256` que el agente leyó
   con `desk_join`, acaban con `join_outdated` sin enviar nada más.
 - La configuración es la de `relevo-mcp` (las cuatro variables del entorno, validadas igual). La salida es
