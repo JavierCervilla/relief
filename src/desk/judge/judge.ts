@@ -35,6 +35,17 @@ export interface JudgeDeps {
   runs: JudgeRunsPort;
   /** The desk's merge of an ACCEPTED submission, used only with `config.auto_merge` (RELE-63). */
   merger?: MergePort;
+  /** Moves an `accepted` unit to `merged` once its pull request is merged, by the desk or a person. */
+  mergeWatch?: MergeWatchPort;
+}
+
+/** Whether a pull request is merged, whoever merged it: the desk, or a person (the unit's `merged`). */
+export interface MergeWatchPort {
+  /**
+   * The merge commit when the pull request at `url` is merged into the repo's default branch at
+   * `headSha`, else null. Throws when the forge cannot be reached: the next pass asks again.
+   */
+  mergedAt(url: string, headSha: string): Promise<string | null>;
 }
 
 type Step = SubmissionResponse["steps"][number];

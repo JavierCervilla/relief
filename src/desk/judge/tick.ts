@@ -9,17 +9,19 @@
  * past `ADVERSARY_DEADLINE_MS` with CI still waiting, it is FAULT runner_lost; a dispute has no
  * deadline (a person decides). A third round (RELE-63), only with `auto_merge` on and a merge port,
  * tries each queued merge at the head the judge accepted and records what the forge did; a forge that
- * throws or does not answer leaves it queued for the next pass.
+ * throws or does not answer leaves it queued for the next pass. A last round, with a merge watch
+ * wired, asks for each `accepted` unit whether its pull request is merged, by the desk or a person,
+ * and records the unit `merged` once it is; a watch that throws leaves it for the next pass.
  *
  * No webhook: a pass every `JUDGE_EVERY_MS`, started by the server only when it has a judge.
  */
 
 import type { MergePort } from "../ports.js";
 import { ADVERSARY_DELIVERY_MS, readingOf, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
-import type { PendingMerge } from "../store/merge-ops.js";
+import type { AcceptedUnit, PendingMerge } from "../store/merge-ops.js";
 import { adversarialStep, adversaryLost, type AdversarialDecision } from "./adversarial-step.js";
 import { atDeadline } from "./checks-step.js";
-import { judgeLater, runnerLost, waiting, type JudgeDeps } from "./judge.js";
+import { judgeLater, runnerLost, waiting, type JudgeDeps, type MergeWatchPort } from "./judge.js";
 
 /** How long J4-J5 may wait for CI, counted from when J1-J3 were recorded. */
 export const JUDGE_DEADLINE_MS = 60 * 60_000;
@@ -98,6 +100,12 @@ async function mergeOne(store: DeskStore, merger: MergePort, limitMs: number, m:
   if (!outcome.merged) process.stderr.write(`relevo-desk: ${m.id} not merged (${outcome.reason}); its pull request waits for a person\n`);
 }
 
+/** One accepted unit: `merged` once the forge says its pull request is merged at the accepted head. */
+async function watchOne(store: DeskStore, watch: MergeWatchPort, limitMs: number, a: AcceptedUnit): Promise<void> {
+  const sha = await withLimit(watch.mergedAt(a.prUrl, a.headSha), limitMs);
+  if (sha !== null) store.recordUnitMerged?.(a.unitId);
+}
+
 /** Runs `one` on every item, oldest first; an item whose record throws is left for the next pass. */
 async function each<T>(items: readonly T[], one: (item: T) => Promise<void>, what = "a verdict"): Promise<void> {
   for (const item of items) {
@@ -111,7 +119,7 @@ async function each<T>(items: readonly T[], one: (item: T) => Promise<void>, wha
 
 /**
  * One pass over every pending submission, oldest first: J4-J5, then J6, then the queued merges when
- * this desk merges (RELE-63). A submission whose record
+ * this desk merges (RELE-63), then the accepted units whose pull request may have been merged. A submission whose record
  * throws (a bad row, a busy store) is left for the next pass; the others go on.
  */
 export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, limitMs = JUDGE_CALL_LIMIT_MS): Promise<void> {
@@ -120,6 +128,8 @@ export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, li
   await each(store.pendingAdversarial(), (p) => adversarialOne(pass, p));
   const merger = mergerOf(deps);
   if (merger !== null) await each(store.pendingMerges(), (m) => mergeOne(store, merger, limitMs, m), "a merge");
+  const watch = deps.mergeWatch;
+  if (watch !== undefined) await each(store.acceptedUnits?.() ?? [], (a) => watchOne(store, watch, limitMs, a), "a merged unit");
 }
 
 /**

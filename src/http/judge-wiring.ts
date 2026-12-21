@@ -150,7 +150,7 @@ export function buildJudge(
     ok: true,
     value: {
       judge: {
-        config, git, forge, checks, merger: forge,
+        config, git, forge, checks, merger: forge, mergeWatch: forge,
         runs: new RunnerJudgeRuns(runner, config),
       },
       intake: { config, git, runner, checks },

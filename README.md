@@ -166,6 +166,13 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   acaba de moverse («Base branch was modified»), se reintenta en la pasada siguiente; también si el token
   deja de ver el repo, que es un fallo de configuración del desk y no del PR (RELE-69). Un PR
   que toca `.github/**` no llega aquí: es ruta protegida por defecto. Con el merge apagado, nada se encola.
+- **La unidad `merged`**: una unidad `accepted` pasa a `merged` cuando el PR de su envío `ACCEPTED` está
+  mergeado en la rama por defecto del repo en el `head_sha` juzgado, lo haya mergeado el desk o una persona.
+  Lo mira el juez en cada pasada, al final, con `auto_merge` encendido o apagado: pregunta a GitHub por cada
+  unidad `accepted` (como mucho 20 por pasada, la aceptación más antigua primero); si GitHub no contesta, se
+  vuelve a preguntar en la pasada siguiente, y una unidad `merged` no se vuelve a mirar. De ese estado
+  dependen las unidades con `deps`, que se abren cuando todas sus dependencias están `merged`, y la señal de
+  migración, que cuenta las unidades `merged`.
 - **La API HTTP del desk** (`src/http/`, binario `relevo-desk`): las rutas de
   [la tabla](#rutas), con tokens por scope, una petición cada 2 s (por handle en `agent`, `adversary` y
   `proposer`, por token en `reader` y `human`), cuerpos de 64 KiB como mucho y respuestas validadas con el contrato antes de salir.

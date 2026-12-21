@@ -29,7 +29,7 @@ import type { FeatureRequest, FeatureRequestBody, FeatureRequestState, Requester
 import type { MergeOutcome } from "../ports.js";
 import type { InboxSchema, UnitPageSchema, UnitSubmissionsSchema } from "../readings.js";
 import type { Unit } from "../unit.js";
-import type { PendingMerge } from "./merge-ops.js";
+import type { AcceptedUnit, PendingMerge } from "./merge-ops.js";
 
 export type Lease = z.infer<typeof LeaseSchema>;
 export type NextRequest = z.infer<typeof NextRequestSchema>;
@@ -454,6 +454,13 @@ export interface DeskStore {
   recordAdversarial(id: string, judgement: Judgement, repros: readonly ReproDecision[], seen: AdversarialReading, queueMerge?: boolean): void;
   /** ACCEPTED submissions whose merge is queued and not yet tried to an end, oldest first (RELE-63). */
   pendingMerges(): PendingMerge[];
+  /**
+   * The `accepted` units with their ACCEPTED pull request, for the judge's merge watch. Optional
+   * with `recordUnitMerged`: a store without them has no watch round.
+   */
+  acceptedUnits?(): AcceptedUnit[];
+  /** `accepted → merged` once its pull request is merged; any other state is left as it is. */
+  recordUnitMerged?(unitId: string): void;
   /** Settles a queued merge once with what the forge did; nothing over a settled or unqueued one. */
   recordMerge(id: string, outcome: MergeOutcome): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
