@@ -33,8 +33,14 @@ function resolveSource(from: string, spec: string): string | null {
   return tries.find((path) => existsSync(path) && !path.endsWith("/")) ?? null;
 }
 
+/**
+ * `import type` and `export type … from` are erased from the bundle: a file reached only through them holds no code a
+ * screen runs, and watching it would turn a desk unit red for a change no screen's code holds (RELE-73, 2026-12-21).
+ */
+const TYPE_ONLY = /^\s*(?:import|export)\s+type\b[^;]*?\bfrom\s*["'][^"']+["']/gm;
+
 function importsOf(file: string): string[] {
-  const text = readFileSync(file, "utf8");
+  const text = readFileSync(file, "utf8").replace(TYPE_ONLY, "");
   const relativeSpecs = [...text.matchAll(IMPORT)].map((m) => m[1] ?? "").filter((s) => s.startsWith("."));
   const loaded = [...text.matchAll(LOAD)].map((m) => join(ROOT, "src", (m[1] ?? "").replace(/\.js$/, ".ts")));
   const reached = relativeSpecs.map((spec) => resolveSource(file, spec)).filter((p): p is string => p !== null);
