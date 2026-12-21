@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0026: un adversario no ataca los envíos de su misma cuenta
+
+- Un token `adversary` ya no ve en su cola ni puede entregar repros (`403`) sobre los envíos de un token `agent`
+  de la misma persona: la que lo creó en «Tokens», o la de su emisor si es un token emitido. Un token de
+  `desk-token` no comparte cuenta con nadie.
+
 ### Corregido — U-relief-0024: un envío sobre un lease que un latido revive lo revive
 
 - Un envío sobre un lease caducado que un latido aún revive ya no recibe `410 lease_lost`: lo revive como lo haría el
