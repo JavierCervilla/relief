@@ -10,6 +10,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - Antes tenía 15 y un runner lento lo cortó instalando Chromium: el desk lo leyó como `FAULT job_cancelled`
   en el head de una unidad.
 
+### Añadido — U-relief-0031: `relevo-client submit` sobrevive al 500 del desk
+
+- `relevo-client submit` espera 60 s tras el push y repite un `500` con la misma `Idempotency-Key`: antes,
+  enviar justo después de un push daba `500` y, sin la clave, el envío quedaba sin juzgar.
+
 ### Cambiado — el lienzo vivo deja de vigilar los imports de solo tipos
 
 - El test de cobertura del lienzo ya no cuenta `import type` ni `export type … from` al recorrer lo que importa la
