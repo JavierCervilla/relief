@@ -18,6 +18,13 @@ export interface PendingMerge {
   baseSha: string;
 }
 
+/** An `accepted` unit and the pull request of its ACCEPTED submission, at the head the judge accepted. */
+export interface AcceptedUnit {
+  unitId: string;
+  prUrl: string;
+  headSha: string;
+}
+
 /** At most this many merges per pass, oldest first: the rest wait for the next. */
 const MERGES_PER_PASS = 20;
 
@@ -49,4 +56,22 @@ export function recordMergeOp(db: DatabaseSync, id: string, outcome: MergeOutcom
     now,
     id,
   );
+}
+
+/** The `accepted` units, each with its ACCEPTED submission's pull request, oldest acceptance first. */
+export function acceptedUnitsOp(db: DatabaseSync): AcceptedUnit[] {
+  return db
+    .prepare(
+      `SELECT u.id AS unitId, s.pr_url AS prUrl, s.head_sha AS headSha FROM units u
+       JOIN leases l ON l.unit_id = u.id
+       JOIN submissions s ON s.lease_id = l.id AND s.verdict = 'ACCEPTED'
+       WHERE u.state = 'accepted'
+       ORDER BY s.rowid LIMIT ?`,
+    )
+    .all(MERGES_PER_PASS) as unknown as AcceptedUnit[];
+}
+
+/** `accepted → merged`, once: a unit in any other state is left as it is. */
+export function recordUnitMergedOp(db: DatabaseSync, unitId: string): void {
+  db.prepare("UPDATE units SET state = 'merged', body = json_set(body, '$.state', 'merged') WHERE id = ? AND state = 'accepted'").run(unitId);
 }

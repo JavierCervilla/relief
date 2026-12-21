@@ -87,6 +87,15 @@ export class GithubForge implements ForgePort, MergePort {
     return refused.merged === false && refused.reason === "not_mergeable" ? (doneAt(await this.#state(repo, pull), headSha) ?? refused) : refused;
   }
 
+  /** The judge's merge watch: the merge commit of a pull request merged at `headSha`, else null. */
+  async mergedAt(url: string, headSha: string): Promise<string | null> {
+    const match = PULL_URL.exec(url);
+    const repo = repoPathOrNull(match?.[1] ?? "");
+    if (match === null || repo === null || !COMMIT.test(headSha)) return null;
+    const done = doneAt(await this.#state(repo, `${repo}/pulls/${match[2] ?? ""}`), headSha);
+    return done?.merged === true ? done.sha : null;
+  }
+
   /** The pull request as the desk merges it, or null when GitHub says there is none (#missing). */
   async #state(repo: string, pull: string): Promise<PullState | null> {
     const res = await this.api.get(pull);

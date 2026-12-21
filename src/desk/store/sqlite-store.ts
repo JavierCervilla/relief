@@ -98,7 +98,7 @@ import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
-import { pendingMergesOp, recordMergeOp, type PendingMerge } from "./merge-ops.js";
+import { acceptedUnitsOp, pendingMergesOp, recordMergeOp, recordUnitMergedOp, type AcceptedUnit, type PendingMerge } from "./merge-ops.js";
 import { openDeskDb, setTxClock } from "./sqlite-schema.js";
 import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
 import { inboxOp, unitsPage, unitSubmissionsOp } from "./unit-list-ops.js";
@@ -418,6 +418,15 @@ export class SqliteDeskStore implements DeskStore {
 
   pendingMerges(): PendingMerge[] {
     return this.#tx(() => pendingMergesOp(this.#db));
+  }
+
+  acceptedUnits(): AcceptedUnit[] {
+    return this.#tx(() => acceptedUnitsOp(this.#db));
+  }
+
+  recordUnitMerged(unitId: string): void {
+    const checked = UnitIdSchema.parse(unitId);
+    this.#tx(() => recordUnitMergedOp(this.#db, checked));
   }
 
   recordMerge(id: string, outcome: MergeOutcome): void {
