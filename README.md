@@ -158,7 +158,7 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): una política por
   tipo de unidad (RELE-73), `{ "fix": true, "feature": false }`, que solo cambia quien despliega ese fichero:
   ni la unidad ni el agente deciden nada. `true` equivale a `fix` y `feature`; una `chore` no es una clave y el
-  desk nunca la mergea. Con el tipo de la unidad encendido, el
+  desk nunca la mergea. El `desk.config.json` de este repo la enciende para `fix` y `feature`. Con el tipo de la unidad encendido, el
   juez hace squash merge del PR de un envío `ACCEPTED` en la misma pasada, y solo del `head_sha` que juzgó
   (GitHub rechaza el merge si la rama se movió). Antes de mergear vuelve a leer el PR: solo mergea uno
   abierto, en el commit juzgado y hacia la rama por defecto del repo, y además pregunta a GitHub si el
