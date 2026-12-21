@@ -6,12 +6,14 @@
 import { parseArgs } from "node:util";
 
 import { LeaseIdSchema, Sha256Hex } from "../desk/primitives.js";
-import { NextRequestSchema } from "../desk/protocol.js";
+import { NextRequestSchema, SubmitRequestSchema } from "../desk/protocol.js";
 
 export const USAGE = [
   "usage: relevo-client wait --join-sha256 <sha> [--max-wait-s <s>] [--repo <owner/repo>] [--level <level>]",
   "                          [--kind <kind>] [--another] [--stop-file <path>]",
   "       relevo-client beat --join-sha256 <sha> --lease <lease_id> [--stop-file <path>] [--state-file <path>]",
+  "       relevo-client submit --join-sha256 <sha> --lease <lease_id> --pr-url <url> --head-sha <sha>",
+  "                            [--stop-file <path>]",
 ].join("\n");
 
 /** One hour: long enough to sit out a cooldown, short enough that a forgotten wait ends by itself. */
@@ -23,7 +25,8 @@ interface Common {
 }
 export type Command =
   | ({ kind: "wait"; maxWaitS: number; body: Record<string, unknown> } & Common)
-  | ({ kind: "beat"; leaseId: string; stateFile: string | null } & Common);
+  | ({ kind: "beat"; leaseId: string; stateFile: string | null } & Common)
+  | ({ kind: "submit"; leaseId: string; prUrl: string; headSha: string } & Common);
 
 const OPTIONS = {
   "join-sha256": { type: "string" },
@@ -35,6 +38,8 @@ const OPTIONS = {
   lease: { type: "string" },
   "stop-file": { type: "string" },
   "state-file": { type: "string" },
+  "pr-url": { type: "string" },
+  "head-sha": { type: "string" },
 } as const;
 
 type Values = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>>["values"];
@@ -47,13 +52,14 @@ export function parseCommand(argv: string[]): Command | { error: string } {
     return { error: error instanceof Error ? error.message : String(error) };
   }
   const { values, positionals } = parsed;
-  if (positionals.length !== 1) return { error: "name one command: wait or beat" };
+  if (positionals.length !== 1) return { error: "name one command: submit, wait or beat" };
   const join = Sha256Hex.safeParse(values["join-sha256"]);
   if (!join.success) return { error: "--join-sha256 must be the sha256 desk_join showed" };
   const common = { joinSha256: join.data, stopFile: values["stop-file"] ?? null };
   if (positionals[0] === "wait") return waitCommand(values, common);
   if (positionals[0] === "beat") return beatCommand(values, common);
-  return { error: "name one command: wait or beat" };
+  if (positionals[0] === "submit") return submitCommand(values, common);
+  return { error: "name one command: submit, wait or beat" };
 }
 
 function waitCommand(values: Values, common: Common): Command | { error: string } {
@@ -67,9 +73,19 @@ function waitCommand(values: Values, common: Common): Command | { error: string 
 }
 
 function beatCommand(values: Values, common: Common): Command | { error: string } {
+  if (values["pr-url"] !== undefined || values["head-sha"] !== undefined) return { error: "--pr-url and --head-sha are for submit" };
   const waitOnly = [values["max-wait-s"], values.repo, values.level, values.kind, values.another];
   if (waitOnly.some((v) => v !== undefined)) return { error: "--max-wait-s, --repo, --level, --kind and --another are for wait" };
   const lease = LeaseIdSchema.safeParse(values.lease);
   if (!lease.success) return { error: "--lease must be the lease id the desk gave (L-…)" };
   return { kind: "beat", leaseId: lease.data, stateFile: values["state-file"] ?? null, ...common };
+}
+
+function submitCommand(values: Values, common: Common): Command | { error: string } {
+  const others = [values["max-wait-s"], values.repo, values.level, values.kind, values.another, values["state-file"]];
+  if (others.some((v) => v !== undefined)) return { error: "submit takes --lease, --pr-url, --head-sha and --stop-file" };
+  const request = SubmitRequestSchema.safeParse({ lease_id: values.lease, pr_url: values["pr-url"], head_sha: values["head-sha"] });
+  if (!request.success) return { error: "--lease, --pr-url and --head-sha must be the lease id, the pull request URL and its full head sha" };
+  const { lease_id, pr_url, head_sha } = request.data;
+  return { kind: "submit", leaseId: lease_id, prUrl: pr_url, headSha: head_sha, ...common };
 }

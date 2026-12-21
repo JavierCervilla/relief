@@ -27,6 +27,7 @@ export type Outcome =
   | ({ outcome: "already_yours" } & LeaseFields)
   | { outcome: "gone"; reason: string }
   | { outcome: "out_of_time"; lease_id: string; remaining_s: number }
+  | { outcome: "submitted"; submission_id: string }
   | { outcome: "stopped" }
   | { outcome: "gave_up"; waited_s: number }
   | { outcome: "join_outdated" }
