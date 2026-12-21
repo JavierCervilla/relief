@@ -18,9 +18,10 @@ jobs:
   gate:
     name: Gate · typecheck + lint + tests
     runs-on: ubuntu-latest
-    # 15, not 10: the browser journeys install Chromium and its system
-    # libraries (about two minutes) on top of the gate.
-    timeout-minutes: 15
+    # 25, not 15: installing Chromium and its system libraries took six
+    # minutes on a slow runner (2026-12-21) and the job was cancelled at 15,
+    # which the desk reads as FAULT job_cancelled on a unit's head.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

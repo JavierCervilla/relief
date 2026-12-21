@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — el job «Gate · typecheck + lint + tests» tiene 25 minutos
+
+- Antes tenía 15 y un runner lento lo cortó instalando Chromium: el desk lo leyó como `FAULT job_cancelled`
+  en el head de una unidad.
+
 ### Cambiado — el lienzo vivo deja de vigilar los imports de solo tipos
 
 - El test de cobertura del lienzo ya no cuenta `import type` ni `export type … from` al recorrer lo que importa la
