@@ -218,13 +218,18 @@ export class SqliteTokenStore {
    * (minted with `desk-token`) shares an account with nobody.
    */
   sameAccount(a: string, b: string): boolean {
-    const row = this.#db
+    return this.accountHandles(a).includes(b.toLowerCase());
+  }
+
+  /** Every handle that answers to the person behind `handle`, itself included; none if it has no person. */
+  accountHandles(handle: string): string[] {
+    const rows = this.#db
       .prepare(`WITH people AS (SELECT t.handle, COALESCE(p.sub, i.sub) AS sub FROM tokens t
           LEFT JOIN token_people p ON p.hash = t.hash LEFT JOIN token_expiry e ON e.hash = t.hash
           LEFT JOIN token_people i ON i.hash = e.issued_by)
-        SELECT 1 AS x FROM people x JOIN people y ON x.sub = y.sub WHERE x.handle = ? AND y.handle = ?`)
-      .get(a.toLowerCase(), b.toLowerCase());
-    return row !== undefined;
+        SELECT y.handle FROM people x JOIN people y ON x.sub = y.sub WHERE x.handle = ?`)
+      .all(handle.toLowerCase()) as { handle: string }[];
+    return rows.map((r) => r.handle);
   }
 
   /** Removes the issued tokens whose time is up: they no longer authenticate, nor are they listed. */

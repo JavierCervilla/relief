@@ -23,6 +23,7 @@ export interface TokenAuthority {
   authenticate(token: string): TokenRecord | null;
   mintNamed(scope: "agent" | "adversary" | "proposer", name: string, sub?: string): { token: string; listing: TokenListing };
   sameAccount(a: string, b: string): boolean;
+  accountHandles(handle: string): string[];
   nameFits(name: string): boolean;
   mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing };
   mintMaintainer(handle: string, sub: string): { token: string; listing: TokenListing };

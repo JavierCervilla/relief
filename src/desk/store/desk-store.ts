@@ -434,9 +434,9 @@ export interface DeskStore {
   recordVerdict(id: string, judgement: Judgement): void;
   /**
    * Adversary scope: the submissions waiting for a delivery and inside `deliver_by`, oldest first, at
-   * most 50, never the adversary's own.
+   * most 50, never the adversary's own nor those of the `own` handles (its account's, J6).
    */
-  adversarialPending(adversary: string): AdversarialPending;
+  adversarialPending(adversary: string, own?: readonly string[]): AdversarialPending;
   /** The submission a delivery names, as the delivery handler checks it; null if unknown. */
   adversarialTarget(submissionId: string): AdversarialTarget | null;
   /** Records a delivery the handler checked against git, re-checking the submission's state. */

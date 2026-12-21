@@ -26,9 +26,8 @@ const ownAccount = (ctx: HandlerContext, adversary: string, agent: string | unde
 
 export function adversarialPendingHandler(ctx: HandlerContext): JsonReply {
   const adversary = adversaryHandle(ctx);
-  const { pending } = ctx.store.adversarialPending(adversary);
-  const others = pending.filter((p) => !ownAccount(ctx, adversary, ctx.store.adversarialTarget(p.submission_id)?.handle));
-  return json(200, { pending: others }, AdversarialPendingSchema);
+  const { pending } = ctx.store.adversarialPending(adversary, ctx.tokens.accountHandles(adversary));
+  return json(200, { pending }, AdversarialPendingSchema);
 }
 
 function delivered(result: DeliverResult): JsonReply {
