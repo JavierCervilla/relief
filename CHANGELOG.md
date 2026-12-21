@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — la batería de mutaciones ya no fija la versión del store
+
+- El mutante RH83 cambia la sentencia de versión sin nombrar el número: subir la versión del store ya no obliga a
+  tocar `scripts/mutations.json`, que una unidad del desk no puede cambiar.
+
 ### Cambiado — el desk de este repo mergea solo las unidades `fix` y `feature` aceptadas
 
 - `desk.config.json` enciende `auto_merge` con `{ "fix": true, "feature": true }`: el juez hace el squash
