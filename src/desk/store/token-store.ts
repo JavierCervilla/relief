@@ -213,21 +213,26 @@ export class SqliteTokenStore {
   }
 
   /**
-   * Whether two handles answer to the same person (J6): a token minted in «Tokens» answers to the
-   * person whose session minted it, an issued one to its issuer's person. A handle with no person
-   * (minted with `desk-token`) shares an account with nobody.
+   * Whether the agent handle `b` answers to the person behind `a` (J6): a token minted in «Tokens»
+   * answers to the person whose session minted it, an issued one to its issuer's person. A handle
+   * with no person (minted with `desk-token`) shares an account with nobody.
    */
   sameAccount(a: string, b: string): boolean {
     return this.accountHandles(a).includes(b.toLowerCase());
   }
 
-  /** Every handle that answers to the person behind `handle`, itself included; none if it has no person. */
+  /**
+   * The agent handles that answer to the person behind `handle`; none if it has no person. A handle
+   * is included only if every agent token that holds it answers to that person: one that a token
+   * shares with nobody or with another person is not, nor one that only non-agent tokens hold.
+   */
   accountHandles(handle: string): string[] {
     const rows = this.#db
-      .prepare(`WITH people AS (SELECT t.handle, COALESCE(p.sub, i.sub) AS sub FROM tokens t
+      .prepare(`WITH people AS (SELECT t.handle, t.scope, COALESCE(p.sub, i.sub) AS sub FROM tokens t
           LEFT JOIN token_people p ON p.hash = t.hash LEFT JOIN token_expiry e ON e.hash = t.hash
           LEFT JOIN token_people i ON i.hash = e.issued_by)
-        SELECT y.handle FROM people x JOIN people y ON x.sub = y.sub WHERE x.handle = ?`)
+        SELECT handle FROM people WHERE scope = 'agent' GROUP BY handle
+        HAVING count(*) = sum(sub IN (SELECT sub FROM people WHERE handle = ?))`)
       .all(handle.toLowerCase()) as { handle: string }[];
     return rows.map((r) => r.handle);
   }
