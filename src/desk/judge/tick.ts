@@ -87,14 +87,16 @@ const queuesMerge = (deps: JudgeDeps, p: PendingAdversarial): boolean =>
 /**
  * The policy is read again at merge time (U-relief-0030, J6): a merge queued under an older policy
  * stays queued, for a person, once its unit's kind is off. A unit this pass cannot find (past the
- * accepted units one pass reads) is merged only under `auto_merge: true`, so a policy object fails closed.
+ * accepted units one pass reads) is not merged: a policy object fails closed.
  */
 function mergeableNow(store: DeskStore, deps: JudgeDeps): (m: PendingMerge) => boolean {
+  const policy = deps.config.auto_merge;
+  if (typeof policy === "boolean") return () => true; // mergerOf already decided for every kind
   const units = new Map((store.acceptedUnits?.() ?? []).map((a) => [`${a.prUrl} ${a.headSha}`, a.unitId]));
   return (m) => {
     const id = units.get(`${m.prUrl} ${m.headSha}`);
     const kind = id === undefined ? undefined : store.unit(id)?.kind;
-    return kind === undefined ? deps.config.auto_merge === true : autoMergesKind(deps.config.auto_merge, kind);
+    return kind !== undefined && autoMergesKind(policy, kind);
   };
 }
 
