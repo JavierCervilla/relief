@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — el desk de este repo mergea solo las unidades `fix` y `feature` aceptadas
+
+- `desk.config.json` enciende `auto_merge` con `{ "fix": true, "feature": true }`: el juez hace el squash
+  merge del `ACCEPTED` en la misma pasada, sin esperar a una persona. Una `chore` sigue esperando.
+
 ### El merge automático, por tipo de unidad (RELE-73)
 
 - `auto_merge` en `desk.config.json` admite una política por tipo, `{ "fix": true, "feature": false }`: el desk

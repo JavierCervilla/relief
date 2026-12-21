@@ -21,5 +21,6 @@
   ],
   "diff_budget_lines": { "warmup": 40, "solid": 120, "hard": 400 },
   "max_pending_proposals": 5,
-  "max_pending_feature_requests": 5
+  "max_pending_feature_requests": 5,
+  "auto_merge": { "fix": true, "feature": true }
 }
