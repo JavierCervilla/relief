@@ -20,8 +20,14 @@ function adversaryHandle(ctx: HandlerContext): string {
   return ctx.who.handle;
 }
 
+/** An adversary never attacks its own account's submissions: same person, another token (J6). */
+const ownAccount = (ctx: HandlerContext, adversary: string, agent: string | undefined): boolean =>
+  agent !== undefined && ctx.tokens.sameAccount(adversary, agent);
+
 export function adversarialPendingHandler(ctx: HandlerContext): JsonReply {
-  return json(200, ctx.store.adversarialPending(adversaryHandle(ctx)), AdversarialPendingSchema);
+  const adversary = adversaryHandle(ctx);
+  const { pending } = ctx.store.adversarialPending(adversary, ctx.tokens.accountHandles(adversary));
+  return json(200, { pending }, AdversarialPendingSchema);
 }
 
 function delivered(result: DeliverResult): JsonReply {
@@ -41,6 +47,7 @@ export async function reproDeliveryHandler(ctx: HandlerContext): Promise<JsonRep
   const target = ctx.store.adversarialTarget(delivery.submission_id);
   if (target === null) return failure("bad_request", "no such submission");
   if (target.handle === adversary.toLowerCase()) return failure("forbidden_scope", OWN);
+  if (ownAccount(ctx, adversary, target.handle)) return failure("forbidden_scope", OWN);
   const check = await checkDelivery(delivery, target, ctx.judge);
   if ("problem" in check) return failure("bad_request", check.problem);
   return delivered(ctx.store.deliverRepros({ adversary, delivery, blobs: check.blobs, kept: target.kept }));

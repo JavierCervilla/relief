@@ -77,15 +77,21 @@ function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
  * green J5 and no verdict (a row from before RELE-84 or written by hand): it is left out by its
  * unit's kind, so no row is migrated.
  */
-export function adversarialPendingOp(db: DatabaseSync, adversary: string, now: number): AdversarialPending {
+export function adversarialPendingOp(
+  db: DatabaseSync,
+  adversary: string,
+  now: number,
+  own: readonly string[] = [],
+): AdversarialPending {
   const rows = db
     .prepare(
       `${WAITING_ROWS} AND s.handle != $adversary AND s.j6_since + $window > $now
          AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
          AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = l.unit_id AND u.kind = 'chore')
+         AND s.handle NOT IN (SELECT value FROM json_each($own))
        ORDER BY s.j6_since, s.rowid LIMIT $limit`,
     )
-    .all({ adversary, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
+    .all({ adversary, own: JSON.stringify(own), window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
   const pending = rows.flatMap((r) => {
     const unit = readUnit(db, r.unit_id);
     if (unit === null) return [];

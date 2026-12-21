@@ -384,9 +384,9 @@ export class SqliteDeskStore implements DeskStore {
     this.#tx((now) => recordVerdictOp(this.#db, submissionId, judgement, now));
   }
 
-  adversarialPending(adversary: string): AdversarialPending {
+  adversarialPending(adversary: string, own: readonly string[] = []): AdversarialPending {
     const who = handleOf(adversary);
-    return this.#tx((now) => adversarialPendingOp(this.#db, who, now));
+    return this.#tx((now) => adversarialPendingOp(this.#db, who, now, own));
   }
 
   adversarialTarget(submissionId: string): AdversarialTarget | null {
