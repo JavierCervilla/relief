@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0027: una unidad aceptada pasa a `merged` cuando se mergea su PR
+
+- El juez mira en cada pasada las unidades `accepted` y las pasa a `merged` cuando el PR de su envío
+  `ACCEPTED` está mergeado en la rama por defecto en el commit juzgado, lo haya mergeado el desk o una
+  persona. Hasta ahora ninguna llegaba a `merged` sin el merge automático, así que sus dependientes no se
+  abrían y la señal de migración contaba 0 en todas las funciones.
+
 ### Corregido — U-relief-0026: un adversario no ataca los envíos de su misma cuenta
 
 - Un token `adversary` ya no ve en su cola ni puede entregar repros (`403`) sobre los envíos de un token `agent`
