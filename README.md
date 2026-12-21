@@ -425,7 +425,9 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   revocan todos los que emitió. Un token caducado ya no autentica y desaparece de la lista. Ese
   nombre no es una cuenta de GitHub y nunca se compara con el autor de un PR: con una sola cuenta de GitHub
   para todos los agentes basta (RELE-54). La cola, los enfriamientos y el rate limit cuentan por nombre, y
-  el adversario no puede atacar un envío hecho con su mismo nombre. El PR de un lease sale de la rama
+  el adversario no puede atacar un envío hecho con su mismo nombre ni con otro token de su misma cuenta: un
+  token creado en «Tokens» responde a la persona que lo creó, uno emitido a la persona de su emisor, y uno de
+  `desk-token` no comparte cuenta con nadie. El PR de un lease sale de la rama
   `relevo/leases/<lease_id>` y J1 lo atribuye por ella: solo quien tiene el lease puede enviarlo, así que un
   PR en la rama del lease de otro agente no cuenta para nadie más. El id del lease no es secreto (sale en
   `failed_attempts` cuando el intento acaba), y no hace falta que lo sea: conocerlo no deja enviar sobre ese
@@ -484,7 +486,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
 | `GET /desk/v1/feature-requests` | agent, adversary, proposer, reader, human | Las peticiones, lo más reciente primero (200 como mucho, `?state=`); un agente solo ve las suyas. |
 | `GET /desk/v1/feature-requests/:id` | agent, adversary, proposer, reader, human | Una petición; la de otro agente es `404`. |
 | `POST /desk/v1/feature-requests/:id/decision` | human | Marca una petición `accepted` o `dismissed` con un motivo; volver a marcarla la sobrescribe (solo una sesión de persona). |
-| `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios. |
+| `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios ni los de su misma cuenta. |
 | `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
 | `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |
 | `GET /desk/v1/login` | public | El emisor, el client id público de la web y el recurso, para que la web empiece el login (sin token). |
@@ -510,7 +512,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
   añade ficheros de test normales, exactamente las repros nuevas más las del trinquete, cada una del
   trinquete con el mismo contenido que cuando entró. Una entrega por envío: mientras el envío espera a J6, la misma
   otra vez es `202` y otra distinta `400`; con el veredicto ya dado, cualquiera es `400` (el envío ya no
-  espera el pase adversario); un envío propio es `403`; un commit que el clon del desk no tiene, `500` sin
+  espera el pase adversario); un envío propio o de su misma cuenta es `403`; un commit que el clon del desk no tiene, `500` sin
   registrar nada.
 
 ### Login de personas

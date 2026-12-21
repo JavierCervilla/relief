@@ -128,10 +128,13 @@ export class SqliteTokenStore {
     return name.length <= TOKEN_NAME_MAX;
   }
 
-  mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing } {
+  mintNamed(scope: "agent" | "adversary" | "proposer", name: string, sub?: string): { token: string; listing: TokenListing } {
     const { token, hash, at } = this.#fresh();
     const handle = HandleSchema.parse(`${name.toLowerCase()}-${hash.slice(0, HASH_PREFIX_LENGTH)}`);
-    this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, scope, handle, at);
+    this.#write(() => {
+      this.#db.prepare("INSERT INTO tokens (hash, scope, handle, created_at) VALUES (?, ?, ?, ?)").run(hash, scope, handle, at);
+      if (sub !== undefined) this.#db.prepare("INSERT INTO token_people (hash, sub) VALUES (?, ?)").run(hash, PersonSubSchema.parse(sub));
+    });
     return { token, listing: { hash_prefix: hash.slice(0, HASH_PREFIX_LENGTH), scope, handle, created_at: new Date(at).toISOString() } };
   }
 
@@ -207,6 +210,26 @@ export class SqliteTokenStore {
       return true;
     });
     return issued ? { token, scope, handle, expires_at: new Date(expires).toISOString() } : null;
+  }
+
+  /**
+   * Whether two handles answer to the same person (J6): a token minted in «Tokens» answers to the
+   * person whose session minted it, an issued one to its issuer's person. A handle with no person
+   * (minted with `desk-token`) shares an account with nobody.
+   */
+  sameAccount(a: string, b: string): boolean {
+    return this.accountHandles(a).includes(b.toLowerCase());
+  }
+
+  /** Every handle that answers to the person behind `handle`, itself included; none if it has no person. */
+  accountHandles(handle: string): string[] {
+    const rows = this.#db
+      .prepare(`WITH people AS (SELECT t.handle, COALESCE(p.sub, i.sub) AS sub FROM tokens t
+          LEFT JOIN token_people p ON p.hash = t.hash LEFT JOIN token_expiry e ON e.hash = t.hash
+          LEFT JOIN token_people i ON i.hash = e.issued_by)
+        SELECT y.handle FROM people x JOIN people y ON x.sub = y.sub WHERE x.handle = ?`)
+      .all(handle.toLowerCase()) as { handle: string }[];
+    return rows.map((r) => r.handle);
   }
 
   /** Removes the issued tokens whose time is up: they no longer authenticate, nor are they listed. */

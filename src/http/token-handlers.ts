@@ -33,7 +33,7 @@ export function mintTokenHandler(ctx: HandlerContext): Reply {
 
 /** The new token; a maintainer's or an issuer's (RELE-51) names the person whose session mints it. */
 function mintFor(ctx: HandlerContext, body: z.infer<typeof MintTokenRequestSchema>): MintedToken | null {
-  if (isNamed(body)) return ctx.tokens.mintNamed(body.scope, body.handle);
+  if (isNamed(body)) return ctx.tokens.mintNamed(body.scope, body.handle, ctx.who.session?.sub);
   if (body.scope === "reader") return ctx.tokens.mintListed("reader");
   if (body.scope !== "maintainer" && body.scope !== "issuer") return ctx.tokens.mintListed(body.scope, body.handle);
   const session = ctx.who.session;
