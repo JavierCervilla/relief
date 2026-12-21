@@ -60,6 +60,13 @@ function mayRevive(db: DatabaseSync, handle: string, now: number): boolean {
   return handleCooldownUntil(db, handle, now) === null;
 }
 
+/** What a beat would answer on a lease of the handle's that is not live: null when it would revive it. */
+export function lapsedReason(db: DatabaseSync, handle: string, lease: LeaseRow, now: number): GoneResponse["reason"] | null {
+  const s = standing(db, lease, now);
+  if (s.kind === "gone") return s.reason;
+  return s.kind === "revivable" && mayRevive(db, handle, now) ? null : "lease_lost";
+}
+
 export function beatLease(db: DatabaseSync, handle: string, leaseId: string, now: number): BeatResult {
   const lease = ownLease(db, handle, leaseId);
   if (lease === undefined) return NOT_FOUND;
