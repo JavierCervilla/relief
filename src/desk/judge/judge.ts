@@ -33,7 +33,7 @@ export interface JudgeDeps {
   checks: ChecksPort;
   /** J4 and J6: the red test's and the repros' runs on the desk's runner (RELE-53). */
   runs: JudgeRunsPort;
-  /** The desk's merge of an ACCEPTED submission, used only with `config.auto_merge` (RELE-63). */
+  /** The desk's merge of an ACCEPTED submission, used only for the kinds `config.auto_merge` turns on (RELE-63, RELE-73). */
   merger?: MergePort;
   /** Moves an `accepted` unit to `merged` once its pull request is merged, by the desk or a person. */
   mergeWatch?: MergeWatchPort;
