@@ -84,6 +84,20 @@ const mergerOf = (deps: JudgeDeps): MergePort | null =>
 const queuesMerge = (deps: JudgeDeps, p: PendingAdversarial): boolean =>
   mergerOf(deps) !== null && autoMergesKind(deps.config.auto_merge, p.unit.kind);
 
+/**
+ * The policy is read again at merge time (U-relief-0030, J6): a merge queued under an older policy
+ * stays queued, for a person, once its unit's kind is off. A unit this pass cannot find (past the
+ * accepted units one pass reads) is merged only under `auto_merge: true`, so a policy object fails closed.
+ */
+function mergeableNow(store: DeskStore, deps: JudgeDeps): (m: PendingMerge) => boolean {
+  const units = new Map((store.acceptedUnits?.() ?? []).map((a) => [`${a.prUrl} ${a.headSha}`, a.unitId]));
+  return (m) => {
+    const id = units.get(`${m.prUrl} ${m.headSha}`);
+    const kind = id === undefined ? undefined : store.unit(id)?.kind;
+    return kind === undefined ? deps.config.auto_merge === true : autoMergesKind(deps.config.auto_merge, kind);
+  };
+}
+
 async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdversarial): Promise<void> {
   const decision = await adversarialOrNull(p, deps, limitMs);
   // Recorded against what this pass read: a dispute decided meanwhile leaves it unwritten (RELE-30).
@@ -133,7 +147,10 @@ export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, li
   await each(store.pendingVerdicts(), (p) => judgeOne(pass, p));
   await each(store.pendingAdversarial(), (p) => adversarialOne(pass, p));
   const merger = mergerOf(deps);
-  if (merger !== null) await each(store.pendingMerges(), (m) => mergeOne(store, merger, limitMs, m), "a merge");
+  if (merger !== null) {
+    const mergeable = mergeableNow(store, deps);
+    await each(store.pendingMerges().filter(mergeable), (m) => mergeOne(store, merger, limitMs, m), "a merge");
+  }
   const watch = deps.mergeWatch;
   if (watch !== undefined) await each(store.acceptedUnits?.() ?? [], (a) => watchOne(store, watch, limitMs, a), "a merged unit");
 }
