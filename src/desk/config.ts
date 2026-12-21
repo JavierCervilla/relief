@@ -72,6 +72,9 @@ const TemplateSchema = z
 
 const budget = z.int().min(1).max(5000);
 
+/** RELE-73: the kinds the desk merges by itself. A chore is never a key (RELE-82). */
+const AutoMergePolicySchema = z.object({ fix: z.boolean().default(false), feature: z.boolean().default(false) }).strict();
+
 export const DeskConfigSchema = z
   .object({
     repo: RepoSchema,
@@ -95,8 +98,9 @@ export const DeskConfigSchema = z
     /**
      * RELE-63: the desk squash-merges an ACCEPTED submission's pull request at the head it judged.
      * Off unless a person turns it on for this repo; the token then needs `pull_requests: write`.
+     * RELE-73: a policy per unit kind, `{ fix, feature }`; `true` is both. A chore is never a key.
      */
-    auto_merge: z.boolean().default(false),
+    auto_merge: z.boolean().default(false).or(AutoMergePolicySchema),
   })
   .strict()
   // A unit holds at most 100 protected globs: the defaults, these two lists, then the proposal's.
@@ -106,6 +110,21 @@ export const DeskConfigSchema = z
   );
 
 export type DeskConfig = z.infer<typeof DeskConfigSchema>;
+
+/**
+ * RELE-73: does this config's policy let the desk merge a unit of `kind` by itself? Only the
+ * config decides: `true` means fix and feature, and a chore never (RELE-82).
+ */
+export function autoMergesKind(policy: DeskConfig["auto_merge"] | undefined, kind: string): boolean {
+  if (kind !== "fix" && kind !== "feature") return false;
+  if (typeof policy === "boolean") return policy;
+  return policy?.[kind] === true;
+}
+
+/** RELE-73: does this config's policy merge any kind at all? */
+export function autoMergesAny(policy: DeskConfig["auto_merge"] | undefined): boolean {
+  return autoMergesKind(policy, "fix") || autoMergesKind(policy, "feature");
+}
 
 export function loadDeskConfig(path: string): DeskConfig {
   return DeskConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
