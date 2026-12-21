@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — el lienzo vivo deja de vigilar los imports de solo tipos
+
+- El test de cobertura del lienzo ya no cuenta `import type` ni `export type … from` al recorrer lo que importa la
+  web: no llegan al bundle. `src/desk/config.ts` y `src/desk/vitest-report.ts` salen de la lista vigilada, y el
+  lock se resella con la misma versión del lienzo, porque ninguna pantalla cambió.
+
 ### Corregido — U-relief-0027: una unidad aceptada pasa a `merged` cuando se mergea su PR
 
 - El juez mira en cada pasada las unidades `accepted` y las pasa a `merged` cuando el PR de su envío
