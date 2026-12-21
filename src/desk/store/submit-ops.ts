@@ -16,7 +16,8 @@ import {
   type SubmitInput,
   type SubmitResult,
 } from "./desk-store.js";
-import { leaseIsChore, ownLease, readUnit, refuseOffLane, setUnitState, unitState } from "./lease-rows.js";
+import { leaseIsChore, ownLease, readUnit, refuseOffLane, setUnitState } from "./lease-rows.js";
+import { beatLease, lapsedReason } from "./lease-ops.js";
 import { resetStreak } from "./lease-rules.js";
 import { settleRejected } from "./verdict-rules.js";
 
@@ -91,10 +92,14 @@ function repeat(db: DatabaseSync, row: SubmissionRow, input: SubmitInput): Submi
  * lease_invalid and count against a lease that may have given its unit to someone else. Answered as
  * a beat on it would be. Someone else's or an unknown lease is still stored: its sender learns nothing.
  */
-function goneLease(db: DatabaseSync, handle: string, leaseId: string): SubmitResult | null {
+function goneLease(db: DatabaseSync, handle: string, leaseId: string, now: number): SubmitResult | null {
   const own = ownLease(db, handle, leaseId);
   if (own === undefined || own.status === "live") return null;
-  return { error: "lease_gone", reason: unitState(db, own.unit_id) === "withdrawn" ? "unit_withdrawn" : "lease_lost" };
+  const reason = lapsedReason(db, handle, own, now);
+  if (reason !== null) return { error: "lease_gone", reason };
+  // A beat would revive it, so the submission does: the lease is live again before it is stored.
+  beatLease(db, handle, leaseId, now);
+  return null;
 }
 
 export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: string): SubmitResult {
@@ -108,7 +113,7 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   if (mine.filter((s) => s.verdict !== "FAULT").length >= MAX_SUBMISSIONS) return { error: "too_many" };
   const taken = mine.find((s) => s.head_sha === request.head_sha);
   if (taken !== undefined) return { error: "head_taken", submissionId: taken.id };
-  const ended = goneLease(db, handle, request.lease_id);
+  const ended = goneLease(db, handle, request.lease_id, now);
   if (ended !== null) return ended;
   db.prepare(
     `INSERT INTO submissions (id, lease_id, handle, idem_key, pr_url, head_sha, created_at, steps)
