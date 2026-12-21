@@ -21,7 +21,8 @@ import { failure, type JsonReply } from "./reply.js";
 /** The desk's bearer tokens: who a token is, and the person's token desk on the web (RELE-85). */
 export interface TokenAuthority {
   authenticate(token: string): TokenRecord | null;
-  mintNamed(scope: "agent" | "adversary" | "proposer", name: string): { token: string; listing: TokenListing };
+  mintNamed(scope: "agent" | "adversary" | "proposer", name: string, sub?: string): { token: string; listing: TokenListing };
+  sameAccount(a: string, b: string): boolean;
   nameFits(name: string): boolean;
   mintListed(scope: TokenScope, handle?: string): { token: string; listing: TokenListing };
   mintMaintainer(handle: string, sub: string): { token: string; listing: TokenListing };
