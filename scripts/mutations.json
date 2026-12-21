@@ -1774,8 +1774,8 @@
     "id": "RH83",
     "what": "RELE-9 r4 — the schema version statement drifts from DESK_SCHEMA_VERSION",
     "file": "src/desk/store/sqlite-schema.ts",
-    "from": "\"PRAGMA user_version = 13\"",
-    "to": "\"PRAGMA user_version = 14\""
+    "from": "export const SET_SCHEMA_VERSION = \"PRAGMA user_version = ",
+    "to": "export const SET_SCHEMA_VERSION = \"PRAGMA user_version = 9"
   },
   {
     "id": "RH84",
