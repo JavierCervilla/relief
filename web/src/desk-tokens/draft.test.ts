@@ -30,4 +30,9 @@ describe("the list", () => {
     expect(withMinted([other], ROW)).toEqual([other, ROW]);
     expect(withoutToken([other, ROW], "3f8a91d4")).toEqual([other]);
   });
+
+  it("lists once a minted token that a read already brought", () => {
+    const other = { ...ROW, hash_prefix: "00aa00aa" };
+    expect(withMinted([other, ROW], ROW)).toEqual([other, ROW]);
+  });
 });

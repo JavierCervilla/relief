@@ -31,21 +31,19 @@ function refusal(answer: Failure, onExpired: () => void): Outcome | null {
 type Patch = (now: TokenListing[]) => TokenListing[];
 
 /**
- * Only the latest read may land (RELE-86 R1): a patch made while a read is
- * on its way discards that read and starts another, so an older list never
- * overwrites what the person just did.
+ * Only the latest read may land (RELE-86 R1). A patch shows at once what the
+ * person just did and reads again, discarding any read on its way: the list
+ * always ends as the desk has it (RELE-87). A list not read yet stays unread,
+ * since patching it would show a part of the tokens as if it were all.
  */
 function useList(onExpired: () => void) {
   const [list, setList] = useState<TokenListing[] | null>(null);
   const [failure, setFailure] = useState<Outcome | null>(null);
   const latest = useRef(0);
-  const pending = useRef(false);
   const reload = useCallback(() => {
     const mine = ++latest.current;
-    pending.current = true;
     void getTokens(fetch).then((answer) => {
       if (mine !== latest.current) return;
-      pending.current = false;
       if (!answer.ok) return setFailure(refusal(answer, onExpired));
       setFailure(null);
       setList(answer.data.tokens);
@@ -53,8 +51,8 @@ function useList(onExpired: () => void) {
   }, [onExpired]);
   useEffect(reload, [reload]);
   const patch = (change: Patch) => {
-    setList((now) => change(now ?? []));
-    if (pending.current) reload();
+    setList((now) => now && change(now));
+    reload();
   };
   return { list, patch, failure, reload };
 }

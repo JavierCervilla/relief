@@ -2,8 +2,8 @@
  * qa-adversario, RELE-86 round 2. «Tokens» on the built desk and web (`signin-desk.mjs`). The
  * promise (CHANGELOG RELE-86 R2): only the latest read of the list lands; a create or revoke made
  * while an older read is on its way discards that read and asks again, so an old list never undoes
- * what the person just did. The rule that decides it is the list's `patch`: it re-reads only when a
- * read is still pending, otherwise it applies the change to the list it holds.
+ * what the person just did. In RELE-86 the list's `patch` read again only when a read was still
+ * pending, and otherwise applied the change to the list it held.
  *
  * H3 (A1, concurrency): a read that is the latest, and so lands, can be newer than the mint it
  * races. The mint is on its way (the desk minted, its answer is slow); the person revokes another
@@ -15,8 +15,8 @@
  * starts from an empty list and discards the first read; if the read it asks for instead fails,
  * the screen counts only the new token while the desk holds every older one.
  *
- * Both need a slow desk plus a refusal timed on purpose, and both are fixed by reloading the page:
- * hardening, left as expected failures (`assert.rejects(..., "fix-forward: ...")`).
+ * RELE-87 fixed both: a patch always reads again, lists a minted token once, and leaves a list not
+ * read yet unread, with the refusal and its «Retry» on screen. These tests now guard it (ratchet).
  */
 
 import assert from "node:assert/strict";
@@ -81,7 +81,7 @@ async function refuseRevokes(page) {
   });
 }
 
-test("H3 (A1, hardening): a read newer than a slow mint lands, then the mint is listed twice", async () => {
+test("H3 (A1, fixed in RELE-87): a read newer than a slow mint lands, and the mint is listed once", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   try {
@@ -106,17 +106,13 @@ test("H3 (A1, hardening): a read newer than a slow mint lands, then the mint is 
     await page.waitForTimeout(500);
     const live = await deskTokens(page);
     const seen = await liveCount(page);
-    await assert.rejects(async () => {
-      assert.equal(seen, live.length, "the screen counts each live token once");
-    }, "fix-forward: patch appends a token a landed read already holds");
-    // Control: the duplicate is a screen artefact, not a second token on the desk.
-    assert.equal(seen, live.length + 1);
+    assert.equal(seen, live.length, "the screen counts each live token once");
   } finally {
     await context.close();
   }
 });
 
-test("H4 (A3, hardening): a mint before the first read lands, then the re-read fails, counts one", async () => {
+test("H4 (A3, fixed in RELE-87): a mint before the first read, then a failed re-read, counts none", async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   try {
@@ -145,13 +141,14 @@ test("H4 (A3, hardening): a mint before the first read lands, then the re-read f
     await page.waitForTimeout(500);
     await page.unroute("**/desk/v1/tokens");
     const live = await deskTokens(page);
-    const seen = await liveCount(page);
-    await assert.rejects(async () => {
-      assert.equal(seen, live.length, "the screen never counts a partial list as the desk's");
-    }, "fix-forward: patch on a list never read treats it as empty");
     // Control: the desk holds the two seeded tokens and the new one (plus the sign-in's own, if any).
     assert.ok(live.length >= 3);
-    assert.equal(seen, 1);
+    const heading = page.getByRole("heading", { name: /Live tokens/ });
+    assert.equal(await heading.count(), 0, "a list never read is not counted as the desk's");
+    // The refusal offers «Retry», and it brings every token.
+    await page.getByRole("button", { name: "Retry" }).click();
+    await heading.waitFor();
+    assert.equal(await liveCount(page), live.length);
   } finally {
     await context.close();
   }

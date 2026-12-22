@@ -345,10 +345,15 @@ const MINTED = {
   token: `rlv_${"EXAMPLEexample".repeat(4).slice(0, 43)}`,
   listing: { hash_prefix: "3f8a91d4", scope: "agent", handle: "relief-worker-1", created_at: "2026-12-19T13:30:00.000Z" },
 };
-const tokensDesk = (rows) => (page) =>
-  page.route("**/desk/v1/tokens", (route) =>
-    route.fulfill(route.request().method() === "POST" ? json(201, MINTED) : json(200, { tokens: rows })),
-  );
+/** As the desk does, the list holds the minted token from its answer on: a mint reads it again (RELE-87). */
+const tokensDesk = (rows) => (page) => {
+  let live = rows;
+  return page.route("**/desk/v1/tokens", (route) => {
+    if (route.request().method() !== "POST") return route.fulfill(json(200, { tokens: live }));
+    live = [...rows, MINTED.listing];
+    return route.fulfill(json(201, MINTED));
+  });
+};
 const TOKENS_READY = (page) => page.locator(".tokens__table, .tokens .empty").first().waitFor();
 const TOKENS = { en: { mint: "Mint token", revoke: "Revoke" }, es: { mint: "Emitir token", revoke: "Revocar" } };
 
