@@ -462,7 +462,7 @@ export interface DeskStore {
   /** `accepted → merged` once its pull request is merged; any other state is left as it is. */
   recordUnitMerged?(unitId: string): void;
   /** Settles a queued merge once with what the forge did; nothing over a settled or unqueued one. */
-  recordMerge(id: string, outcome: MergeOutcome): void;
+  recordMerge(id: string, outcome: MergeOutcome, policySha?: string): void;
   /** Human scope: takes the unit out for good and ends its live lease. False if the id is unknown. */
   withdraw(unitId: string): boolean;
   /**

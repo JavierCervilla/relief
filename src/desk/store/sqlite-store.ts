@@ -429,10 +429,10 @@ export class SqliteDeskStore implements DeskStore {
     this.#tx(() => recordUnitMergedOp(this.#db, checked));
   }
 
-  recordMerge(id: string, outcome: MergeOutcome): void {
+  recordMerge(id: string, outcome: MergeOutcome, policySha?: string): void {
     const submissionId = SubmissionIdSchema.parse(id);
     const checked = MergeOutcomeSchema.parse(outcome);
-    this.#tx((now) => recordMergeOp(this.#db, submissionId, checked, now));
+    this.#tx((now) => recordMergeOp(this.#db, submissionId, checked, now, policySha));
   }
 
   withdraw(unitId: string): boolean {
