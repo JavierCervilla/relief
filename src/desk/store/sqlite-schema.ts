@@ -199,7 +199,8 @@ WHEN EXISTS (SELECT 1 FROM decisions WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'decisions are append-only'); END;
 -- The desk's merges (RELE-63): with auto_merge on, the transaction that records ACCEPTED queues the
 -- submission here (outcome NULL), and the judge's pass settles it once with what the forge did: merged
--- (merge_sha is the merge commit), head_moved, not_mergeable, wrong_base or forbidden. A merge that failed leaves
+-- (merge_sha is the merge commit), head_moved, not_mergeable, wrong_base or forbidden, with the unit's kind and the
+-- sha256 of the auto_merge policy it was tried under (RELE-73). A merge that failed leaves
 -- the submission ACCEPTED and its pull request for a person.
 CREATE TABLE IF NOT EXISTS merges (
   submission_id TEXT PRIMARY KEY REFERENCES submissions(id),
@@ -207,6 +208,8 @@ CREATE TABLE IF NOT EXISTS merges (
   outcome TEXT CHECK (outcome IN ('merged', 'head_moved', 'not_mergeable', 'wrong_base', 'forbidden')),
   merge_sha TEXT CHECK (merge_sha IS NULL OR length(merge_sha) = 40),
   settled_at INTEGER,
+  kind TEXT CHECK (kind IS NULL OR kind IN ('fix', 'feature')),
+  policy_sha TEXT CHECK (policy_sha IS NULL OR length(policy_sha) = 64),
   CHECK ((outcome IS NULL) = (settled_at IS NULL)),
   CHECK ((outcome IS 'merged') = (merge_sha IS NOT NULL))
 ) STRICT;
@@ -263,13 +266,14 @@ CREATE VIEW unit_cooldowns AS
  * to 11 the same way. Version 12 (RELE-51) adds the `maintainer` token scope
  * (`REBUILD_TOKENS`, as in version 4) and `token_people`, which a file older than 12 has no row for.
  * Version 13 (RELE-51) adds the `issuer` token scope (`REBUILD_TOKENS`, keeping `token_people`'s rows
- * in a version-12 file) and `token_expiry`, which a file older than 13 has no row for. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * in a version-12 file) and `token_expiry`, which a file older than 13 has no row for. Version 14 (RELE-73)
+ * adds `merges.kind` and `merges.policy_sha` (`addMergeTrace`: the merges already there keep no trace). A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 13;
+export const DESK_SCHEMA_VERSION = 14;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 13";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 14";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;
@@ -320,7 +324,7 @@ function addUnitTimes(db: DatabaseSync, now: number): void {
   db.prepare("UPDATE units SET proposed_at = ?, state_since = ?").run(now, now);
 }
 
-const hasColumn = (db: DatabaseSync, table: "repros" | "repro_deliveries", name: string): boolean =>
+const hasColumn = (db: DatabaseSync, table: "repros" | "repro_deliveries" | "merges", name: string): boolean =>
   (db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all() as Array<{ name: string }>).some((c) => c.name === name);
 
 /**
@@ -330,6 +334,12 @@ const hasColumn = (db: DatabaseSync, table: "repros" | "repro_deliveries", name:
 function addV8Columns(db: DatabaseSync): void {
   if (!hasColumn(db, "repros", "runs")) db.exec("ALTER TABLE repros ADD COLUMN runs TEXT");
   if (!hasColumn(db, "repro_deliveries", "ratchet")) db.exec("ALTER TABLE repro_deliveries ADD COLUMN ratchet TEXT");
+}
+
+/** Versions 10 to 13 have `merges` without the trace of the policy it merged under; a newer one is left as it is. */
+function addMergeTrace(db: DatabaseSync): void {
+  if (!hasColumn(db, "merges", "kind")) db.exec("ALTER TABLE merges ADD COLUMN kind TEXT CHECK (kind IS NULL OR kind IN ('fix', 'feature'))");
+  if (!hasColumn(db, "merges", "policy_sha")) db.exec("ALTER TABLE merges ADD COLUMN policy_sha TEXT CHECK (policy_sha IS NULL OR length(policy_sha) = 64)");
 }
 
 function hasTables(db: DatabaseSync): boolean {
@@ -350,6 +360,7 @@ function ensureSchema(db: DatabaseSync, path: string, now: number): void {
     if (version >= 1 && version < 7) addUnitTimes(db, now);
     if (version >= 4 && version < 8) addV8Columns(db);
     db.exec(DDL);
+    addMergeTrace(db);
     db.exec(SET_SCHEMA_VERSION);
     db.exec("COMMIT");
   } catch (error) {

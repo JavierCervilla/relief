@@ -44,7 +44,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   La versión 12 admite el scope `maintainer` y guarda qué persona creó cada token `maintainer`
   (`token_people`, RELE-51). La versión 13 admite el scope `issuer` y guarda cuándo caduca cada token
   emitido por un `issuer` y qué `issuer` lo emitió (`token_expiry`, RELE-51); al pasar de la 12 a la 13,
-  los tokens `maintainer` conservan su persona.
+  los tokens `maintainer` conservan su persona. La versión 14 guarda en cada merge del desk el tipo de la unidad
+  (`kind`) y el sha256 de la política `auto_merge` con la que se intentó (`policy_sha`, RELE-73); los merges de un
+  fichero anterior quedan sin ellos.
 - **La lógica de entrada de unidades** (`intake.ts`): una propuesta se convierte en unidad `proposed` solo
   si pasa todos los chequeos mecánicos, primero los baratos (esquema, configuración del repo, cola, que el
   commit solo añada tests, checks en verde) y al final tres ejecuciones del test que tienen que fallar las

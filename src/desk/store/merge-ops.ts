@@ -48,14 +48,12 @@ export function pendingMergesOp(db: DatabaseSync): PendingMerge[] {
 }
 
 /** Writes the outcome of a queued merge, once: a settled merge, or one never queued, is left as it is. */
-export function recordMergeOp(db: DatabaseSync, id: string, outcome: MergeOutcome, now: number): void {
+export function recordMergeOp(db: DatabaseSync, id: string, outcome: MergeOutcome, now: number, policySha?: string): void {
   const [result, sha] = outcome.merged ? ["merged", outcome.sha] : [outcome.reason, null];
-  db.prepare("UPDATE merges SET outcome = ?, merge_sha = ?, settled_at = ? WHERE submission_id = ? AND outcome IS NULL").run(
-    result,
-    sha,
-    now,
-    id,
-  );
+  // RELE-73: the unit's kind and the policy the merge was tried under stay with it.
+  const set = `UPDATE merges SET outcome = ?, merge_sha = ?, settled_at = ?, policy_sha = ?, kind = (SELECT u.kind FROM submissions s
+     JOIN leases l ON l.id = s.lease_id JOIN units u ON u.id = l.unit_id WHERE s.id = merges.submission_id)`;
+  db.prepare(set + " WHERE submission_id = ? AND outcome IS NULL").run(result, sha, now, policySha ?? null, id);
 }
 
 /** The `accepted` units, each with its ACCEPTED submission's pull request, oldest acceptance first. */

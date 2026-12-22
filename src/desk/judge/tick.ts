@@ -16,7 +16,9 @@
  * No webhook: a pass every `JUDGE_EVERY_MS`, started by the server only when it has a judge.
  */
 
-import { autoMergesAny, autoMergesKind } from "../config.js";
+import { createHash } from "node:crypto";
+
+import { autoMergesAny, autoMergesKind, type DeskConfig } from "../config.js";
 import type { MergePort } from "../ports.js";
 import { ADVERSARY_DELIVERY_MS, readingOf, type DeskStore, type Judgement, type PendingAdversarial, type PendingVerdict } from "../store/desk-store.js";
 import type { AcceptedUnit, PendingMerge } from "../store/merge-ops.js";
@@ -111,14 +113,20 @@ async function adversarialOne({ store, deps, now, limitMs }: Pass, p: PendingAdv
   if (now.getTime() - p.j6Since >= limit) store.recordAdversarial(p.id, adversaryLost(p), [], readingOf(p));
 }
 
+/** RELE-73: the sha256 of the policy as canonical JSON, keys sorted, kept with each merge it allowed. */
+function policyShaOf(policy: DeskConfig["auto_merge"] | undefined): string {
+  const canonical = typeof policy !== "object" ? (policy ?? false) : Object.fromEntries(Object.entries(policy).sort(([a], [b]) => a.localeCompare(b)));
+  return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+}
+
 /**
  * One queued merge: what the forge did is recorded once. A throw (the forge unreachable, rate
  * limited, too slow) records nothing, so the next pass tries again. Not merged is said on stderr:
  * the pull request waits for a person.
  */
-async function mergeOne(store: DeskStore, merger: MergePort, limitMs: number, m: PendingMerge): Promise<void> {
+async function mergeOne(store: DeskStore, merger: MergePort, limitMs: number, m: PendingMerge, policySha: string): Promise<void> {
   const outcome = await withLimit(merger.merge(m.prUrl, m.headSha, m.baseSha), limitMs);
-  store.recordMerge(m.id, outcome);
+  store.recordMerge(m.id, outcome, policySha);
   if (!outcome.merged) process.stderr.write(`relevo-desk: ${m.id} not merged (${outcome.reason}); its pull request waits for a person\n`);
 }
 
@@ -151,7 +159,8 @@ export async function judgeTick(store: DeskStore, deps: JudgeDeps, now: Date, li
   const merger = mergerOf(deps);
   if (merger !== null) {
     const mergeable = mergeableNow(store, deps);
-    await each(store.pendingMerges().filter(mergeable), (m) => mergeOne(store, merger, limitMs, m), "a merge");
+    const policySha = policyShaOf(deps.config.auto_merge);
+    await each(store.pendingMerges().filter(mergeable), (m) => mergeOne(store, merger, limitMs, m, policySha), "a merge");
   }
   const watch = deps.mergeWatch;
   if (watch !== undefined) await each(store.acceptedUnits?.() ?? [], (a) => watchOne(store, watch, limitMs, a), "a merged unit");
