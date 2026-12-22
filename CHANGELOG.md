@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-87: la lista de «Tokens» acaba siempre como la tiene el desk (2026-12-22)
+
+- Crear o revocar un token vuelve a leer siempre la lista. Con el desk lento, un token recién creado podía salir dos
+  veces hasta recargar la página.
+- Si la lista no había llegado a leerse, crear un token ya no enseña ese token como si fuera el único: queda el error
+  con «Retry», que trae todos.
+
 ### Añadido — U-relief-0032: cada merge del desk dice por qué se hizo
 
 - La tabla `merges` guarda el tipo de la unidad (`kind`) y el sha256 de la política `auto_merge` con la que el

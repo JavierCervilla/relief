@@ -25,12 +25,15 @@ export function bodyOf(draft: MintDraft): MintBody | null {
   return handle.success ? { scope: draft.scope, handle: handle.data } : null;
 }
 
-/** The list once a token is minted, or once one is revoked. */
+/**
+ * The list once a token is minted, or once one is revoked. A read may have
+ * brought the minted token before its own answer: it is listed once.
+ */
 export function withMinted(
   list: readonly TokenListing[],
   minted: TokenListing,
 ): TokenListing[] {
-  return [...list, minted];
+  return [...withoutToken(list, minted.hash_prefix), minted];
 }
 
 export function withoutToken(
