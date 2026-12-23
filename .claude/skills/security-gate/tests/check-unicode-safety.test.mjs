@@ -153,7 +153,7 @@ test("[skip-unicode] still counts when the range's messages pass 1 MiB", () => {
   assert.equal(r.code, 0, r.out + r.err);
 });
 
-// T-301 (adversario R5, ADV-T301-1): vault-push publica sin revisión humana y lanzaba el escáner desde el repo del
+// T-301 (adversario R5, ADV-T301-1): quien publica sin revisión humana lanzaba el escáner desde el repo del
 // framework; un commit con [skip-unicode] en el asunto, o un [unicode-allow] dentro de lo publicado, apagaban el gate.
 test("--strict ignora [skip-unicode] en el asunto y [unicode-allow] en la línea", () => {
   const dir = mkdtempSync(join(tmpdir(), "unistrict-"));
@@ -216,7 +216,7 @@ test("--strict rechaza lo que no es UTF-8 (UTF-16 con BOM, Latin-1) y deja pasar
   const ok = join(dir, "bien.md");
   writeFileSync(ok, "café con tilde y ñ\n");
   assert.equal(run(["--strict", ok]).code, 0);
-  // Los medios del vault (audio y vídeo de las trayectorias de vídeo) son binarios conocidos: con --strict, pasan.
+  // Los medios (audio y vídeo) son binarios conocidos: con --strict, pasan.
   for (const ext of [".mp3", ".mp4", ".m4a", ".wav"]) {
     const m = join(dir, `medio${ext}`);
     writeFileSync(m, Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]));
@@ -224,8 +224,8 @@ test("--strict rechaza lo que no es UTF-8 (UTF-16 con BOM, Latin-1) y deja pasar
   }
 });
 
-// T-315 (the human's decision «Rechazarlos»): the Read tool extracts a PDF's text layer and hands it to the model, but
-// this scanner cannot decode PDFs. Under --strict (vault-push) a .pdf is a finding whatever its content; without
+// T-315: the Read tool extracts a PDF's text layer and hands it to the model, but
+// this scanner cannot decode PDFs. Under --strict a .pdf is a finding whatever its content; without
 // --strict it is still skipped, and the other known binaries are still skipped under --strict.
 test("--strict rejects .pdf files (any case, any content); without --strict they are still skipped", () => {
   const dir = mkdtempSync(join(tmpdir(), "unistrict-pdf-"));

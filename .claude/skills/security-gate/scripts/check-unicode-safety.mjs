@@ -47,7 +47,7 @@ const CLASSES = [
   { name: "filler", match: (cp) => cp === 0x115f || cp === 0x1160 || cp === 0x3164 || cp === 0xffa0 },
   { name: "invisible-math", match: (cp) => cp >= 0x2061 && cp <= 0x2064 },
   { name: "interlinear", match: (cp) => cp >= 0xfff9 && cp <= 0xfffb },
-  // Combining grapheme joiner (T-685): only under --strict, because one file of the frozen vault copy has one.
+  // Combining grapheme joiner (T-685): only under --strict.
   { name: "grapheme-joiner", match: (cp) => STRICT && cp === 0x34f },
   // Musical notation controls (T-685): they begin and end a beam, a tie or a slur, and paint nothing.
   { name: "musical-control", match: (cp) => cp >= 0x1d173 && cp <= 0x1d17a },
@@ -101,15 +101,13 @@ const ALWAYS_EXCLUDE = new Set(["node_modules", ".git", "assets"]);
 // --- Politica de binarios (Enmienda T-166, design "evasion por encoding") -----------------------
 // Extensiones LEGITIMAMENTE binarias: se saltan en SILENCIO (las fonts del repo no son un ataque),
 // pero NO se cuentan como "escaneadas" -> se reportan aparte como aviso de cobertura.
-// Los medios (audio y vídeo) entran en T-301: el vault guarda los de las trayectorias de vídeo, y con --strict un binario
-// de extensión desconocida es hallazgo.
+// Los medios (audio y vídeo) entran en T-301: con --strict un binario de extensión desconocida es hallazgo.
 const BINARY_EXTS = new Set([
   ".woff2", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
   ".mp3", ".mp4", ".m4a", ".wav", ".webm", ".mov", ".ogg",
 ]);
 // Formats the Read tool DECODES before the model sees them, so the bytes this scanner reads are not what the model gets.
-// Under --strict (vault-push) they are a finding instead of being scanned or skipped (T-315, the human's decision
-// «Rechazarlos»): a PDF's text layer can carry tag smuggling or invisible text, and a pure-ASCII notebook can carry Tag
+// Under --strict they are a finding instead of being scanned or skipped (T-315): a PDF's text layer can carry tag smuggling or invisible text, and a pure-ASCII notebook can carry Tag
 // characters as JSON escapes that Read decodes (guardian R1, ADV-T315-1). These are the formats Read transforms besides
 // images, which reach the model as images. By extension, as Read decides: renamed to .md, either is read as raw text,
 // and the text-surface checks below already cover it.
@@ -287,7 +285,7 @@ function nulPosition(buf) {
 }
 
 // --- Parse de [unicode-allow: U+XXXX ...] en una línea -> Set de codepoints permitidos ----------
-// Con --strict no hay escapes: quien publica sin revisión humana (vault-push, T-301) no puede dejar que el propio
+// Con --strict no hay escapes: quien publica sin revisión humana (T-301) no puede dejar que el propio
 // contenido, o un commit del repo desde el que se lanza, decida que no se mire. Tampoco se descarta ni se salta nada
 // de lo que se le nombra (ver collectExplicit y el bucle de main).
 let STRICT = false;

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const CI = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8").split("\n");
 const GATES = ".claude/skills/security-gate";
-const TREE = "Secrets in every tracked file";
+const TREE = "Secrets in every tracked text file";
 const HISTORY = "Secrets in the git history";
 const UNICODE = "Hidden Unicode in every tracked file and its name (hard gate)";
 const REQUIRE = process.env.REQUIRE_GITLEAKS === "1";
@@ -315,6 +315,68 @@ test("secrets: a file marked export-ignore is still a tracked file for the tree 
   save("Add it");
   assert.equal(scan(TREE, dir), 1);
 });
+
+// The log of a public repo is public: what is around a caught value must not be printed either.
+const LEAKY = {
+  "two tokens on a line": () => { const v = [token(), token()]; return [`a = ${v[0]} b = ${v[1]}`, v]; },
+  "two defaults on a line": () => {
+    const v = [random(12), random(12)];
+    return [`A: \${DB_PASSWORD:-${v[0]}} B: \${API_TOKEN:-${v[1]}}`, v];
+  },
+  "a password with a slash and a raw @": () => {
+    const v = [random(12), random(12)];
+    return [`DB=postgres://app:${v[0]}/x@${v[1]}@db.example.com/app`, v]; // gitleaks:allow (made at run time)
+  },
+};
+for (const [name, make] of Object.entries(LEAKY)) {
+  test(`secrets: the log of a red scan prints no piece of ${name}`, scans, (t) => {
+    const { dir, put, save } = repo(t);
+    const [text, values] = make();
+    put("docs/setup.md", `${text}\n`);
+    save("Add it");
+    for (const step of [TREE, HISTORY]) {
+      const run = runStep(step, dir);
+      assert.equal(run.status, 1, step);
+      assert.match(run.stdout, /"docs\/setup\.md" line 1/);
+      for (const v of values) {
+        for (let i = 0; i + 6 <= v.length; i++) {
+          assert.ok(!(run.stdout + run.stderr).includes(v.slice(i, i + 6)), `${step}: a piece of a value is in the log`);
+        }
+      }
+    }
+  });
+}
+
+test("secrets: a key in a file name is not printed", scans, (t) => {
+  const { dir, put, save } = repo(t);
+  const secret = random(36);
+  put(`docs/ghp_${secret}.md`, `token = ${token()}\n`);
+  save("Add it");
+  for (const step of [TREE, HISTORY]) {
+    const run = runStep(step, dir);
+    assert.equal(run.status, 1);
+    assert.ok(!(run.stdout + run.stderr).includes(secret), step);
+  }
+});
+
+// The tree scan reads what gitleaks skips by name; the history scan cannot, and the README says so.
+for (const path of ["web/package-lock.json", "deno.lock", "docs/logo.svg", "go.sum"]) {
+  test(`secrets: a GitHub token in ${path} is seen in the tree and, a stated limit, not in the history`, scans, (t) => {
+    const { dir, put, save } = repo(t);
+    put(path, `x = "${token()}"\n`);
+    save("Add it");
+    assert.deepEqual([scan(TREE, dir), history(dir)], [1, 0]);
+  });
+}
+
+for (const path of ["presets/gitleaks.toml", "node_modules/x/a.js"]) {
+  test(`secrets: a GitHub token in ${path} is not seen, a stated limit`, scans, (t) => {
+    const { dir, put, save } = repo(t);
+    put(path, `x = "${token()}"\n`);
+    save("Add it");
+    assert.deepEqual([scan(TREE, dir), history(dir)], [0, 0]);
+  });
+}
 
 const HIDDEN = String.fromCodePoint(0xe0041, 0xe0042);
 const DOCUMENTS = {

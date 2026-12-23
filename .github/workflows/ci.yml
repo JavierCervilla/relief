@@ -205,34 +205,45 @@ jobs:
           fi
           semgrep --version
 
-      # RELE-93: the ladder below scans the files of the checkout but does not say where a key is, and a key pushed and
-      # deleted later went unseen. These steps live in this job because the desk already requires its check. A made-up
+      # RELE-93: the ladder below does not say where a key is, and a key pushed and deleted later went unseen. These steps live in this job because the desk already requires its check. A made-up
       # credential takes a `gitleaks:allow` with its reason on its line, or its exact value in the preset; one that is only
       # in the history goes to `.gitleaksignore` with its commit.
       - name: The secret scans know how to turn red
         env:
           REQUIRE_GITLEAKS: "1"
         run: node --test .claude/skills/security-gate/tests/ci-secrets.test.mjs
-      - name: Secrets in every tracked file
+      # Every tracked text file. gitleaks skips lockfiles, `.svg` and more by their name, so each copy takes a `.txt`. Still out:
+      # gitleaks' own config and generated folders such as `node_modules/`; an image or an archive is not text. Not `git archive`: it leaves out what .gitattributes marks `export-ignore`.
+      - name: Secrets in every tracked text file
         run: |
           tree="$(mktemp -d)"
-          # Not `git archive`: it leaves out what .gitattributes marks `export-ignore`.
+          preset="$PWD/.claude/skills/security-gate/presets/gitleaks.toml"
+          report="$RUNNER_TEMP/gitleaks-tree.json"
           git checkout-index -a --prefix="$tree/"
-          cd "$tree"
-          gitleaks dir . --config .claude/skills/security-gate/presets/gitleaks.toml --redact --no-banner --verbose
+          find "$tree" -type f -exec sh -c 'for f; do mv "$f" "$f.txt"; done' sh {} +
+          rc=0
+          (cd "$tree" && gitleaks dir . --config "$preset" --redact --no-banner \
+            --report-format json --report-path "$report") || rc=$?
+          node .claude/skills/security-gate/scripts/gitleaks-report.mjs "$report"
+          exit "$rc"
       # `--remerge-diff` reads what a merge commit adds by itself; `--text`, the files marked `-diff`; the two `--no-` keep
       # the git config of the runner from hiding commits. When git complains gitleaks stops reading, says «no leaks found»
-      # and exits 0, so a complaint is a red here.
+      # and exits 0, so a complaint is a red here. Here gitleaks does skip by name: lockfiles, `.svg`, images and archives.
       - name: Secrets in the git history
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/gitleaks-history.log"
-          gitleaks git . --config .claude/skills/security-gate/presets/gitleaks.toml --redact --no-banner --verbose \
-            --log-opts="--full-history --remerge-diff --text --no-color --no-show-signature HEAD" 2>&1 | tee "$log"
+          report="$RUNNER_TEMP/gitleaks-history.json"
+          rc=0
+          gitleaks git . --config .claude/skills/security-gate/presets/gitleaks.toml --redact --no-banner \
+            --report-format json --report-path "$report" \
+            --log-opts="--full-history --remerge-diff --text --no-color --no-show-signature HEAD" 2>&1 | tee "$log" || rc=$?
+          node .claude/skills/security-gate/scripts/gitleaks-report.mjs "$report"
           if grep -qF "stderr is not empty" "$log"; then
             echo "git failed under gitleaks: the history was not read whole."
             exit 1
           fi
+          exit "$rc"
 
       - name: Escalera de seguridad (skill security-gate)
         # Gate DURO en los tres peldaños desde el día uno. El repo nace hoy: no hay CVE heredado que
