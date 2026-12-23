@@ -59,7 +59,8 @@ async function useLang(page, lang) {
 // RELE-44: an Inbox board spends about four (session, inbox, units, unit) and its outcomes a few more, so the
 // pause grew to 3 s. RELE-71: every shell load also reads the open feature requests for the «Requests»
 // counter, one more request per board, so the pause grew to 4 s.
-const SHELL_PAUSE_MS = 4000;
+// RELE-90: with two more «Tokens» boards, all of them average 4.4 requests, so the pause grew to 4.5 s.
+const SHELL_PAUSE_MS = 4500;
 
 async function signedIn(page, context, lang) {
   await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));
@@ -346,9 +347,11 @@ const MINTED = {
   listing: { hash_prefix: "3f8a91d4", scope: "agent", handle: "relief-worker-1", created_at: "2026-12-19T13:30:00.000Z" },
 };
 /** As the desk does, the list holds the minted token from its answer on: a mint reads it again (RELE-87). */
-const tokensDesk = (rows) => (page) => {
+const tokensDesk = (rows, { endsAfterMint = false } = {}) => (page) => {
   let live = rows;
   return page.route("**/desk/v1/tokens", (route) => {
+    const ended = endsAfterMint && live !== rows;
+    if (ended) return route.fulfill(json(401, { error: "unauthorized", message: "no session" }));
     if (route.request().method() !== "POST") return route.fulfill(json(200, { tokens: live }));
     live = [...rows, MINTED.listing];
     return route.fulfill(json(201, MINTED));
@@ -357,18 +360,29 @@ const tokensDesk = (rows) => (page) => {
 const TOKENS_READY = (page) => page.locator(".tokens__table, .tokens .empty").first().waitFor();
 const TOKENS = { en: { mint: "Mint token", revoke: "Revoke" }, es: { mint: "Emitir token", revoke: "Revocar" } };
 
+async function mintOne(page, lang) {
+  await TOKENS_READY(page);
+  await page.locator(".tokens__handle input").fill("relief-worker-1");
+  await page.getByRole("button", { name: TOKENS[lang].mint }).click();
+  await page.locator(".tokens__minted").waitFor();
+  await page.evaluate(() => globalThis.document.activeElement?.blur());
+}
+
 function tokenScreens(lang, width = 1440) {
   const boards = [
     shellScreen("Tokens", "/tokens", "Tokens · lista y emitir", lang, { width, setup: tokensDesk(TOKEN_ROWS), ready: TOKENS_READY }),
     shellScreen("Tokens-emitido", "/tokens", "Tokens · recién emitido, se ve una vez", lang, {
       width,
       setup: tokensDesk(TOKEN_ROWS),
+      ready: (page) => mintOne(page, lang),
+    }),
+    // The session ended right after the mint (RELE-90): the token stays until the person saved it.
+    shellScreen("Tokens-sesion-terminada", "/tokens", "Tokens · la sesión terminó con un token sin guardar", lang, {
+      width,
+      setup: tokensDesk(TOKEN_ROWS, { endsAfterMint: true }),
       ready: async (page) => {
-        await TOKENS_READY(page);
-        await page.locator(".tokens__handle input").fill("relief-worker-1");
-        await page.getByRole("button", { name: TOKENS[lang].mint }).click();
-        await page.locator(".tokens__minted").waitFor();
-        await page.evaluate(() => globalThis.document.activeElement?.blur());
+        await mintOne(page, lang);
+        await page.locator(".band--error").waitFor();
       },
     }),
     shellScreen("Tokens-revocar", "/tokens", "Tokens · revocar", lang, {

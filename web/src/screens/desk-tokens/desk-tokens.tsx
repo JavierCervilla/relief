@@ -10,6 +10,7 @@ import type { TokenListing } from "../../api/tokens.js";
 import type { MintDraft } from "../../desk-tokens/draft.js";
 import { useDeskTokens } from "../../desk-tokens/use-desk-tokens.js";
 import { useI18n } from "../../i18n/context.js";
+import { useHold, type Hold } from "../../shell/held-expiry.js";
 import { Band } from "../inbox/band.js";
 import { MintedToken } from "./minted.js";
 import { MintForm } from "./mint-form.js";
@@ -69,9 +70,16 @@ function Head({ done }: { done: string }) {
   );
 }
 
-export function DeskTokensScreen(props: { onExpired: () => void }) {
-  const s = useScreen(props.onExpired);
+interface Props {
+  onExpired: () => void;
+  hold: Hold;
+}
+
+export function DeskTokensScreen({ onExpired, hold }: Props) {
+  const s = useScreen(onExpired);
   const { desk } = s;
+  // From the click: the token may be minted before its answer is here.
+  useHold(hold, desk.busy || desk.minted !== null);
   return (
     <>
       <Head done={s.done} />

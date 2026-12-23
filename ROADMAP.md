@@ -197,6 +197,8 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
       lista, y revocar un token que ya no existe quita su fila sin error
 - [x] **RELE-87 · La lista de «Tokens» acaba siempre como la tiene el desk**: crear o revocar vuelve a leer siempre, un
       token recién creado sale una sola vez y una lista sin leer no se enseña a medias
+- [x] **RELE-90 · Un token nuevo no se pierde si la sesión termina**: sigue en pantalla hasta que la persona dice que
+      lo guardó, y un límite de peticiones agotado no se enseña como error de un cambio que sí funcionó
 - [x] **RELE-76 · Contador de la señal de migración** (vía B, M1): `scripts/migration-signal.mjs` da la racha de
       cada función del framework (`seguimiento`, `guardian`, `merge`, `hooks`) en unidades mergeadas desde su último
       `Framework-Fallback:`; una función se retira en `relief` a las 10

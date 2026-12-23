@@ -15,6 +15,7 @@ import { QueueScreen } from "../screens/queue.js";
 import { RequestsScreen } from "../screens/requests/requests.js";
 import { shellCommands } from "./commands.js";
 import { useConnection } from "./connection.js";
+import { useHeldExpiry, type Hold } from "./held-expiry.js";
 import { LangSwitch } from "./lang-switch.js";
 import { Brand } from "./logo.js";
 import { Nav } from "./nav.js";
@@ -53,7 +54,13 @@ type Leave = Pick<Props, "onSignedOut" | "onExpired">;
 
 function useShell({ onSignedOut, onExpired }: Leave) {
   const i18n = useI18n();
-  const conn = useConnection(onExpired);
+  const { expired, keep, release } = useHeldExpiry(onExpired);
+  const conn = useConnection(expired);
+  const { refresh } = conn;
+  const hold = useCallback<Hold>((on) => {
+    if (on) keep();
+    else if (release()) refresh();
+  }, [keep, release, refresh]);
   const [failed, setFailed] = useState(false);
   const signOut = useCallback(() => {
     setFailed(false);
@@ -63,7 +70,7 @@ function useShell({ onSignedOut, onExpired }: Leave) {
     });
   }, [onSignedOut]);
   const commands = useMemo(() => shellCommands(i18n, signOut), [i18n, signOut]);
-  return { conn, signOut, commands, failed };
+  return { conn, signOut, commands, failed, expired, hold };
 }
 
 interface ScreenProps {
@@ -71,15 +78,16 @@ interface ScreenProps {
   section: Section;
   conn: ReturnType<typeof useConnection>;
   onExpired: () => void;
+  hold: Hold;
 }
 
 /** «Inbox» (RELE-44), «Requests» (RELE-71) and «Tokens» (RELE-85). */
-function Screen({ path, section, conn, onExpired }: ScreenProps) {
+function Screen({ path, section, conn, onExpired, hold }: ScreenProps) {
   if (section.path === "/requests") {
     return <RequestsScreen onExpired={onExpired} onMarked={conn.refresh} />;
   }
   if (section.path === "/tokens") {
-    return <DeskTokensScreen onExpired={onExpired} />;
+    return <DeskTokensScreen onExpired={onExpired} hold={hold} />;
   }
   if (section.path !== "/inbox") {
     return <QueueScreen section={section} tally={conn} />;
@@ -93,7 +101,7 @@ function Screen({ path, section, conn, onExpired }: ScreenProps) {
 
 export function Shell({ path, session, ...leave }: Props) {
   const { t } = useI18n();
-  const { conn, signOut, commands, failed } = useShell(leave);
+  const { conn, signOut, commands, failed, ...held } = useShell(leave);
   const section = sectionOf(path) ?? (SECTIONS[0] as (typeof SECTIONS)[0]);
   const foot = (
     <>
@@ -110,7 +118,7 @@ export function Shell({ path, session, ...leave }: Props) {
       <Sidebar path={section.path} tally={conn} foot={foot} />
       <main class="main">
         <Screen path={path} section={section} conn={conn}
-          onExpired={leave.onExpired} />
+          onExpired={held.expired} hold={held.hold} />
       </main>
     </div>
   );
