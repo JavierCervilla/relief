@@ -5,6 +5,18 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Seguridad — RELE-93: el CI busca claves en el historial y texto invisible en todos los ficheros (2026-12-23)
+
+- La escalera de seguridad lee también todo el historial de git: una clave subida y borrada después pone el check en
+  rojo. Si encuentra una, dice en qué fichero está, con el valor tapado.
+- El detector de claves pasa a gitleaks 8.30.0. Reconoce además claves de Anthropic, OpenAI, Telegram y wallets, y
+  contraseñas en una URL de base de datos, también en los tests y en `.env.example`.
+- El check de Unicode mira todos los ficheros del repo y sus nombres, sin excepciones. Antes miraba solo los que leen
+  los agentes. Un PDF o un Word lo pone en rojo, porque no se puede leer.
+- Las actions van fijadas por commit, y gitleaks, osv-scanner y semgrep con su versión; los dos primeros, también con su
+  sha256.
+- Los seis checks requeridos son los mismos, así que el desk no necesita ningún cambio.
+
 ### Corregido — RELE-90: un token nuevo no se pierde si la sesión termina (2026-12-23)
 
 - Si la sesión termina justo después de crear un token, «Tokens» lo deja en pantalla con «Your session ended.» y no va
