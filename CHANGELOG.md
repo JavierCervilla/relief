@@ -5,6 +5,14 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-90: un token nuevo no se pierde si la sesión termina (2026-12-23)
+
+- Si la sesión termina justo después de crear un token, «Tokens» lo deja en pantalla con «Your session ended.» y no va
+  a la página de entrada hasta que pulsas «I've saved it». Antes la página cambiaba sola y el token se perdía.
+- Revocar o crear un token con el límite de peticiones agotado ya no enseña «Too many requests» por la lectura de la
+  lista: la pantalla espera los segundos que pide el desk y vuelve a leerla, hasta tres veces.
+- Revocar un token que ya no existe lee la lista una vez, no dos.
+
 ### Corregido — RELE-87: la lista de «Tokens» acaba siempre como la tiene el desk (2026-12-22)
 
 - Crear o revocar un token vuelve a leer siempre la lista. Con el desk lento, un token recién creado podía salir dos
