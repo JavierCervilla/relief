@@ -46,7 +46,7 @@ regexes = [
 id = "generic-api-key"
 [[rules.allowlists]]
 description = "living-canvas lock: sha256 of UI files, not secrets"
-paths = ['''(^|/)\.living-canvas/lock\.json(?:\.txt)?$''']
+paths = ['''(^|/)\.living-canvas/lock\.json$''']
 
 # T-685: secrets that gitleaks 8.30.0 does not report, or reports in only one shape.
 # Tested by `../tests/ci-secrets.test.mjs`.

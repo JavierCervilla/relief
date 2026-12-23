@@ -224,7 +224,7 @@ test("history: a pull request's key, added and deleted in it, is seen from GitHu
   assert.equal(history(dir), 1);
 });
 
-test("history: a git that fails under gitleaks is red", scans, (t) => {
+test("history: an object git cannot read is red", scans, (t) => {
   const { dir, git, put, save } = repo(t);
   put("a.md", "one\n");
   save("Add a");
@@ -234,7 +234,7 @@ test("history: a git that fails under gitleaks is red", scans, (t) => {
   assert.equal(history(dir), 0, "control: the history is clean");
   rmSync(join(dir, ".git/objects", blob.slice(0, 2), blob.slice(2)));
   const run = runStep(HISTORY, dir);
-  assert.notEqual(run.status, 0, "a history git cannot read passes");
+  assert.equal(run.status, 2, "a history git cannot read passes");
 });
 
 test("the made-up credentials of relief's tests pass, and a value that only starts like one does not", scans, (t) => {
@@ -359,24 +359,132 @@ test("secrets: a key in a file name is not printed", scans, (t) => {
   }
 });
 
-// The tree scan reads what gitleaks skips by name; the history scan cannot, and the README says so.
-for (const path of ["web/package-lock.json", "deno.lock", "docs/logo.svg", "go.sum"]) {
-  test(`secrets: a GitHub token in ${path} is seen in the tree and, a stated limit, not in the history`, scans, (t) => {
-    const { dir, put, save } = repo(t);
-    put(path, `x = "${token()}"\n`);
+// Names that gitleaks, or the preset, leaves unread, one or two for each kind.
+const SKIPPED_NAMES = [
+  "web/package-lock.json", "deno.lock", "go.sum", "docs/go.mod", "docs/logo.svg", "docs/a.docx", "docs/a.bin",
+  "docs/javascript.json", "public/jquery.min.js", "src/bootstrap-desk.js", "docs/swagger-ui.js", "gradlew", "mvnw",
+  "node_modules/x/a.js", "bower_components/a.js", ".next/a.js", "env/lib/a.py", "lib/python3.12/a.py",
+  "vendor/bundle/a.rb", "a-1.0.dist-info/METADATA", "gitleaks.toml", "presets/gitleaks.toml", "__pycache__/a.pyc",
+  "verification-metadata.xml",
+];
+/** The indexes of the `name(i)` files that a scan step names. */
+function reported(step, dir, pattern) {
+  const run = runStep(step, dir);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  return new Set([...run.stdout.matchAll(pattern)].map((m) => m[1]));
+}
+test("secrets: a GitHub token is seen under any file name, live and deleted", scans, (t) => {
+  const { dir, git, put, save } = repo(t);
+  for (const path of SKIPPED_NAMES) put(path, `x = "${token()}"\n`);
+  save("Add them");
+  const names = /^github-pat · "([^"]+)" line 1 /gm;
+  assert.deepEqual(reported(TREE, dir, names), new Set(SKIPPED_NAMES));
+  git("rm", "-q", "-r", ...SKIPPED_NAMES);
+  save("Drop them");
+  assert.equal(scan(TREE, dir), 0, "control: the tree is clean again");
+  assert.deepEqual(reported(HISTORY, dir, names), new Set(SKIPPED_NAMES));
+});
+
+const wide = (text, size, swap) => {
+  const out = Buffer.alloc(text.length * size);
+  [...text].forEach((c, i) => out.writeUInt8(c.charCodeAt(0), i * size + (swap ? size - 1 : 0)));
+  return out;
+};
+const ENCODINGS = {
+  "UTF-16 LE with a mark": (text) => Buffer.concat([Buffer.from([0xff, 0xfe]), wide(text, 2)]),
+  "UTF-16 BE with a mark": (text) => Buffer.concat([Buffer.from([0xfe, 0xff]), wide(text, 2, true)]),
+  "UTF-16 LE": (text) => wide(text, 2),
+  "UTF-16 BE": (text) => wide(text, 2, true),
+  "UTF-32 LE": (text) => wide(text, 4),
+  "text that starts like a program": (text) => Buffer.from(`MZ${text}`),
+  "text that starts like a rich text file": (text) => Buffer.from(`{\\rtf${text}`),
+  "text that starts like a PDF": (text) => Buffer.from(`%PDF-1.7${text}`),
+  "text with a NUL byte": (text) => Buffer.from(`a\0${text}`),
+};
+for (const [name, encode] of Object.entries(ENCODINGS)) {
+  test(`secrets: a GitHub token in ${name} is seen, live and deleted`, scans, (t) => {
+    const { dir, put, save, drop } = repo(t);
+    put("setup.txt", encode(`\nGITHUB_TOKEN=${token()}\n`));
     save("Add it");
-    assert.deepEqual([scan(TREE, dir), history(dir)], [1, 0]);
+    for (const step of [TREE, HISTORY]) assert.match(runStep(step, dir).stdout, /^github-pat · "setup\.txt" line 2 /m);
+    drop("setup.txt");
+    assert.deepEqual([scan(TREE, dir), history(dir)], [0, 1]);
   });
 }
 
-for (const path of ["presets/gitleaks.toml", "node_modules/x/a.js"]) {
-  test(`secrets: a GitHub token in ${path} is not seen, a stated limit`, scans, (t) => {
-    const { dir, put, save } = repo(t);
-    put(path, `x = "${token()}"\n`);
-    save("Add it");
-    assert.deepEqual([scan(TREE, dir), history(dir)], [0, 0]);
-  });
-}
+test("secrets: a rule of gitleaks for one kind of file still sees it", scans, (t) => {
+  const { dir, put, save, drop } = repo(t);
+  const value = Buffer.from(random(30)).toString("base64");
+  put("deploy/secret.yaml", `apiVersion: v1\nkind: Secret\nmetadata:\n  name: x\ndata:\n  password: ${value}\n`);
+  save("Add it");
+  assert.match(runStep(TREE, dir).stdout, /kubernetes-secret-yaml · "deploy\/secret\.yaml"/);
+  drop("deploy/secret.yaml");
+  assert.match(runStep(HISTORY, dir).stdout, /kubernetes-secret-yaml/);
+});
+
+test("secrets: in a long file every token is seen once, on its line, wherever the reader cuts", scans, (t) => {
+  const { dir, put, save } = repo(t);
+  // One case with short lines and one with a single line, with a token about every 3 kB.
+  const filler = (n) => "lorem ipsum ".repeat(Math.ceil(n / 12)).slice(0, n);
+  const lines = Array.from({ length: 6000 }, (_, i) => (i % 50 === 0 ? `t = ${token()}` : filler(60)));
+  put("lines.txt", `${lines.join("\n")}\n`);
+  save("Add the lines");
+  const run = runStep(TREE, dir);
+  const at = [...run.stdout.matchAll(/^github-pat · "lines\.txt" line (\d+) /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(at.sort((a, b) => a - b), lines.flatMap((text, i) => (text.startsWith("t = ") ? [i + 1] : [])));
+  for (const edge of [64_000, 65_516, 80_000, 81_900, 99_980, 100_000, 131_050, 147_440]) {
+    const other = repo(t);
+    other.put("one.txt", `${filler(edge)} ${token()} ${filler(60_000)}\n`);
+    other.save("Add it");
+    assert.deepEqual([scan(TREE, other.dir), history(other.dir)], [1, 1], `a token at byte ${edge}`);
+  }
+});
+
+test("secrets: what the log says to put in .gitleaksignore passes, and only that", scans, (t) => {
+  const { dir, put, save, drop } = repo(t);
+  put("setup.md", `t = ${token()}\n`);
+  save("Add it");
+  drop("setup.md");
+  const mark = /· (\S+)$/m.exec(runStep(HISTORY, dir).stdout)[1];
+  put(".gitleaksignore", `${mark}\n`);
+  save("Allow it");
+  assert.equal(history(dir), 0);
+  put("setup.md", `t = ${token()}\n`);
+  save("Add another");
+  assert.deepEqual([scan(TREE, dir), history(dir)], [1, 1]);
+});
+
+test("secrets: gitleaks:allow passes its own line only, in a long file too", scans, (t) => {
+  const { dir, put, save } = repo(t);
+  const line = () => `t = "${token()}" # gitleaks:${"allow"} (made up)\n`;
+  put("long.md", Array.from({ length: 3000 }, line).join(""));
+  save("Add them");
+  assert.deepEqual([scan(TREE, dir), history(dir)], [0, 0]);
+  put("next.md", `${line()}t = "${token()}"\n`);
+  save("Add another");
+  assert.match(runStep(TREE, dir).stdout, /"next\.md" line 2 /);
+});
+
+test("secrets: the hashes of a canvas lock pass, and a GitHub token in it does not", scans, (t) => {
+  const { dir, put, save } = repo(t);
+  const lock = (value) => `{ "auth-token.tsx": "${value}" }\n`;
+  put(".living-canvas/lock.json", lock(hex64().slice(2)));
+  save("Stamp");
+  assert.deepEqual([scan(TREE, dir), history(dir)], [0, 0]);
+  put(".living-canvas/lock.json", lock(token()));
+  save("Stamp again");
+  assert.deepEqual([scan(TREE, dir), history(dir)], [1, 1]);
+});
+
+test("history: a clone without the whole history is red", scans, (t) => {
+  const { dir, git, put, save } = repo(t);
+  put("a.md", "a\n");
+  save("Add a");
+  writeFileSync(join(dir, ".git/shallow"), `${git("rev-parse", "HEAD")}\n`);
+  const run = runStep(HISTORY, dir);
+  assert.equal(run.status, 2);
+  assert.match(run.stdout, /shallow/);
+});
 
 const HIDDEN = String.fromCodePoint(0xe0041, 0xe0042);
 const DOCUMENTS = {

@@ -1,7 +1,6 @@
 // RELE-93, round 2 · adversarial pass on what ci.yml promises: a key in a tracked text file, or added and deleted later,
 // turns the security job red, its log says only where the key is, and hidden Unicode turns the agent-config job red.
 // It runs the commands ci.yml has, read from it, in throwaway repositories. Every credential is random and made at run time.
-// The cases under «fix-forward» expect today's failure: the day one is fixed its test goes red, and the wrapper goes away.
 //
 // Needs gitleaks for the scan cases: without it they skip, unless REQUIRE_GITLEAKS=1.
 // Run: REQUIRE_GITLEAKS=1 node --test .claude/skills/security-gate/tests/ci-secrets.adversarial-r2.test.mjs
@@ -103,7 +102,7 @@ test("H1: a token in a UTF-16 text file deleted later turns some step red", scan
   assert.notDeepEqual(codes, [0, 0, 0], "the tree, the history and the Unicode steps are green");
 });
 
-// H2 · A12. The README says the history scan leaves out lockfiles, `.svg`, images and archives. These are none of them.
+// H2 · A12. gitleaks leaves these out by their name.
 for (const path of ["scripts/bootstrap.js", "src/bootstrap-desk.js", "docs/javascript.json", "docs/go.mod"]) {
   test(`H2: a token in ${path}, added and deleted later, turns the history scan red`, scans, (t) => {
     const { dir, add, drop } = repo(t);
@@ -116,32 +115,28 @@ for (const path of ["scripts/bootstrap.js", "src/bootstrap-desk.js", "docs/javas
 
 // E1 · A6. The two directional marks come along when text is copied from a chat, a calendar or a contact card.
 for (const [name, mark] of [["U+200E", 0x200e], ["U+200F", 0x200f]]) {
-  test(`E1: the invisible mark ${name} turns the hidden Unicode step red, in a file and in a name`, async (t) => {
+  test(`E1: the invisible mark ${name} turns the hidden Unicode step red, in a file and in a name`, (t) => {
     for (const [path, text] of [
       ["docs/a.md", `Call +34${String.fromCodePoint(mark)} 600\n`],
       [`docs/a${String.fromCodePoint(mark)}.md`, "clean\n"],
     ]) {
       const { dir, add } = repo(t);
       add(path, text);
-      await assert.rejects(async () => {
-        const run = runStep(UNICODE, dir);
-        assert.notEqual(run.status, 0, `${name} passes`);
-      }, { code: "ERR_ASSERTION" }, `fix-forward: ${name} is seen now, take the wrapper away`);
+      const run = runStep(UNICODE, dir);
+      assert.notEqual(run.status, 0, `${name} passes`);
     }
   });
 }
 
 // E2 · A6. Only runs of 16 or more letters and digits are hidden, and `-` and `_` cut a key into shorter ones.
-test("E2: a key with dashes in a file name is not printed", scans, async (t) => {
+test("E2: a key with dashes in a file name is not printed", scans, (t) => {
   const { dir, add } = repo(t);
   const pieces = [random(12), random(12), random(12)];
   add(`docs/sk-ant-api03-${pieces.join("-")}.md`, `token = ${token()}\n`);
   for (const step of [TREE, HISTORY]) {
     const run = runStep(step, dir);
     assert.equal(run.status, 1, "control: the token in the file is seen");
-    await assert.rejects(async () => {
-      for (const piece of pieces) assert.ok(!run.stdout.includes(piece), "a piece of the key is in the log");
-    }, { code: "ERR_ASSERTION" }, "fix-forward: the name is hidden now, take the wrapper away");
+    for (const piece of pieces) assert.ok(!run.stdout.includes(piece), "a piece of the key is in the log");
   }
 });
 

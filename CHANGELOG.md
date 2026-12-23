@@ -7,11 +7,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ### Seguridad — RELE-93: el CI busca claves en el historial y texto invisible en todos los ficheros (2026-12-23)
 
-- La escalera de seguridad lee también el historial de git: una clave subida y borrada después pone el check en rojo. Si
-  encuentra una, dice en qué fichero y línea está, y nada de lo que hay en esa línea.
-- En los ficheros de hoy lee todos los de texto, lockfiles y `.svg` incluidos, salvo la configuración de gitleaks y las
-  carpetas generadas como `node_modules/`. En el historial tampoco mira lockfiles, `.svg`, imágenes ni archivos
-  comprimidos.
+- La escalera de seguridad busca claves en todos los ficheros del repo y también en su historial de git: una clave subida
+  y borrada después pone el check en rojo. Si encuentra una, dice en qué fichero, línea y commit está, y nada de lo que
+  hay en esa línea.
+- El nombre y la codificación del fichero dan igual: también lee lockfiles, `.svg`, `node_modules/` y texto en UTF-16.
+  No lee lo que va comprimido o cifrado (imágenes, PDF, archivos comprimidos) ni los mensajes de los commits.
 - El detector de claves pasa a gitleaks 8.30.0. Reconoce además claves de Anthropic, OpenAI, Telegram y wallets, y
   contraseñas en una URL de base de datos, también en los tests y en `.env.example`.
 - El check de Unicode mira todos los ficheros del repo y sus nombres, sin excepciones. Antes miraba solo los que leen

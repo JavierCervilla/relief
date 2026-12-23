@@ -41,7 +41,7 @@ import { execFileSync } from "node:child_process";
 const CLASSES = [
   // zero-width incluye el soft hyphen U+00AD (A3): invisible salvo en salto de línea, parte-tokens.
   { name: "zero-width", match: (cp) => cp === 0xad || cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0x2060 || cp === 0xfeff },
-  { name: "bidi", match: (cp) => cp === 0x61c || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) },
+  { name: "bidi", match: (cp) => cp === 0x61c || cp === 0x200e || cp === 0x200f || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) },
   { name: "tag", match: (cp) => cp >= 0xe0000 && cp <= 0xe007f },
   { name: "mongolian-vs", match: (cp) => cp === 0x180e },
   { name: "filler", match: (cp) => cp === 0x115f || cp === 0x1160 || cp === 0x3164 || cp === 0xffa0 },
