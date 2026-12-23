@@ -13,6 +13,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
   lista: la pantalla espera los segundos que pide el desk y vuelve a leerla, hasta tres veces.
 - Revocar un token que ya no existe lee la lista una vez, no dos.
 
+### Seguridad — `hono` 4.13.26 y `domutils` 4.1.2 (2026-12-23)
+
+- Cierra `GHSA-fchq-xxfc-3c5m` en `hono`, que llega con el SDK de MCP, y seis avisos de `domutils`, que solo se usa al
+  construir la web. El paquete de la web que se sirve no cambia.
+
 ### Corregido — RELE-87: la lista de «Tokens» acaba siempre como la tiene el desk (2026-12-22)
 
 - Crear o revocar un token vuelve a leer siempre la lista. Con el desk lento, un token recién creado podía salir dos
