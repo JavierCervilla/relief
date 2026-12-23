@@ -54,8 +54,13 @@ type Leave = Pick<Props, "onSignedOut" | "onExpired">;
 
 function useShell({ onSignedOut, onExpired }: Leave) {
   const i18n = useI18n();
-  const { expired, hold } = useHeldExpiry(onExpired);
+  const { expired, keep, release } = useHeldExpiry(onExpired);
   const conn = useConnection(expired);
+  const { refresh } = conn;
+  const hold = useCallback<Hold>((on) => {
+    if (on) keep();
+    else if (release()) refresh();
+  }, [keep, release, refresh]);
   const [failed, setFailed] = useState(false);
   const signOut = useCallback(() => {
     setFailed(false);

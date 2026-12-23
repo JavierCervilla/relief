@@ -158,6 +158,40 @@ test("H5 (A8, gate): the shell's own 401 does not take the new token either", as
   });
 });
 
+test("H5 (A8, gate): leaving the section with the session ended goes to the sign-in", async () => {
+  await onTokens(async (page, context) => {
+    await mintAsSessionEnds(page, context, async () => {});
+    await page.getByRole("alert").filter({ hasText: "Your session ended." }).waitFor();
+    await page.getByRole("link", { name: /Ledger/ }).click();
+    await page.waitForURL((url) => url.searchParams.has("expired"));
+  });
+});
+
+test("H5 (A8, gate): signing out by hand with the session ended does not say it expired", async () => {
+  await onTokens(async (page, context) => {
+    await mintAsSessionEnds(page, context, async () => {});
+    await page.getByRole("alert").filter({ hasText: "Your session ended." }).waitFor();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL((url) => url.pathname !== "/tokens");
+    await page.waitForTimeout(500);
+    assert.equal(new URL(page.url()).searchParams.has("expired"), false);
+  });
+});
+
+test("H5 (A8, gate): signed in again in another tab, saving the token clears «Your session ended.»", async () => {
+  await onTokens(async (page, context) => {
+    await mintAsSessionEnds(page, context, async () => {});
+    const ended = page.getByRole("alert").filter({ hasText: "Your session ended." });
+    await ended.waitFor();
+    const other = await context.newPage();
+    await signInThroughTheWeb(other, desk.origin, "/inbox");
+    await page.getByRole("button", { name: "I've saved it" }).click();
+    await ended.waitFor({ state: "detached" });
+    await page.waitForTimeout(500);
+    assert.equal(new URL(page.url()).pathname, "/tokens");
+  });
+});
+
 test("H5 (A8, gate): without a new token on screen, a 401 still leaves at once", async () => {
   await onTokens(async (page, context) => {
     await context.clearCookies();

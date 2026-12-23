@@ -12,8 +12,7 @@
  * H10 (A1, older than RELE-90): «Retry» after a failed mint stays on while the mint is on its way. A
  * double click mints two tokens and the second takes the place of the first, which nobody saw.
  *
- * All three are open and not blocking: the correct behaviour sits inside `assert.rejects`, so each
- * test turns red once its finding is fixed (then drop the `rejects`, and it stays as a gate).
+ * All three were found in round 1 and fixed after it: each test is a gate now.
  */
 
 import assert from "node:assert/strict";
@@ -62,7 +61,7 @@ async function pollNow(page) {
   return (await answer).status();
 }
 
-test("H8 ENDURECIMIENTO (A8): signed in again in another tab, «I've saved it» stays in the desk", async () => {
+test("H8 (A8): signed in again in another tab, «I've saved it» stays in the desk", async () => {
   await onTokens(async (page, context) => {
     await mintReader(page);
     await saved(page).waitFor();
@@ -75,9 +74,7 @@ test("H8 ENDURECIMIENTO (A8): signed in again in another tab, «I've saved it» 
     await saved(page).click();
     await page.waitForTimeout(1000);
     const seen = new URL(page.url()).pathname;
-    await assert.rejects(async () => {
-      assert.equal(seen, "/tokens", "the session is live: there is nothing to sign in to");
-    }, "fix-forward H8: an end put off is not forgotten when the session is live again");
+    assert.equal(seen, "/tokens", "the session is live: there is nothing to sign in to");
   });
 });
 
@@ -101,7 +98,7 @@ async function revokeTwice(page, waitMs) {
   await page.waitForTimeout(500);
 }
 
-test("H9 ENDURECIMIENTO (A5): a refused revoke, sent again after the wait the desk asked, goes through", async () => {
+test("H9 (A5): a refused revoke, sent again after the wait the desk asked, goes through", async () => {
   await onTokens(async (page) => {
     await mintReader(page);
     await saved(page).click();
@@ -113,13 +110,11 @@ test("H9 ENDURECIMIENTO (A5): a refused revoke, sent again after the wait the de
     await revokeTwice(page, 1300);
     assert.equal(revokes[0], 429, "control: the budget was spent");
     assert.equal(revokes.length, 2, "control: it was sent again");
-    await assert.rejects(async () => {
-      assert.equal(revokes[1], 204, "1 s was asked and 1.3 s were given");
-    }, "fix-forward H9: the page's quiet read takes the request the person was told to wait for");
+    assert.equal(revokes[1], 204, "1 s was asked and 1.3 s were given");
   });
 });
 
-test("H10 ENDURECIMIENTO (A1): a double click on «Retry» never mints a token nobody sees", async () => {
+test("H10 (A1): a double click on «Retry» never mints a token nobody sees", async () => {
   await onTokens(async (page) => {
     const minted = [];
     let sent = 0;
@@ -139,8 +134,6 @@ test("H10 ENDURECIMIENTO (A1): a double click on «Retry» never mints a token n
     assert.ok(minted.includes(shown), "control: the desk minted the token on screen");
     // Compared as a boolean: a failure must not print a token.
     const allSeen = minted.every((token) => token === shown);
-    await assert.rejects(async () => {
-      assert.equal(allSeen, true, "every token the desk minted was shown");
-    }, "fix-forward H10: the second token takes the place of the first, unseen");
+    assert.equal(allSeen, true, "every token the desk minted was shown");
   });
 });

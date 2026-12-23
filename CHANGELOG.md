@@ -12,6 +12,8 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 - Revocar o crear un token con el límite de peticiones agotado ya no enseña «Too many requests» por la lectura de la
   lista: la pantalla espera los segundos que pide el desk y vuelve a leerla, hasta tres veces.
 - Revocar un token que ya no existe lee la lista una vez, no dos.
+- Si mientras tanto entras de nuevo en otra pestaña, «I've saved it» te deja en «Tokens» en vez de pedirte entrar.
+- Pulsar dos veces «Retry» tras una creación fallida crea un solo token.
 
 ### Seguridad — `hono` 4.13.26 y `domutils` 4.1.2 (2026-12-23)
 

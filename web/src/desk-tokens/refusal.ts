@@ -21,6 +21,15 @@ export function refusal(answer: Failure, onExpired: () => void): Outcome {
   return ENDED;
 }
 
+/**
+ * Whether the desk may have done what it did not confirm, so the list must
+ * be read again. A 401 or a 429 did nothing, and the read would spend the
+ * request the person was told to wait for.
+ */
+export function mayHaveLanded(answer: Failure): boolean {
+  return answer.status !== 401 && answer.status !== 429;
+}
+
 /** The longest wait kept quiet: a longer one is said, with «Retry». */
 const QUIET_S = 5;
 

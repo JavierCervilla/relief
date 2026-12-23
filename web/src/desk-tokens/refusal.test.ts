@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { refusal, waitOf } from "./refusal.js";
+import { mayHaveLanded, refusal, waitOf } from "./refusal.js";
 
 const refused = (status: number, retry_after_s?: number) => ({
   ok: false as const,
@@ -19,6 +19,13 @@ describe("refusal", () => {
     const expired = vi.fn();
     expect(refusal(refused(503), expired).key).toBe("inbox.down");
     expect(expired).not.toHaveBeenCalled();
+  });
+});
+
+describe("mayHaveLanded", () => {
+  it("is false only when the desk said it did nothing", () => {
+    expect([401, 429].map((s) => mayHaveLanded(refused(s)))).toEqual([false, false]);
+    expect([0, 404, 500, 503].every((s) => mayHaveLanded(refused(s)))).toBe(true);
   });
 });
 

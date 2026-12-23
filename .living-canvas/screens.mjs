@@ -59,7 +59,8 @@ async function useLang(page, lang) {
 // RELE-44: an Inbox board spends about four (session, inbox, units, unit) and its outcomes a few more, so the
 // pause grew to 3 s. RELE-71: every shell load also reads the open feature requests for the «Requests»
 // counter, one more request per board, so the pause grew to 4 s.
-const SHELL_PAUSE_MS = 4000;
+// RELE-90: with two more «Tokens» boards, all of them average 4.4 requests, so the pause grew to 4.5 s.
+const SHELL_PAUSE_MS = 4500;
 
 async function signedIn(page, context, lang) {
   await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));

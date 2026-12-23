@@ -1,11 +1,11 @@
 /**
  * «Tokens»' state (RELE-85): the list, a mint whose token stays on screen
  * until the person says they kept it, and a revoke. The list is read on
- * entry and once after each mint or revoke, worked or failed (RELE-87).
+ * entry and once after each mint or revoke that worked or may have (RELE-87).
  * A refusal is said where it happened; a 401 also ends the session.
  */
 
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import {
   mintToken,
@@ -14,7 +14,7 @@ import {
 } from "../api/tokens.js";
 import type { Outcome } from "../inbox/outcome.js";
 import { bodyOf, withMinted, withoutToken, type MintDraft } from "./draft.js";
-import { refusal } from "./refusal.js";
+import { mayHaveLanded, refusal } from "./refusal.js";
 import { useList } from "./use-list.js";
 
 type ListPatch = ReturnType<typeof useList>["patch"];
@@ -28,17 +28,20 @@ interface MintDeps {
 function useMint({ onExpired, patch, reread }: MintDeps) {
   const [minted, setMinted] = useState<Minted | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Known at the click, before `busy` renders: one mint at a time. */
+  const going = useRef(false);
   const [error, setError] = useState<Outcome | null>(null);
   /** Whether the desk minted it. */
   const mint = async (draft: MintDraft): Promise<boolean> => {
     const body = bodyOf(draft);
-    if (body === null) return false;
+    if (body === null || going.current) return false;
+    going.current = true;
     setBusy(true);
     const answer = await mintToken(fetch, body);
+    going.current = false;
     setBusy(false);
     if (!answer.ok) {
-      // The desk may have minted it before the answer was lost.
-      if (answer.status !== 401) reread();
+      if (mayHaveLanded(answer)) reread();
       setError(refusal(answer, onExpired));
       return false;
     }
@@ -60,8 +63,12 @@ export function useDeskTokens(onExpired: () => void) {
       patch((now) => withoutToken(now, prefix));
       return null;
     }
-    if (answer.status !== 401) reread();
+    if (mayHaveLanded(answer)) reread();
     return refusal(answer, onExpired);
   };
-  return { list, failure, reload, revoke, ...minting };
+  const kept = () => {
+    minting.kept();
+    if (failure) reread();
+  };
+  return { list, failure, reload, revoke, ...minting, kept };
 }
