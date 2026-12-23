@@ -25,23 +25,41 @@ const NAME_PIECE = /(?=[A-Za-z_-]*\d)(?=[\d_-]*[A-Za-z])[A-Za-z0-9_-]{16,}/g;
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 2 ** 30 });
 
-/** sha → path of every distinct content; with several paths, the first. */
+/** What the rules look at in a path. A content is read once for each kind of path it has: a copy keeps its own rules. */
+const kindOf = (path) => (CANVAS_LOCK.test(path) ? "lock" : (NAMED.exec(path)?.[0].toLowerCase() ?? ".txt"));
+
+/** sha → kind → the first path of that kind, and the commit that brought it in. */
 function contents(mode) {
-  const paths = new Map();
-  const add = (sha, path) => paths.has(sha) || paths.set(sha, path);
+  const found = new Map();
+  const add = (sha, path, commit) => {
+    if (!found.has(sha)) found.set(sha, new Map());
+    const kinds = found.get(sha);
+    if (!kinds.has(kindOf(path))) kinds.set(kindOf(path), { path, commit });
+  };
   if (mode === "tree") {
     for (const entry of git("ls-tree", "-r", "-z", "HEAD").split("\0")) {
       const [, sha, path] = /^\d+ blob (\S+)\t([^]*)$/.exec(entry) ?? [];
       if (sha) add(sha, path);
     }
-    return paths;
+    return found;
   }
   if (git("rev-parse", "--is-shallow-repository").trim() !== "false") throw new Error("the clone is shallow");
-  for (const line of git("rev-list", "--objects", "HEAD").split("\n")) {
-    const [, sha, path] = /^(\S+) (.+)$/.exec(line) ?? [];
-    if (sha) add(sha, path);
+  // Oldest first. Each commit against each of its parents: together they name every path that every content has had.
+  const commits = git("rev-list", "--topo-order", "--reverse", "HEAD");
+  const raw = execFileSync("git", ["diff-tree", "--stdin", "--root", "-m", "-r", "--raw", "--no-renames", "--no-abbrev", "-z"], {
+    input: commits, encoding: "utf8", maxBuffer: 2 ** 30,
+  }).split("\0");
+  let commit;
+  for (let i = 0; i < raw.length; i++) {
+    const [, mode, sha] = /^:\d+ (\d+) \S+ (\S+) \w+$/.exec(raw[i]) ?? [];
+    if (!mode) {
+      commit = raw[i].trim();
+      continue;
+    }
+    const path = raw[++i];
+    if (mode !== "000000" && mode !== "160000") add(sha, path, commit); // neither deleted nor a submodule
   }
-  return paths;
+  return found;
 }
 
 /** Calls `each(sha, content)` for every blob of `shas`; an object git cannot read is an error. */
@@ -81,9 +99,22 @@ async function readBlobs(shas, each) {
   if (done !== shas.length) throw new Error(`git read ${done} of ${shas.length} objects`);
 }
 
-/** The pieces of a content. UTF-16 and UTF-32 are the same letters with NUL bytes between them. */
-function* pieces(content) {
-  const text = content.includes(0) ? content.filter((byte) => byte !== 0) : content;
+/**
+ * The ways to read a content as text. One with NUL bytes can be UTF-8 with a NUL between two values, UTF-16 or UTF-32, or
+ * a mix: it is read as all of them, because a wrong reading finds nothing and a guess can miss the key.
+ */
+function readings(content) {
+  if (!content.includes(0)) return [content];
+  const wide = ["utf-16le", "utf-16be"].map((label) => new TextDecoder(label).decode(content));
+  return [
+    content.map((byte) => byte || 32),
+    ...wide.map((text) => Buffer.from(text.replaceAll("\0", " "))),
+    ...wide.filter((text) => text.includes("\0")).map((text) => Buffer.from(text.replaceAll("\0", ""))), // UTF-32
+  ];
+}
+
+/** The pieces of a text, each with the line it starts on. */
+function* pieces(text) {
   let line = 1;
   let counted = 0;
   for (let at = 0; at === 0 || at + OVERLAP < text.length; at += STEP) {
@@ -97,33 +128,38 @@ function* pieces(content) {
   }
 }
 
-function fileName(sha, i, path) {
-  if (CANVAS_LOCK.test(path)) return `${sha}.${i}/.living-canvas/lock.json`;
-  return `${sha}.${i}${NAMED.exec(path)?.[0] ?? ".txt"}`;
+const fileName = (sha, i, kind) => (kind === "lock" ? `${sha}.${i}/.living-canvas/lock.json` : `${sha}.${i}${kind}`);
+
+/** The marks of .gitleaksignore: `<content>:<rule>:<line>`, the last field that this script prints. */
+function allowed(root) {
+  try {
+    return new Set(readFileSync(join(root, ".gitleaksignore"), "utf8").split("\n").map((line) => line.trim()));
+  } catch (error) {
+    if (error.code === "ENOENT") return new Set();
+    throw error;
+  }
 }
 
-/** The commit that brought a content in, for a person to find it. */
-function commitOf(sha) {
-  const log = ["log", "--format=%H", "--no-show-signature", "--no-color", "--no-patch", "--diff-merges=separate"];
-  const run = spawnSync("git", [...log, `--find-object=${sha}`, "HEAD"], { encoding: "utf8" });
-  return run.stdout?.trim().split("\n").pop() || "unknown";
-}
-
-function report(findings, written, mode) {
-  const seen = new Set();
-  for (const { RuleID, File, StartLine, Fingerprint } of findings) {
-    const { sha, path, line } = written.get(File);
+/** The findings that no mark allows, each one once: two pieces, two readings or two names can show the same one. */
+function distinct(findings, written, marks) {
+  const found = new Map();
+  for (const { RuleID, File, StartLine } of findings) {
+    const { sha, path, commit, line } = written.get(File);
     // The first line of each file is empty, so a finding on its line 2 is on the first one of the piece.
     const at = line + Math.max(StartLine - 2, 0);
-    const key = `${RuleID} ${sha} ${at}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const mark = `${sha}:${RuleID}:${at}`;
+    if (!marks.has(mark) && !found.has(mark)) found.set(mark, { RuleID, path, commit, at, mark });
+  }
+  return [...found.values()];
+}
+
+function report(findings) {
+  for (const { RuleID, path, commit, at, mark } of findings) {
     // JSON.stringify: a line end in a name does not start a line of the log. A name can hold a key too.
     const name = JSON.stringify(path.replace(NAME_PIECE, "[hidden]"));
-    const commit = mode === "history" ? ` · commit ${commitOf(sha)}` : "";
-    console.log(`${RuleID} · ${name} line ${at}${commit} · ${Fingerprint}`);
+    console.log(`${RuleID} · ${name} line ${at}${commit ? ` · commit ${commit}` : ""} · ${mark}`);
   }
-  console.log("A made-up one takes `gitleaks:allow` on its line, or its last field above in .gitleaksignore.");
+  if (findings.length) console.log("A made-up one takes `gitleaks:allow` on its line, or its last field above in .gitleaksignore.");
 }
 
 async function main(mode) {
@@ -134,31 +170,34 @@ async function main(mode) {
     const files = join(temp, "files");
     const out = join(temp, "report.json");
     mkdirSync(files);
-    const paths = contents(mode);
+    const found = contents(mode);
     const written = new Map();
-    let read = 0;
-    await readBlobs([...paths.keys()], (sha, content) => {
-      read++;
+    await readBlobs([...found.keys()], (sha, content) => {
       let i = 0;
-      for (const { line, data } of pieces(content)) {
-        const name = fileName(sha, i++, paths.get(sha));
-        mkdirSync(dirname(join(files, name)), { recursive: true });
-        // The empty first line keeps gitleaks from taking the text for a binary by its first bytes.
-        writeFileSync(join(files, name), Buffer.concat([Buffer.from("\n"), data]));
-        written.set(name, { sha, path: paths.get(sha), line });
+      for (const text of readings(content)) {
+        for (const { line, data } of pieces(text)) {
+          for (const [kind, from] of found.get(sha)) {
+            const name = fileName(sha, i++, kind);
+            mkdirSync(dirname(join(files, name)), { recursive: true });
+            // The empty first line keeps gitleaks from taking the text for a binary by its first bytes.
+            writeFileSync(join(files, name), Buffer.concat([Buffer.from("\n"), data]));
+            written.set(name, { sha, ...from, line });
+          }
+        }
       }
     });
     if (written.size === 0) throw new Error("there is nothing to read");
     const run = spawnSync("gitleaks", [
       "dir", ".", "--config", PRESET, "--redact", "--no-banner", "--no-color", "--log-level", "error",
-      "--gitleaks-ignore-path", root, "--report-format", "json", "--report-path", out,
+      "--report-format", "json", "--report-path", out,
     ], { cwd: files, stdio: ["ignore", "ignore", "inherit"] });
     if (run.status !== 0 && run.status !== 1) throw new Error("gitleaks did not run");
-    const findings = JSON.parse(readFileSync(out, "utf8"));
-    if ((run.status === 1) !== findings.length > 0) throw new Error("gitleaks failed");
-    console.log(`${mode}: ${read} distinct contents read, ${findings.length} findings.`);
-    if (findings.length) report(findings, written, mode);
-    return run.status;
+    const raw = JSON.parse(readFileSync(out, "utf8"));
+    if ((run.status === 1) !== raw.length > 0) throw new Error("gitleaks failed");
+    const findings = distinct(raw, written, allowed(root));
+    console.log(`${mode}: ${found.size} distinct contents read, ${findings.length} findings.`);
+    report(findings);
+    return findings.length ? 1 : 0;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

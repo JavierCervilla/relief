@@ -440,6 +440,56 @@ test("secrets: in a long file every token is seen once, on its line, wherever th
   }
 });
 
+// What stands between two values must stay between them: many rules ask for a word boundary.
+const aws = () => `AWS_ACCESS_KEY_ID=AKIA${Array.from(randomBytes(16), (x) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[x % 32]).join("")}`;
+const APART = {
+  "an AWS key between NUL bytes": () => Buffer.from(`A=1\0${aws()}\0B=2\0`),
+  "an Anthropic key between NUL bytes": () => Buffer.from(`A=1\0KEY=sk-ant-api03-${random(93)}AA\0B=2\0`),
+  "an AWS key in UTF-16 next to a letter made of two ASCII bytes": () => Buffer.from(`\u4e41${aws().slice(18)}\u4e41`, "utf16le"),
+  "an AWS key in UTF-16 between NUL characters": () => Buffer.from(`A=1\0${aws()}\0B=2`, "utf16le"),
+  "UTF-16 added at the end of a UTF-8 file": () => Buffer.concat([Buffer.from("odd\n"), Buffer.from(`\n${aws()}\n`, "utf16le")]),
+  "UTF-16 added at an odd byte": () => Buffer.concat([Buffer.from("even\n"), Buffer.from(`\n${aws()}\n`, "utf16le")]),
+};
+for (const [name, content] of Object.entries(APART)) {
+  test(`secrets: ${name}, seen live and deleted`, scans, (t) => {
+    const { dir, put, save, drop } = repo(t);
+    put("dump.txt", content());
+    save("Add it");
+    assert.equal(scan(TREE, dir), 1);
+    drop("dump.txt");
+    assert.deepEqual([scan(TREE, dir), history(dir)], [0, 1]);
+  });
+}
+
+test("secrets: a copy under another name does not take the exception or lose the rule of the first", scans, (t) => {
+  const generic = () => `{ "auth-token": "${randomBytes(32).toString("hex")}" }\n`;
+  const kube = () => {
+    const value = Buffer.from(random(30)).toString("base64");
+    return `apiVersion: v1\nkind: Secret\nmetadata:\n  name: x\ndata:\n  password: ${value}\n`;
+  };
+  for (const [first, second, content, rule] of [
+    [".living-canvas/lock.json", "z.json", generic(), "generic-api-key"],
+    ["a.bin", "k.p12", randomBytes(200), "pkcs12-file"],
+    ["a.txt", "s.yaml", kube(), "kubernetes-secret-yaml"],
+  ]) {
+    const { dir, git, put, save, drop } = repo(t);
+    put(first, content);
+    put(second, content);
+    save("Add both");
+    assert.ok(runStep(TREE, dir).stdout.includes(rule), `${second}, tree`);
+    drop(second);
+    assert.ok(runStep(HISTORY, dir).stdout.includes(rule), `${second}, history`);
+    // The same content, renamed from one to the other in a later commit.
+    const other = repo(t);
+    other.put(first, content);
+    other.save("Add it");
+    other.git("mv", first, second);
+    other.save("Rename it");
+    other.drop(second);
+    assert.ok(runStep(HISTORY, other.dir).stdout.includes(rule), `${second}, renamed`);
+  }
+});
+
 test("secrets: what the log says to put in .gitleaksignore passes, and only that", scans, (t) => {
   const { dir, put, save, drop } = repo(t);
   put("setup.md", `t = ${token()}\n`);
