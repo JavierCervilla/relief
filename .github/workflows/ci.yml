@@ -23,8 +23,8 @@ jobs:
     # which the desk reads as FAULT job_cancelled on a unit's head.
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
           cache: npm
@@ -98,11 +98,11 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # `--changed` needs the merge base with the PR's base, or the push's previous tip on main.
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
           cache: npm
@@ -143,7 +143,7 @@ jobs:
     # demuestra saber ponerse rojo no puede dar fe de nadie.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Self-test del escáner
         run: bash .claude/skills/gate-lint/scripts/gate-lint.sh --self-test
       - name: Escanear los gates del repo
@@ -154,8 +154,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          # The secret scan reads the whole git history.
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
           cache: npm
@@ -163,21 +166,26 @@ jobs:
         run: npm ci
 
       - name: Instalar semgrep (pip)
-        run: pipx install semgrep || pip install --user semgrep
+        run: pipx install semgrep==1.189.0 || pip install --user semgrep==1.189.0
 
-      - name: Instalar gitleaks (binario de release)
+      - name: Install gitleaks (pinned release + sha256)
         run: |
-          GL_VER="8.21.2"
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GL_VER}/gitleaks_${GL_VER}_linux_x64.tar.gz" \
-            | tar -xz -C /usr/local/bin gitleaks
+          GL_VER="8.30.0"
+          GL_SHA256="79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GL_VER}/gitleaks_${GL_VER}_linux_x64.tar.gz"
+          echo "${GL_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C /usr/local/bin gitleaks
           gitleaks version
 
-      - name: Instalar osv-scanner (binario de release)
+      - name: Install osv-scanner (pinned release + sha256)
         run: |
           OSV_VER="1.9.2"
-          curl -sSL -o /usr/local/bin/osv-scanner \
+          OSV_SHA256="d6af4b67fa5de658598bd2d445efb99e90d1734b3146962418719c4350ecb74b"
+          curl -fsSL -o "$RUNNER_TEMP/osv-scanner" \
             "https://github.com/google/osv-scanner/releases/download/v${OSV_VER}/osv-scanner_linux_amd64"
-          chmod +x /usr/local/bin/osv-scanner
+          echo "${OSV_SHA256}  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          install -m 755 "$RUNNER_TEMP/osv-scanner" /usr/local/bin/osv-scanner
           osv-scanner --version
 
       - name: Las tres herramientas están DE VERDAD en el PATH
@@ -197,6 +205,26 @@ jobs:
           fi
           semgrep --version
 
+      # RELE-93: the ladder below does not say where a key is, and a key pushed and deleted later went unseen. These steps
+      # live in this job because the desk already requires its check. A made-up credential takes a `gitleaks:allow` with
+      # its reason on its line, or its exact value in the preset; one that is only in the history goes to
+      # `.gitleaksignore` with the last field of its line in the log.
+      - name: The secret scans know how to turn red
+        env:
+          REQUIRE_GITLEAKS: "1"
+        run: |
+          node --test .claude/skills/security-gate/tests/ci-secrets.test.mjs \
+            .claude/skills/security-gate/tests/ci-secrets.adversarial-r2.test.mjs \
+            .claude/skills/security-gate/tests/ci-secrets.adversarial-r4.test.mjs
+      # The script gives gitleaks every content whole and under a neutral name, because gitleaks skips files by name, type
+      # and encoding and cuts the long ones. The history step reads the tree too; the first one says whether the key is still in a file today.
+      - name: Secrets in every tracked text file
+        run: |
+          node .claude/skills/security-gate/scripts/secret-scan.mjs tree
+      - name: Secrets in the git history
+        run: |
+          node .claude/skills/security-gate/scripts/secret-scan.mjs history
+
       - name: Escalera de seguridad (skill security-gate)
         # Gate DURO en los tres peldaños desde el día uno. El repo nace hoy: no hay CVE heredado que
         # justifique un `--deps-advisory`, y estrenar el proyecto con un peldaño que no muerde sería
@@ -209,16 +237,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
       - name: Anti-tag-smuggling (Unicode)
         run: node .claude/skills/security-gate/scripts/check-unicode-safety.mjs
+      # RELE-93: and every tracked file and its name, with no escapes. A PDF or a Word document is red too: the scanner
+      # cannot read it. The ./ keeps a file named like an option from being one.
+      - name: Hidden Unicode in every tracked file and its name (hard gate)
+        run: |
+          set -o pipefail
+          names="$RUNNER_TEMP/file-names.txt"
+          git ls-files -z | tr '\0' '\n' > "$names"
+          if ! node .claude/skills/security-gate/scripts/check-unicode-safety.mjs --strict "$names"; then
+            echo "Hidden text in a file name. Line N of file-names.txt is the Nth file of git ls-files."
+            exit 1
+          fi
+          git ls-files -z | xargs -0 printf './%s\0' \
+            | xargs -0 node .claude/skills/security-gate/scripts/check-unicode-safety.mjs --strict
       - name: Config scanner (gate duro)
         run: node .claude/skills/security-gate/scripts/check-agent-config.mjs
       - name: Tests de los propios escáneres
-        # Los ficheros van explícitos y no el directorio: el buscador de tests de Node se salta los
-        # directorios que empiezan por `.`, así que `--test .claude/…/tests/` no descubre nada, cae a
-        # tratar la ruta como fichero y muere con MODULE_NOT_FOUND. Verde no por suerte: 49 tests.
+        # The files are named and not the folder: Node's test finder skips folders whose name starts with a dot, so
+        # `--test .claude/…/tests/` finds nothing, takes the path as a file and dies with MODULE_NOT_FOUND. ci-secrets
+        # skips its scan cases here, without gitleaks: the security job runs them.
         run: node --test .claude/skills/security-gate/tests/*.test.mjs

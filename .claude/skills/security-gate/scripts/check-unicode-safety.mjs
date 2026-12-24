@@ -19,6 +19,9 @@
 //                resto byte a byte, UTF-8). Respeta [unicode-allow].
 //   --exclude    Excluye rutas por substring o glob (doble-estrella, estrella, ?). Repetible.
 //                Siempre se excluyen node_modules/, .git/ y assets/.
+//   --list-unscanned  Also prints one line per file it did not read, `not scanned: "<path>" (<reason>)` with the
+//                path JSON-quoted: a named file it left out (excluded), a binary, an unknown binary, an unreadable
+//                file. The verdict and the rest of the output do not change (T-680: the preflight's count).
 //
 // ESCAPES:
 //   - [unicode-allow: U+XXXX <motivo>]  en la MISMA línea -> permite ESE codepoint en ESA línea.
@@ -33,17 +36,21 @@ import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "
 import { join, sep, extname } from "node:path";
 import { execFileSync } from "node:child_process";
 
-// --- Las 8 clases de codepoints peligrosos (design "Codepoints peligrosos" + Enmienda T-166-B) --
+// --- The 10 classes of dangerous codepoints (design "Codepoints peligrosos" + T-166-B) --
 // Rangos como HEX. Cada clase es independiente: quitar una debe poner SU test en rojo (ojo mutante).
 const CLASSES = [
   // zero-width incluye el soft hyphen U+00AD (A3): invisible salvo en salto de línea, parte-tokens.
   { name: "zero-width", match: (cp) => cp === 0xad || cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0x2060 || cp === 0xfeff },
-  { name: "bidi", match: (cp) => (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) },
+  { name: "bidi", match: (cp) => cp === 0x61c || cp === 0x200e || cp === 0x200f || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) },
   { name: "tag", match: (cp) => cp >= 0xe0000 && cp <= 0xe007f },
   { name: "mongolian-vs", match: (cp) => cp === 0x180e },
   { name: "filler", match: (cp) => cp === 0x115f || cp === 0x1160 || cp === 0x3164 || cp === 0xffa0 },
   { name: "invisible-math", match: (cp) => cp >= 0x2061 && cp <= 0x2064 },
   { name: "interlinear", match: (cp) => cp >= 0xfff9 && cp <= 0xfffb },
+  // Combining grapheme joiner (T-685): only under --strict.
+  { name: "grapheme-joiner", match: (cp) => STRICT && cp === 0x34f },
+  // Musical notation controls (T-685): they begin and end a beam, a tie or a slur, and paint nothing.
+  { name: "musical-control", match: (cp) => cp >= 0x1d173 && cp <= 0x1d17a },
   // variation selectors invisibles (A1+A2): VS1-VS15 (FE00-FE0E) y VS17-VS256 suplementarios
   // (E0100-E01EF). NO incluye U+FE0F (VS16 emoji, exento en isEmojiish, ubicuo y legítimo).
   { name: "variation-selector", match: (cp) => (cp >= 0xfe00 && cp <= 0xfe0e) || (cp >= 0xe0100 && cp <= 0xe01ef) },
@@ -94,8 +101,19 @@ const ALWAYS_EXCLUDE = new Set(["node_modules", ".git", "assets"]);
 // --- Politica de binarios (Enmienda T-166, design "evasion por encoding") -----------------------
 // Extensiones LEGITIMAMENTE binarias: se saltan en SILENCIO (las fonts del repo no son un ataque),
 // pero NO se cuentan como "escaneadas" -> se reportan aparte como aviso de cobertura.
+// Los medios (audio y vídeo) entran en T-301: con --strict un binario de extensión desconocida es hallazgo.
 const BINARY_EXTS = new Set([
   ".woff2", ".ttf", ".otf", ".eot", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf",
+  ".mp3", ".mp4", ".m4a", ".wav", ".webm", ".mov", ".ogg",
+]);
+// Formats the Read tool DECODES before the model sees them, so the bytes this scanner reads are not what the model gets.
+// Under --strict they are a finding instead of being scanned or skipped (T-315): a PDF's text layer can carry tag smuggling or invisible text, and a pure-ASCII notebook can carry Tag
+// characters as JSON escapes that Read decodes (guardian R1, ADV-T315-1). These are the formats Read transforms besides
+// images, which reach the model as images. By extension, as Read decides: renamed to .md, either is read as raw text,
+// and the text-surface checks below already cover it.
+const READ_DECODED_FORMATS = new Map([
+  [".pdf", "pdf-text-layer"],
+  [".ipynb", "notebook-decoded-by-read"],
 ]);
 // Extensiones de TEXTO que el modelo lee como instruccion: un NUL / contenido binario aqui es
 // ANOMALO y se marca como HALLAZGO (cierra el bypass por prefijo-NUL). Ademas, los ficheros SIN
@@ -216,7 +234,7 @@ function collectDefault(isExcluded) {
   return [...out];
 }
 
-function collectExplicit(paths, isExcluded) {
+function collectExplicit(paths, isExcluded, unscanned) {
   const out = new Set();
   for (const p of paths) {
     let st;
@@ -226,8 +244,11 @@ function collectExplicit(paths, isExcluded) {
       err(`path inexistente: ${p}`);
       process.exit(2);
     }
+    // Con --strict, un fichero nombrado se escanea siempre: ALWAYS_EXCLUDE (assets/, node_modules/) y --exclude son
+    // para recorrer carpetas, no para descartar en silencio lo que el llamante pide mirar (adversario de T-301, R6).
     if (st.isDirectory()) walkDir(p, () => true, isExcluded, out);
-    else if (!isExcluded(p)) out.add(p);
+    else if (STRICT || !isExcluded(p)) out.add(p);
+    else unscanned.push({ file: p, reason: "excluded" });
   }
   return [...out];
 }
@@ -264,8 +285,13 @@ function nulPosition(buf) {
 }
 
 // --- Parse de [unicode-allow: U+XXXX ...] en una línea -> Set de codepoints permitidos ----------
+// Con --strict no hay escapes: quien publica sin revisión humana (T-301) no puede dejar que el propio
+// contenido, o un commit del repo desde el que se lanza, decida que no se mire. Tampoco se descarta ni se salta nada
+// de lo que se le nombra (ver collectExplicit y el bucle de main).
+let STRICT = false;
 function allowedOnLine(line) {
   const allowed = new Set();
+  if (STRICT) return allowed;
   const re = /\[unicode-allow:\s*U\+([0-9A-Fa-f]{2,6})\b/g;
   let m;
   while ((m = re.exec(line)) !== null) allowed.add(parseInt(m[1], 16));
@@ -278,6 +304,8 @@ function allowedOnLine(line) {
 // (binario de extension no reconocida: aviso de cobertura) · "error" (no se pudo leer).
 // Un fichero de TEXTO (isTextSurface) con NUL/contenido binario NO se salta: es HALLAZGO (F2).
 function scanFile(file) {
+  const decodedBy = STRICT && READ_DECODED_FORMATS.get(extname(file).toLowerCase());
+  if (decodedBy) return { findings: [{ file, line: 1, col: 1, cp: 0, cls: decodedBy }], status: "scanned" };
   let buf;
   try {
     buf = readFileSync(file);
@@ -292,6 +320,19 @@ function scanFile(file) {
       return { findings: [{ file, line, col, cp: 0, cls: "nul-en-texto" }], status: "scanned" };
     }
     return { findings: [], status: isBinaryExt(file) ? "skipped-binary" : "skipped-unknown" };
+  }
+  // Con --strict, lo que no es UTF-8 no se puede comprobar, porque el escáner decodifica como UTF-8 (adversario de T-301,
+  // R7). Un UTF-16LE con BOM y sin ASCII no tiene un solo NUL: aquí no veía nada y la herramienta Read, que decodifica
+  // por el BOM, entregaba los Tag al modelo. Los binarios de extensión conocida (BINARY_EXTS) quedan fuera, como siempre.
+  if (STRICT && !isBinaryExt(file)) {
+    if ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff)) {
+      return { findings: [{ file, line: 1, col: 1, cp: 0xfeff, cls: "codificacion-utf16" }], status: "scanned" };
+    }
+    try {
+      new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    } catch {
+      return { findings: [{ file, line: 1, col: 1, cp: 0, cls: "utf8-invalido" }], status: "scanned" };
+    }
   }
   const text = buf.toString("utf8");
   const findings = [];
@@ -341,26 +382,34 @@ function fixFile(file) {
   return removed;
 }
 
-// --- [skip-unicode] en el asunto de un commit del rango ----------------------------------------
+// --- [skip-unicode] on the first line of a commit message in the range -------------------------
+// Each message's first line only, never the rest: git's %s joins the whole first paragraph, so a
+// marker on line two read as the subject (T-586). Messages end in NUL (-z), which a message
+// cannot hold; a body can carry U+001E, so that byte could forge a first line (T-587).
+const LOG_BUFFER = 256 * 1024 * 1024; // the 1 MiB default made a long range fall back to HEAD (T-587)
+function firstLines(log) {
+  return log.split("\0").map((message) => message.split("\n")[0]);
+}
+function messages(args) {
+  return execFileSync("git", ["log", "-z", "--format=%B", ...args], { encoding: "utf8", maxBuffer: LOG_BUFFER });
+}
 function subjectsInRange() {
   const base = process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : "origin/main";
   try {
     execFileSync("git", ["rev-parse", "--verify", "--quiet", base], { stdio: "ignore" });
-    // %s = SOLO el asunto (primera línea), nunca el cuerpo (mismo criterio que [skip-adv]).
-    return execFileSync("git", ["log", "--format=%s", `${base}...HEAD`], { encoding: "utf8" });
+    // Two dots: only the branch's own commits, never one only on the base (T-587, as T-540).
+    return firstLines(messages([`${base}..HEAD`]));
   } catch {
-    // Sin base resoluble: conservador -- solo el asunto de HEAD (no saltamos por un cuerpo).
+    // No resolvable base: conservative, only HEAD's first line.
     try {
-      return execFileSync("git", ["log", "-1", "--format=%s"], { encoding: "utf8" });
+      return firstLines(messages(["-1"]));
     } catch {
-      return "";
+      return [];
     }
   }
 }
 function skipRequested() {
-  return subjectsInRange()
-    .split("\n")
-    .some((s) => s.includes("[skip-unicode]"));
+  return subjectsInRange().some((s) => s.includes("[skip-unicode]"));
 }
 
 // --- CLI --------------------------------------------------------------------------------------
@@ -369,22 +418,29 @@ function err(msg) {
 }
 function printUsage(stream) {
   stream.write(
-    "uso: check-unicode-safety.mjs [--fix] [--exclude <glob-o-substring>]... [paths...]\n" +
+    "uso: check-unicode-safety.mjs [--fix] [--strict] [--list-unscanned] [--exclude <glob-o-substring>]...\n" +
+      "                              [paths...]\n" +
       "  sin paths escanea la superficie por defecto (vault, skills, agents, hooks, CLAUDE.md, *.md raiz, .github workflows)\n" +
       "  --fix     elimina solo los codepoints peligrosos (preserva el resto UTF-8)\n" +
       "  --exclude excluye por substring o glob (repetible); node_modules/.git/assets siempre excluidos\n" +
       "  escapes: [unicode-allow: U+XXXX motivo] (por linea) - [skip-unicode] en el asunto del commit (run entero)\n" +
+      "  --strict  sin escapes: ignora [unicode-allow] y [skip-unicode]; escanea todo fichero nombrado (sin exclusiones)\n" +
+      "            y cuenta como hallazgo lo que no puede leer, es binario de extension desconocida o no es UTF-8\n" +
+      "  --list-unscanned  also one line per file not read: not scanned: \"<path>\" (<reason>), JSON-quoted\n" +
       "  exit: 0 limpio - 1 hallazgos - 2 error de uso\n"
   );
 }
 
 function main(argv) {
   let fix = false;
+  let listUnscanned = false;
   const excludes = [];
   const paths = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--fix") fix = true;
+    else if (a === "--strict") STRICT = true;
+    else if (a === "--list-unscanned") listUnscanned = true;
     else if (a === "--exclude") {
       const v = argv[++i];
       if (v === undefined) {
@@ -406,12 +462,14 @@ function main(argv) {
 
   const isExcluded = makeExcluder(excludes);
 
-  if (skipRequested()) {
+  if (!STRICT && skipRequested()) {
     process.stdout.write("[skip-unicode] en el asunto de un commit del rango -> escaneo Unicode saltado a proposito.\n");
     return 0;
   }
 
-  const files = paths.length > 0 ? collectExplicit(paths, isExcluded) : collectDefault(isExcluded);
+  // The files it does not read, for --list-unscanned (T-680).
+  const unscanned = [];
+  const files = paths.length > 0 ? collectExplicit(paths, isExcluded, unscanned) : collectDefault(isExcluded);
 
   if (fix) {
     let total = 0;
@@ -434,15 +492,30 @@ function main(argv) {
     const r = scanFile(f);
     if (r.status === "skipped-binary") {
       skippedBinary++;
+      unscanned.push({ file: f, reason: "binary" });
       continue;
     }
+    // Con --strict nada se salta en silencio: un binario de extensión desconocida (un .canvas con un NUL delante) o un
+    // fichero ilegible no se puede comprobar, y eso es un hallazgo, no cobertura de menos.
     if (r.status === "skipped-unknown") {
-      skippedUnknown++;
+      if (STRICT) findings.push({ file: f, line: 1, col: 1, cp: 0, cls: "binario-sin-escanear" });
+      else {
+        skippedUnknown++;
+        unscanned.push({ file: f, reason: "unknown binary" });
+      }
       continue;
     }
-    if (r.status === "error") continue;
+    if (r.status === "error") {
+      if (STRICT) findings.push({ file: f, line: 1, col: 1, cp: 0, cls: "ilegible" });
+      else unscanned.push({ file: f, reason: "unreadable" });
+      continue;
+    }
     scanned++;
     findings = findings.concat(r.findings);
+  }
+
+  if (listUnscanned) {
+    for (const u of unscanned) process.stdout.write(`not scanned: ${JSON.stringify(u.file)} (${u.reason})\n`);
   }
 
   // Aviso de cobertura HONESTA: los saltados por binario NO se cuentan como escaneados (Enmienda T-166).

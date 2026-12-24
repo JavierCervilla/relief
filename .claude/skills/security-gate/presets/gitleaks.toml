@@ -17,31 +17,112 @@ paths = [
   '''(^|/)node_modules/''',
   '''(^|/)\.git/''',
   '''(^|/)\.next/''',
-  '''(^|/)dist/''',
-  '''(^|/)build/''',
-  '''(^|/)coverage/''',
   '''(^|/).*\.lock$''',
   '''(^|/)package-lock\.json$''',
-  '''(^|/).*\.env\.example$''',
-  '''(^|/).*\.test\.(js|ts|tsx|py)$''',
   # T-160: artefactos de compilación de Python. El bytecode incrusta las cadenas literales de los
   # tests, así que un fixture sintético reaparece aquí — y en un binario el escape `gitleaks:allow`
   # por línea es imposible por definición. Mismo criterio que node_modules/.next/dist: generado, no fuente.
   '''(^|/)__pycache__/''',
   '''(^|/).*\.pyc$''',
-  # RELE-42: the living canvas's lock is written by `lock.mjs stamp` and holds only file paths, the
-  # sha256 of each file and the canvas's uploaded-asset paths. A path such as src/http/auth.ts next to
-  # 64 hex characters matches generic-api-key, and JSON has no comment for a per-line `gitleaks:allow`.
-  # Generated, not source, like dist/. The fix belongs in the framework's skill too (follow-up).
-  '''(^|/)\.living-canvas/lock\.json$''',
 ]
-# NOTA (T-160): el patrón `.test.py` de arriba cubre la convención JS (`foo.test.py`) pero NO la de
-# pytest (`test_foo.py`), que es la que usa `guardrails/tests/`. No se amplía a propósito: esos cuatro
-# fixtures llevan `gitleaks:allow` por LÍNEA, que es más estricto —excluir el fichero entero apagaría
-# la detección de un secreto real dentro de un test—. Queda dicho para que nadie lo lea como olvido.
+# T-685: only paths that are never written by hand. Tests, `.env.example`, `dist/`, `build/` and `coverage/` are read too: a
+# real key pasted there is as leaked as anywhere. A made-up one takes `gitleaks:allow` with its reason on its line.
 # Marcadores explícitos de ejemplo/placeholder en docs y .env.example.
 regexes = [
   '''EXAMPLE''',
   '''(?i)your[-_]?(api[-_]?)?(key|token|secret)[-_]?here''',
   '''(?i)placeholder''',
+  # RELE-93: the made-up credentials of relief's own tests, by their exact value and nothing else.
+  '''^ghs_0123456789abcdefghij(?:ABCDEFGHIJ)?$''',
+  '''^AKIAABCDEFGHIJKLMNOP$''',
+  '''^(?:Hunter2|S3cr3t!)Passw0rd$''',
 ]
+
+# T-457: `.living-canvas/lock.json` (skill `living-canvas`) stamps every UI file with its sha256, and some of those
+# file names carry auth/key/credential, so `generic-api-key` reads the hashes as keys. The allowlist is scoped to that
+# path AND that rule only: any other detector (a GitHub token, a private key…) still fires inside the lock, and
+# `generic-api-key` still fires everywhere else. Tested in AgenticFramework.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "living-canvas lock: sha256 of UI files, not secrets"
+paths = ['''(^|/)\.living-canvas/lock\.json$''']
+
+# T-685: secrets that gitleaks 8.30.0 does not report, or reports in only one shape.
+# Tested by `../tests/ci-secrets.test.mjs`.
+[[rules]]
+id = "claude-oauth-token"
+description = "Claude OAuth access or refresh token, or session key"
+regex = '''\bsk-ant-(?:o[ar]t|sid)\d{2}-[A-Za-z0-9_-]{40,}'''
+entropy = 3
+keywords = ["sk-ant-o", "sk-ant-sid"]
+
+# The built-in rule needs the word «telegram» next to the token.
+[[rules]]
+id = "telegram-token-anywhere"
+description = "Telegram bot token under any name, or in an API URL"
+regex = '''(?:^|[^A-Za-z0-9]|bot)([0-9]{8,10}:AA[A-Za-z0-9_-]{33})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+entropy = 3
+keywords = [":aa"]
+
+# The password is, in this order: an interpolation, its default included; text with a raw @, which URL parsers accept; or
+# text with a slash.
+[[rules]]
+id = "database-url-password"
+description = "Connection URL with a password in it"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|clickhouses?)(?:\+[a-z0-9]+)?://[^\s:/@'"]*:([$#]?\{[^}\n]{1,200}\}{1,2}|[^\s/'"<>]{6,}|[^\s@'"<>]{6,})@[\w.-]*'''
+secretGroup = 1
+entropy = 2.5
+keywords = ["postgres", "mysql", "mariadb", "mongodb", "redis", "amqp", "mssql", "sqlserver", "clickhouse"]
+[[rules.allowlists]]
+description = "References to a variable with no password in them, and placeholders made only of common words"
+regexes = [
+  # $DB_PASSWORD, $(DB_PASSWORD), %(password)s
+  '''^\$[A-Za-z_]\w*$''',
+  '''^\$\(\w+\)$''',
+  '''^%\(\w+\)s$''',
+  # ${DB_PASSWORD}, {{ .Values.password }}, ${encodeURIComponent(password)}, {os.environ['PW']}, #{password}; also with an
+  # empty default, another variable or common words as the default, or an error message: ${PW:?set PW}
+  '''(?i)^(?:[a-z_-]{0,12}[$#]?\{\{?\s*[.!]?[a-z_][\w.]*(?:\(\s*["']?[\w.]*["']?\s*\)|\[["']?\w+["']?\])?(?::\?.*|\s*(?::?-|\?\?|\|\|)\s*(?:""|''|\$\{\w+\}?|(?:(?:your|my|the|a|change|cambia|esto|me|this|here|db|database|postgres|user|admin|dev|test|local|super|strong|secret|password|passwd|pass|pwd)[_-]?)+)?)?\s*\}{1,2}[a-z_-]{0,12})+$''',
+  '''(?i)^[\[$%]?(?:(?:your|my|the|a|change|cambia|esto|me|this|here|db|database|postgres|user|admin|dev|test|local|super|strong|secret|password|passwd|pass|pwd)[_-]?)+[\]%]?$''',
+]
+[[rules.allowlists]]
+description = "Lowercase letters as the login of a database on this machine"
+regexTarget = "match"
+regexes = ['''://[a-z_]*:[a-z_]{1,12}@(?:localhost|127\.0\.0\.1)$''']
+
+[[rules]]
+id = "password-as-default"
+description = "Password written as the default of a shell or compose variable"
+regex = '''(?i)\$\{\w*(?:passw(?:or)?d|secret|token|api_?key|private_?key)\w*:?-([^\s${}"'<>]{6,})\}'''
+secretGroup = 1
+entropy = 3
+keywords = ["passw", "secret", "token", "key"]
+[[rules.allowlists]]
+description = "Placeholders made only of common words"
+regexes = ['''(?i)^(?:(?:your|my|the|a|change|cambia|esto|me|this|here|db|database|postgres|user|admin|dev|test|local|super|strong|secret|password|passwd|pass|pwd)[_-]?)+$''']
+
+[[rules]]
+id = "wallet-private-key"
+description = "Wallet private key: 0x and 64 hex digits next to a key-like name"
+regex = '''(?i)[a-z0-9_-]*(?:pk|priv|wallet|deployer|signer|accounts|secret|key)[a-z0-9_-]*["'`]?(?:\s*:[^=\n]{1,30}=)?(?:[\s"'`:=(\[|]{1,8}|[ \t"'`:=(\[|]{0,8}\r?\n[\s"'`(\[|]{1,60})(0x[a-f0-9]{64})\b'''
+secretGroup = 1
+entropy = 3
+keywords = ["0x"]
+[[rules.allowlists]]
+description = "Names that say the value is public"
+regexTarget = "match"
+regexes = [
+  '''(?i)^[a-z0-9_-]*(?:public|pub|storage)[_-]?key["'`]?[\s:=(\[|]''',
+  '''(?i)^[a-z0-9_-]*(?:hash|role|address|topic|slot|tx|txid)["'`]?[\s:=(\[|]''',
+]
+
+# Without 0x the value looks like any sha256, so only names that say it is a private key count.
+[[rules]]
+id = "wallet-private-key-bare"
+description = "Wallet private key without 0x, under a private key name"
+regex = '''(?i)(?:\b|_)(?:pk|priv(?:ate)?[_-]?key)["'`]?(?:[\s"'`:=(\[|]{1,8}|[ \t"'`:=(\[|]{0,8}\r?\n[\s"'`(\[|]{1,60})([a-f0-9]{64})\b'''
+secretGroup = 1
+entropy = 3
+keywords = ["pk", "priv"]

@@ -92,6 +92,180 @@ test("[skip-unicode] en el asunto del commit salta el run entero", () => {
   assert.equal(blocked.code, 1, blocked.out + blocked.err);
 });
 
+// T-586: git's %s joins the whole first paragraph, so a marker on a message's second line read as the subject.
+function dirtyRepo(message) {
+  const dir = mkdtempSync(join(tmpdir(), "unigit-"));
+  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  git("config", "user.email", "t@t.t");
+  git("config", "user.name", "t");
+  writeFileSync(join(dir, "dirty.md"), `x${String.fromCodePoint(0x200b)}y\n`);
+  git("add", ".");
+  git("commit", "-q", "-m", message);
+  return dir;
+}
+
+test("[skip-unicode] on a message's second line does not skip the run", () => {
+  const r = run(["dirty.md"], dirtyRepo("chore: test\nwe mention [skip-unicode] here"));
+  assert.equal(r.code, 1, r.out + r.err);
+});
+
+test("control: [skip-unicode] on the first line with a second line still skips", () => {
+  const r = run(["dirty.md"], dirtyRepo("chore: test [skip-unicode]\nmore text"));
+  assert.equal(r.code, 0, r.out + r.err);
+});
+
+// T-587: the CI range path (origin/main..HEAD), a forged U+001E boundary, and messages past 1 MiB.
+function rangeRepo(...messages) {
+  const dir = mkdtempSync(join(tmpdir(), "unirange-"));
+  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  git("config", "user.email", "t@t.t");
+  git("config", "user.name", "t");
+  git("commit", "-q", "--allow-empty", "-m", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  writeFileSync(join(dir, "dirty.md"), `x${String.fromCodePoint(0x200b)}y\n`);
+  git("add", ".");
+  // Through a file: one argv string is capped at 128 KiB, under the 1 MiB case.
+  const msg = join(dir, ".git", "MSG");
+  for (const m of messages) {
+    writeFileSync(msg, m);
+    assert.equal(git("commit", "-q", "--allow-empty", "-F", msg).status, 0);
+  }
+  return dir;
+}
+
+test("range path: [skip-unicode] on line two does not skip, on line one it does", () => {
+  const blocked = run(["dirty.md"], rangeRepo("chore: a\nwe mention [skip-unicode]", "chore: b"));
+  assert.equal(blocked.code, 1, blocked.out + blocked.err);
+  const skipped = run(["dirty.md"], rangeRepo("chore: a [skip-unicode]\nmore", "chore: b"));
+  assert.equal(skipped.code, 0, skipped.out + skipped.err);
+});
+
+test("a U+001E byte in the body does not forge a first line with [skip-unicode]", () => {
+  const r = run(["dirty.md"], rangeRepo("chore: a\n\x1e[skip-unicode] forged"));
+  assert.equal(r.code, 1, r.out + r.err);
+});
+
+test("[skip-unicode] still counts when the range's messages pass 1 MiB", () => {
+  const long = `chore: a [skip-unicode]\n\n${"x".repeat(1100 * 1024)}`;
+  const r = run(["dirty.md"], rangeRepo(long, "chore: b"));
+  assert.equal(r.code, 0, r.out + r.err);
+});
+
+// T-301 (adversario R5, ADV-T301-1): quien publica sin revisión humana lanzaba el escáner desde el repo del
+// framework; un commit con [skip-unicode] en el asunto, o un [unicode-allow] dentro de lo publicado, apagaban el gate.
+test("--strict ignora [skip-unicode] en el asunto y [unicode-allow] en la línea", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unistrict-"));
+  const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  git("config", "user.email", "t@t.t");
+  git("config", "user.name", "t");
+  const tag = String.fromCodePoint(0xe0041);
+  writeFileSync(join(dir, "sucio.md"), `x${String.fromCodePoint(0x200b)}y\n`);
+  writeFileSync(join(dir, "permitido.md"), `A${tag}B [unicode-allow: U+E0041 coartada]\n`);
+  git("add", ".");
+  git("commit", "-q", "-m", "chore: prueba [skip-unicode]");
+  assert.equal(run(["sucio.md"], dir).code, 0); // sin --strict, el marcador salta el run
+  const r = run(["--strict", "sucio.md"], dir);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.out, /U\+200B/);
+  const p = run(["--strict", "permitido.md"], dir);
+  assert.equal(p.code, 1, p.out + p.err);
+  assert.match(p.out, /U\+E0041 \(tag\)/);
+});
+
+// T-301 (adversario R6, ADV-T301-4): ALWAYS_EXCLUDE se aplicaba también a los ficheros nombrados, así que un .md bajo
+// assets/ o node_modules/ salía como «0 escaneados, exit 0»; y un binario de extensión desconocida se saltaba.
+test("--strict escanea un fichero nombrado bajo assets/ o node_modules/ y no salta binarios desconocidos", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unistrict2-"));
+  const tag = String.fromCodePoint(0xe0041);
+  for (const sub of ["assets", "node_modules"]) {
+    mkdirSync(join(dir, sub));
+    const p = join(dir, sub, "nota.md");
+    writeFileSync(p, `x${tag}y\n`);
+    assert.equal(run([p]).code, 0); // sin --strict, la exclusión de siempre
+    const r = run(["--strict", p]);
+    assert.equal(r.code, 1, r.out + r.err);
+    assert.match(r.out, /U\+E0041 \(tag\)/);
+  }
+  const canvas = join(dir, "lienzo.canvas");
+  writeFileSync(canvas, Buffer.concat([Buffer.from([0]), Buffer.from(`{"t":"x${tag}y"}\n`)]));
+  assert.equal(run([canvas]).code, 0); // sin --strict, «binario desconocido»: aviso de cobertura
+  const c = run(["--strict", canvas]);
+  assert.equal(c.code, 1, c.out + c.err);
+  assert.match(c.out, /binario-sin-escanear/);
+});
+
+// T-301 (adversario R7, ADV-T301-5): un UTF-16LE con BOM y sin ASCII no lleva ningún NUL; el escáner lo leía como UTF-8
+// y no veía los Tag, que la herramienta Read sí entrega al decodificar por el BOM.
+test("--strict rechaza lo que no es UTF-8 (UTF-16 con BOM, Latin-1) y deja pasar el UTF-8 y los binarios conocidos", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unistrict3-"));
+  // «ПР» + U+E0041 en UTF-16LE: 1F 04 20 04 40 DB 41 DC, sin un solo byte 0.
+  const utf16 = join(dir, "nota.md");
+  writeFileSync(utf16, Buffer.from([0xff, 0xfe, 0x1f, 0x04, 0x20, 0x04, 0x40, 0xdb, 0x41, 0xdc]));
+  assert.equal(run([utf16]).code, 0); // sin --strict, el punto ciego de siempre
+  const r = run(["--strict", utf16]);
+  assert.equal(r.code, 1, r.out + r.err);
+  assert.match(r.out, /codificacion-utf16/);
+  const latin1 = join(dir, "latin1.txt");
+  writeFileSync(latin1, Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a])); // «café» en Latin-1
+  const l = run(["--strict", latin1]);
+  assert.equal(l.code, 1, l.out + l.err);
+  assert.match(l.out, /utf8-invalido/);
+  const ok = join(dir, "bien.md");
+  writeFileSync(ok, "café con tilde y ñ\n");
+  assert.equal(run(["--strict", ok]).code, 0);
+  // Los medios (audio y vídeo) son binarios conocidos: con --strict, pasan.
+  for (const ext of [".mp3", ".mp4", ".m4a", ".wav"]) {
+    const m = join(dir, `medio${ext}`);
+    writeFileSync(m, Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70]));
+    assert.equal(run(["--strict", m]).code, 0, ext);
+  }
+});
+
+// T-315: the Read tool extracts a PDF's text layer and hands it to the model, but
+// this scanner cannot decode PDFs. Under --strict a .pdf is a finding whatever its content; without
+// --strict it is still skipped, and the other known binaries are still skipped under --strict.
+test("--strict rejects .pdf files (any case, any content); without --strict they are still skipped", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unistrict-pdf-"));
+  const pdfBytes = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a, 0x00, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]);
+  for (const name of ["doc.pdf", "SCAN.PDF", "notes.Pdf"]) {
+    const p = join(dir, name);
+    writeFileSync(p, pdfBytes);
+    assert.equal(run([p]).code, 0, `${name} without --strict`);
+    const r = run(["--strict", p]);
+    assert.equal(r.code, 1, `${name}: ${r.out}${r.err}`);
+    assert.match(r.out, /pdf-text-layer/);
+  }
+  const textOnly = join(dir, "plain.pdf");
+  writeFileSync(textOnly, "just ASCII, no binary marker\n");
+  assert.equal(run(["--strict", textOnly]).code, 1, "a .pdf is rejected by its extension, not by its content");
+  const png = join(dir, "image.png");
+  writeFileSync(png, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]));
+  assert.equal(run(["--strict", png]).code, 0, "other known binaries are still skipped under --strict");
+});
+
+// T-315, guardian R1 (ADV-T315-1): the Read tool also PARSES Jupyter notebooks and hands the decoded cell source to the
+// model, so a pure-ASCII .ipynb can carry Tag characters as JSON escapes the scanner never sees. Same rule as PDFs.
+test("--strict rejects .ipynb files (Read decodes their JSON escapes); without --strict they are scanned as before", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unistrict-ipynb-"));
+  const escaped = Array.from(String.fromCodePoint(0xe0069, 0xe0067), (ch) => {
+    const cp = ch.codePointAt(0) - 0x10000;
+    return `\\u${(0xd800 + (cp >> 10)).toString(16)}\\u${(0xdc00 + (cp & 0x3ff)).toString(16)}`;
+  }).join("");
+  const notebook = `{"cells":[{"cell_type":"markdown","metadata":{},"source":["Visible note${escaped}"]}],"metadata":{},"nbformat":4,"nbformat_minor":5}\n`;
+  assert.ok(/^[\x00-\x7f]*$/.test(notebook), "the attack notebook is pure ASCII");
+  for (const name of ["analysis.ipynb", "RESCUED.IPYNB"]) {
+    const p = join(dir, name);
+    writeFileSync(p, notebook);
+    assert.equal(run([p]).code, 0, `${name} without --strict: the old blind spot`);
+    const r = run(["--strict", p]);
+    assert.equal(r.code, 1, `${name}: ${r.out}${r.err}`);
+    assert.match(r.out, /notebook-decoded-by-read/);
+  }
+});
+
 test("--exclude omite el fichero sucio (substring y glob)", () => {
   const dir = mkdtempSync(join(tmpdir(), "uniex-"));
   mkdirSync(join(dir, "sub"));
@@ -136,6 +310,36 @@ test("F2: una extensión binaria legítima (.woff2) con NUL se salta SIN marcarl
   assert.equal(r.code, 0, r.out + r.err); // font legítima: no es un ataque
   assert.equal(r.out.includes("U+0000"), false, r.out); // NO se marca como hallazgo
   assert.match(r.out, /0 fichero\(s\) escaneado\(s\).*saltados 1 por binario/, r.out); // cobertura honesta
+});
+
+// T-680: the preflight counts only what the scanner read, so the scanner names what it did not, on request.
+test("--list-unscanned names each file not read, JSON-quoted, and changes nothing else", () => {
+  const dir = mkdtempSync(join(tmpdir(), "unilist-"));
+  mkdirSync(join(dir, "assets"));
+  writeFileSync(join(dir, "ok.md"), "clean\n");
+  writeFileSync(join(dir, "assets", "n.md"), "clean\n");
+  writeFileSync(join(dir, "font.woff2"), Buffer.from([0x77, 0x4f, 0x46, 0x32, 0x00, 0x01]));
+  writeFileSync(join(dir, "data"), Buffer.from([0x61, 0x00, 0x62]));
+  writeFileSync(join(dir, "line\nend.md"), "clean\n");
+  const names = ["ok.md", "assets/n.md", "font.woff2", "data", "line\nend.md"];
+  const listed = run(["--list-unscanned", ...names], dir);
+  assert.equal(listed.code, 0, listed.out + listed.err);
+  const lines = listed.out.split("\n").filter((l) => l.startsWith("not scanned: "));
+  assert.deepEqual(lines, [
+    'not scanned: "assets/n.md" (excluded)',
+    'not scanned: "data" (unknown binary)',
+    'not scanned: "font.woff2" (binary)',
+  ]);
+  const plain = run(names, dir);
+  assert.equal(plain.code, 0, plain.out + plain.err);
+  assert.equal(plain.out.includes("not scanned"), false, plain.out);
+  assert.equal(listed.out.replace(/^not scanned: .*\n/gm, ""), plain.out);
+  // With --strict nothing named is left out: the excluded file is scanned and the unknown binary is a finding.
+  const strict = run(["--strict", "--list-unscanned", ...names], dir);
+  assert.equal(strict.code, 1, strict.out + strict.err);
+  assert.deepEqual(strict.out.split("\n").filter((l) => l.startsWith("not scanned: ")), [
+    'not scanned: "font.woff2" (binary)',
+  ]);
 });
 
 test("exit 2 con opción desconocida", () => {

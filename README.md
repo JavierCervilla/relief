@@ -156,7 +156,10 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   pide seis checks (RELE-78): el gate, la escalera de seguridad, la batería de mutaciones, el English gate
   (`.english-gate/`), el lienzo vivo y el config scanner del agente; gate-lint no, porque solo avisa. Cada uno
   corre también en los commits de `main`, porque la entrada y J5 lo leen ahí: en `main` el English gate mira las
-  líneas y los commits de cada push.
+  líneas y los commits de cada push. La escalera de seguridad busca claves en todos los ficheros del
+  repo y de su historial de git, se llamen como se llamen y también en UTF-16; no lee lo que va comprimido o cifrado
+  (imágenes, PDF, archivos comprimidos) ni los mensajes de los commits. El check de la config del agente busca texto
+  invisible en todos los ficheros y en sus nombres (RELE-93).
 - **El merge automático** (`auto_merge` en `desk.config.json`, apagado por defecto; RELE-63): una política por
   tipo de unidad (RELE-73), `{ "fix": true, "feature": false }`, que solo cambia quien despliega ese fichero:
   ni la unidad ni el agente deciden nada. `true` equivale a `fix` y `feature`; una `chore` no es una clave y el

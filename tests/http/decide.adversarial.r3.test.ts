@@ -64,7 +64,7 @@ describe("A2 · bodies that speak for someone else or cross the reason lists", (
       ["reject", { approved_hash: hash }],
       ["withdraw", { reason: "too_big" }],
       ["withdraw", { reason: "obsolete", approved_hash: hash }],
-      ["withdraw", { reason: "obsolete", note: "a‮b" }],
+      ["withdraw", { reason: "obsolete", note: "a\u202eb" }],
     ];
     const seen = [];
     for (const [action, body] of bodies) {
