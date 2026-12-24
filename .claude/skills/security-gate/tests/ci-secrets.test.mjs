@@ -399,6 +399,8 @@ const ENCODINGS = {
   "text that starts like a program": (text) => Buffer.from(`MZ${text}`),
   "text that starts like a rich text file": (text) => Buffer.from(`{\\rtf${text}`),
   "text that starts like a PDF": (text) => Buffer.from(`%PDF-1.7${text}`),
+  "text with a tar mark inside": (text) => Buffer.from(`${"x".repeat(256)}ustar${text}`),
+  "text with a DICOM mark inside": (text) => Buffer.from(`${"x".repeat(127)}DICM${text}`),
   "text with a NUL byte": (text) => Buffer.from(`a\0${text}`),
 };
 for (const [name, encode] of Object.entries(ENCODINGS)) {
@@ -492,11 +494,16 @@ test("secrets: a copy under another name does not take the exception or lose the
 
 test("secrets: what the log says to put in .gitleaksignore passes, and only that", scans, (t) => {
   const { dir, put, save, drop } = repo(t);
-  put("setup.md", `t = ${token()}\n`);
+  put("setup.md", `{"a":"${token()}","b":"${token()}"}\n`);
   save("Add it");
   drop("setup.md");
-  const mark = /· (\S+)$/m.exec(runStep(HISTORY, dir).stdout)[1];
-  put(".gitleaksignore", `${mark}\n`);
+  const marks = () => [...runStep(HISTORY, dir).stdout.matchAll(/ · (\w{40}:\S+)$/gm)].map((m) => m[1]);
+  assert.equal(marks().length, 2);
+  put(".gitleaksignore", `${marks()[0]}\n`);
+  save("Allow one of the line");
+  assert.equal(marks().length, 1, "the mark of one allows its neighbour");
+  const [mark] = marks();
+  put(".gitleaksignore", `${readFileSync(join(dir, ".gitleaksignore"), "utf8")}${mark}\n`);
   save("Allow it");
   assert.equal(history(dir), 0);
   put("setup.md", `t = ${token()}\n`);
@@ -524,6 +531,35 @@ test("secrets: the hashes of a canvas lock pass, and a GitHub token in it does n
   put(".living-canvas/lock.json", lock(token()));
   save("Stamp again");
   assert.deepEqual([scan(TREE, dir), history(dir)], [1, 1]);
+});
+
+test("secrets: a gitleaks that finds nothing, not even the canary, is red", (t) => {
+  const { dir } = repo(t);
+  // Stands in for a gitleaks whose git failed: it says there is nothing and exits 0.
+  const bin = join(dir, ".git/bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "gitleaks"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    assert.equal(runStep(TREE, dir).status, 2);
+  } finally {
+    process.env.PATH = path;
+  }
+});
+
+test("secrets: the git config of the machine changes nothing", scans, (t) => {
+  const { dir, put, save } = repo(t);
+  put("a.md", `t = ${token()}\n`);
+  save("Add it");
+  const config = join(dir, ".git/machine");
+  writeFileSync(config, "[diff]\n external = true\n noprefix = true\n[color]\n ui = always\n[log]\n showRoot = false\n");
+  process.env.GIT_CONFIG_GLOBAL = config;
+  try {
+    assert.deepEqual([scan(TREE, dir), history(dir)], [1, 1]);
+  } finally {
+    delete process.env.GIT_CONFIG_GLOBAL;
+  }
 });
 
 test("history: a clone without the whole history is red", scans, (t) => {

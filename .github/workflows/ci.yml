@@ -214,9 +214,10 @@ jobs:
           REQUIRE_GITLEAKS: "1"
         run: |
           node --test .claude/skills/security-gate/tests/ci-secrets.test.mjs \
-            .claude/skills/security-gate/tests/ci-secrets.adversarial-r2.test.mjs
-      # The script gives gitleaks every content under a neutral name, because gitleaks skips files by name, type and
-      # encoding. The history step reads the tree too; the first one says whether the key is still in a file today.
+            .claude/skills/security-gate/tests/ci-secrets.adversarial-r2.test.mjs \
+            .claude/skills/security-gate/tests/ci-secrets.adversarial-r4.test.mjs
+      # The script gives gitleaks every content whole and under a neutral name, because gitleaks skips files by name, type
+      # and encoding and cuts the long ones. The history step reads the tree too; the first one says whether the key is still in a file today.
       - name: Secrets in every tracked text file
         run: |
           node .claude/skills/security-gate/scripts/secret-scan.mjs tree

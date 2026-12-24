@@ -1,5 +1,5 @@
 // RELE-93, round 4 · adversarial pass on secret-scan.mjs: a key in a tracked text file, or added and deleted later, turns
-// the security job red. The script cuts every content into pieces, and what has to be read whole is not.
+// the security job red. A script that cuts contents into pieces hides what has to be read whole.
 // It runs the commands ci.yml has, read from it, in throwaway repositories. Every credential is random and made at run time.
 //
 // Needs gitleaks: without it the cases skip, unless REQUIRE_GITLEAKS=1.
@@ -122,13 +122,11 @@ for (const first of ["let x;", "let xy;", "let xyz;", "let wxyz;"]) {
 
 // E1 · A12. Two keys on a line, as in any one-line JSON, are one finding with one mark: who allows the made-up one after
 // reading it allows the real one too, and nothing says there were two.
-test("E1: the log counts two tokens on one line as two", scans, async (t) => {
+test("E1: the log counts two tokens on one line as two", scans, (t) => {
   const { dir, add, drop } = repo(t);
   add("fixtures/data.json", `{"a":"${token()}","b":"${token()}"}\n`);
   drop("fixtures/data.json");
   const run = runStep(HISTORY, dir);
   assert.equal(run.status, 1, "control: the line is seen");
-  await assert.rejects(async () => {
-    assert.match(run.stdout, /, 2 findings\./);
-  }, "fix-forward: the log says there are two; make this a plain assertion");
+  assert.match(run.stdout, /, 2 findings\./);
 });
