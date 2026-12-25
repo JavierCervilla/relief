@@ -30,10 +30,11 @@ describe("mayHaveLanded", () => {
 });
 
 describe("waitOf", () => {
-  it("waits what the desk asks, one second at least", () => {
-    expect(waitOf(refused(429, 3), 1)).toBe(3000);
-    expect(waitOf(refused(429, 0), 1)).toBe(1000);
-    expect(waitOf(refused(429), 1)).toBe(1000);
+  it("waits one second more than the desk asks", () => {
+    expect(waitOf(refused(429, 3), 1)).toBe(4000);
+    expect(waitOf(refused(429, 5), 1)).toBe(6000);
+    expect(waitOf(refused(429, 0), 1)).toBe(2000);
+    expect(waitOf(refused(429), 1)).toBe(2000);
   });
 
   it("says a long wait, a spent patience and any other refusal", () => {

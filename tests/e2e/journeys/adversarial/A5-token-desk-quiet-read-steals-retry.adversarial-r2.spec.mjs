@@ -4,9 +4,8 @@
  * read, and that read does not take the request the desk told the person to wait for.
  *
  * H11 (A5): H9's fix stops the read after a REFUSED change. The read of the change BEFORE it, the one
- * that worked, still waits for the same second: revoke one token, then the next, and the «Retry» of the
- * second is refused again after the wait the desk asked. Open: `assert.rejects` keeps it as an expected
- * failure, and turns red when it is fixed.
+ * that worked, waited for the same second: revoke one token, then the next, and the «Retry» of the
+ * second was refused again after the wait the desk asked. A gate since RELE-95.
  */
 
 import assert from "node:assert/strict";
@@ -83,9 +82,7 @@ test("H11 (A5): the read of a revoke that worked does not take the next one's «
     await revokeTwoInARow(page, 1300);
     assert.equal(revokes.length, 3, "control: two revokes, and the second sent again");
     assert.deepEqual(revokes.slice(0, 2), [204, 429], "control: the first worked and spent the budget");
-    await assert.rejects(async () => {
-      assert.equal(revokes[2], 204, "1 s was asked and 1.3 s were given");
-    }, "fix-forward: the read of the change before still takes the request the person waits for");
+    assert.equal(revokes[2], 204, "1 s was asked and 1.3 s were given");
   } finally {
     await context.close();
   }

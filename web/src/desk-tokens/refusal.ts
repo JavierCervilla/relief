@@ -33,9 +33,13 @@ export function mayHaveLanded(answer: Failure): boolean {
 /** The longest wait kept quiet: a longer one is said, with «Retry». */
 const QUIET_S = 5;
 
-/** The ms to wait before reading again, or null when it must be said. */
+/**
+ * The ms to wait before reading again, or null when it must be said. One
+ * second more than the desk asks: a session gets a request back each second,
+ * and the first one is for the person's next change (RELE-95).
+ */
 export function waitOf(answer: Failure, patience: number): number | null {
   if (answer.status !== 429 || patience === 0) return null;
   const seconds = Math.max(1, answer.error?.retry_after_s ?? 1);
-  return seconds > QUIET_S ? null : seconds * 1000;
+  return seconds > QUIET_S ? null : (seconds + 1) * 1000;
 }
