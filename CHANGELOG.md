@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — RELE-95: la lista de «Tokens» deja libre la petición del siguiente cambio (2026-12-25)
+
+- Con el límite de peticiones agotado, la relectura que sigue a revocar un token gastaba la petición que el desk había
+  mandado esperar, y el siguiente revoke se rechazaba otra vez. Ahora espera un segundo más y le deja el sitio.
+
 ### Seguridad — RELE-93: el CI busca claves en el historial y texto invisible en todos los ficheros (2026-12-23)
 
 - La escalera de seguridad busca claves en todos los ficheros del repo y también en su historial de git: una clave subida
