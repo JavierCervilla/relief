@@ -1,6 +1,6 @@
 /**
- * J3, scope (design doc RELE-4 §4): the files of `unit_commit..head_sha`, as the desk's own git
- * computes them (I7, never the pull request's file list), must stay inside `allowed_paths` and out of
+ * J3, scope (design doc RELE-4 §4): the files the agent changed (`own-changes.ts`), as the desk's own
+ * git computes them (I7, never the pull request's file list), must stay inside `allowed_paths` and out of
  * the protected paths, be plain text files with their mode unchanged, and add plus remove at most
  * `acceptance.diff_budget_lines` lines.
  *
@@ -11,9 +11,11 @@
  */
 
 import { DEFAULT_PROTECTED_PATHS, type DeskConfig } from "../config.js";
-import { MAX_BLOB_BYTES, type FileChange, type GitPort } from "../ports.js";
+import { MAX_BLOB_BYTES, type FileChange } from "../ports.js";
 import type { Unit } from "../unit.js";
+import type { JudgeDeps } from "./judge.js";
 import { isAllowed, isProtected, shown } from "./paths.js";
+import { ownChanges } from "./own-changes.js";
 import type { Red } from "./red.js";
 
 /** Symlink and submodule (gitlink): never touched by a fix, on either side of the change. */
@@ -75,9 +77,10 @@ function scopeProblem(changes: readonly FileChange[], unit: Unit): Red | null {
   return lines > budget ? scope(`${lines} lines added and removed, over diff_budget_lines ${budget}`) : null;
 }
 
-export async function scopeStep(unit: Unit, headSha: string, git: GitPort, config: DeskConfig): Promise<Red | null> {
-  const changes = await git.changes(unit.unit_commit, headSha);
-  if ("error" in changes) return scope("the diff from unit_commit is too large to read");
+export async function scopeStep(unit: Unit, headSha: string, deps: JudgeDeps): Promise<Red | null> {
+  const { checks, config, git } = deps;
+  const changes = await ownChanges(unit, headSha, await checks.baseBranch(unit.repo), git);
+  if ("error" in changes) return scope("the diff of the submission is too large to read");
   const globs = protectedGlobs(unit, config);
   const hit = changes.flatMap(touched).find((path) => isProtected(path, globs));
   if (hit !== undefined) return { reason: "protected_path", detail: `protected path: ${shown(hit)}` };

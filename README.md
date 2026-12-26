@@ -96,7 +96,8 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **El juez, J1–J6** (`judge/`), todo sobre el mismo `head_sha` del envío; el primer paso en rojo decide y
   los siguientes quedan `skipped`:
   - J1–J3 al enviar: el lease (J1), la ancestría del head (J2) y el alcance calculado desde git contra
-    `allowed_paths` y `protected_paths` (J3). J1 atribuye el PR por su rama, `relevo/leases/<lease_id>`,
+    `allowed_paths` y `protected_paths` (J3). Si el head mergeó la rama por defecto, J3 cuenta lo que cambia
+    respecto a lo mergeado, no lo que trajo `main`; deshacer algo de `main` sí cuenta. J1 atribuye el PR por su rama, `relevo/leases/<lease_id>`,
     no por la cuenta de GitHub que lo abrió: todos los agentes pueden compartir una (RELE-54). Esa rama
     tiene que estar en el repo de la unidad: la de un fork con el mismo nombre no cuenta (RELE-22).
   - J4–J5 en un sondeo cada 60 s, con plazo de 60 min: J4, el test rojo en verde 3 de 3, ejecutado por el
@@ -258,8 +259,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
 - **La lista de personas** vive en una variable de entorno, y cambiarla exige reiniciar el desk.
 - **Persistencia del rate limit**: vive en memoria, se reinicia con el proceso y no se comparte entre
   varias instancias.
-- Los seguimientos abiertos de cada trayectoria (J3 contra la base del merge,
-  trinquetes de más de 50 repros…) están en el [`ROADMAP.md`](ROADMAP.md).
+- Los seguimientos abiertos de cada trayectoria (trinquetes de más de 50 repros…) están en el [`ROADMAP.md`](ROADMAP.md).
 
 ## Arquitectura
 

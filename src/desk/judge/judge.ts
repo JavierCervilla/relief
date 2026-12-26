@@ -97,7 +97,7 @@ async function judgeEarly(c: SubmissionCase, deps: JudgeDeps): Promise<Judgement
   if (lease.repo.toLowerCase() !== deps.config.repo.toLowerCase()) throw new Error("no clone of the unit's repo");
   const descent = await descendantStep(lease, c.head_sha, deps.git);
   if (descent !== null) return rejected(["J1"], "J2", descent);
-  const scope = await scopeStep(lease, c.head_sha, deps.git, deps.config);
+  const scope = await scopeStep(lease, c.head_sha, deps);
   if (scope !== null) return rejected(["J1", "J2"], "J3", scope);
   const passed: Step[] = (["J1", "J2", "J3"] as const).map((step) => ({ step, status: "pass" }));
   return { verdict: null, reason: null, steps: [...passed, ...LATER.map((step): Step => ({ step, status: "pending" }))] };
