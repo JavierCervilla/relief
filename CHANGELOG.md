@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0034: revocar sesiones sobre una base que no existe falla
+
+- `desk-token --revoke-sessions` con una ruta de base que no existe sale con error, lo dice y no crea nada. Antes
+  creaba un fichero nuevo, apuntaba ahí la revocación y salía bien, y la persona conservaba su sesión.
+
 ### Corregido — U-relief-0033: una segunda revocación de sesiones no levanta la primera
 
 - Si `desk-token --revoke-sessions` se repite con el reloj del servidor atrasado, vale la revocación más reciente de
