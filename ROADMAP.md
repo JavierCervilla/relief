@@ -208,7 +208,8 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
       `Framework-Fallback:`; una función se retira en `relief` a las 10
 - [ ] **Los arreglos pendientes, como unidades del desk**: los 44 casos `it.fails` abiertos salen de `main` (el
       desk solo acepta tests rojos en ficheros nuevos y todo test está protegido) y cada uno vuelve como unidad con su
-      test rojo; está hecho cuando no queda ninguno sin proponer
+      test rojo; está hecho cuando no queda ninguno sin proponer. Cerrados por el desk: U-relief-0033 a 0036 y
+      0038 a 0043
 - [x] **El lienzo vivo vigila solo la web y lo que ella importa**: deja de vigilar el store, los handlers y el
       servidor del desk, para que un arreglo del desk quepa en su unidad sin regenerar el lienzo (decisión de Javier,
       2026-12-20, que retira esa parte de RELE-64)

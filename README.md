@@ -756,7 +756,9 @@ ningún error escribe decisión.
 - **Retirar** `{reason, note?}`: una unidad `approved`, `open`, `leased`, `submitted` o `needs_review`
   pasa a `withdrawn`, y su lease vivo termina como `withdrawn` (el agente recibe `410 unit_withdrawn`).
   `reason` es uno de `obsolete`, `duplicate`, `blocked`, `not_wanted` y `other`. Una `accepted` o `merged`
-  no se retira: el trabajo ya está hecho.
+  no se retira: el trabajo ya está hecho. Si el juez aún no había registrado J1-J3 de un envío de ese lease,
+  el envío acaba en `REJECTED lease_invalid`, pero no cuenta en la precisión del agente. Una unidad ya
+  publicada que depende de la retirada se queda en `approved` hasta que una persona la retire también.
 - La nota tiene 2 KiB como mucho. La respuesta es `200` con `{unit_id, state, decision_id}`.
 - **Errores**: un `approved_hash` que no es el actual, `409 stale_hash` con el hash vigente en
   `approval_hash`; una unidad cuyo estado ya no admite la decisión porque una persona la decidió antes
