@@ -101,6 +101,7 @@ import { expireLapsed, handleCooldownUntil, unitCooldowns } from "./lease-rules.
 import { liveLeases, readUnit, toLease } from "./lease-rows.js";
 import { nextLease } from "./next-op.js";
 import { insertUnit, pendingCount, promoteReady, proposeUnit, publishUnit } from "./publish-ops.js";
+import { judgeRunOp, keepJudgeRunOp } from "./judge-run-ops.js";
 import { acceptedUnitsOp, pendingMergesOp, recordMergeOp, recordUnitMergedOp, type AcceptedUnit, type PendingMerge } from "./merge-ops.js";
 import { openDeskDb, setTxClock } from "./sqlite-schema.js";
 import { precisionOf, readSubmission, recordJudgementOp, submitOp } from "./submit-ops.js";
@@ -478,6 +479,16 @@ export class SqliteDeskStore implements DeskStore {
     const { state, reason } = FeatureRequestDecisionBodySchema.parse({ state: mark.state, reason: mark.reason });
     const decided = { by: handleOf(mark.by), state, reason };
     return this.#tx((now) => decideFeatureRequestOp(this.#db, checked, decided, now));
+  }
+
+  /** What a finished job of the judge left under this key (`KeptRuns`, `judge/runs.ts`). */
+  judgeRun(key: string): string | null {
+    return judgeRunOp(this.#db, Sha256Hex.parse(key));
+  }
+
+  keepJudgeRun(key: string, report: string): void {
+    const checked = Sha256Hex.parse(key);
+    this.#tx((now) => keepJudgeRunOp(this.#db, checked, report, now));
   }
 
   close(): void {

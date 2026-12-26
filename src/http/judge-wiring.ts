@@ -19,7 +19,7 @@ import { GithubChecks } from "../desk/github/checks.js";
 import { GithubForge } from "../desk/github/forge.js";
 import type { IntakePorts } from "../desk/intake.js";
 import type { JudgeDeps } from "../desk/judge/judge.js";
-import { RunnerJudgeRuns } from "../desk/judge/runs.js";
+import { RunnerJudgeRuns, type KeptRuns } from "../desk/judge/runs.js";
 import { HttpRunner } from "../desk/runner/http-runner.js";
 import { RUNNER_SECRET, SECRET_ERROR } from "../desk/runner/wire.js";
 import { setting } from "./config.js";
@@ -132,6 +132,7 @@ function deskConfig(path: string): DeskConfig | null {
 export function buildJudge(
   wiring: JudgeWiring,
   fetchImpl: typeof fetch = fetch,
+  kept?: KeptRuns,
 ): Result<{ judge: JudgeDeps; intake: IntakePorts }> {
   if (!isDirectory(wiring.cloneDir)) {
     return fail("RELEVO_CLONE_DIR must name the desk's clone of the repo");
@@ -151,7 +152,7 @@ export function buildJudge(
     value: {
       judge: {
         config, git, forge, checks, merger: forge, mergeWatch: forge,
-        runs: new RunnerJudgeRuns(runner, config),
+        runs: new RunnerJudgeRuns(runner, config, kept),
       },
       intake: { config, git, runner, checks },
     },
@@ -162,8 +163,9 @@ export function buildJudge(
 export function judgePorts(
   env: Env,
   github: { token: string } | null,
+  kept?: KeptRuns,
 ): Result<{ judge: JudgeDeps; intake: IntakePorts } | null> {
   const wiring = resolveJudgeWiring(env, github);
   if (!wiring.ok || wiring.value === null) return wiring as Result<null>;
-  return buildJudge(wiring.value);
+  return buildJudge(wiring.value, fetch, kept);
 }

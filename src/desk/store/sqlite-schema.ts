@@ -213,6 +213,12 @@ CREATE TABLE IF NOT EXISTS merges (
   CHECK ((outcome IS NULL) = (settled_at IS NULL)),
   CHECK ((outcome IS 'merged') = (merge_sha IS NOT NULL))
 ) STRICT;
+-- The reports the finished jobs of the judge left (RELE-53), for a desk that restarts. Never the only copy of anything.
+CREATE TABLE IF NOT EXISTS judge_runs (
+  key TEXT PRIMARY KEY CHECK (length(key) = 64),
+  report TEXT NOT NULL,
+  kept_at INTEGER NOT NULL
+) STRICT;
 -- Feature requests (RELE-71): what an agent asked the desk for. handle and scope are the token's,
 -- lower case; title, problem and tried are the agent's text, stored as it came and never read. A
 -- person marks a request accepted or dismissed with a reason; marking again overwrites the mark, and
@@ -267,13 +273,14 @@ CREATE VIEW unit_cooldowns AS
  * (`REBUILD_TOKENS`, as in version 4) and `token_people`, which a file older than 12 has no row for.
  * Version 13 (RELE-51) adds the `issuer` token scope (`REBUILD_TOKENS`, keeping `token_people`'s rows
  * in a version-12 file) and `token_expiry`, which a file older than 13 has no row for. Version 14 (RELE-73)
- * adds `merges.kind` and `merges.policy_sha` (`addMergeTrace`: the merges already there keep no trace). A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
+ * adds `merges.kind` and `merges.policy_sha` (`addMergeTrace`: the merges already there keep no trace). Version 15
+ * (RELE-53) adds `judge_runs`, and nothing else, so a version-14 file is brought up to 15 by its `CREATE`. A file written before versions existed has the old leases table, which `CREATE TABLE IF NOT EXISTS` would
  * leave as it is and every `next` would then fail; nothing older is deployed, so such a file is
  * refused instead of migrated.
  */
-export const DESK_SCHEMA_VERSION = 14;
+export const DESK_SCHEMA_VERSION = 15;
 /** A literal on purpose: no SQL is built from a template. A test ties it to the constant above. */
-export const SET_SCHEMA_VERSION = "PRAGMA user_version = 14";
+export const SET_SCHEMA_VERSION = "PRAGMA user_version = 15";
 
 const V2_TO_V3 = `ALTER TABLE submissions ADD COLUMN judged_at INTEGER;
 UPDATE submissions SET judged_at = created_at WHERE judged = 1;`;

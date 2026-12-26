@@ -112,9 +112,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       lee una persona y lo no probado declarado en `unreviewed`; cuenta aparte en la señal de la migración
 - [x] **RELE-84 · El carril `chore` también en J6**: `not_applicable` rechazado en el envío de otra unidad
       por las tres vías que escriben pasos, y una `chore` nunca entra en la cola del adversario
-- [ ] Seguimiento de RELE-53: guardar en el store lo que corre el runner, para que un desk
-      reiniciado no lo repita; un hueco para la entrada de unidades mientras corren J4 y J6 (hoy
-      recibe `503`)
+- [x] Seguimiento de RELE-53: el informe de lo que corre el runner se guarda en el store, y un desk
+      reiniciado no lo repite
+- [ ] Seguimiento de RELE-53: un hueco para la entrada de unidades mientras corren J4 y J6 (hoy recibe `503`)
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
       comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
       del alcance: el merge lo hace una persona en GitHub
