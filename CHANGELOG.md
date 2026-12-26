@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0042: el `sustain` de una persona rechaza el envío aunque falte el informe
+
+- Cuando una persona mantiene una repro en disputa, J6 rechaza el envío con `adversarial_break` también si las
+  ejecuciones que vuelve a pedir se pierden, no acaban a tiempo o no dejan informe. Antes el envío acababa en `FAULT`.
+
 ### Corregido — U-relief-0041: una contraseña de URL partida por el corte no se conserva
 
 - Si el corte de 1.000 caracteres del texto de fallo de una repro cae dentro de una URL, el desk quita la URL desde su
