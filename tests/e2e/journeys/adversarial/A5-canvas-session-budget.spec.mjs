@@ -55,13 +55,16 @@ let stopDemoDesk = () => {};
 /** When the desk answered each request that carried a session, by session. */
 const sent = new Map();
 const refused = [];
+/** Requests whose headers could not be read: they would be missing from the count. */
+const unread = [];
 
 async function open(screen) {
   const context = await browser.newContext({ locale: screen.locale, viewport: { width: screen.width, height: 900 } });
   const page = await context.newPage();
   // Answers only: an aborted request never reached the desk. The sign-out the board refuses is a
   // page.route mock (DELETE), so only GETs count.
-  page.on("response", async (response) => {
+  const reading = [];
+  const record = async (response) => {
     const url = new URL(response.url());
     const request = response.request();
     if (!url.pathname.startsWith("/desk/v1/") || request.method() !== "GET") return;
@@ -69,12 +72,17 @@ async function open(screen) {
     if (response.status() === 429) refused.push(`${screen.id} ${url.pathname}`);
     const session = /__Host-relevo_session=([^;]+)/.exec((await request.allHeaders()).cookie ?? "")?.[1];
     if (session) sent.set(session, [...(sent.get(session) ?? []), at].sort((a, b) => a - b));
-  });
+  };
+  const onResponse = (response) => reading.push(record(response));
+  page.on("response", onResponse);
   try {
     if (screen.setup) await screen.setup(page, context);
     await page.goto(screen.url, { waitUntil: "load" });
     if (screen.ready) await screen.ready(page);
   } finally {
+    // Closing the context fails the headers still being read, outside any test: read them first.
+    page.off("response", onResponse);
+    unread.push(...(await Promise.allSettled(reading)).filter((r) => r.status === "rejected").map((r) => `${screen.id}: ${r.reason}`));
     await context.close();
   }
 }
@@ -108,6 +116,7 @@ test("H9 BLOQUEANTE (A5): opening the canvas's boards leaves the demo session ro
   const unopened = [];
   for (const screen of canvas.screens) await open(screen).catch(() => unopened.push(screen.id));
   assert.deepEqual(unopened, [], "every board of the canvas opened");
+  assert.deepEqual(unread, [], "every answered request was counted");
   assert.ok(sent.size > 0, "the shell's boards reached the desk with a session");
   const left = [...sent.values()].map((times) => ({ requests: times.length, left: Number(tokensLeft(times).toFixed(2)) }));
   assert.deepEqual(refused, [], "no request was refused with 429");
