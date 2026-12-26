@@ -51,10 +51,15 @@ const RESULT: Record<RunSays, ReproRunRecord["result"]> = {
 const isTokenChar = (code: number): boolean =>
   (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 45;
 
-/** `text` without the run of token characters it ends with: what a cut may have split. */
+/**
+ * `text` without the run of token characters it ends with: what a cut may have split. A URL goes from
+ * its `://`: a password in it may have any punctuation mark, and without its `@` nothing shows it is one.
+ */
 function dropTrailingToken(text: string): string {
   let end = text.length;
   while (end > 0 && isTokenChar(text.charCodeAt(end - 1))) end--;
+  const url = text.lastIndexOf("://");
+  if (url !== -1 && !/\s/.test(text.slice(url))) end = Math.min(end, url);
   return end === 0 ? "(cut)" : text.slice(0, end);
 }
 
