@@ -502,7 +502,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
 | `GET /desk/v1/feature-requests/:id` | agent, adversary, proposer, reader, human | Una petición; la de otro agente es `404`. |
 | `POST /desk/v1/feature-requests/:id/decision` | human | Marca una petición `accepted` o `dismissed` con un motivo; volver a marcarla la sobrescribe (solo una sesión de persona). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios, ni los de su misma cuenta, ni los de una unidad retirada. |
-| `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). |
+| `POST /desk/v1/adversarial/repros` | adversary | Entrega las repros de un envío (`relevo.desk.repros/v1`). La misma entrega repetida responde `202`, también después del veredicto; otra distinta, `400`. |
 | `POST /desk/v1/session` | person | Canjea el token de acceso OAuth de una persona por la cookie de sesión. |
 | `GET /desk/v1/login` | public | El emisor, el client id público de la web y el recurso, para que la web empiece el login (sin token). |
 | `GET /desk/v1/session` | human | El handle y la caducidad de la sesión de la cookie (solo con cookie, no con token). |

@@ -21,6 +21,7 @@ import {
   type PendingAdversarial,
   type ReproDecision,
   type ReproStatus,
+  type SentDelivery,
   type StoredRepro,
 } from "./desk-store.js";
 import { leaseIsChore, readUnit, refuseOffLane } from "./lease-rows.js";
@@ -117,12 +118,15 @@ function unitOf(db: DatabaseSync, id: string): string | undefined {
   return row?.unit_id;
 }
 
-export function adversarialTargetOp(db: DatabaseSync, id: string): AdversarialTarget | null {
+export function adversarialTargetOp(db: DatabaseSync, id: string, sent?: SentDelivery): AdversarialTarget | null {
   const row = rowById(db, id);
   if (row === undefined) return null;
   const unitId = unitOf(db, id);
   const kept = unitId === undefined ? [] : keptOf(db, unitId);
-  return { id, handle: row.handle, head_sha: row.head_sha, kept };
+  const target = { id, handle: row.handle, head_sha: row.head_sha, kept };
+  const stored = deliveryOf(db, id);
+  const repeated = sent !== undefined && stored !== undefined && sent.delivery.head_sha === row.head_sha && sameDelivery(db, stored, sent);
+  return repeated ? { ...target, repeated } : target;
 }
 
 const ratchetKey = (repros: ReadonlyArray<{ path: string; blob_id: string }>): string =>
@@ -145,7 +149,7 @@ function reproKey(repros: ReadonlyArray<{ path: string; test_id: string; class: 
   return JSON.stringify(sorted.map((r) => [r.path, r.test_id, r.class, r.claim]));
 }
 
-function sameDelivery(db: DatabaseSync, stored: DeliveryRow, input: DeliverInput): boolean {
+function sameDelivery(db: DatabaseSync, stored: DeliveryRow, input: SentDelivery): boolean {
   const { delivery } = input;
   if (stored.adversary !== input.adversary || stored.repro_commit !== delivery.repro_commit) return false;
   const repros = db
@@ -157,10 +161,10 @@ function sameDelivery(db: DatabaseSync, stored: DeliveryRow, input: DeliverInput
 /** One delivery per submission: the first valid one wins, the same one again is answered the same. */
 export function deliverOp(db: DatabaseSync, input: DeliverInput, now: number, newId: () => string): DeliverResult {
   const { delivery } = input;
+  const stored = deliveryOf(db, delivery.submission_id);
+  if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   const row = waitingRow(db, delivery.submission_id);
   if (row === undefined) return { error: "not_waiting" };
-  const stored = deliveryOf(db, row.id);
-  if (stored !== undefined) return sameDelivery(db, stored, input) ? "repeated" : { error: "different" };
   if (now >= row.j6_since + ADVERSARY_DELIVERY_MS) return { error: "late" };
   // The handler checked repro_commit against the ratchet it read; it may have grown since (H4).
   const ratchet = keptOf(db, row.unit_id);

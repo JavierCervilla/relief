@@ -44,10 +44,12 @@ export async function reproDeliveryHandler(ctx: HandlerContext): Promise<JsonRep
   if (ctx.judge === null) return failure("unavailable", "this desk has no judge configured: delivery is closed");
   const adversary = adversaryHandle(ctx);
   const delivery = ctx.body as ReproDelivery;
-  const target = ctx.store.adversarialTarget(delivery.submission_id);
+  const target = ctx.store.adversarialTarget(delivery.submission_id, { adversary, delivery });
   if (target === null) return failure("bad_request", "no such submission");
   if (target.handle === adversary.toLowerCase()) return failure("forbidden_scope", OWN);
   if (ownAccount(ctx, adversary, target.handle)) return failure("forbidden_scope", OWN);
+  // Before git: once J6 decided, the delivery's own repros may be in the unit's ratchet already.
+  if (target.repeated === true) return delivered("repeated");
   const check = await checkDelivery(delivery, target, ctx.judge);
   if ("problem" in check) return failure("bad_request", check.problem);
   return delivered(ctx.store.deliverRepros({ adversary, delivery, blobs: check.blobs, kept: target.kept }));
