@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0043: retirar una unidad no baja la precisión del agente
+
+- Si una persona retira la unidad mientras el juez trabaja en un envío, ese envío acaba en `REJECTED lease_invalid`,
+  pero ya no cuenta como rechazo en la precisión del agente (`GET /desk/v1/status`).
+
 ### Corregido — U-relief-0042: el `sustain` de una persona rechaza el envío aunque falte el informe
 
 - Cuando una persona mantiene una repro en disputa, J6 rechaza el envío con `adversarial_break` también si las
