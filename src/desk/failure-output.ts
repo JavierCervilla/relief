@@ -16,6 +16,7 @@
  *   5. a number with `ns`, `us`, `\u00b5s`, `ms`, `s` or `min` (`12ms`, `1.5 s`) with `<duration>`;
  *   6. on Vitest's `Duration` line, the shares of the time after it (`(import 50%, tests 10%)`), which
  *      are dropped: their values, their order and which ones show up change on every run;
+ *   7. the pid that opens a line of Node's own warnings (`(node:7366) ExperimentalWarning: …`) with `<pid>`;
  * and both end by removing trailing spaces, tabs, vertical tabs and form feeds of every line, then
  * the newlines at both ends. `failureExcerpt` (what the human reads) keeps times and durations as
  * they were.
@@ -37,6 +38,9 @@ const DURATION_RE = /\b\d+(?:\.\d+)?\s?(?:ns|us|\u00b5s|ms|s|min)\b/g;
 
 /** After DURATION_RE: Vitest's whole `Duration` line, so no other percentage is touched. */
 const PHASE_SHARES_RE = /^([ \t]*Duration[ \t]+<duration>)[ \t]+\([a-z]+ \d{1,3}%(?:, [a-z]+ \d{1,3}%)*\)$/gm;
+
+/** Only the start of a warning of Node's: any other `(node:N)` is a value the failure compares. */
+const WARNING_PID_RE = /^\(node:\d+\)(?= (?:\[[A-Z]+\d+\] )?\w*Warning: )/gm;
 
 /** Runner output beyond this is not normalized nor hashed (1 MiB of UTF-16 units). */
 export const MAX_OUTPUT_CHARS = 1024 * 1024;
@@ -94,7 +98,8 @@ export function normalizeFailureOutput(output: string, root?: string): string {
       .replace(ISO_TIME_RE, "<time>")
       .replace(CLOCK_RE, "<time>")
       .replace(DURATION_RE, "<duration>")
-      .replace(PHASE_SHARES_RE, "$1"),
+      .replace(PHASE_SHARES_RE, "$1")
+      .replace(WARNING_PID_RE, "(node:<pid>)"),
   );
 }
 
