@@ -14,6 +14,8 @@
  *   4. ISO 8601 date-times (`2026-12-01T10:00:00.123Z`, with a space or a `T`, any offset) and
  *      clock times (`10:00:00`, `9:05:07.5`) with `<time>`;
  *   5. a number with `ns`, `us`, `\u00b5s`, `ms`, `s` or `min` (`12ms`, `1.5 s`) with `<duration>`;
+ *   6. on Vitest's `Duration` line, the shares of the time after it (`(import 50%, tests 10%)`), which
+ *      are dropped: their values, their order and which ones show up change on every run;
  * and both end by removing trailing spaces, tabs, vertical tabs and form feeds of every line, then
  * the newlines at both ends. `failureExcerpt` (what the human reads) keeps times and durations as
  * they were.
@@ -32,6 +34,9 @@ const ANSI_RE = new RegExp(`${ESC}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${BEL}${ESC}]*(?:
 const ISO_TIME_RE = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const CLOCK_RE = /\b\d{1,2}:\d{2}:\d{2}(?:\.\d+)?\b/g;
 const DURATION_RE = /\b\d+(?:\.\d+)?\s?(?:ns|us|\u00b5s|ms|s|min)\b/g;
+
+/** After DURATION_RE: Vitest's whole `Duration` line, so no other percentage is touched. */
+const PHASE_SHARES_RE = /^([ \t]*Duration[ \t]+<duration>)[ \t]+\([a-z]+ \d{1,3}%(?:, [a-z]+ \d{1,3}%)*\)$/gm;
 
 /** Runner output beyond this is not normalized nor hashed (1 MiB of UTF-16 units). */
 export const MAX_OUTPUT_CHARS = 1024 * 1024;
@@ -59,7 +64,7 @@ function cleaned(output: string, root: string | undefined): string {
   return replaceRoot(capped.replace(ANSI_RE, "").replaceAll("\r\n", "\n").replaceAll("\r", "\n"), root);
 }
 
-/** Step 7 in one pass: copies the text in slices, skipping the blanks that end a line. */
+/** The last step in one pass: copies the text in slices, skipping the blanks that end a line. */
 export function trimLines(text: string): string {
   const parts: string[] = [];
   let copyFrom = 0;
@@ -88,7 +93,8 @@ export function normalizeFailureOutput(output: string, root?: string): string {
     cleaned(output, root)
       .replace(ISO_TIME_RE, "<time>")
       .replace(CLOCK_RE, "<time>")
-      .replace(DURATION_RE, "<duration>"),
+      .replace(DURATION_RE, "<duration>")
+      .replace(PHASE_SHARES_RE, "$1"),
   );
 }
 
