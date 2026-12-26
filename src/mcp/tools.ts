@@ -53,7 +53,6 @@ export interface ClientOptions {
   now: () => number;
 }
 
-/** The type of the texts the desk fences itself. */
 const ATTEMPTS_TYPE_RE = /^text\/plain\s*(?:;|$)/i;
 
 /** `text/plain`, and the fenced form `GET /units/:id/attempts` gives it (see `isFencedAttemptsText`). */
