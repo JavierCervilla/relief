@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0051: una propuesta que deja tocar un fichero protegido se rechaza al proponerla
+
+- `POST /desk/v1/units` responde `invalid_unit`, con el nombre del fichero, si `allowed_paths` nombra uno protegido. Antes
+  la unidad se publicaba y J3 rechazaba después a todo el que lo cambiara. Un glob como `*.md` se sigue aceptando.
+
 ### Corregido — U-relief-0049: el desk ya no rechaza al azar una propuesta por los porcentajes de Vitest
 
 - Vitest 5 acaba su resumen con el reparto del tiempo («import 50%, transform 39%…»), que cambia en cada ejecución. El
