@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Retirado — Los workflows `relevo-judge` y `relevo-repro`
+
+- GitHub ya no ejecuta en cada PR los dos workflows que preparaban los informes del juez: desde RELE-53 el desk ejecuta
+  esos tests con su propio runner y nadie leía el resultado. Se van con sus scripts, sus tests y sus mutantes.
+- El desk ya no sabe descargar artefactos de GitHub: su cliente solo habla con la API y no sigue ninguna redirección.
+- `JOIN.md` dice quién ejecuta el test rojo y las repros: el runner del desk, no el CI.
+
 ### Corregido — La bandeja y «Peticiones» ya no pierden lo más antiguo cuando hay mucho
 
 - La bandeja lee todas las páginas de propuestas. Antes paraba en la cuarta, y con más de 200 propuestas faltaba justo
