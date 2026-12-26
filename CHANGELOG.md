@@ -5,6 +5,24 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Cambiado — Los tests que vigilan el README, los checks de CI y el lienzo ven más
+
+- El README ya no puede nombrar una ruta inexistente aunque falte el `/desk/v1` o el método, ni decir en «Qué no hay
+  todavía» que no existe una ruta que se sirve.
+- Un check obligatorio no puede salir de un workflow con un ciclo de `needs`, con una clave de fusión de YAML (`<<`)
+  o de un job que llama a otro workflow (`uses:`): GitHub nunca lo da en verde con ese nombre.
+- El test del lienzo vivo también exige vigilar lo que la web importa con `?raw`, los ficheros de `web/public/` y los
+  módulos que importa `.living-canvas/screens.mjs`.
+
+### Corregido — El gate de idioma y el informe del juez, sin tres falsos resultados
+
+- El gate de idioma ya no esconde una línea en español que está entre dos flechas de navegación (`« Previous` y
+  `Next »`), en Markdown ni en el texto de un PR.
+- Después de un push forzado a `main`, el gate de idioma lee el último commit y avisa. Antes fallaba, porque el commit
+  anterior ya no está en el clon, y dejaba `main` con un check obligatorio en rojo.
+- El job `relevo-judge` monta `node_modules` como un directorio de verdad. Antes era un enlace, que git veía como un
+  fichero sin seguimiento, y un test que mira el árbol de trabajo seguía en rojo con el arreglo correcto.
+
 ### Corregido — U-relief-0043: retirar una unidad no baja la precisión del agente
 
 - Si una persona retira la unidad mientras el juez trabaja en un envío, ese envío acaba en `REJECTED lease_invalid`,
