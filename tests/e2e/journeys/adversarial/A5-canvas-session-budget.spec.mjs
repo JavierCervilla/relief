@@ -61,7 +61,7 @@ async function open(screen) {
   const page = await context.newPage();
   // Answers only: an aborted request never reached the desk. The sign-out the board refuses is a
   // page.route mock (DELETE), so only GETs count.
-  page.on("response", async (response) => {
+  const count = async (response) => {
     const url = new URL(response.url());
     const request = response.request();
     if (!url.pathname.startsWith("/desk/v1/") || request.method() !== "GET") return;
@@ -69,12 +69,18 @@ async function open(screen) {
     if (response.status() === 429) refused.push(`${screen.id} ${url.pathname}`);
     const session = /__Host-relevo_session=([^;]+)/.exec((await request.allHeaders()).cookie ?? "")?.[1];
     if (session) sent.set(session, [...(sent.get(session) ?? []), at].sort((a, b) => a - b));
-  });
+  };
+  const counting = [];
+  const onResponse = (response) => counting.push(count(response));
+  page.on("response", onResponse);
   try {
     if (screen.setup) await screen.setup(page, context);
     await page.goto(screen.url, { waitUntil: "load" });
     if (screen.ready) await screen.ready(page);
   } finally {
+    // The headers of an answer are read from the open page: closing it first loses the read, and the count.
+    page.off("response", onResponse);
+    await Promise.all(counting);
     await context.close();
   }
 }
