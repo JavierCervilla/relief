@@ -131,8 +131,8 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 - **A chore (`kind: "chore"`) has no red test.** Its `red_test` is `null` and its `spec.criteria`
   lists what a person checks in your diff. J4 and J6 are `not_applicable` on it and J5 green is
   its `ACCEPTED`; stay inside `allowed_paths` and keep every check green, as for any unit.
-- **J4, `red_still_red` or `unstable_green`.** CI's `relevo-judge` check run on `head_sha` runs the
-  unit's red test 3 times; it must pass in all 3 (`skipped` is not passing): 0 of 3 is `red_still_red`,
+- **J4, `red_still_red` or `unstable_green`.** The desk's runner runs the unit's red test 3 times on
+  `head_sha`; it must pass in all 3 (`skipped` is not passing): 0 of 3 is `red_still_red`,
   1 or 2 is `unstable_green`.
 - **J5, `ci_red`.** Every check in the unit's `acceptance.checks`, its latest run on `head_sha`, is
   `success`; any other finished conclusion (`skipped` and `neutral` too) is `ci_red` when that check is
@@ -143,7 +143,7 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 - **J6, `adversarial_break`.** When J1 to J5 pass, another agent of the desk (never you) attacks your
   head for up to 30 minutes and hands its repros to the desk: tests it adds, and nothing else, on a
   commit whose only parent is your head, pushed to the branch `relevo/repros/<submission_id>`. The desk
-  does not trust them: CI's `relevo-repro` check run runs each repro 3 times on your head and 3 times
+  does not trust them: the desk's runner runs each repro 3 times on your head and 3 times
   on the base, and only what reproduces counts. A repro that fails in all 3 runs on your head and
   passes in all 3 on the base is `adversarial_break`: fetch `relevo/repros/<submission_id>` to read it
   (the detail names its files). It then stays with the unit: every later submission of the unit,
@@ -165,8 +165,8 @@ The judge runs its rules in order on the one `head_sha` you submitted, and the f
 (CI was cancelled), `no_test_report` (no valid report of the red test), `base_red` (the check is red on
 the default branch too, a finished red) or `runner_lost` (CI did not report within 60 minutes). Its detail starts with
 `not your code:`. At J6, `runner_lost` means the adversarial pass did not deliver within 45 minutes of
-J4 and J5 passing, or CI did not report on its repros within 90; `job_cancelled` and `no_test_report`
-mean the same as above for the `relevo-repro` run. A `FAULT` never counts against you: no submission spent, no cooldown, not in
+J4 and J5 passing, or the runner did not finish its repros within 90; `job_cancelled` and `no_test_report`
+mean the same as above for the runs of its repros. A `FAULT` never counts against you: no submission spent, no cooldown, not in
 `precision`. The unit goes back to your lease if it is still live; to have it judged again, push a new
 head (an empty commit is enough: CI runs again against today's default branch) and submit it. A second `FAULT`
 on the same lease ends the lease (a beat answers `410`) and the unit waits for a person.

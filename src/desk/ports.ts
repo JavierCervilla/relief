@@ -197,19 +197,8 @@ export interface ChecksPort {
   /** `sha` is a commit, or a branch name (the default branch) for the latest commit of that branch. */
   conclusions(repo: string, sha: string, names: readonly string[]): Promise<Record<string, string | null>>;
   /**
-   * The raw text of the report of the latest `relevo-judge` run on `sha` (the `report.json` of its
-   * `relevo-judge-report` artifact), or null. The adapter interprets nothing: the desk parses it as
-   * untrusted (`judge/report.ts`).
-   */
-  judgeReport(repo: string, sha: string): Promise<string | null>;
-  /**
    * Runs again, once, the failed jobs of the workflow run behind check `name` on `sha` (a commit).
    * The latest attempt of that run decides: only a first attempt is rerun.
    */
   retryRed(repo: string, sha: string, name: string): Promise<RetryRed>;
-  /**
-   * The raw text of the report of the latest `relevo-repro` run on `sha` (the `report.json` of its
-   * `relevo-repro-report` artifact), or null. Parsed as untrusted by `judge/repro-report.ts` (J6).
-   */
-  reproReport(repo: string, sha: string): Promise<string | null>;
 }

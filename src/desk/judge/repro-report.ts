@@ -1,8 +1,8 @@
 /**
- * The re-execution report of J6, `relevo.repro-report/v1`: what the `relevo-repro` check run on a
- * `repro_commit` leaves (RELE-13). Every repro the adversary added runs 3 times on the head
- * (`repro_commit`) and 3 times on the base (`base_sha`, with the same files). It is written by a job
- * that runs the agent's code and the adversary's, so it is read as untrusted, with the limits of the
+ * The re-execution report of J6, `relevo.repro-report/v1`: what the runs of a delivery's
+ * repros on the desk's runner leave (`runs.ts`, RELE-13). Every repro the adversary added runs 3 times on the head
+ * (`repro_commit`) and 3 times on the base (`base_sha`, with the same files). Those runs
+ * execute the agent's code and the adversary's, so it is read as untrusted, with the limits of the
  * judge report (`report.ts`): anything that does not parse, does not carry 3 + 3 runs or names
  * another `repro_commit` is "no report".
  *
@@ -11,7 +11,7 @@
  *
  * A case may also carry its duration and the head of its failure output (RELE-30), which the desk
  * keeps for a disputed repro so a person reads the evidence without going back to GitHub. Both are
- * optional: a report of an older `repro-run.mjs` has neither and still parses. Neither decides
+ * optional: a report without them still parses. Neither decides
  * anything, and the failure is untrusted text the desk cleans before it keeps it.
  */
 
@@ -24,7 +24,7 @@ export const REPRO_REPORT_SCHEMA = "relevo.repro-report/v1";
 /** A delivery adds at most 50 files (the git port's read limit): no more can fail to load. */
 export const MAX_LOAD_ERRORS = 50;
 
-/** The failure output a case carries is cut here by `repro-run.mjs` (`MAX_FAILURE_CHARS`, bound by a test). */
+/** The failure output a case carries is cut here. */
 export const MAX_CASE_FAILURE_CHARS = 1000;
 /** A case's duration in ms; more than a day is not a case of this report. */
 const MAX_CASE_DURATION_MS = 86_400_000;

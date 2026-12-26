@@ -1,7 +1,7 @@
 /**
- * The judge's report, `relevo.judge-report/v1`: what the `relevo-judge` check run of a pull request
- * leaves for J4 (design doc RELE-4 §4). It is written by a job that runs the agent's code, so the
- * desk reads it as untrusted: a strict schema with limits, and anything that does not parse, does not
+ * The judge's report, `relevo.judge-report/v1`: what the 3 runs of the red test on the
+ * desk's runner leave for J4 (`runs.ts`; design doc RELE-4 §4). Those runs execute the agent's code, so
+ * the desk reads it as untrusted: a strict schema with limits, and anything that does not parse, does not
  * carry exactly 3 runs or names another `head_sha` than the submission's is "no report".
  */
 

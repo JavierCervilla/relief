@@ -1,5 +1,5 @@
 /**
- * How J6 reads one repro in one run of the `relevo-repro` report (RELE-13), and the runs it keeps
+ * How J6 reads one repro in one run of the repro report (RELE-13), and the runs it keeps
  * for a disputed repro (RELE-30, store v8). What is kept is shown to a person, never read again to
  * decide: J6 decides on `says`, and only on the statuses and load errors of the report.
  */
