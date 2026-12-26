@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0045: la misma entrega adversaria, repetida después del veredicto, responde `202`
+
+- Un adversario que no recibió la respuesta a su entrega puede repetirla en cualquier momento: el desk responde `202`,
+  como la primera vez, y no guarda nada nuevo. Antes respondía `400` en cuanto J6 decidía. Otra entrega sigue en `400`.
+
 ### Corregido — U-relief-0044: una repro del trinquete omitida no cuenta como que aguanta
 
 - Si una repro guardada de la unidad vuelve `skipped` en alguna ejecución del head, J6 acaba en `FAULT no_test_report`
