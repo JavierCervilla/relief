@@ -181,12 +181,16 @@ export function readSubmission(db: DatabaseSync, handle: string, id: string): Su
   return { verdict: row.verdict, reason: row.reason, steps, head_sha: row.head_sha, unreviewed: unreviewedFor(row.verdict, steps) };
 }
 
-/** `status.precision`: the sender's verdicts of the last 30 days. */
+/** A lease_invalid because a person withdrew the unit before J1-J3 were recorded: not the agent's. */
+const WITHDRAWN_UNDER_JUDGE = `reason IS 'lease_invalid' AND EXISTS (SELECT 1 FROM leases l
+  WHERE l.id = lease_id AND l.handle = submissions.handle AND l.status = 'withdrawn' AND l.ended_at BETWEEN created_at AND judged_at)`;
+
+/** `status.precision`: the sender's verdicts of the last 30 days, without those a withdrawal caused. */
 export function precisionOf(db: DatabaseSync, handle: string, now: number): { accepted: number; rejected: number } {
   const row = db
     .prepare(
       `SELECT COALESCE(SUM(verdict = 'ACCEPTED'), 0) AS accepted, COALESCE(SUM(verdict = 'REJECTED'), 0) AS rejected
-       FROM submissions WHERE handle = ? AND created_at > ?`,
+       FROM submissions WHERE handle = ? AND created_at > ? AND NOT (${WITHDRAWN_UNDER_JUDGE})`,
     )
     .get(handle, now - PRECISION_WINDOW_DAYS * DAY_MS) as { accepted: number; rejected: number };
   return { accepted: row.accepted, rejected: row.rejected };
