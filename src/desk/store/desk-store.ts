@@ -183,12 +183,14 @@ export interface SubmissionCase {
  * recorded on it). `too_many`: the sender's 3 submissions on this lease are spent. `head_taken`: the
  * sender already submitted this head on this lease (`submissionId` is that one). `key_reused`: the
  * key made a submission with another body. `lease_gone`: the lease is the sender's and no longer
- * live (nothing stored; the wire answers it as a beat would, `410`).
+ * live (nothing stored; the wire answers it as a beat would, `410`). `too_many_strays`: the sender
+ * spent `MAX_STRAY_SUBMISSIONS` on leases that are not theirs.
  */
 export type SubmitResult =
   | { submission: SubmissionCase; judged: boolean }
   | { error: "lease_gone"; reason: GoneResponse["reason"] }
   | { error: "too_many" }
+  | { error: "too_many_strays" }
   | { error: "key_reused" }
   | { error: "head_taken"; submissionId: string };
 
@@ -205,6 +207,9 @@ export interface Judgement {
 
 /** Submissions per lease and sender (design §2). A FAULT does not count: it was not the agent's. */
 export const MAX_SUBMISSIONS = 3;
+
+/** Submissions per sender in 24 h on leases that are not theirs: made-up ids have no lease to count on (L2). */
+export const MAX_STRAY_SUBMISSIONS = 10;
 
 /** A submission whose J1-J3 passed and whose J4-J5 have not decided yet: the poller's work. */
 export interface PendingVerdict {

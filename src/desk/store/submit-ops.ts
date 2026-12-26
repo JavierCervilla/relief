@@ -9,6 +9,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { JudgeStepSchema, unreviewedFor } from "../protocol.js";
 import type { Unit } from "../unit.js";
 import {
+  MAX_STRAY_SUBMISSIONS,
   MAX_SUBMISSIONS,
   type Judgement,
   type SubmissionCase,
@@ -102,6 +103,17 @@ function goneLease(db: DatabaseSync, handle: string, leaseId: string, now: numbe
   return null;
 }
 
+/** The sender's submissions of the last 24 h on leases that are not theirs, unknown or someone else's. */
+function strays(db: DatabaseSync, handle: string, now: number): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM submissions s WHERE s.handle = ? AND s.created_at > ?
+         AND NOT EXISTS (SELECT 1 FROM leases l WHERE l.id = s.lease_id AND l.handle = s.handle)`,
+    )
+    .get(handle, now - DAY_MS) as { n: number };
+  return row.n;
+}
+
 export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: string): SubmitResult {
   const { handle, idempotencyKey, request } = input;
   const same = db.prepare("SELECT * FROM submissions WHERE handle = ? AND idem_key = ?").get(handle, idempotencyKey);
@@ -113,6 +125,9 @@ export function submitOp(db: DatabaseSync, input: SubmitInput, now: number, id: 
   if (mine.filter((s) => s.verdict !== "FAULT").length >= MAX_SUBMISSIONS) return { error: "too_many" };
   const taken = mine.find((s) => s.head_sha === request.head_sha);
   if (taken !== undefined) return { error: "head_taken", submissionId: taken.id };
+  if (ownLease(db, handle, request.lease_id) === undefined && strays(db, handle, now) >= MAX_STRAY_SUBMISSIONS) {
+    return { error: "too_many_strays" };
+  }
   const ended = goneLease(db, handle, request.lease_id, now);
   if (ended !== null) return ended;
   db.prepare(

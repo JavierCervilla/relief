@@ -19,6 +19,9 @@ import type { HandlerContext } from "./route-types.js";
 function refused(result: Exclude<SubmitResult, { submission: unknown }>): JsonReply {
   if (result.error === "lease_gone") return gone({ withdrawn: true, reason: result.reason });
   if (result.error === "too_many") return failure("bad_request", "this lease already has its 3 submissions");
+  if (result.error === "too_many_strays") {
+    return failure("bad_request", "you already have 10 submissions in 24 h on leases that are not yours: submit on your own");
+  }
   if (result.error === "key_reused") return failure("bad_request", "this Idempotency-Key was used with another body");
   return failure("bad_request", `this head_sha was already submitted on this lease: ${result.submissionId}`);
 }
