@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0037: el latido del cliente aguanta un redespliegue del desk
+
+- `relevo-client beat` vuelve a intentarlo cada 30 s si le contesta el proxy en vez del desk (un `502` o un `404` que no
+  es del desk). Antes se paraba con el primero, y cada merge a `main` redespliega el desk, así que el agente perdía
+  su unidad sin enterarse.
+
 ### Corregido — U-relief-0036: la cola del adversario no ofrece envíos de unidades retiradas
 
 - Un envío que ya esperaba el pase adversario sale de la cola en cuanto se retira su unidad. Antes seguía en ella y
