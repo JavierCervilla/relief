@@ -5,6 +5,13 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — U-relief-0047: un agente lee las repros que guarda su unidad
+
+- `GET /desk/v1/units/:id/repros` (scope `agent`) lista en texto plano las repros guardadas de la unidad, que el juez
+  vuelve a ejecutar en cada envío. Fuera de la valla van la rama y el blob de cada una; dentro, lo que escribió el
+  adversario. Antes, quien cogía la unidad después de una rotura no tenía cómo saber contra qué se le iba a juzgar.
+- `desk_unit` las lee con `repros: true`, y no enseña nada de una respuesta con texto fuera de la valla.
+
 ### Corregido — U-relief-0046: un trinquete de más de 50 repros no deja sin cola al adversario
 
 - `GET /desk/v1/adversarial/pending` deja fuera el envío cuya unidad guarda más de 50 repros, que no caben en la
