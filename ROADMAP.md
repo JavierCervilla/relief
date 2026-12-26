@@ -45,8 +45,7 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] Antes de que un agente pueda proponer unidades: limitar las `*` por segmento en `RepoGlobSchema`
       (los globs de `allowed_paths` ya casan con minimatch 11, que no se cuelga) *(RELE-52: 5 por
       segmento, contadas tras expandir las llaves)*
-- [ ] Seguimiento de RELE-11: J3 contra la base del merge en vez de `unit_commit..head` literal (hasta
-      entonces, tras un `base_red` el agente no puede mergear `main`); acotar los envíos sobre leases
+- [ ] Seguimiento de RELE-11: acotar los envíos sobre leases
       desconocidos o ajenos más allá del rate limit (L2)
 - [ ] Seguimiento de RELE-12: `gate_red` (separar gates de tests en `desk.config.json`) y
       `red_not_reproducible` (con el re-base de la unidad); contar FAULT por unidad entre leases; H4:
