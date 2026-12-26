@@ -492,7 +492,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
 | `POST /desk/v1/units/:id/publish` | human, maintainer | Publica una `proposed` con el `approved_hash` que se leyó: pasa a `approved`/`open` (una sesión de persona, o un token `maintainer` en nombre de quien lo creó). |
 | `POST /desk/v1/units/:id/reject` | human, maintainer | Rechaza una `proposed` con su `approved_hash` y un motivo: pasa a `withdrawn` (una sesión de persona, o un token `maintainer`). |
 | `POST /desk/v1/units/:id/withdraw` | human, maintainer | Retira una unidad en circulación con un motivo y termina su lease vivo (una sesión de persona, o un token `maintainer`). |
-| `GET /desk/v1/units` | reader, human, maintainer | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). |
+| `GET /desk/v1/units` | reader, human, maintainer | Resumen de las unidades, por `state_since` lo más reciente primero, 50 por página (`?cursor=`, `?state=`, `?repo=`). Un cursor que nombra una unidad inexistente es `400`. |
 | `GET /desk/v1/inbox` | reader, human, maintainer | Las cuatro colas (por aprobar, a revisar, disputas, en curso): cuántas hay y las 5 que más esperan. |
 | `GET /desk/v1/repros` | reader, human | Las repros en disputa, las más antiguas primero, 50 por página (`?status=disputed`, obligatorio, y `?cursor=`). |
 | `POST /desk/v1/repros/:id/decision` | human | Decide una disputa: `sustain` la mantiene en el trinquete, `dismiss` la descarta (solo una sesión de persona). |
