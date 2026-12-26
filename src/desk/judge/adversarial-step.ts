@@ -57,6 +57,8 @@ function side(runs: readonly ReproRun[], r: Repro) {
     redOrUnloaded: all.every((s) => s === "failed" || s === "load") && all.includes("load"),
     /** A run did not load its file or does not carry its cases: the repro was not read in full. */
     unread: all.some((s) => s === "load" || s === "absent"),
+    /** A run skipped the repro, which proves nothing about the head. */
+    skipped: all.includes("skipped"),
   };
 }
 
@@ -87,7 +89,10 @@ function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery):
   const fromRatchet = ratchet.filter((k) => side(report.head_runs, k).clean("failed")).map((k) => k.path);
   const broken = [...fromRatchet, ...sustained, ...keptNew];
   if (broken.length > 0) return record(brokenBy(p, broken), repros);
-  const unread = ratchet.find((k) => side(report.head_runs, k).unread);
+  const unread = ratchet.find((k) => {
+    const head = side(report.head_runs, k);
+    return head.unread || head.skipped;
+  });
   if (unread !== undefined) {
     return { ...faultAt(fault("no_test_report", `a ratchet repro did not load or did not run on the head: ${unread.path}`)), repros };
   }
