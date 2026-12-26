@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Result } from "../api/call.js";
 import type { UnitPage, UnitSummary } from "../api/units.js";
-import { MAX_PAGES, nextAfter, oldestFirst, readQueue } from "./queue.js";
+import { nextAfter, oldestFirst, readQueue } from "./queue.js";
 
 function summary(n: number, proposedAt: string): UnitSummary {
   return {
@@ -47,14 +47,27 @@ describe("the inbox list", () => {
     expect(answer.ok && ids(answer.data)).toEqual([C.id, A.id, B.id]);
   });
 
-  it("reads at most four pages", async () => {
+  it("stops at a cursor it already followed", async () => {
     let reads = 0;
     await readQueue(() => {
       reads += 1;
       const data = { units: [A], next_cursor: "more" };
       return Promise.resolve({ ok: true, status: 200, data });
     });
-    expect(reads).toBe(MAX_PAGES);
+    expect(reads).toBe(2);
+  });
+
+  it("reads every page, however many there are", async () => {
+    const asked: (string | null)[] = [];
+    const answer = await readQueue((cursor) => {
+      asked.push(cursor);
+      const n = asked.length;
+      const units = [n === 9 ? C : { ...B, id: `${B.id}-${String(n)}` }];
+      const data = { units, next_cursor: n === 9 ? null : `p${String(n)}` };
+      return Promise.resolve({ ok: true, status: 200, data });
+    });
+    expect(asked).toHaveLength(9);
+    expect(answer.ok && answer.data[0]?.id).toBe(C.id);
   });
 
   it("gives back the answer of a page that failed", async () => {

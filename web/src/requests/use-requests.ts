@@ -6,9 +6,11 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import {
-  getFeatureRequests,
+  getNewestRequests,
+  getOpenRequests,
   type FeatureRequest,
 } from "../api/feature-requests.js";
+import type { Fetch, Result } from "../api/call.js";
 import { failed, type Outcome } from "../inbox/outcome.js";
 import { withMark, withOpen } from "./filter.js";
 
@@ -21,6 +23,21 @@ export interface Requests {
   put: (marked: FeatureRequest) => void;
 }
 
+/**
+ * The open requests first and the newest after them, so a request marked
+ * between the two reads is taken from the later one, with its mark.
+ */
+export async function readRequests(
+  fetchFn: Fetch,
+): Promise<Result<FeatureRequest[]>> {
+  const open = await getOpenRequests(fetchFn);
+  if (!open.ok) return open;
+  const newest = await getNewestRequests(fetchFn);
+  if (!newest.ok) return newest;
+  const data = withOpen(newest.data.feature_requests, open.data);
+  return { ok: true, status: 200, data };
+}
+
 export function useRequests(onExpired: () => void): Requests {
   const [list, setList] = useState<FeatureRequest[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,15 +46,12 @@ export function useRequests(onExpired: () => void): Requests {
   const reload = useCallback(() => {
     const mine = (turn.current += 1);
     setLoading(true);
-    const reads = [getFeatureRequests(fetch, null), getFeatureRequests(fetch, "open")] as const;
-    void Promise.all(reads).then(([all, open]) => {
+    void readRequests(fetch).then((answer) => {
       if (mine !== turn.current) return;
       setLoading(false);
-      if (all.status === 401 || open.status === 401) return onExpired();
-      if (!all.ok) return setFailure(failed(all));
-      if (!open.ok) return setFailure(failed(open));
-      setFailure(null);
-      setList(withOpen(all.data.feature_requests, open.data.feature_requests));
+      if (answer.status === 401) return onExpired();
+      setFailure(answer.ok ? null : failed(answer));
+      if (answer.ok) setList(answer.data);
     });
   }, [onExpired]);
   useEffect(reload, [reload]);

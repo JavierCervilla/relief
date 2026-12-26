@@ -84,17 +84,17 @@ export function readFeatureRequest(db: DatabaseSync, id: string): FeatureRequest
   return row === undefined ? null : toRequest(row);
 }
 
-/** Newest first, by handle and by state when given. */
+/** Newest first, by handle and by state when given, `MAX_FEATURE_REQUESTS_LIST` at most; `before` reads the next ones. */
 export function featureRequestsOp(db: DatabaseSync, query: FeatureRequestQuery): FeatureRequest[] {
-  // shortcut(until 2027-03-31 RELE-71): the newest 200 only, no cursor; page it once a handle or the
-  // desk holds more than 200 requests a person or an agent needs to read back.
+  const { handle = null, state = null, before = null } = query;
   const rows = db
     .prepare(
       `SELECT ${COLUMNS} FROM feature_requests
        WHERE (? IS NULL OR handle = ?) AND (? IS NULL OR state = ?)
+         AND (? IS NULL OR seq < (SELECT seq FROM feature_requests WHERE id = ?))
        ORDER BY seq DESC LIMIT ?`,
     )
-    .all(query.handle ?? null, query.handle ?? null, query.state ?? null, query.state ?? null, MAX_FEATURE_REQUESTS_LIST) as unknown as Row[];
+    .all(handle, handle, state, state, before, before, MAX_FEATURE_REQUESTS_LIST) as unknown as Row[];
   return rows.map(toRequest);
 }
 

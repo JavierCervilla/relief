@@ -498,7 +498,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
 | `POST /desk/v1/repros/:id/decision` | human | Decide una disputa: `sustain` la mantiene en el trinquete, `dismiss` la descarta (solo una sesión de persona). |
 | `GET /desk/v1/decisions` | reader, human | El registro de decisiones, lo más reciente primero, 50 por página (`?cursor=`, `?kind=`, `?unit=`). |
 | `POST /desk/v1/feature-requests` | agent, adversary, proposer | Pide una funcionalidad (`FeatureRequestBody`): queda `open` hasta que una persona la marque. |
-| `GET /desk/v1/feature-requests` | agent, adversary, proposer, reader, human | Las peticiones, lo más reciente primero (200 como mucho, `?state=`); un agente solo ve las suyas. |
+| `GET /desk/v1/feature-requests` | agent, adversary, proposer, reader, human | Las peticiones, lo más reciente primero (200 como mucho; `?state=` filtra y `?before=<id>` sigue desde una); un agente solo ve las suyas. |
 | `GET /desk/v1/feature-requests/:id` | agent, adversary, proposer, reader, human | Una petición; la de otro agente es `404`. |
 | `POST /desk/v1/feature-requests/:id/decision` | human | Marca una petición `accepted` o `dismissed` con un motivo; volver a marcarla la sobrescribe (solo una sesión de persona). |
 | `GET /desk/v1/adversarial/pending` | adversary | Los envíos que esperan el pase adversario (como mucho 50), nunca los propios, ni los de su misma cuenta, ni los de una unidad retirada. |
@@ -646,7 +646,7 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   no llega o el desk la rechaza, la persona sigue dentro y la web dice que no se pudo cerrar.
 - Un enlace simbólico dentro del directorio de la web no sirve nada de fuera (se compara la ruta real), y
   solo los ficheros del `assets/` propio de la web se cachean para siempre.
-- «Inbox» (`/inbox`, `/inbox/U-…`): las unidades `proposed` de `GET /desk/v1/units` (hasta 4 páginas, la
+- «Inbox» (`/inbox`, `/inbox/U-…`): las unidades `proposed` de `GET /desk/v1/units` (todas las páginas, la
   más antigua primero) y la unidad abierta de `GET /desk/v1/units/:id`, con todo lo que escribió el
   proponente vallado y «not verified». La huella es el `approval_hash` dibujado en 32 marcas. «Hold to
   approve» (mantener el botón, o Enter o Espacio, un segundo; soltar cancela) llama a `POST …/publish` con ese
@@ -656,7 +656,7 @@ El job «Gate» de CI corre además los recorridos de navegador de la web (entra
   `wrong_state` lo dicen y la quitan de la lista; sin respuesta o con un `5xx`, «Retry». El desk vuelve a
   comprobar hash, estado y sesión en cada escritura: la web no decide nada.
 - «Requests» («Peticiones», `/requests`, RELE-71): las peticiones de funcionalidad de los agentes, de
-  `GET /desk/v1/feature-requests` (las abiertas, de `?state=open`, y las más recientes; cada lectura trae 200 como mucho), con filtros «Open», «Accepted» y «Dismissed» y su cuenta;
+  `GET /desk/v1/feature-requests` (todas las abiertas, de `?state=open`, y las 200 más recientes), con filtros «Open», «Accepted» y «Dismissed» y su cuenta;
   el menú lateral cuenta las abiertas. El texto del agente va vallado y «not verified». «Accept» y «Dismiss» abren
   una hoja con el estado y un motivo obligatorio que llama a `POST …/decision`; una ya marcada enseña la decisión
   (quién, cuándo y por qué, fuera de la valla) y «Change the mark». La selección no va en la dirección: una
@@ -817,9 +817,10 @@ API no le da, una tool, un límite que le estorba. La llama un token `agent`, `a
   rate_limited` con `queue_full` en el mensaje; se libera cuando una persona marca una. Necesita la
   configuración del desk: un desk sin runner ni juez responde `503` a esta ruta, como a
   `POST /desk/v1/units`; las lecturas y la marca funcionan igual.
-- `GET /desk/v1/feature-requests` (con `?state=open|accepted|dismissed` opcional) y
+- `GET /desk/v1/feature-requests` (con `?state=open|accepted|dismissed` y `?before=<id>` opcionales) y
   `GET /desk/v1/feature-requests/:id`: `reader` y `human` ven todas; un agente, solo las de su handle, y la
-  de otro es `404`, igual que una que no existe. La lista trae las 200 más recientes, sin paginar.
+  de otro es `404`, igual que una que no existe. La lista trae las 200 más recientes; con
+  `?before=<id>`, las 200 anteriores a esa petición (`400` si no existe o es de otro agente).
 - `POST /desk/v1/feature-requests/:id/decision` `{state: "accepted" | "dismissed", reason}`: lo decide una
   persona con su sesión, con las mismas reglas que las [decisiones de personas](#decisiones-de-personas)
   (un token `human` de `desk-token` es `403`, CSRF y presupuesto de la sesión). `reason` tiene de 1 a 2 048

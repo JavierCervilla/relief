@@ -1,6 +1,6 @@
 /**
- * The desk's feature request routes «Requests» calls (RELE-71): the list,
- * every state or one, and a person's mark. Typed by the desk's own
+ * The desk's feature request routes «Requests» calls (RELE-71): the newest,
+ * every open one, and a person's mark. Typed by the desk's own
  * schemas, as in `client.ts`.
  */
 
@@ -9,6 +9,7 @@ import type { z } from "zod";
 import {
   FeatureRequestListSchema,
   FeatureRequestSchema,
+  MAX_FEATURE_REQUESTS_LIST,
   type FeatureRequest,
   type FeatureRequestDecisionBodySchema,
   type FeatureRequestState,
@@ -22,14 +23,34 @@ export type Mark = MarkBody["state"];
 
 const REQUESTS = "/desk/v1/feature-requests";
 
-/** Newest first; `state` null reads every request. */
-export function getFeatureRequests(
+/** The newest requests, whatever their state: 200 at most. */
+export function getNewestRequests(
   fetchFn: Fetch,
-  state: FeatureRequestState | null,
 ): Promise<Result<FeatureRequestList>> {
-  const path = state === null ? REQUESTS : `${REQUESTS}?state=${state}`;
-  const req = { method: "GET", path } as const;
+  const req = { method: "GET", path: REQUESTS } as const;
   return call(fetchFn, req, FeatureRequestListSchema);
+}
+
+/**
+ * Every open request, newest first: the desk answers 200 at most, so a full
+ * answer is read on from its last request. The first failed answer ends it.
+ */
+export async function getOpenRequests(
+  fetchFn: Fetch,
+): Promise<Result<FeatureRequest[]>> {
+  const open: FeatureRequest[] = [];
+  let path = `${REQUESTS}?state=open`;
+  for (;;) {
+    const req = { method: "GET", path } as const;
+    const answer = await call(fetchFn, req, FeatureRequestListSchema);
+    if (!answer.ok) return answer;
+    const page = answer.data.feature_requests;
+    open.push(...page);
+    const last = page.at(-1);
+    if (last === undefined || page.length < MAX_FEATURE_REQUESTS_LIST) break;
+    path = `${REQUESTS}?state=open&before=${last.id}`;
+  }
+  return { ok: true, status: 200, data: open };
 }
 
 /** A person's mark on `id`, over the last one; the desk answers the request. */

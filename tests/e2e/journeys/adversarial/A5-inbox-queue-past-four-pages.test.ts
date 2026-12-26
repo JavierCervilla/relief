@@ -1,19 +1,16 @@
 /**
- * Adversarial pass on «Inbox» (RELE-44). The README promises the `proposed` units of `GET /desk/v1/units` «up to 4
- * pages, the oldest first». The desk pages newest `state_since` first (`readings.ts`), so the four pages the web
- * reads are the newest 200.
- *
- * H5 ENDURECIMIENTO (A5): with 201 proposals the one that has waited longest is not in the list, and nothing on the
- * screen says the list stopped: «Inbox» opens the 2nd oldest as the oldest. Out of the v1 promise (the code says
- * more than 200 is not a v1 case), so it is an expected failure: `it.fails` turns red the day it is fixed.
+ * Adversarial pass on «Inbox» (RELE-44). The README promises the `proposed` units of `GET /desk/v1/units`, the
+ * oldest first. The desk pages newest `state_since` first (`readings.ts`), so the web has to read every page: it
+ * stopped at four, and with 201 proposals the one that has waited longest was not in the list.
  */
 
 import { describe, expect, it } from "vitest";
 
 import type { UnitPage, UnitSummary } from "../../../../web/src/api/units.js";
-import { MAX_PAGES, readQueue } from "../../../../web/src/inbox/queue.js";
+import { readQueue } from "../../../../web/src/inbox/queue.js";
 
 const PAGE = 50;
+const FOUR_PAGES = 4 * PAGE;
 
 function unit(n: number): UnitSummary {
   const at = new Date(Date.UTC(2026, 11, 1) + n * 60_000).toISOString();
@@ -41,10 +38,14 @@ function deskPages(total: number) {
   };
 }
 
-describe("H5 ENDURECIMIENTO (A5): more proposals than four pages", () => {
+describe("H5 (A5): more proposals than four pages", () => {
   it("control: with 200, the oldest opens first", async () => {
-    const answer = await readQueue(deskPages(MAX_PAGES * PAGE));
+    const answer = await readQueue(deskPages(FOUR_PAGES));
     expect(answer.ok && answer.data[0]?.id).toBe("U-relief-0001");
   });
 
+  it("with 201, the proposal that waited longest is still the first", async () => {
+    const answer = await readQueue(deskPages(FOUR_PAGES + 1));
+    expect(answer.ok && answer.data[0]?.id).toBe("U-relief-0001");
+  });
 });

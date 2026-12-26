@@ -455,6 +455,7 @@ export class SqliteDeskStore implements DeskStore {
     const checked: FeatureRequestQuery = {
       handle: query.handle === undefined ? undefined : handleOf(query.handle),
       state: query.state === undefined ? undefined : FeatureRequestStateSchema.parse(query.state),
+      before: query.before === undefined ? undefined : FeatureRequestIdSchema.parse(query.before),
     };
     return this.#tx(() => featureRequestsOp(this.#db, checked));
   }

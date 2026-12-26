@@ -1,13 +1,11 @@
 /**
  * The inbox's list: every proposed unit, oldest first (RELE-44). The desk
- * pages newest first, so the web follows `next_cursor` up to `MAX_PAGES`
- * pages and sorts. More than 200 proposals is not a v1 case.
+ * pages newest first, so the web follows `next_cursor` to the last page and
+ * sorts: the proposal that has waited longest comes on that one.
  */
 
 import type { Result } from "../api/call.js";
 import type { UnitPage, UnitSummary } from "../api/units.js";
-
-export const MAX_PAGES = 4;
 
 export type ReadPage = (cursor: string | null) => Promise<Result<UnitPage>>;
 
@@ -25,13 +23,16 @@ export async function readQueue(
 ): Promise<Result<UnitSummary[]>> {
   const units: UnitSummary[] = [];
   let cursor: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  const read = new Set<string>();
+  do {
     const answer = await readPage(cursor);
     if (!answer.ok) return answer;
     units.push(...answer.data.units);
     cursor = answer.data.next_cursor;
-    if (cursor === null) break;
-  }
+    // A cursor already followed would never end.
+    if (cursor !== null && read.has(cursor)) break;
+    if (cursor !== null) read.add(cursor);
+  } while (cursor !== null);
   return { ok: true, status: 200, data: oldestFirst(units) };
 }
 

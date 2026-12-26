@@ -58,8 +58,8 @@ describe("the requests' filter", () => {
     expect(countsOf(list)).toEqual({ open: 2, accepted: 1, dismissed: 1 });
   });
 
-  it("takes the open requests from the open read only", () => {
-    const list = withOpen(LIST, [request(3, "open")]);
-    expect(inState(list, "open").map((r) => r.id)).toEqual(["FR-relief-0003"]);
+  it("lists a request marked between the two reads once, as marked", () => {
+    const list = withOpen([request(3, "accepted")], [request(3, "open")]);
+    expect(list).toEqual([request(3, "accepted")]);
   });
 });
