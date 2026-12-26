@@ -78,9 +78,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [ ] Seguimiento de RELE-30: las repros guardadas, visibles para el agente (REST vallado y
       `desk_unit`)
 - [ ] Seguimiento de RELE-13: un trinquete de más de 50 repros no cabe en el esquema de la cola
-      (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`), así que la cola daría
-      `500` y ninguna entrega podría llevarlo; y la misma entrega repetida después del veredicto
-      responde `400` en vez de `202`
+      (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`): sus envíos quedan fuera de
+      la cola y acaban en `FAULT runner_lost`, porque ninguna entrega podría llevarlo
 - [x] **RELE-33 · El README al día y sin mentir**: reescrito contra el código, con todas las rutas
       (y sus scopes) y todas las tools, un test de deriva que falla si faltan o sobran, y la regla en
       `CLAUDE.md`: README, CHANGELOG y ROADMAP en el mismo PR que cualquier cambio visible

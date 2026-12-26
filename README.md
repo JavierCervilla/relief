@@ -514,12 +514,12 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
   lo lee en `GET /desk/v1/units/:id/attempts`, con lo que escribió cada agente dentro de la valla y un
   nonce por respuesta.
 - **Adversario**: un token `adversary` en una ruta de agente es `403`, y al revés también. Cada envío de
-  la cola trae su rama `relevo/repros/<submission_id>` y el trinquete de la unidad. La entrega se valida
+  la cola trae su rama `relevo/repros/<submission_id>` y el trinquete de la unidad; el de una unidad con más de 50
+  repros en el trinquete, que no caben en la respuesta, no sale en la cola. La entrega se valida
   contra el git del desk antes de guardar nada: `repro_commit` con `head_sha` como único padre, que solo
   añade ficheros de test normales, exactamente las repros nuevas más las del trinquete, cada una del
-  trinquete con el mismo contenido que cuando entró. Una entrega por envío: mientras el envío espera a J6, la misma
-  otra vez es `202` y otra distinta `400`; con el veredicto ya dado, cualquiera es `400` (el envío ya no
-  espera el pase adversario); un envío propio o de su misma cuenta es `403`; un commit que el clon del desk no tiene, `500` sin
+  trinquete con el mismo contenido que cuando entró. Una entrega por envío: la misma
+  otra vez es `202` y otra distinta `400`, también con el veredicto ya dado; un envío propio o de su misma cuenta es `403`; un commit que el clon del desk no tiene, `500` sin
   registrar nada.
 
 ### Login de personas
