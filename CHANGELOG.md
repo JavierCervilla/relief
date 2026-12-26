@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0035: una clave que el emisor retira deja de abrir sesiones
+
+- Las claves de firma del emisor se vuelven a leer cuando hace más de una hora de la última lectura. Antes solo se
+  leían ante una clave desconocida, y una clave retirada valía hasta reiniciar el servidor. Si el emisor no
+  responde, siguen valiendo las que había.
+
 ### Corregido — U-relief-0034: revocar sesiones sobre una base que no existe falla
 
 - `desk-token --revoke-sessions` con una ruta de base que no existe sale con error, lo dice y no crea nada. Antes
