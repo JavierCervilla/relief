@@ -29,6 +29,7 @@ import {
 } from "./feature-request-handlers.js";
 import { reproDecisionHandler, reprosHandler } from "./dispute-handlers.js";
 import { inboxHandler, unitHandler, unitsHandler, unitSubmissionsHandler } from "./readings-handlers.js";
+import { keptReprosHandler } from "./kept-repros.js";
 import { agentHandle, beatHandler, nextHandler, releaseHandler } from "./lease-handlers.js";
 import { proposeHandler } from "./propose-handler.js";
 import { json, type Reply } from "./reply.js";
@@ -124,6 +125,8 @@ const UNIT_READERS = [...ANY_SCOPE, "maintainer"] as const;
 const UNIT_ROUTE: Route = { scopes: UNIT_READERS, body: null, agentHeaders: true, run: unitHandler };
 /** Earlier attempts, fenced (I9). Readers and humans already read them whole in the unit's JSON. */
 const ATTEMPTS_ROUTE: Route = lease(null, attemptsHandler);
+/** The repros the unit keeps, fenced (RELE-30): what J6 runs again on its next submission. */
+const KEPT_REPROS_ROUTE: Route = lease(null, keptReprosHandler);
 /** Every submission of a unit (RELE-39), as JSON: readers and people only. */
 const UNIT_SUBMISSIONS_ROUTE: Route = { scopes: READERS, body: null, agentHeaders: false, run: unitSubmissionsHandler };
 /**
@@ -139,13 +142,14 @@ const SUBMISSION_ROUTE: Route = lease(null, submissionHandler);
 /**
  * Every route as «METHOD path», with `:id` where it takes one. It is what `matchRoute` serves and what
  * the README documents (RELE-33). The `:id` routes are tried in this order and the first match wins,
- * so `/units/:id/attempts`, `/units/:id/submissions` and the decisions of RELE-40 go before `/units/:id`.
+ * so `/units/:id/attempts`, `/units/:id/repros`, `/units/:id/submissions` and the decisions of RELE-40 go before `/units/:id`.
  * `/repros/:id/decision` (RELE-30) shares its prefix with no other route. RELE-71's
  * `/feature-requests/:id/decision` goes before `/feature-requests/:id` for the same reason.
  */
 export const ROUTE_TABLE: ReadonlyMap<string, Route> = new Map([
   ...ROUTES,
   ["GET /desk/v1/units/:id/attempts", ATTEMPTS_ROUTE],
+  ["GET /desk/v1/units/:id/repros", KEPT_REPROS_ROUTE],
   ["GET /desk/v1/units/:id/submissions", UNIT_SUBMISSIONS_ROUTE],
   ["POST /desk/v1/units/:id/publish", unitDecision(PublishRequestSchema, publishHandler)],
   ["POST /desk/v1/units/:id/reject", unitDecision(RejectRequestSchema, rejectHandler)],

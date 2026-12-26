@@ -480,6 +480,7 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
 | `POST /desk/v1/units` | proposer | Propone una unidad (`ProposalRequest`): pasa la entrada y el test rojo 3/3 en el runner (una `chore` no tiene, RELE-82), y queda `proposed` hasta que una persona la publique. |
 | `GET /desk/v1/units/:id` | agent, reader, human, maintainer | Una unidad. Un agente no ve las `proposed` ni el texto de los intentos; `reader`, `human` y `maintainer` reciben además `approval_hash`. |
 | `GET /desk/v1/units/:id/attempts` | agent | Los intentos anteriores de la unidad, en texto plano y vallados. |
+| `GET /desk/v1/units/:id/repros` | agent | Las repros guardadas de la unidad (su trinquete), en texto plano y valladas. |
 | `GET /desk/v1/units/:id/submissions` | reader, human | Los envíos de la unidad, lo más reciente primero (100 como mucho). |
 | `POST /desk/v1/units/:id/publish` | human, maintainer | Publica una `proposed` con el `approved_hash` que se leyó: pasa a `approved`/`open` (una sesión de persona, o un token `maintainer` en nombre de quien lo creó). |
 | `POST /desk/v1/units/:id/reject` | human, maintainer | Rechaza una `proposed` con su `approved_hash` y un motivo: pasa a `withdrawn` (una sesión de persona, o un token `maintainer`). |
@@ -513,6 +514,10 @@ con el mismo nombre son dos agentes. El nombre tiene como mucho 30 caracteres; u
   mucho. `reader` y `human` ven ese texto en el JSON de la unidad; un agente lo recibe ahí como `null` y
   lo lee en `GET /desk/v1/units/:id/attempts`, con lo que escribió cada agente dentro de la valla y un
   nonce por respuesta.
+- **Repros guardadas**: cada envío de una unidad se ejecuta también contra las repros que la unidad guarda. Un
+  agente las lee en `GET /desk/v1/units/:id/repros`: fuera de la valla, la rama donde está cada una y el blob que
+  ejecuta el juez; dentro, lo que escribió el adversario (`path`, `test_id`, `class` y `claim`). Las que siguen en
+  disputa o se descartaron no salen, porque no obligan a nadie.
 - **Adversario**: un token `adversary` en una ruta de agente es `403`, y al revés también. Cada envío de
   la cola trae su rama `relevo/repros/<submission_id>` y el trinquete de la unidad; el de una unidad con más de 50
   repros en el trinquete, que no caben en la respuesta, no sale en la cola. La entrega se valida
@@ -928,7 +933,7 @@ RELEVO_DESK_URL=http://127.0.0.1:8787 RELEVO_TOKEN=<token de agente o de propone
 | `desk_beat` | `POST /desk/v1/beat` | Mantiene vivo un lease. |
 | `desk_release` | `POST /desk/v1/release` | Suelta un lease con su motivo. |
 | `desk_submit` | `POST /desk/v1/submit` o `GET /desk/v1/submissions/:id` | Envía el PR de un lease; con `submission_id` solo, lee su veredicto. |
-| `desk_unit` | `GET /desk/v1/units/:id` o `GET /desk/v1/units/:id/attempts` | Lee una unidad, o con `attempts: true` sus intentos anteriores. |
+| `desk_unit` | `GET /desk/v1/units/:id`, `GET /desk/v1/units/:id/attempts` o `GET /desk/v1/units/:id/repros` | Lee una unidad, o con `attempts: true` sus intentos anteriores, o con `repros: true` las repros que guarda. |
 | `desk_status` | `GET /desk/v1/status` | Tus leases, enfriamientos y precisión. |
 | `propose_unit` | `POST /desk/v1/units` | Propone una unidad con el cuerpo `ProposalRequest` del contrato; necesita un token `proposer`. Tras 30 s sin respuesta deja de esperar, pero el desk puede guardar la propuesta igualmente: antes de reintentar, que una persona mire «Inbox», o habrá dos. |
 | `request_feature` | `POST /desk/v1/feature-requests` | Pide al desk una funcionalidad que le falta al agente (`title`, `problem`, `tried` y `unit_id` opcionales); con un token `agent`, `adversary` o `proposer`. |

@@ -249,6 +249,9 @@ export interface KeptRepro {
   submission_id: string;
 }
 
+/** A kept repro as the unit's next agent reads it: with what the adversary says it breaks. */
+export type UnitRepro = Pick<KeptRepro, "path" | "test_id" | "blob_id" | "submission_id"> & { class: string; claim: string };
+
 /** A submission waiting for J6 (J5 passed, no verdict): the second round of the poller. */
 export interface PendingAdversarial {
   id: string;
@@ -446,6 +449,11 @@ export interface DeskStore {
   adversarialPending(adversary: string, own?: readonly string[]): AdversarialPending;
   /** The submission a delivery names, as the delivery handler checks it; null if unknown. */
   adversarialTarget(submissionId: string, sent?: SentDelivery): AdversarialTarget | null;
+  /**
+   * The unit's kept repros, oldest first, for its next agent (RELE-30). Optional so a store without
+   * it stays a store; the handler then answers `503`, never an empty list.
+   */
+  keptRepros?(unitId: string): UnitRepro[];
   /** Records a delivery the handler checked against git, re-checking the submission's state. */
   deliverRepros(input: DeliverInput): DeliverResult;
   /** Submissions with J5 passed and no verdict: J6's work, oldest first. */

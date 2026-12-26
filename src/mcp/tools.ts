@@ -38,6 +38,7 @@ import { UnitViewSchema } from "../desk/readings.js";
 import type { McpConfig } from "./config.js";
 import { DeskClient, type DeskAnswer, type NoAnswer } from "./desk-client.js";
 import { isFencedAttemptsText } from "./attempts-form.js";
+import { isFencedReprosText } from "./repros-form.js";
 import { featureRequestParts, renderParts, submissionParts, unitParts, type Parts } from "./render.js";
 
 const GONE = 410;
@@ -52,6 +53,7 @@ export interface ClientOptions {
   now: () => number;
 }
 
+/** The type of the texts the desk fences itself. */
 const ATTEMPTS_TYPE_RE = /^text\/plain\s*(?:;|$)/i;
 
 /** `text/plain`, and the fenced form `GET /units/:id/attempts` gives it (see `isFencedAttemptsText`). */
@@ -102,6 +104,7 @@ const DeskUnitInput = z
   .object({
     unit_id: UnitIdSchema,
     attempts: z.boolean().optional().describe("true: the earlier attempts on the unit, fenced, instead of the unit"),
+    repros: z.boolean().optional().describe("true: the repros the judge runs on every submission of the unit, fenced, instead of the unit"),
   })
   .strict();
 const DeskSubmitInput = z
@@ -163,11 +166,29 @@ const registerRelease: Register = (server, desk) =>
       }),
   );
 
+/** The unit's kept repros, as the desk fenced them: passed on only in the shape the desk gives them. */
+async function readRepros(desk: DeskClient, unitId: string): Promise<CallToolResult> {
+  const path = `/desk/v1/units/${unitId}/repros`;
+  const answer = await desk.call("GET", path);
+  if ("failed" in answer || answer.status !== 200) return fromDesk(answer, `GET ${path}`, {});
+  const type = answer.headers.get("content-type") ?? "";
+  if (!ATTEMPTS_TYPE_RE.test(type) || !isFencedReprosText(answer.text, unitId)) {
+    return textResult(`The desk answered HTTP 200 to GET ${path}, not as fenced repros; nothing of it is shown.`, true);
+  }
+  return textResult(`The desk answered HTTP 200 to GET ${path}.\n\n${answer.text}`, false);
+}
+
 const registerUnit: Register = (server, desk) =>
   server.registerTool(
     "desk_unit",
-    { description: "GET /desk/v1/units/:id, or with attempts: true its earlier attempts.", inputSchema: DeskUnitInput },
-    async ({ unit_id, attempts }) => {
+    {
+      description:
+        "GET /desk/v1/units/:id, or with attempts: true its earlier attempts, or with repros: true the repros it keeps.",
+      inputSchema: DeskUnitInput,
+    },
+    async ({ unit_id, attempts, repros }) => {
+      if (attempts === true && repros === true) return textResult("desk_unit takes attempts or repros, not both", true);
+      if (repros === true) return readRepros(desk, unit_id);
       const path = `/desk/v1/units/${unit_id}${attempts === true ? "/attempts" : ""}`;
       const answer = await desk.call("GET", path);
       // The desk fenced the attempts itself, one nonce per response: its text goes as it came, but

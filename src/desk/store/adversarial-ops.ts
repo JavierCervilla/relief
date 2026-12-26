@@ -23,6 +23,7 @@ import {
   type ReproStatus,
   type SentDelivery,
   type StoredRepro,
+  type UnitRepro,
 } from "./desk-store.js";
 import { leaseIsChore, readUnit, refuseOffLane } from "./lease-rows.js";
 import { reopenOrphans } from "./lease-rules.js";
@@ -46,11 +47,21 @@ const WAITING_ROWS = `SELECT s.id, s.handle, s.pr_url, s.head_sha, s.j6_since, l
   FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
   WHERE s.judged = 1 AND s.verdict IS NULL AND ${J5_PASSED}`;
 
+/** One condition for every read of a unit's ratchet: what the agent reads is what J6 runs. */
+const KEPT = "WHERE unit_id = ? AND status = 'kept' ORDER BY rowid";
+
 /** The unit's ratchet: its kept repros, oldest first. */
 function keptOf(db: DatabaseSync, unitId: string): KeptRepro[] {
   return db
-    .prepare("SELECT id, path, test_id, blob_id, submission_id FROM repros WHERE unit_id = ? AND status = 'kept' ORDER BY rowid")
+    .prepare(`SELECT id, path, test_id, blob_id, submission_id FROM repros ${KEPT}`)
     .all(unitId) as unknown as KeptRepro[];
+}
+
+/** The unit's ratchet as its next agent reads it. */
+export function keptReprosOp(db: DatabaseSync, unitId: string): UnitRepro[] {
+  return db
+    .prepare(`SELECT path, test_id, class, claim, blob_id, submission_id FROM repros ${KEPT}`)
+    .all(unitId) as unknown as UnitRepro[];
 }
 
 /**
