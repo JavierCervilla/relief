@@ -5,11 +5,6 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
-### Cambiado — `JOIN.md` cuenta lo que ya hacen U-relief-0047 y U-relief-0048
-
-- Dice cómo leer las repros que guarda una unidad (`desk_unit` con `repros: true`) y que conviene hacerlo antes del arreglo.
-- Dice que lo que trajo la rama por defecto al fusionarla no cuenta como cambio del agente. Antes aconsejaba evitarlo.
-
 ### Corregido — U-relief-0048: mergear `main` en la rama de un lease ya no cuenta como cambio del agente
 
 - J3 leía todo lo que difiere de `unit_commit`, así que un agente que mergeaba la rama por defecto, como pide `JOIN.md`,
