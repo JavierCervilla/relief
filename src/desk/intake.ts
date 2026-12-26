@@ -19,6 +19,7 @@ import {
   type Rejection,
 } from "./intake-checks.js";
 import { redEvidence, type RedEvidence } from "./intake-red.js";
+import { isProtected, shown } from "./judge/paths.js";
 import type { ChecksPort, GitPort, RunnerPort } from "./ports.js";
 import { ProposalRequestSchema, type ProposalResponseSchema } from "./protocol.js";
 import type { DeskStore, UnitDraft } from "./store/desk-store.js";
@@ -57,9 +58,13 @@ const QUEUE_FULL =
 const union = (...lists: ReadonlyArray<readonly string[]>): string[] => [...new Set(lists.flat())];
 
 /**
- * The unit as proposed. `protected_paths` = the defaults ∪ the repo's extras ∪ its test globs (every
- * test file, the red test included: intake checked that it matches one) ∪ the proposal's extras.
+ * `protected_paths` of the unit = the defaults ∪ the repo's extras ∪ its test globs (every test file,
+ * the red test included: intake checked that it matches one) ∪ the proposal's extras.
  */
+const protectedBy = (proposal: ProposalRequest, config: DeskConfig): string[] =>
+  union(DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, proposal.protected_paths);
+
+/** The unit as proposed. */
 function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence | null): UnitDraft {
   return {
     schema: UNIT_SCHEMA_ID,
@@ -69,7 +74,7 @@ function draftOf(proposal: ProposalRequest, config: DeskConfig, red: RedEvidence
     red_test: proposal.red_test === null || red === null ? null : { ...proposal.red_test, ...red },
     spec: proposal.spec,
     allowed_paths: proposal.allowed_paths,
-    protected_paths: union(DEFAULT_PROTECTED_PATHS, config.protected_paths, config.test_globs, proposal.protected_paths),
+    protected_paths: protectedBy(proposal, config),
     acceptance: {
       checks: [...config.required_checks],
       adversarial: adversarialFor(proposal.kind),
@@ -104,9 +109,19 @@ function depsProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | n
   return null;
 }
 
+/** J3 rejects a head that touches a protected path, so naming that one file here asks for a change no judge accepts. */
+function allowedProblem(proposal: ProposalRequest, config: DeskConfig): Rejection | null {
+  const globs = [...protectedBy(proposal, config), ...(proposal.red_test === null ? [] : [proposal.red_test.path])];
+  // A glob can also reach files that are not protected: J3 decides on each one.
+  const named = proposal.allowed_paths.filter((path) => !/[*?[\]{}]/.test(path));
+  const hit = named.find((path) => isProtected(path, globs));
+  return hit === undefined ? null : reject("invalid_unit", `allowed_paths: ${shown(hit)} is protected, so J3 rejects any change to it`);
+}
+
 async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promise<Rejection | null> {
   return (
     configProblem(proposal, deps.config) ??
+    allowedProblem(proposal, deps.config) ??
     queueProblem(proposal, deps) ??
     depsProblem(proposal, deps) ??
     (await parentProblem(proposal, deps.git)) ??
