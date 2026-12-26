@@ -553,7 +553,9 @@ OAuth del emisor configurado. `public` tampoco: es cualquiera, sin token.
 - El token de acceso se verifica con `node:crypto`: solo `RS256` (ni `none` ni HS*), un `kid` del JWKS, la
   firma, `iss`, `aud`, `exp` y `nbf` (con 30 s de margen), un `sub` y que `sub_profile` no sea
   `ai_agent`; como mucho 8 KiB. El JWKS se cachea por `kid` y se vuelve a pedir ante un `kid` desconocido
-  como mucho una vez por minuto, con 5 s de timeout y 64 KiB como mucho.
+  como mucho una vez por minuto, con 5 s de timeout y 64 KiB como mucho. Las claves conocidas también se
+  vuelven a leer cuando hace más de una hora de la última lectura, así que una clave que el emisor retira
+  deja de valer; si el emisor no responde, siguen valiendo las que había.
 - `POST /desk/v1/session` lleva el token en `Authorization: Bearer`. Un token que no vale es `401` (sin
   decir qué comprobación falló); una persona válida que no está en la lista, `403 not_on_desk` con su
   `sub` en el cuerpo, para que se lo pase al operador; si no, `201` con `{handle, expires_at}` y la cookie
