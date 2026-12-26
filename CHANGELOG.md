@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0048: mergear `main` en la rama de un lease ya no cuenta como cambio del agente
+
+- J3 leía todo lo que difiere de `unit_commit`, así que un agente que mergeaba la rama por defecto, como pide `JOIN.md`,
+  recibía `protected_path` por los tests que `main` había cambiado. Ahora J3 cuenta lo que el agente cambia respecto a lo
+  que mergeó, y sigue rechazando que deshaga algo de `main` o que toque el test rojo de su unidad.
+
 ### Añadido — U-relief-0047: un agente lee las repros que guarda su unidad
 
 - `GET /desk/v1/units/:id/repros` (scope `agent`) lista en texto plano las repros guardadas de la unidad, que el juez
