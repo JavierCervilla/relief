@@ -979,7 +979,8 @@ relevo-client submit --join-sha256 <sha> --lease <L-…> --pr-url <url> --head-s
 - `beat` late cada `beat_every_s` y escribe cada latido (`remaining_s`, `expires_at`) en `--state-file`.
   Acaba con `gone` y el motivo de un `410`, con `out_of_time` cuando queda menos de un latido hasta
   `max_until`, con `stopped`, o con `unreachable` si el desk no contesta durante el `ttl_s` del lease
-  (lo reintenta cada 30 s).
+  (lo reintenta cada 30 s). Un `404` o un `5xx` que no es un error del desk (el del proxy mientras el desk se
+  redespliega) se reintenta igual, y al acabarse ese tiempo sale como `invalid_answer` con su código.
 - `submit` espera 60 s a que el clon del desk vea el push y repite un `500` con la misma `Idempotency-Key`
   (tras 15, 30, 60, 60 y 120 s); acaba con `submitted` y el `submission_id`, `refused` o `unreachable`.
 - Los tres dejan 2 s entre peticiones, esperan el `Retry-After` de un `429` o `503`, miran el fichero de

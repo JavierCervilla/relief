@@ -59,7 +59,8 @@ export async function waitForLease(deps: LoopDeps, options: WaitOptions): Promis
  * the sha256 of a JOIN.md this process read and the agent read too. Then beats `leaseId` every
  * `beat_every_s` until the desk says stop (`410`), the owner does, or less than
  * one beat is left before `max_until`: then the agent has to submit or release, and this ends so it
- * notices. A desk that does not answer is asked again until the lease would have lapsed anyway.
+ * notices. A desk that does not answer, or restarts behind its proxy, is asked again until the lease
+ * would have lapsed anyway.
  */
 export async function keepBeating(
   deps: LoopDeps,
@@ -80,13 +81,19 @@ export async function keepBeating(
   }
 }
 
+/** Nobody answered, or what did was a proxy: a 404 or a 5xx that is not the desk's own error. */
+function noDeskAnswer(out: Outcome): boolean {
+  if (out.outcome === "unreachable") return true;
+  return out.outcome === "invalid_answer" && (out.status === 404 || out.status >= 500);
+}
+
 function afterBeat(
   step: Step,
   leaseId: string,
   silentS: number,
   onBeat?: (beat: BeatState) => void,
 ): Outcome | { wait: number; silentS: number } {
-  if ("outcome" in step && step.outcome === "unreachable") {
+  if ("outcome" in step && noDeskAnswer(step)) {
     if (silentS + UNREACHABLE_RETRY_S > LEASE_TTL_S) return step;
     return { wait: UNREACHABLE_RETRY_S, silentS: silentS + UNREACHABLE_RETRY_S };
   }
