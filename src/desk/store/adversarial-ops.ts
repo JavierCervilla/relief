@@ -7,7 +7,7 @@
 
 import type { DatabaseSync } from "node:sqlite";
 
-import { CHORE_SKIPS, MAX_ADVERSARIAL_PENDING } from "../protocol.js";
+import { CHORE_SKIPS, MAX_ADVERSARIAL_PENDING, MAX_KEPT_REPROS } from "../protocol.js";
 import {
   ADVERSARY_DELIVERY_MS,
   reproBranch,
@@ -76,7 +76,8 @@ function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
  * The J6 queue the adversary reads. A chore never enters it (RELE-84), even one at rest with a
  * green J5 and no verdict (a row from before RELE-84 or written by hand): it is left out by its
  * unit's kind, so no row is migrated. Nor is the submission of a withdrawn unit offered: a person
- * took that unit out, so nobody is asked to attack it.
+ * took that unit out, so nobody is asked to attack it. Nor one whose unit's ratchet is over
+ * MAX_KEPT_REPROS: the answer cannot carry it, and it must not cost the others theirs.
  */
 export function adversarialPendingOp(
   db: DatabaseSync,
@@ -89,10 +90,11 @@ export function adversarialPendingOp(
       `${WAITING_ROWS} AND s.handle != $adversary AND s.j6_since + $window > $now
          AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
          AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = l.unit_id AND (u.kind = 'chore' OR u.state = 'withdrawn'))
+         AND (SELECT COUNT(*) FROM repros k WHERE k.unit_id = l.unit_id AND k.status = 'kept') <= $maxKept
          AND s.handle NOT IN (SELECT value FROM json_each($own))
        ORDER BY s.j6_since, s.rowid LIMIT $limit`,
     )
-    .all({ adversary, own: JSON.stringify(own), window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
+    .all({ adversary, own: JSON.stringify(own), maxKept: MAX_KEPT_REPROS, window: ADVERSARY_DELIVERY_MS, now, limit: MAX_ADVERSARIAL_PENDING }) as unknown as WaitingRow[];
   const pending = rows.flatMap((r) => {
     const unit = readUnit(db, r.unit_id);
     if (unit === null) return [];
