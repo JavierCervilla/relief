@@ -144,7 +144,7 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       con el runner ocupado espera en vez de rechazarse y el respaldo de `HttpRunner` es de 290 s reales
       (RELE-57 A4/A11), plantillas rellenadas en una pasada (A2) y `_` en un nombre de una sola etiqueta
       (A6)
-- [ ] Seguimiento de RELE-57: topes de `DockerRunner` configurables en `relevo-runner` (los clones del desk y del
+- [x] Seguimiento de RELE-57: topes de `DockerRunner` configurables en `relevo-runner` (los clones del desk y del
       runner ya los mantiene al día el entrypoint de RELE-59)
 - [x] RELE-23 · Bucle MVP de dogfood sobre `relief`: el desk desplegado juzgó tres unidades reales de este repo y
       se vieron `ACCEPTED`, `scope_violation`, `adversarial_break` y un `FAULT` real; Javier mergeó las tres aceptadas

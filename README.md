@@ -226,8 +226,7 @@ no cambia la respuesta: el esquema lo rechaza igual).
   `relevo-runner` (RELE-57, ver [El runner](#el-runner-relevo-runner)). Hace una
   ejecución a la vez: una segunda propuesta mientras corre otra espera a que quede libre dentro de su plazo
   de 25 s, y si no llega a tiempo recibe `503` con `Retry-After: 60` y no guarda nada (RELE-58). Sus
-  topes son los valores por defecto de `DockerRunner`: el servicio no los deja cambiar por variable de
-  entorno. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
+  topes son los de `DockerRunner`, y se cambian por variable de entorno en el servicio. Solo admite npm con `package-lock.json` en la raíz, sin scripts de
   instalación; no admite workspaces, pnpm ni yarn. El disco del host no tiene un tope total: lo que hay son
   topes configurables por pieza, y estas cifras son sus valores por defecto. El informe va a un tmpfs de 16 MiB;
   cada instalación, a un tmpfs de 2 GiB y 200 000 ficheros antes de copiarse al host; cada checkout se queda en
@@ -882,6 +881,13 @@ RELEVO_RUNNER_SECRET=<secreto> RELEVO_RUNNER_IMAGE='node:22@sha256:<digest>' \
   obligatorias, y `RELEVO_RUNNER_DEPS_CA_FILE`, opcional. Los clientes `git` y `docker` heredan `PATH`,
   `HOME` y `DOCKER_HOST`, y nada más. Un valor que `DockerRunner` no acepta no arranca, con el nombre de la
   variable en el error.
+- Sus topes, opcionales (sin la variable, o vacía, vale el valor por defecto). En milisegundos,
+  `RELEVO_RUNNER_TIMEOUT_MS` (300000; el desk deja de esperar a los 290 s) y `RELEVO_RUNNER_DEPS_TIMEOUT_MS`
+  (600000). En tamaño, como `512m` o `2g`, `RELEVO_RUNNER_MEMORY` (`1g`), `RELEVO_RUNNER_TMPFS_SIZE` (`256m`),
+  `RELEVO_RUNNER_REPORT_TMPFS_SIZE` (`16m`) y `RELEVO_RUNNER_DEPS_TMPFS_SIZE` (`2g`). En número,
+  `RELEVO_RUNNER_CPUS` (1), `RELEVO_RUNNER_PIDS_LIMIT` (256), `RELEVO_RUNNER_DEPS_MAX_FILES` (200000) y
+  `RELEVO_RUNNER_MAX_CACHE_ENTRIES` (32). En bytes, `RELEVO_RUNNER_MAX_CHECKOUT_BYTES` (268435456) y
+  `RELEVO_RUNNER_MAX_OUTPUT_BYTES` (1048576).
 - No ve el store, ni los tokens de los agentes, ni el token de GitHub: una petición solo lleva un commit y
   un argv.
 
