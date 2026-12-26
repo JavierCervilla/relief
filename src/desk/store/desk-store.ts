@@ -225,7 +225,7 @@ export const ADVERSARY_DELIVERY_MS = 45 * 60_000;
  * branch names, so every agent can open pull requests from one shared GitHub account.
  */
 export const leaseBranch = (leaseId: string): string => `relevo/leases/${leaseId}`;
-/** The branch the adversary pushes a submission's repros to: `relevo-repro` runs on it. */
+/** The branch the adversary pushes a submission's repros to. */
 export const reproBranch = (submissionId: string): string => `relevo/repros/${submissionId}`;
 
 export type ReproStatus = "pending" | "dropped" | "kept" | "disputed" | "dismissed";

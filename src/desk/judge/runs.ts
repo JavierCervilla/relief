@@ -1,6 +1,5 @@
 /**
- * J4's and J6's executions on the desk's runner (RELE-53), in place of the `relevo-judge` and
- * `relevo-repro` workflows. J4 runs the red test 3 times on `head_sha`; J6 runs every repro 3 times
+ * J4's and J6's executions on the desk's runner (RELE-53). J4 runs the red test 3 times on `head_sha`; J6 runs every repro 3 times
  * on `repro_commit` and 3 times on its base, with the repro files copied onto the base (the run's
  * overlay). Each run is the unit's command of `desk.config.json` with `<path>` and `<test_id>`
  * filled, alone in its own container, as intake runs the red test.
@@ -10,8 +9,8 @@
  * what they left. One job at a time, in the order they were asked for: the runner has one slot. What
  * a job left is kept in memory, the latest MAX_KEPT; a restarted desk runs it again.
  *
- * The evidence is built into the same reports the workflows wrote and checked by the same schemas, so
- * J4 and J6 read it as before and a report past their limits is still `no_test_report`. A run that
+ * The evidence is built into the reports J4 and J6 read and checked by their schemas: a report past
+ * their limits is `no_test_report`. A run that
  * did not end on its own is the runner's (`lost`), never the agent's.
  */
 

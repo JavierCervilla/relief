@@ -59,9 +59,7 @@ export function atDeadline(checks: ChecksPort): ChecksPort {
       if (sha !== (await checks.baseBranch(repo))) return got;
       return Object.fromEntries(names.map((name) => [name, settled(got[name] ?? null)]));
     },
-    judgeReport: (repo, sha) => checks.judgeReport(repo, sha),
     retryRed: (repo, sha, name) => checks.retryRed(repo, sha, name),
-    reproReport: (repo, sha) => checks.reproReport(repo, sha),
   };
 }
 

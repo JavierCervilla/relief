@@ -16,26 +16,6 @@ export const MAX_JSON_BYTES = 8 * 1024 * 1024;
 
 const API = "https://api.github.com";
 
-/**
- * Where an artifact's download may redirect: under the hosts GitHub documents for workflow
- * artifacts (docs.github.com, «Communication between self-hosted runners and GitHub»:
- * `*.actions.githubusercontent.com`, `results-receiver.actions.githubusercontent.com` and
- * `*.blob.core.windows.net`). Each is a suffix with its leading dot: the host must sit under it.
- */
-export const ARTIFACT_STORAGE_SUFFIXES = [".actions.githubusercontent.com", ".blob.core.windows.net"] as const;
-
-/** An https URL on GitHub's artifact storage, on the default port and without credentials. */
-function isArtifactStorage(location: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(location);
-  } catch {
-    return false;
-  }
-  return url.protocol === "https:" && url.port === "" && url.username === "" && url.password === "" &&
-    ARTIFACT_STORAGE_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix));
-}
-
 export class GithubError extends Error {}
 
 export interface GithubOptions {
@@ -115,19 +95,17 @@ export class GithubApi {
   }
 
   /**
-   * One request, any status, aborted when `signal` fires (by default, its own time limit).
-   * Redirects are not followed: an artifact's redirect goes to storage that must not get the
-   * token (`download`).
+   * One request to an API path, any status, aborted when `signal` fires (by default, its own time
+   * limit). Redirects are not followed: the token never leaves the API.
    */
-  get(url: string, auth = true, signal: AbortSignal = this.deadline()): Promise<Response> {
+  get(path: string, signal: AbortSignal = this.deadline()): Promise<Response> {
     const headers: Record<string, string> = {
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
       "user-agent": "relevo-desk",
+      authorization: `Bearer ${this.#token}`,
     };
-    if (auth) headers.authorization = `Bearer ${this.#token}`;
-    const target = url.startsWith("/") ? `${API}${url}` : url;
-    return this.#fetch(target, { headers, redirect: "manual", signal });
+    return this.#fetch(`${API}${path}`, { headers, redirect: "manual", signal });
   }
 
   /** A POST with no body to an API path, under its own time limit; the answer is not read. */
@@ -177,32 +155,5 @@ export class GithubApi {
     } catch {
       throw new GithubError(`github: ${what}: the answer is not JSON`);
     }
-  }
-
-  /**
-   * The bytes at `path` (an API path that answers with a redirect to storage, as an artifact's
-   * zip does), or null when they are over `max` or gone (410, an expired artifact). The redirect
-   * is followed once, to https on GitHub's artifact storage only and without the token.
-   */
-  async download(path: string, max: number, what: string): Promise<Uint8Array | null> {
-    let res = await this.get(path);
-    if (res.status === 302 || res.status === 307) {
-      const location = res.headers.get("location") ?? "";
-      discard(res);
-      if (!location.startsWith("https://")) throw new GithubError(`github: ${what}: a redirect that is not https`);
-      if (!isArtifactStorage(location)) {
-        throw new GithubError(`github: ${what}: a redirect to a host that is not GitHub's artifact storage`);
-      }
-      res = await this.get(location, false);
-    }
-    if (res.status === 410) {
-      discard(res);
-      return null;
-    }
-    if (!res.ok) {
-      discard(res);
-      throw refusal(res, what);
-    }
-    return readCapped(res, max);
   }
 }
