@@ -16,7 +16,7 @@ import {
 import { initialSignIn, type SignInState } from "../auth/sign-in-state.js";
 import { useI18n } from "../i18n/context.js";
 import { navigate } from "../router.js";
-import { LangSwitch } from "../shell/lang-switch.js";
+import { LangSwitch } from "../shell/switches.js";
 import { Brand } from "../shell/logo.js";
 import { CardBody } from "./sign-in-cards.js";
 

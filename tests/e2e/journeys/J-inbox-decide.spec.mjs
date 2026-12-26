@@ -1,7 +1,7 @@
 /**
  * Journey of «Inbox» (RELE-44), in a real browser, on the built desk and web (`adversarial/signin-desk.mjs`):
- * a person publishes one proposal by holding «Hold to approve», rejects another with a reason by holding «Hold
- * to reject», and signs a third again after the desk answers `409 stale_hash`. The stale hash is provoked by
+ * a person publishes one proposal by holding «Hold to approve», rejects another with a reason and «Reject
+ * unit», and signs a third again after the desk answers `409 stale_hash`. The stale hash is provoked by
  * rewriting the first read of U-relief-0014 (a changed `diff_budget_lines` and a hash the desk never gave): the
  * publish is refused, the web reads the unit again, names the changed field and the second hold publishes.
  */
@@ -76,7 +76,7 @@ test("Inbox: hold to publish, reject with a reason, and sign again after stale_h
     await page.waitForURL(/\/inbox\/U-relief-0013$/);
     assert.equal(await options(page).count(), 2);
 
-    // Reject: Esc closes the sheet and gives the focus back; a reason is required, then hold in red.
+    // Reject: Esc closes the sheet and gives the focus back; «Reject unit» waits for a reason.
     const reject = page.getByRole("button", { name: "Reject", exact: true });
     await reject.click();
     await page.getByRole("dialog").waitFor();
@@ -86,10 +86,11 @@ test("Inbox: hold to publish, reject with a reason, and sign again after stale_h
     await reject.click();
     const sheet = page.getByRole("dialog", { name: "Reject U-relief-0013" });
     await sheet.waitFor();
-    assert.equal(await sheet.getByRole("button", { name: "Hold to reject U-relief-0013" }).getAttribute("aria-disabled"), "true");
+    const confirm = sheet.getByRole("button", { name: "Reject unit" });
+    assert.equal(await confirm.isDisabled(), true);
     await sheet.getByRole("radio", { name: /The test does not fail for the right reason/ }).check();
     await sheet.getByRole("textbox").fill("The failing assertion checks the error text.");
-    await holdWithPointer(page, "Hold to reject U-relief-0013");
+    await confirm.click();
     await status(page).getByText(/Rejected U-relief-0013 → withdrawn · D-[0-9a-f]{32}/).waitFor();
     await page.waitForURL(/\/inbox\/U-relief-0014$/);
 

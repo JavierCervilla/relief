@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { FeatureRequest } from "../api/feature-requests.js";
-import { countsOf, inState, openOf, withMark, withOpen } from "./filter.js";
+import { afterMark, countsOf, inState, withMark, withOpen } from "./filter.js";
 
 function request(n: number, state: FeatureRequest["state"]): FeatureRequest {
   const decision = state === "open"
@@ -32,12 +32,18 @@ describe("the requests' filter", () => {
       .toEqual(["FR-relief-0002"]);
   });
 
-  it("opens the chosen request when it is shown, else the first", () => {
+  it("goes on to the next open request after a mark", () => {
     const open = inState(LIST, "open");
-    expect(openOf(open, "FR-relief-0003")).toBe("FR-relief-0003");
-    expect(openOf(open, "FR-relief-0002")).toBe("FR-relief-0001");
-    expect(openOf(open, null)).toBe("FR-relief-0001");
-    expect(openOf([], "FR-relief-0001")).toBeNull();
+    expect(afterMark(open, request(1, "accepted"), "open"))
+      .toBe("FR-relief-0003");
+    expect(afterMark([request(1, "open")], request(1, "dismissed"), "open"))
+      .toBeNull();
+  });
+
+  it("stays on a request whose mark changed", () => {
+    const marked = inState(LIST, "accepted");
+    expect(afterMark(marked, request(2, "dismissed"), "accepted"))
+      .toBe("FR-relief-0002");
   });
 
   it("a mark takes the request out of the open ones", () => {

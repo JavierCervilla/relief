@@ -14,13 +14,12 @@ interface Props {
 export function Filters({ counts, filter, onPick }: Props) {
   const { t } = useI18n();
   return (
-    <div class="filters" role="group" aria-label={t("requests.filter")}>
+    <div class="segmented segmented--full" role="group" aria-label={t("requests.filter")}>
       {STATES.map((state) => {
         const key: MessageKey = `requests.filter.${state}`;
         const pressed = state === filter;
         return (
           <button key={state} type="button" aria-pressed={pressed}
-            class={pressed ? "btn" : "btn btn--quiet"}
             onClick={() => onPick(state)}>
             {t(key, { n: counts?.[state] ?? "…" })}
           </button>

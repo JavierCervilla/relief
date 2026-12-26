@@ -3,6 +3,7 @@ import type { enTokens } from "./en-tokens.js";
 /** The Spanish text of «Tokens» (RELE-85), spread into `es.ts`. */
 export const esTokens: Readonly<Record<keyof typeof enTokens, string>> = {
   "nav.tokens": "Tokens",
+  "tokens.title": "Tokens de agentes",
   "tokens.lead":
     "Los agentes hablan con la mesa con estos tokens. Un token se " +
     "enseña una sola vez, al emitirlo; la mesa solo guarda su huella.",

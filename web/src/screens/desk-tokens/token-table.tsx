@@ -20,14 +20,14 @@ function Row({ token, onRevoke }: { token: TokenListing } & Pick<Props, "onRevok
   const { t } = useI18n();
   return (
     <tr>
-      <td class="mono">{token.hash_prefix}</td>
+      <td class="tokens__who">{token.handle ?? "—"}</td>
       <td class="mono">{token.scope}</td>
-      <td class="mono">{token.handle ?? "—"}</td>
-      <td class="mono">
+      <td class="mono">{token.hash_prefix}</td>
+      <td class="tokens__when">
         <time dateTime={token.created_at}>{stamp(token.created_at)}</time>
       </td>
       <td class="tokens__action">
-        <button type="button" class="btn btn--quiet"
+        <button type="button" class="btn btn--quiet btn--danger"
           onClick={() => onRevoke(token)}>
           {t("tokens.revoke")}
         </button>
@@ -43,9 +43,9 @@ export function TokenTable({ list, onRevoke }: Props) {
       <table class="tokens__table">
         <thead>
           <tr>
-            <th scope="col">{t("tokens.col.hash")}</th>
-            <th scope="col">{t("tokens.col.scope")}</th>
             <th scope="col">{t("tokens.col.handle")}</th>
+            <th scope="col">{t("tokens.col.scope")}</th>
+            <th scope="col">{t("tokens.col.hash")}</th>
             <th scope="col">{t("tokens.col.created")}</th>
             <th scope="col">
               <span class="visually-hidden">{t("tokens.col.action")}</span>

@@ -16,7 +16,7 @@ export function MarkChoice({ value, onChange }: ChoiceProps) {
   const { t } = useI18n();
   return (
     <fieldset class="reasons">
-      <legend class="label">{t("requests.decision")}</legend>
+      <legend class="visually-hidden">{t("requests.decision")}</legend>
       {MARKS.map((state) => {
         const gloss: MessageKey = `requests.choice.${state}`;
         return (
@@ -24,7 +24,6 @@ export function MarkChoice({ value, onChange }: ChoiceProps) {
             <input type="radio" name="request-mark" value={state}
               checked={value === state} onChange={() => onChange(state)} />
             <span class="reason__gloss">{t(gloss)}</span>
-            <code class="reason__code mono">{state}</code>
           </label>
         );
       })}
@@ -44,7 +43,7 @@ export function ReasonField({ value, invalid, onInput }: ReasonProps) {
   const count = { n: value.length, max: MAX_FEATURE_REASON };
   return (
     <label class="note">
-      <span class="label">{t("requests.reason")}</span>
+      <span class="note__name">{t("requests.reason")}</span>
       <textarea rows={3} maxLength={MAX_FEATURE_REASON} value={value} required
         aria-invalid={invalid} data-autofocus=""
         aria-describedby="mark-reason-count mark-reason-problem"

@@ -18,11 +18,13 @@ export function HoldButton(p: ControlProps) {
   useProgress(ref, "hold", String(at), { at, report: p.onProgress });
   const holding = control.hold.kind === "holding";
   return (
-    <button ref={ref} type="button" class={`hold hold--${p.tone}`}
+    <button ref={ref} type="button" class="hold"
       aria-label={p.name} aria-disabled={p.disabled} data-holding={holding}
       {...holdPointer(control)} {...holdKeys(control)}>
-      <span class="hold__fill" aria-hidden="true" />
       <span class="hold__text">{holding ? p.release : p.label}</span>
+      <span class="hold__fill" aria-hidden="true">
+        {holding ? p.release : p.label}
+      </span>
     </button>
   );
 }

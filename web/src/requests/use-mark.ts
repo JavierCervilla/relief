@@ -1,10 +1,11 @@
 /**
  * The mark sheet's state (RELE-71): the state the button chose and the
- * reason. A mark already made opens prefilled. The sheet stays open until
- * the desk answers, and says a refusal inside it.
+ * reason, which survives closing the sheet. A mark already made opens
+ * prefilled. The sheet stays open until the desk answers, and says a
+ * refusal inside it.
  */
 
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import {
   markFeatureRequest,
@@ -25,12 +26,25 @@ interface Deps {
   onExpired: () => void;
 }
 
-export function useMark({ request, onMarked, onExpired }: Deps) {
+/** The draft, null while the sheet is closed; what was typed stays. */
+function useDraft(reason: string) {
   const [draft, keep] = useState<MarkDraft | null>(null);
+  const typed = useRef(reason);
+  const setDraft = (next: MarkDraft) => {
+    typed.current = next.reason;
+    keep(next);
+  };
+  const open = (state: Mark) => keep({ state, reason: typed.current });
+  return { draft, setDraft, open, close: () => keep(null) };
+}
+
+export function useMark({ request, onMarked, onExpired }: Deps) {
+  const { draft, setDraft, open, close } =
+    useDraft(request.decision?.reason ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Outcome | null>(null);
   const start = (state: Mark) => {
-    keep({ state, reason: request.decision?.reason ?? "" });
+    open(state);
     setError(null);
   };
   const confirm = async () => {
@@ -41,9 +55,9 @@ export function useMark({ request, onMarked, onExpired }: Deps) {
     setBusy(false);
     if (answer.status === 401) return onExpired();
     if (!answer.ok) return setError(failed(answer));
-    keep(null);
+    close();
     onMarked(answer.data);
   };
-  return { draft, setDraft: keep, start, close: () => keep(null), busy,
+  return { draft, setDraft, start, close, busy,
     error, confirm };
 }

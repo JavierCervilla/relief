@@ -178,7 +178,8 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       «aceptada» o «descartada» con un motivo en «Peticiones», que el agente ve por la API
 - [x] Fix-forward de RELE-71: una marca entre las dos lecturas de «Peticiones» ya no duplica ni esconde la petición, y
       la web lee todas las abiertas, también por encima de 200
-- [ ] Fix-forward de RELE-71: enlace directo a una petición y `nextId` con `MAX` en vez de leer todos los ids
+- [x] Fix-forward de RELE-71: enlace directo a una petición (`/requests/FR-…`)
+- [ ] Fix-forward de RELE-71: `nextId` con `MAX` en vez de leer todos los ids
 - [x] RELE-78 · El juez pide los gates del framework: el English gate, el lienzo vivo y el config scanner entran en
       `required_checks` (etapa 2a de la migración, épica RELE-51)
 - [ ] *Idea (Javier, 2026-12-19)*: un chat en la web donde un agente habla con la persona, definen juntos la
@@ -271,7 +272,10 @@ tokens de `desk-token`.
 - [x] **RELE-44 · Inbox**: la cola de unidades `proposed`, la revisión con la huella, «Hold to approve» y
       «Slide to approve», rechazar con motivo obligatorio y el conflicto `stale_hash` con los campos cambiados
 - [ ] *Aparcadas (Javier, 2026-12-10: el camino crítico va antes)*: RELE-45 Disputes, RELE-46 Ledger y
-      RELE-47 la ficha de unidad y «Needs review» en la web, y el selector de tema
+      RELE-47 la ficha de unidad y «Needs review» en la web
+- [x] **La web, rehecha para el móvil y el escritorio**: oscura por defecto con selector de
+      apariencia, barra de pestañas y pantallas que entran y se arrastran en el móvil, y menú, lista y unidad a la vez
+      en el escritorio
 - [ ] **Camino crítico (Javier, 2026-12-10)**, en este orden: RELE-31 el runner (arriba), RELE-52 proponer
       unidades por la API, y RELE-22 desplegar con el juez conectado (absorbe RELE-48, desplegar la web; el
       merge espera el OK de Javier)

@@ -24,7 +24,7 @@ function ScopeChoice({ draft, onDraft }: Props) {
   const pick = (scope: Scope) => onDraft({ ...draft, scope });
   return (
     <fieldset class="reasons">
-      <legend class="label">{t("tokens.scope")}</legend>
+      <legend class="sheet__hint">{t("tokens.scope")}</legend>
       {SCOPES.map((scope) => {
         const gloss: MessageKey = `tokens.scope.${scope}`;
         return (
@@ -46,7 +46,7 @@ function HandleField({ draft, onDraft }: Props) {
   const invalid = !off && draft.handle !== "" && bodyOf(draft) === null;
   return (
     <label class="note tokens__handle">
-      <span class="label">{t("tokens.handle")}</span>
+      <span class="note__name">{t("tokens.handle")}</span>
       <input type="text" class="mono" value={draft.handle} disabled={off}
         autocomplete="off" spellcheck={false} aria-invalid={invalid}
         aria-describedby="token-handle-hint token-handle-problem"
@@ -65,14 +65,13 @@ export function MintForm(props: Props) {
   const { t } = useI18n();
   const ready = bodyOf(props.draft) !== null && !props.busy;
   return (
-    <section class="tokens__mint" aria-labelledby="mint-title">
-      <h2 id="mint-title" class="label">{t("tokens.mint.title")}</h2>
+    <>
       <ScopeChoice {...props} />
       <HandleField {...props} />
-      <button type="button" class="btn btn--primary" disabled={!ready}
+      <button type="button" class="btn btn--primary btn--full" disabled={!ready}
         onClick={props.onMint}>
         {props.busy ? t("action.sending") : t("tokens.mint")}
       </button>
-    </section>
+    </>
   );
 }

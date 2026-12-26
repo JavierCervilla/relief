@@ -1,44 +1,31 @@
 /*
- * Deciding (RELE-44, RELE-37 fourth pass): the fingerprint, the action
- * bar, «Hold to approve», «Slide to approve» and the reject sheet. A
- * person's decision is round and in ink; to reject, in red ink.
+ * Deciding (RELE-44, RELE-37 fourth pass): the bar, the fingerprint, «Hold
+ * to approve», «Slide to approve» and the sheets' fields. A person's
+ * decision is round and in ink; to reject, in red ink.
  */
 
 .fp {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  --fp-ink: var(--color-ink);
-}
-
-.fp--red {
-  --fp-ink: var(--color-ink-red);
+  gap: 10px;
 }
 
 .fp__ticks {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2px;
-  height: 10px;
+  gap: 1px;
+  height: 20px;
 }
 
 .fp__tick {
   width: 2px;
-  height: calc(2px + var(--h) * 1px);
+  height: calc(4px + var(--h) * 2px);
   border-radius: 1px;
   background: var(--color-fg-subtle);
 }
 
 .fp__tick.is-inked {
-  background: var(--fp-ink);
-}
-
-.fp--large .fp__ticks {
-  height: 20px;
-}
-
-.fp--large .fp__tick {
-  height: calc(4px + var(--h) * 2px);
+  background: var(--color-ink);
 }
 
 .fp__tick--0 { --h: 0; }
@@ -51,140 +38,138 @@
 .fp__tick--7 { --h: 7; }
 
 .fp__text {
-  font-size: 0.75rem;
+  display: inline-flex;
+  flex-direction: column;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
 }
 
-.copy {
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--color-fg-subtle);
+.fp__hint {
+  color: var(--color-fg-muted);
+}
+
+.fp .copy {
+  margin-left: 0;
 }
 
 .action-bar {
-  position: sticky;
+  position: absolute;
+  left: 0;
+  right: 0;
   bottom: 0;
+  z-index: 2;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-md);
-  background: color-mix(in oklch, var(--color-surface) 72%, transparent);
-  backdrop-filter: blur(20px) saturate(160%);
-  box-shadow: var(--elev-1);
+  gap: 14px;
+  min-height: 84px;
+  padding: var(--space-3) 28px;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-glass);
+  backdrop-filter: var(--blur);
 }
 
 .action-bar__status {
   flex: 1;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--color-fg-muted);
 }
 
-.action-bar__decide {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
+.action-bar--decide .action-bar__status {
+  text-align: right;
 }
 
-/* The slide takes its own row: its track has to fit the screen (H2). */
-.action-bar__decide:has(.slide) {
-  flex: 1 1 100%;
+.action-bar .btn {
+  min-height: 48px;
 }
 
-.action-bar__keys {
-  font-size: 0.6875rem;
-  color: var(--color-fg-subtle);
-}
-
-.btn--reject {
-  border-color: var(--color-ink-red);
-  color: var(--color-ink-red);
-}
-
+/* The words twice: in ink over the wash, and over the ink as it fills. */
 .hold {
   position: relative;
+  flex: none;
   overflow: hidden;
-  height: 40px;
-  /*
-   * Wide enough for «Release to cancel» too: a button that grows under the
-   * pointer wraps its row and the hold is lost. The action bar wraps, so
-   * this width no longer sets the page's (H1).
-   */
-  min-width: 200px;
-  padding: 0 var(--space-5);
-  white-space: nowrap;
-  border: 1px solid var(--tone);
+  width: 232px;
+  height: 48px;
+  padding: 0;
+  border: 0;
   border-radius: 999px;
-  background: var(--color-raised);
-  color: var(--tone);
-  font-size: 0.875rem;
+  background: var(--color-ink-wash);
+  color: var(--color-ink);
+  font-size: 1rem;
   font-weight: 600;
+  white-space: nowrap;
   touch-action: none;
   user-select: none;
-  --tone: var(--color-ink);
-  --tone-wash: var(--color-ink-wash);
-}
-
-.hold--red,
-.slide--red {
-  --tone: var(--color-ink-red);
-  --tone-wash: var(--color-ink-red-wash);
 }
 
 .hold__fill {
   position: absolute;
   inset: 0;
-  background: var(--tone-wash);
-  transform: scaleX(var(--hold, 0));
-  transform-origin: left;
-}
-
-.hold__text {
-  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  clip-path: inset(0 calc(100% - var(--hold, 0) * 100%) 0 0);
 }
 
 .hold[aria-disabled="true"],
 .slide:has([aria-disabled="true"]) {
-  opacity: 0.5;
-  cursor: not-allowed;
+  opacity: 0.45;
+  cursor: default;
 }
 
 .slide {
   position: relative;
-  display: flex;
-  align-items: center;
-  width: min(320px, 100%);
-  height: 48px;
-  border: 1px solid var(--tone);
-  border-radius: 999px;
-  background: var(--color-raised);
-  color: var(--tone);
-  font-weight: 600;
-  --tone: var(--color-ink);
+  flex: 1 1 280px;
+  max-width: 420px;
+  height: 60px;
+  overflow: hidden;
+  border-radius: 30px;
+  background: var(--color-ink-wash);
+  color: var(--color-ink);
+  user-select: none;
 }
 
 .slide__text {
-  flex: 1;
-  text-align: center;
-  font-size: 0.875rem;
+  position: absolute;
+  inset: 0 8px 0 48px;
+  display: grid;
+  place-items: center;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.slide__fill {
+  position: absolute;
+  inset: 0;
+  width: calc(60px + var(--slide, 0px));
+  border-radius: 30px;
+  background: color-mix(in oklch, var(--color-ink) 45%, var(--color-ink-wash));
+  opacity: 0;
+}
+
+.slide[data-moving="true"] .slide__fill {
+  opacity: 1;
+}
+
+.slide[data-moving="true"] .slide__text {
+  color: var(--color-fg);
 }
 
 .slide__thumb {
   position: absolute;
-  left: -1px;
-  width: 48px;
-  height: 48px;
+  left: 4px;
+  top: 4px;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--tone);
+  background: var(--color-ink);
   color: var(--color-on-ink);
+  box-shadow: 0 2px 8px var(--color-shade);
   transform: translateX(var(--slide, 0px));
   touch-action: none;
 }
@@ -197,69 +182,53 @@
   .slide:not([data-moving="true"]) .slide__thumb {
     transition: transform var(--motion-state);
   }
-}
 
-.sheet {
-  position: fixed;
-  right: var(--space-5);
-  bottom: var(--space-5);
-  z-index: 20;
-  width: min(440px, calc(100vw - 2 * var(--space-4)));
-  max-height: calc(100vh - 2 * var(--space-5));
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-lg);
-  background: var(--color-raised);
-  box-shadow: var(--elev-3);
-}
-
-.sheet__head,
-.sheet__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.sheet__title {
-  font-size: 1.125rem;
-  font-weight: 600;
-}
-
-.sheet__hint {
-  font-size: 0.75rem;
-  color: var(--color-fg-muted);
+  .slide:not([data-moving="true"]) .slide__fill {
+    transition: width var(--motion-state), opacity var(--motion-state);
+  }
 }
 
 .reasons {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: 0;
   padding: 0;
   border: 0;
 }
 
+.reasons legend {
+  margin-bottom: var(--space-1);
+}
+
 .reason {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0 var(--space-2);
-  align-items: start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
   padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
   cursor: pointer;
 }
 
+.reason:last-child {
+  border-bottom: 0;
+}
+
 .reason input {
-  accent-color: var(--color-ink-red);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-fg);
+}
+
+.reason__gloss {
+  flex: 1;
 }
 
 .reason__code {
-  grid-column: 2;
   font-size: 0.6875rem;
   color: var(--color-fg-subtle);
 }
@@ -267,17 +236,29 @@
 .note {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
 }
 
-.note textarea {
-  font: inherit;
-  padding: var(--space-2);
+.note__name {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-fg-muted);
+}
+
+/* 16 px: a smaller field makes a phone zoom in. */
+.note textarea,
+.note input {
+  padding: 10px 14px;
   border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  color: var(--color-fg);
+  border-radius: 10px;
+  background: var(--color-raised);
+  font-size: 1rem;
+  line-height: 1.4375rem;
   resize: vertical;
+}
+
+.note input {
+  min-height: 48px;
 }
 
 .note__count {
@@ -287,7 +268,7 @@
 }
 
 .note__problem {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--color-fail);
   overflow-wrap: anywhere;
 }
@@ -296,46 +277,58 @@
   display: none;
 }
 
-.note textarea[aria-invalid="true"] {
+.note [aria-invalid="true"] {
   border-color: var(--color-fail);
+}
+
+/* Under a desktop's width, or for a finger, the bar has two rows: which
+   version and «Reject» above, approving below at full width. The inked
+   ticks say it is being sent. */
+@media (pointer: coarse), (max-width: 1239px) {
+  .action-bar--decide {
+    flex-wrap: wrap;
+    gap: 10px var(--space-3);
+  }
+
+  .action-bar--decide .action-bar__status {
+    display: none;
+  }
+
+  .action-bar--decide .fp {
+    flex: 1;
+  }
+
+  .hold,
+  .slide {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .panel__scroll {
+    padding-bottom: 188px;
+  }
 }
 
 @media (max-width: 767px) {
   .action-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 10;
     flex-wrap: wrap;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+    gap: 10px var(--space-3);
+    min-height: 0;
+    padding: 12px var(--space-4) calc(20px + var(--safe-bottom));
   }
 
-  .action-bar__decide {
+  .action-bar--decide .btn--reject {
+    margin-right: -12px;
+    padding: 0 var(--space-3);
+    border: 0;
+    background: none;
+  }
+
+  .action-bar:not(.action-bar--decide) .action-bar__status {
     flex: 1 1 100%;
   }
 
-  .action-bar__keys {
-    display: none;
-  }
-
-  .btn--reject {
-    min-height: 44px;
-  }
-
-  .sheet {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: auto;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
-  }
-}
-
-@media (pointer: coarse) {
-  .action-bar__keys {
-    display: none;
+  .action-bar:not(.action-bar--decide) .btn {
+    flex: 1;
   }
 }

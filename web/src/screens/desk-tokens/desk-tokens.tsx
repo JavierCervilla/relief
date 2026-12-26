@@ -11,7 +11,11 @@ import type { MintDraft } from "../../desk-tokens/draft.js";
 import { useDeskTokens } from "../../desk-tokens/use-desk-tokens.js";
 import { useI18n } from "../../i18n/context.js";
 import { useHold, type Hold } from "../../shell/held-expiry.js";
+import { useNarrow } from "../../inbox/use-media.js";
+import { Page } from "../hub.js";
 import { Band } from "../inbox/band.js";
+import { Sheet } from "../sheet.js";
+import { Toast } from "../split.js";
 import { MintedToken } from "./minted.js";
 import { MintForm } from "./mint-form.js";
 import { RevokeSheet } from "./revoke-sheet.js";
@@ -27,7 +31,7 @@ function List(props: {
   if (props.list === null) return null;
   return (
     <section class="tokens__list" aria-labelledby="list-title">
-      <h2 id="list-title" class="label">
+      <h2 id="list-title" class="tokens__count">
         {t("tokens.list", { n: props.list.length })}
       </h2>
       {props.list.length === 0
@@ -57,43 +61,69 @@ function useScreen(onExpired: () => void) {
   return { desk, draft, setDraft, revoking, setRevoking, done, revoke, mint };
 }
 
-/** The title, what the screen is for, and the last revoke, said aloud. */
-function Head({ done }: { done: string }) {
-  const { t } = useI18n();
-  const live = done === "" ? "" : t("tokens.revoked", { prefix: done });
-  return (
-    <header class="main__head">
-      <h1 class="title-l">{t("nav.tokens")}</h1>
-      <p class="tokens__lead">{t("tokens.lead")}</p>
-      <p class="inbox__live mono" role="status">{live}</p>
-    </header>
-  );
-}
-
 interface Props {
   onExpired: () => void;
   hold: Hold;
 }
 
-export function DeskTokensScreen({ onExpired, hold }: Props) {
-  const s = useScreen(onExpired);
+type State = ReturnType<typeof useScreen>;
+
+function Form({ s }: { s: State }) {
   const { desk } = s;
-  // From the click: the token may be minted before its answer is here.
-  useHold(hold, desk.busy || desk.minted !== null);
   return (
     <>
-      <Head done={s.done} />
+      <MintForm draft={s.draft} onDraft={s.setDraft} busy={desk.busy}
+        onMint={s.mint} />
+      {desk.error && <Band outcome={desk.error} onRetry={s.mint} />}
+    </>
+  );
+}
+
+/** The form, beside the list; on a phone, in a sheet a button opens. */
+function Mint({ s }: { s: State }) {
+  const { t } = useI18n();
+  const narrow = useNarrow();
+  const [open, setOpen] = useState(false);
+  const title = t("tokens.mint.title");
+  if (!narrow) {
+    return (
+      <section class="tokens__mint" aria-labelledby="mint-title">
+        <h2 id="mint-title" class="sheet__title">{title}</h2>
+        <Form s={s} />
+      </section>
+    );
+  }
+  const close = () => setOpen(false);
+  return (
+    <>
+      <button type="button" class="btn btn--primary btn--full tokens__open"
+        onClick={() => setOpen(true)}>
+        {t("tokens.mint")}
+      </button>
+      {open && <Sheet title={title} onClose={close}><Form s={s} /></Sheet>}
+    </>
+  );
+}
+
+export function DeskTokensScreen({ onExpired, hold }: Props) {
+  const { t } = useI18n();
+  const s = useScreen(onExpired);
+  const { desk, done } = s;
+  // From the click: the token may be minted before its answer is here.
+  useHold(hold, desk.busy || desk.minted !== null);
+  const live = done === "" ? "" : t("tokens.revoked", { prefix: done });
+  return (
+    <Page title={t("tokens.title")} lead={t("tokens.lead")}>
+      <Toast text={live} />
       {desk.failure && <Band outcome={desk.failure} onRetry={desk.reload} />}
       <div class="tokens">
         {desk.minted
           ? <MintedToken minted={desk.minted} onKept={desk.kept} />
-          : <MintForm draft={s.draft} onDraft={s.setDraft} busy={desk.busy}
-            onMint={s.mint} />}
-        {desk.error && <Band outcome={desk.error} onRetry={s.mint} />}
+          : <Mint s={s} />}
         <List list={desk.list} onRevoke={s.setRevoking} />
       </div>
       {s.revoking && <RevokeSheet token={s.revoking} onRevoke={s.revoke}
         onClose={() => s.setRevoking(null)} />}
-    </>
+    </Page>
   );
 }

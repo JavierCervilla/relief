@@ -38,17 +38,17 @@ export async function readQueue(
 
 /** What opens after `id` leaves the list: the next, else the one before. */
 export function nextAfter(
-  units: readonly UnitSummary[],
+  units: readonly { id: string }[],
   id: string,
 ): string | null {
   const at = units.findIndex((u) => u.id === id);
   const rest = units.filter((u) => u.id !== id);
   if (rest.length === 0) return null;
   const index = at < 0 ? 0 : Math.min(at, rest.length - 1);
-  return (rest[index] as UnitSummary).id;
+  return rest[index]?.id ?? null;
 }
 
-/** Where an arrow, Home or End moves the selection in `units`; or null. */
+/** Where an arrow, J, K, Home or End moves in `units`; or null. */
 export function step(
   units: readonly { id: string }[],
   open: string | null,
@@ -56,7 +56,9 @@ export function step(
 ): string | null {
   const at = units.findIndex((u) => u.id === open);
   const last = units.length - 1;
-  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: last }[key];
+  const [next, before] = [at + 1, at - 1];
+  const to = { ArrowDown: next, j: next, ArrowUp: before, k: before,
+    Home: 0, End: last }[key];
   if (to === undefined) return null;
   return units[Math.min(last, Math.max(0, to))]?.id ?? null;
 }

@@ -1,6 +1,7 @@
 // The screens of Relevo's living canvas (living-canvas skill, RELE-42): «Sign in» in every state a person
-// meets and the desk's shell with each section, in English and Spanish, at 1440 and, where the layout
-// changes (the shell stacks below 768 px), at 390.
+// meets and the desk's shell with each section, in English and Spanish, at 1440 and at 390, where a phone
+// has its own shape: a tab bar, the list first and what is open pushed over it. Dark, as Relevo opens, and
+// the Inbox in light too.
 //
 // Test data only: importing this module starts `scripts/demo-desk.mjs` (the BUILT desk and web on a
 // throwaway store with sample units, and a stand-in issuer that signs nobody in) and stops it when the
@@ -47,9 +48,12 @@ const TEXT = {
   es: { go: "Seguir con el correo", signOut: "Salir", lang: "ES" },
 };
 
-/** The language the web reads from the browser's storage, set before it loads. */
-async function useLang(page, lang) {
-  await page.addInitScript((l) => localStorage.setItem("relevo.lang", l), lang);
+/** The language and the appearance the web reads from the browser's storage, set before it loads. */
+async function useLang(page, lang, theme = "dark") {
+  await page.addInitScript(([l, t]) => {
+    localStorage.setItem("relevo.lang", l);
+    localStorage.setItem("relevo.theme", t);
+  }, [lang, theme]);
 }
 
 // Every shell board signs in as the one sample person, and the desk gives a person a burst of 30 requests,
@@ -62,16 +66,20 @@ async function useLang(page, lang) {
 // RELE-90: with two more «Tokens» boards, all of them average 4.4 requests, so the pause grew to 4.5 s.
 const SHELL_PAUSE_MS = 4500;
 
-async function signedIn(page, context, lang) {
+async function signedIn(page, context, lang, theme) {
   await new Promise((done) => setTimeout(done, SHELL_PAUSE_MS));
-  await useLang(page, lang);
+  await useLang(page, lang, theme);
   await context.addCookies([
     { name: "__Host-relevo_session", value: SESSION, url: "https://localhost", secure: true, httpOnly: true, sameSite: "Lax" },
   ]);
 }
 
-/** The shell is ready once the desk's inbox filled the counts. */
-const shellReady = (page) => page.locator(".nav-item .count").first().waitFor();
+/** The shell is ready once the desk's inbox filled the counts: the sidebar's, or the phone's tab bar's. */
+const shellReady = (page) => page.locator(".nav-item .count, .tab .count").first().waitFor();
+
+/** A phone's window. A sheet is fixed to its foot, so its board keeps the window's height. */
+const PHONE_HEIGHT = 844;
+const sheetOn = (width) => (width === 390 ? { fit: "window", viewportHeight: PHONE_HEIGHT } : {});
 
 const SIGN_IN = {
   start: { title: "inicial", path: "/sign-in", ready: (page, lang) => page.getByRole("button", { name: TEXT[lang].go }).waitFor() },
@@ -145,6 +153,7 @@ const SECTIONS = {
   Revision: { path: "/review", title: "Needs review" },
   Disputas: { path: "/disputes", title: "Disputes" },
   Registro: { path: "/ledger", title: "Ledger" },
+  Cuenta: { path: "/account", title: "Cuenta: apariencia, idioma y salir" },
 };
 
 const SIGN_OUT_REFUSED = (route) =>
@@ -161,6 +170,7 @@ function signInScreen(key, lang, width = 1440) {
     title: `«Sign in» · ${state.title} · ${TEXT[lang].lang}${phone ? " · 390" : ""}`,
     url: `${BASE}${state.path}`,
     width,
+    colorScheme: "dark",
     locale: lang === "es" ? "es-ES" : "en-US",
     setup: async (page) => {
       await useLang(page, lang);
@@ -170,7 +180,7 @@ function signInScreen(key, lang, width = 1440) {
   };
 }
 
-function shellScreen(id, path, title, lang, { width = 1440, setup, ready, counts = true } = {}) {
+function shellScreen(id, path, title, lang, { width = 1440, setup, ready, counts = true, theme = "dark", ...window } = {}) {
   const phone = width === 390 ? "-movil" : "";
   return {
     id: `${id}-${lang}${phone}`,
@@ -178,9 +188,12 @@ function shellScreen(id, path, title, lang, { width = 1440, setup, ready, counts
     title: `${title} · ${TEXT[lang].lang}${phone ? " · 390" : ""}`,
     url: `${BASE}${path}`,
     width,
+    colorScheme: theme,
+    ...(width === 390 ? { viewportHeight: PHONE_HEIGHT } : {}),
+    ...window,
     locale: lang === "es" ? "es-ES" : "en-US",
     setup: async (page, context) => {
-      await signedIn(page, context, lang);
+      await signedIn(page, context, lang, theme);
       if (setup) await setup(page);
     },
     ready: async (page) => {
@@ -213,6 +226,7 @@ function publicScreen(lang, width = 1440) {
     title: `Página pública · ${TEXT[lang].lang}${phone ? " · 390" : ""}`,
     url: `${BASE}${lang === "es" ? "/es" : "/"}`,
     width,
+    colorScheme: "dark",
     locale: lang === "es" ? "es-ES" : "en-US",
     ready: (page) => page.locator("h1").waitFor(),
   };
@@ -258,9 +272,10 @@ function inboxScreens(lang, width = 1440) {
   const boards = [
     shellScreen("Inbox-rechazar", at, "Inbox · rechazar con motivo", lang, {
       width,
+      ...sheetOn(width),
       ready: async (page) => {
         await REVIEW_READY(page);
-        await page.locator(".action-bar .btn--reject, .action-bar button").filter({ hasText: lang === "es" ? "Rechazar" : "Reject" }).first().click();
+        await page.locator(".action-bar .btn--reject").click();
         await page.locator("[role=dialog] input[type=radio]").first().check();
         await page.locator("[role=dialog] textarea").fill(lang === "es" ? "La aserción comprueba el texto del error, no el rechazo." : "The failing assertion checks the error text, not the refusal.");
         await page.locator("[role=dialog] textarea").blur();
@@ -298,20 +313,33 @@ function inboxScreens(lang, width = 1440) {
       ready: (page) => page.locator(".empty").waitFor(),
     }),
   ];
-  return width === 390 ? boards.filter((b) => /rechazar|cambio/.test(b.id)) : boards;
+  const open = shellScreen("Inbox-unidad", at, "Inbox · la unidad abierta", lang, { width, ready: REVIEW_READY });
+  return width === 390 ? [open, ...boards.filter((b) => /rechazar|cambio/.test(b.id))] : boards;
 }
 
 // «Requests» (RELE-71). The demo desk seeds five sample requests from fictional agents; a mark is never sent.
 const REQUEST_READY = (page) => page.locator(".panel .review").waitFor();
 const REQUESTS = { en: { accept: "Accept", accepted: /^Accepted · / }, es: { accept: "Aceptar", accepted: /^Aceptadas · / } };
 
+/** On a phone the list comes first: the oldest open request is opened from it. */
+const openRequest = async (page, width) => {
+  if (width === 390) await page.getByRole("option").first().click();
+  await REQUEST_READY(page);
+};
+
 function requestScreens(lang, width = 1440) {
+  const phone = width === 390;
   const boards = [
-    shellScreen("Peticiones", "/requests", "Peticiones · abierta", lang, { width, ready: REQUEST_READY }),
+    shellScreen("Peticiones", "/requests", phone ? "Peticiones · lista" : "Peticiones · abierta", lang, {
+      width,
+      ready: phone ? (page) => page.getByRole("option").first().waitFor() : REQUEST_READY,
+    }),
+    ...(phone ? [shellScreen("Peticiones-abierta", "/requests", "Peticiones · abierta", lang, { width, ready: (page) => openRequest(page, width) })] : []),
     shellScreen("Peticiones-marcar", "/requests", "Peticiones · marcar con motivo", lang, {
       width,
+      ...sheetOn(width),
       ready: async (page) => {
-        await REQUEST_READY(page);
+        await openRequest(page, width);
         await page.locator(".action-bar button").filter({ hasText: REQUESTS[lang].accept }).first().click();
         await page.locator("[role=dialog] textarea").fill(lang === "es" ? "Tiene sentido: el código del juez ya existe, solo falta exponerlo al token agent." : "It makes sense: the judge's reason code exists, it only needs exposing to the agent token.");
         await page.locator("[role=dialog] textarea").blur();
@@ -331,7 +359,7 @@ function requestScreens(lang, width = 1440) {
       ready: (page) => page.locator(".empty").waitFor(),
     }),
   ];
-  return width === 390 ? boards.filter((b) => /^Peticiones-(en|es)/.test(b.id) || /marcar/.test(b.id)) : boards;
+  return phone ? boards.filter((b) => !/marcada|vacio/.test(b.id)) : boards;
 }
 
 // «Tokens» (RELE-85). The demo desk mints no token: the list and a mint's answer are page.route mocks with
@@ -396,7 +424,19 @@ function tokenScreens(lang, width = 1440) {
     }),
     shellScreen("Tokens-vacio", "/tokens", "Tokens · ninguno", lang, { width, setup: tokensDesk([]), ready: TOKENS_READY }),
   ];
-  return width === 390 ? boards.filter((b) => /^Tokens-(en|es)/.test(b.id)) : boards;
+  // On a phone the form is a sheet that a button opens.
+  const form = shellScreen("Tokens-emitir", "/tokens", "Tokens · emitir", lang, {
+    width,
+    ...sheetOn(width),
+    setup: tokensDesk(TOKEN_ROWS),
+    ready: async (page) => {
+      await TOKENS_READY(page);
+      await page.locator(".tokens__open").click();
+      await page.locator("[role=dialog]").waitFor();
+      await page.evaluate(() => globalThis.document.activeElement?.blur());
+    },
+  });
+  return width === 390 ? [...boards.filter((b) => /^Tokens-(en|es)/.test(b.id)), form] : boards;
 }
 
 function forLang(lang) {
@@ -428,7 +468,7 @@ function forLang(lang) {
     ...inboxScreens(lang),
     ...requestScreens(lang),
     ...tokenScreens(lang),
-    // A mid width (RELE-44 round 3, H1): the Inbox stacks the list above the unit below about 1240 px.
+    // A tablet: a rail of icons, the list and the unit side by side.
     shellScreen("Inbox-820", "/inbox", "Inbox a 820 px (iPad vertical)", lang, { width: 820, ready: REVIEW_READY }),
   ];
 }
@@ -436,15 +476,20 @@ function forLang(lang) {
 function phoneFor(lang) {
   return [
     signInScreen("start", lang, 390),
-    shellScreen("Inbox", "/inbox", "Inbox, con contadores", lang, { width: 390 }),
-    shellScreen("Paleta", "/inbox", "Paleta ⌘K abierta", lang, { width: 390, ready: openPalette }),
+    shellScreen("Inbox", "/inbox", "Inbox, la lista primero", lang, { width: 390, ready: (page) => page.getByRole("option").first().waitFor() }),
+    shellScreen("Seguimiento", "/track", "Seguimiento", lang, { width: 390 }),
+    shellScreen("Cuenta", "/account", "Cuenta", lang, { width: 390 }),
     ...inboxScreens(lang, 390),
     ...requestScreens(lang, 390),
     ...tokenScreens(lang, 390),
   ];
 }
 
-const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro", "/requests": "Peticiones", "/tokens": "Tokens" };
+/** The other appearance, on the screen that has every color, once per width. */
+const LIGHT = [1440, 390].map((width) =>
+  shellScreen("Inbox-claro", `/inbox/${UNIT}`, "Inbox · apariencia clara", "es", { width, theme: "light", ready: REVIEW_READY }));
+
+const SECTION_OF_PATH = { "/inbox": "Inbox", "/review": "Revision", "/disputes": "Disputas", "/ledger": "Registro", "/requests": "Peticiones", "/tokens": "Tokens", "/track": "Seguimiento", "/account": "Cuenta" };
 
 export default {
   title: "Relevo · todas las pantallas",
@@ -461,7 +506,8 @@ export default {
     if (!id) return null;
     const [, lang, phone] = /-(en|es)(-movil)?$/.exec(screen.id) ?? [];
     if (!lang) return null;
-    return phone && id !== "Inbox" ? null : `${id}-${lang}${phone ?? ""}`;
+    const none = phone ? /^(Revision|Disputas|Registro)$/ : /^Seguimiento$/;
+    return none.test(id) ? null : `${id}-${lang}${phone ?? ""}`;
   },
   screens: [
     publicScreen("en"), publicScreen("es"), publicScreen("en", 390), publicScreen("es", 390),
@@ -469,5 +515,6 @@ export default {
     ...forLang("es"),
     ...phoneFor("en"),
     ...phoneFor("es"),
+    ...LIGHT,
   ],
 };

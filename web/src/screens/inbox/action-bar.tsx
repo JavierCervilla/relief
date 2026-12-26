@@ -1,6 +1,6 @@
 /**
- * The action bar under the open unit (brief RELE-37 §5.3): the fingerprint
- * of what would be signed, «Reject» and «Hold to approve». The ticks ink
+ * The bar under the open unit (brief RELE-37 §5.3): the fingerprint of
+ * what would be signed, «Reject» and «Hold to approve». The ticks ink
  * while the hold is held, and stay inked while the decision is sent.
  */
 
@@ -27,22 +27,18 @@ export function ActionBar(p: Props) {
   const inked = p.busy ? TICKS : Math.floor(progress * TICKS);
   const off = p.disabled || p.busy;
   return (
-    <div class="action-bar" role="region"
+    <div class="action-bar action-bar--decide" role="region"
       aria-label={t("action.label", { id: p.view.id })}>
       <Fingerprint hash={p.hash} inked={inked} />
       <span class="action-bar__status">
-        {p.busy ? t("action.sending") : ""}
+        {p.busy ? t("action.sending") : t("action.keys")}
       </span>
       <button type="button" class="btn btn--reject" disabled={off}
         onClick={p.onReject}>
         {t("action.reject")}
       </button>
-      <span class="action-bar__decide">
-        <DecideControl key={p.hash} verb="approve" id={p.view.id}
-          disabled={off}
-          onProgress={setProgress} onConfirm={p.onApprove} />
-        <span class="action-bar__keys">{t("action.keys")}</span>
-      </span>
+      <DecideControl key={p.hash} id={p.view.id} disabled={off}
+        onProgress={setProgress} onConfirm={p.onApprove} />
     </div>
   );
 }
