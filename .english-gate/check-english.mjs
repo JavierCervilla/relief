@@ -385,12 +385,17 @@ export function messageLines(text) {
 const CITATION_PAIRS = [["«", "»"], ["“", "”"]];
 const CITATION_LINES = 4;
 
+// A guillemet with a space inside is an arrow («« Previous», «Next »»), not the edge of a citation: joined, two arrows
+// hide the lines between them. A change of relief's own, not in AgenticFramework's copy: keep it when reinstalling.
+const opensCitation = (text, k) => !/\s/.test(text[k + 1] ?? "");
+const closesCitation = (text, k) => !/\s/.test(text[k - 1] ?? "");
+
 // The first opener of `text` left unclosed, and how many are open at its end.
 function unclosed(text, open, close) {
   const stack = [];
   for (let k = 0; k < text.length; k++) {
-    if (text[k] === open) stack.push(k);
-    else if (text[k] === close) stack.pop();
+    if (text[k] === open && opensCitation(text, k)) stack.push(k);
+    else if (text[k] === close && closesCitation(text, k)) stack.pop();
   }
   return { at: stack.length ? stack[0] : -1, depth: stack.length };
 }
@@ -400,8 +405,8 @@ function closeIn(run, i, open, close, depth) {
   for (let j = i + 1; j < run.length && run[j].line - run[i].line < CITATION_LINES; j++) {
     if (run[j].line !== run[j - 1].line + 1) return null;
     for (let k = 0; k < run[j].text.length; k++) {
-      if (run[j].text[k] === open) depth++;
-      else if (run[j].text[k] === close && --depth === 0) return { j, end: k };
+      if (run[j].text[k] === open && opensCitation(run[j].text, k)) depth++;
+      else if (run[j].text[k] === close && closesCitation(run[j].text, k) && --depth === 0) return { j, end: k };
     }
   }
   return null;
@@ -628,6 +633,7 @@ const SELF_TEST = [
   ["markdown", "Texto para los demás\n```\nla salida del comando\n```\n", [1]],
   ["c", "// It says «la salida del\n// comando» and stops\n", []],
   ["c", "// It says «la salida del\n// comando» y para los demás\n", [2]],
+  ["markdown", "[« Previous](a.md)\nTexto para los demás\n[Next »](b.md)\n", [2]],
 ];
 
 function selfTest() {

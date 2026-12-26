@@ -3524,7 +3524,7 @@
     "id": "JW51",
     "what": "RELE-28 fix 3 H3 — the worktree gets no node_modules",
     "file": ".github/relevo/judge-run.mjs",
-    "from": "    if (existsSync(modules)) symlinkSync(modules, join(box.cwd, \"node_modules\"));\n",
+    "from": "    linkModules(join(checkout, \"node_modules\"), join(box.cwd, \"node_modules\"));\n",
     "to": ""
   },
   {

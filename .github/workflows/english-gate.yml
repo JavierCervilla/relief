@@ -53,4 +53,11 @@ jobs:
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
-        run: node .english-gate/check-english.mjs --added "$BEFORE" --commits "$BEFORE" --identifiers --literals
+        run: |
+          # After a force push the old tip is not in the clone, and nothing says which commits are new: read the last
+          # one (none when it is the only one) instead of leaving main with a red required check.
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "::warning::$BEFORE is not in the clone (a force push?): only the last commit is checked"
+            BEFORE=$(git rev-parse --verify --quiet HEAD^ || git rev-parse HEAD)
+          fi
+          node .english-gate/check-english.mjs --added "$BEFORE" --commits "$BEFORE" --identifiers --literals

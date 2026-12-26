@@ -6,7 +6,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -298,14 +298,16 @@ describe("a clean copy of the head for every process (H3)", () => {
 
   it("each process runs in its own worktree of the head, with node_modules linked and an empty HOME and TMPDIR", async () => {
     const modules = join(repo.dir, "node_modules");
-    mkdirSync(modules, { recursive: true });
+    mkdirSync(join(modules, "dep"), { recursive: true });
     const wrong: string[] = [];
     const { seen, raw } = await run([planned(["passed", "passed", "passed"]), sibling(["passed", "passed", "passed"], { file: OTHER })], {
       boxed: true,
       inside: (cwd, env) => {
         if (realpathSync(cwd).startsWith(root)) wrong.push(`inside the checkout: ${cwd}`);
         if (repo.git("-C", cwd, "rev-parse", "HEAD") !== head) wrong.push(`not the head: ${cwd}`);
-        if (realpathSync(join(cwd, "node_modules")) !== realpathSync(modules)) wrong.push(`node_modules: ${cwd}`);
+        // A real directory, as `npm ci` leaves it: a link in its place is untracked to git (round 3, H4).
+        if (!lstatSync(join(cwd, "node_modules")).isDirectory()) wrong.push(`node_modules is a link: ${cwd}`);
+        if (realpathSync(join(cwd, "node_modules/dep")) !== realpathSync(join(modules, "dep"))) wrong.push(`node_modules: ${cwd}`);
         for (const dir of [cwd, env.HOME, env.TMPDIR]) if (existsSync(join(dir, "leak"))) wrong.push(`sees a leak: ${dir}`);
         if (readdirSync(env.HOME).length + readdirSync(env.TMPDIR).length > 0) wrong.push("HOME or TMPDIR not empty");
         for (const dir of [cwd, env.HOME, env.TMPDIR]) writeFileSync(join(dir, "leak"), "x");

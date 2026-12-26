@@ -5,16 +5,17 @@
  * on a clean checkout of the head), so J4 reads what intake would read; never a `pass` intake would
  * not give, and never a red a clean checkout would not give. Every test file here is the unit
  * author's (forgery by the agent's code is A2).
- * `it.fails` is an open finding (its body asserts the promise); `it` is a probe the script held.
+ * H4 was an open finding, fixed since (the box's `node_modules` is a real directory); the rest are probes held.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { redStep } from "../../src/desk/judge/red-step.js";
+import { testIdPattern } from "../../src/desk/vitest-report.js";
 import { TempRepo, fromJudgeReport } from "../desk/judge/scenarios.js";
 import { unitFixture, redOf } from "../desk/store/helpers.js";
 
@@ -72,6 +73,18 @@ async function judgeAt(name: string): Promise<void> {
   rmSync(out, { force: true });
 }
 
+/** The red case as intake runs it: alone, on a clean checkout of `name` with node_modules installed. */
+function intake(name: string, path: string, testId: string): string[] {
+  repo.git("checkout", "-q", "--detach", heads[name] ?? "");
+  const out = join(repo.dir, "..", `adv3-intake-${name}.json`);
+  const vitest = join(repo.dir, "node_modules/vitest/vitest.mjs");
+  const args = [vitest, "run", "--reporter=json", `--outputFile=${out}`, path, "-t", testIdPattern(testId)];
+  spawnSync(process.execPath, args, { cwd: repo.dir, env: { PATH: process.env.PATH ?? "", HOME: home(), CI: "true" } });
+  const report = JSON.parse(readFileSync(out, "utf8")) as { testResults: Array<{ assertionResults: Array<{ status: string }> }> };
+  rmSync(out, { force: true });
+  return report.testResults.flatMap((r) => r.assertionResults.map((a) => a.status)).filter((s) => s === "passed" || s === "failed");
+}
+
 async function j4(name: string, path: string, testId: string): Promise<string> {
   const unit = { ...unitFixture(1), red_test: { ...redOf(unitFixture(1)), path, test_id: testId } };
   const outcome = await redStep(unit, heads[name] ?? "", fromJudgeReport(raw[name] ?? null));
@@ -99,6 +112,19 @@ beforeAll(async () => {
 afterAll(() => {
   rmSync(repo.dir, { recursive: true, force: true });
   rmSync(home(), { recursive: true, force: true });
+});
+
+describe("H4 · A12/A6 · the box is not a clean checkout to git: the linked node_modules is untracked", () => {
+  // Intake runs on a checkout whose node_modules is the directory `npm ci` made: `node_modules/`
+  // ignores it. In the box it is a symlink, which a directory rule does not match, so git lists it
+  // as untracked. A red case that looks at the working tree (a release or a clean-tree helper) is
+  // red at unit_commit and green with the fix at intake, but red in every box: the correct fix is
+  // REJECTED red_still_red, a REJECTED that counts against the agent.
+  it("a correct fix of a clean-tree helper, green on a clean checkout, passes J4", async () => {
+    expect(intake("cleanRed", CLEAN_FILE, CLEAN_ID)).toEqual(["failed"]);
+    expect(intake("cleanFixed", CLEAN_FILE, CLEAN_ID)).toEqual(["passed"]);
+    expect(await j4("cleanFixed", CLEAN_FILE, CLEAN_ID)).toBe("pass");
+  });
 });
 
 describe("probes (held)", () => {
