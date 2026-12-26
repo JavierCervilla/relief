@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0038: `RELEVO_PEOPLE` admite un `sub` con `=`
+
+- Un `sub` que lleva `=`, como los que acaban en relleno base64, ya se puede poner en la lista de personas. Antes el
+  desk se lo enseñaba a la persona para que lo pasara al operador, pero no arrancaba con él en la lista.
+
 ### Corregido — U-relief-0037: el latido del cliente aguanta un redespliegue del desk
 
 - `relevo-client beat` vuelve a intentarlo cada 30 s si le contesta el proxy en vez del desk (un `502` o un `404` que no
