@@ -133,10 +133,10 @@ describe("RELE-65 · the mutation battery tells the truth", () => {
     const texts = new Map([
       ["tests/a.test.ts", 'readFileSync("desk.config.json")'],
       ["tests/b.test.ts", "nothing here"],
-      ["tests/support/spawn.ts", 'spawn("node", [".github/relevo/judge-run.mjs"])'],
+      ["tests/support/spawn.ts", 'spawn("node", ["scripts/demo-desk.mjs"])'],
     ]);
     expect(mutantTargets("desk.config.json", texts)).toEqual(["desk.config.json", "tests/a.test.ts"]);
-    expect(mutantTargets(".github/relevo/judge-run.mjs", texts)).toEqual([".github/relevo/judge-run.mjs", "tests/support/spawn.ts"]);
+    expect(mutantTargets("scripts/demo-desk.mjs", texts)).toEqual(["scripts/demo-desk.mjs", "tests/support/spawn.ts"]);
   });
 
   it("every mutated file that no test imports is named by a test (RELE-62)", () => {

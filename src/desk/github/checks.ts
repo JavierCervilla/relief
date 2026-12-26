@@ -3,28 +3,14 @@
  * (or of a branch's latest commit), the latest run of each name; a run that has not completed is
  * null. All the names come from one listing of the commit's check runs, paged up to a cap: one
  * request per name spent intake's budget and GitHub's hourly quota on a long `required_checks`.
- * The reports come from the artifact of the latest workflow run on the commit
- * (`relevo-judge-report` of `relevo-judge`, `relevo-repro-report` of `relevo-repro`, permission
- * `actions: read`), its runs paged up to a cap like the check runs: its zip is downloaded under a cap and only its `report.json` is read, as text the
- * desk parses as untrusted. Only an artifact made after the run's latest attempt started is its
- * report (RELE-56): a rerun that left none never reads the one of an earlier attempt, and a run
- * rerun while it was read (its attempt or start moved since it was listed) is null (RELE-58). No run, no
- * artifact, an expired or oversized one is null; any call that fails throws.
+ * The workflow runs of a commit (permission `actions: read`) are paged up to a cap too, to find the
+ * one a red check belongs to and run it again. Any call that fails throws.
  */
 
 import { z } from "zod";
 
-import { MAX_REPORT_CHARS } from "../judge/report.js";
 import type { ChecksPort, RetryRed } from "../ports.js";
 import { GithubError, rateLimited, refusal, repoPath, type GithubApi } from "./api.js";
-import { readZipEntry } from "./zip.js";
-
-/** A UTF-8 character is at most 4 bytes: no report the desk could accept is cut. */
-export const MAX_REPORT_BYTES = 4 * MAX_REPORT_CHARS;
-/** The zip of a report artifact: never larger than what it holds plus its headers. */
-export const MAX_ARTIFACT_BYTES = MAX_REPORT_BYTES + 64 * 1024;
-
-const REPORT_FILE = "report.json";
 
 /** GitHub's largest page of check runs and of workflow runs. */
 const PAGE = 100;
@@ -85,12 +71,6 @@ const RunsSchema = z.object({
   })),
 });
 type WorkflowRun = z.infer<typeof RunsSchema>["workflow_runs"][number];
-const RunSchema = z.object({ run_started_at: z.string().nullish(), run_attempt: z.number().nullish() });
-const ArtifactsSchema = z.object({
-  artifacts: z.array(z.object({
-    id: z.number(), name: z.string(), size_in_bytes: z.number(), expired: z.boolean(), created_at: z.string().nullish(),
-  })),
-});
 
 function shaped<T>(schema: z.ZodType<T>, body: unknown, what: string): T {
   const parsed = schema.safeParse(body);
@@ -100,29 +80,6 @@ function shaped<T>(schema: z.ZodType<T>, body: unknown, what: string): T {
 
 const newest = <T extends { id: number }>(items: readonly T[]): T | undefined =>
   items.reduce<T | undefined>((a, b) => (a === undefined || b.id > a.id ? b : a), undefined);
-
-/**
- * Whether `created` comes after `started` (both GitHub timestamps, one clock): an artifact made
- * by the latest attempt of its run. A time missing or unreadable is not, nor one in the same instant.
- */
-function madeAfter(created: string | null | undefined, started: string | null | undefined): boolean {
-  const made = Date.parse(created ?? "");
-  const start = Date.parse(started ?? "");
-  return made > start;
-}
-
-/** Made by an earlier attempt: both dates readable, the artifact no later than the latest start. */
-function madeBefore(created: string | null | undefined, started: string | null | undefined): boolean {
-  const made = Date.parse(created ?? "");
-  const start = Date.parse(started ?? "");
-  return made <= start;
-}
-
-/**
- * A rerun is under way: the report is neither there nor missing yet. Thrown, not null, because the
- * judge records a null report as a terminal FAULT, and a throw is retried on its next pass.
- */
-const rerunning = (): GithubError => new GithubError("github: workflow run: rerun while its report was read");
 
 interface Listing<T> {
   what: string;
@@ -137,7 +94,7 @@ interface Listing<T> {
 
 async function readPage<T>(api: GithubApi, listing: Listing<T>, page: number, signal: AbortSignal): Promise<T[]> {
   const query = new URLSearchParams({ ...listing.query, per_page: String(PAGE), page: String(page) });
-  const res = await api.get(`${listing.path}?${query.toString()}`, true, signal);
+  const res = await api.get(`${listing.path}?${query.toString()}`, signal);
   return listing.items(await api.json(res, listing.what, listing.maxBytes));
 }
 
@@ -258,49 +215,8 @@ export class GithubChecks implements ChecksPort {
       maxPages: MAX_RUN_PAGES,
       maxBytes: MAX_RUN_PAGE_BYTES,
       items: (body) => shaped(RunsSchema, body, "workflow runs").workflow_runs,
-      // A rerun keeps the run's id and moves its start: an old start would admit the old report.
+      // A rerun keeps the run's id and moves its start: the old reading would rerun a run already rerun.
       version: (r) => `${String(r.id)} ${String(r.run_started_at)}`,
     });
-  }
-
-  judgeReport(repo: string, sha: string): Promise<string | null> {
-    return this.#report(repo, sha, "relevo-judge", "relevo-judge-report");
-  }
-
-  reproReport(repo: string, sha: string): Promise<string | null> {
-    return this.#report(repo, sha, "relevo-repro", "relevo-repro-report");
-  }
-
-  async #report(repo: string, sha: string, workflow: string, artifact: string): Promise<string | null> {
-    if (!REF.test(sha)) throw new GithubError("github: workflow runs: not a commit");
-    const base = repoPath(repo);
-    const runs = await this.#workflowRuns(base, sha);
-    const run = newest(runs.filter((r) => r.name === workflow && r.head_sha === sha));
-    if (run === undefined) return null;
-    const named = new URLSearchParams({ name: artifact });
-    const listed = await this.api.json(await this.api.get(`${base}/actions/runs/${run.id}/artifacts?${named.toString()}`), "artifacts");
-    const live = shaped(ArtifactsSchema, listed, "artifacts").artifacts.filter((a) => a.name === artifact && !a.expired);
-    const found = newest(live.filter((a) => madeAfter(a.created_at, run.run_started_at)));
-    // Only an earlier attempt's report: the latest attempt (a rerun) has not uploaded yet. A null here
-    // would be recorded as a missing report for good; a throw leaves the lookup for the next pass.
-    if (found === undefined && live.some((a) => madeBefore(a.created_at, run.run_started_at))) throw rerunning();
-    if (found === undefined || found.size_in_bytes > MAX_ARTIFACT_BYTES) return null;
-    const zip = await this.api.download(`${base}/actions/artifacts/${found.id}/zip`, MAX_ARTIFACT_BYTES, "artifact");
-    if (zip === null) return null;
-    if (await this.#rerun(base, run)) throw rerunning();
-    return readZipEntry(zip, REPORT_FILE, MAX_REPORT_BYTES);
-  }
-
-  /**
-   * Whether `run` was rerun since it was listed (RELE-58): the listing was read at several
-   * instants and only page 1 twice, so a rerun that landed on a later page is seen here, by
-   * reading the run itself once its artifact is in hand. A rerun is undecided: the caller throws,
-   * and the judge reads it again on its next pass.
-   */
-  async #rerun(base: string, run: WorkflowRun): Promise<boolean> {
-    // The same run object the listing allowed: a long commit message must not fail here (H10).
-    const res = await this.api.get(`${base}/actions/runs/${run.id}`);
-    const now = shaped(RunSchema, await this.api.json(res, "workflow run", MAX_RUN_PAGE_BYTES), "workflow run");
-    return (now.run_attempt ?? null) !== (run.run_attempt ?? null) || (now.run_started_at ?? null) !== (run.run_started_at ?? null);
   }
 }

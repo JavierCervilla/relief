@@ -27,7 +27,7 @@ export const MAX_REPRO_RUNS = 6;
 export const ReproRunResultSchema = z.enum(["failed", "passed", "skipped", "mixed", "not_run", "load_error"]);
 
 /**
- * One run of a disputed repro, as J6 read it from the `relevo-repro` report (store v8). The
+ * One run of a disputed repro, as J6 read it from the repro report (store v8). The
  * duration is the sum of the repro's cases; the failure is the head of the first failed case's
  * output, untrusted text: hidden codepoints replaced, one that looks like a credential withheld.
  * Either is null when the report did not carry it.

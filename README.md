@@ -147,8 +147,6 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
   (se pasa de tiempo, el runner la pierde) es `FAULT runner_lost`, nunca culpa del agente. Para J6 la
   petición al runner lleva un `overlay`: los ficheros de repro que el runner copia de `repro_commit` sobre
   el checkout de la base antes de instalar y ejecutar.
-- **Los workflows `relevo-judge` y `relevo-repro`** (`.github/workflows/`) siguen en el repo y corren en
-  GitHub, pero el desk ya no los lee (RELE-53): se borran en otra trayectoria.
 - **La valla con nonce** (`fence.ts`): el texto escrito por un agente sale delimitado como material no
   confiable, con una marca que no se puede adivinar ni falsificar desde dentro.
 - **La configuración por repo** (`desk.config.json`, la de este repo en la raíz): comandos permitidos,
@@ -393,23 +391,16 @@ RELEVO_DB=desk.db RELEVO_PORT=8787 node dist/http/main.js
   `RELEVO_JOIN_PATH` toman su valor por defecto, y un `RELEVO_DB` en blanco se rechaza, también en
   `desk-token`. Para escuchar en todas las interfaces hay que escribirlo a propósito (`0.0.0.0`, `::` o
   `0`): un valor vacío ya no lo hace.
-- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs y check runs. `GithubChecks`
-  todavía sabe descargar, con `actions: read`, los artefactos `relevo-judge-report` y `relevo-repro-report`,
-  pero el juez ya no los pide (RELE-53) y lo que sigue sobre artefactos se borra con esos workflows. Lo único que escribe es
+- `RELEVO_GITHUB_TOKEN` es la credencial de GitHub del desk (RELE-22): lee PRs, check runs y, con
+  `actions: read`, los runs de workflow de un commit. Lo único que escribe es
   la repetición de los jobs fallidos de J5 (RELE-61), que necesita `actions: write`; sin ese permiso
   GitHub la rechaza y el rojo se cobra como antes. Con `auto_merge` también mergea, lo que pide
   `pull_requests: write`, y `contents: read` para comprobar que la base del unit está en la rama por defecto
   (sin él, en un repo privado, el merge queda `wrong_base`); sin `pull_requests: write` el merge queda
   `forbidden` y el PR para una persona. Con un token
-  personal, el merge aparece a nombre de su dueño. De un run
-  solo vale el artefacto de su último intento (uno creado antes de que ese intento empezara no es su
-  informe), y un run que ha vuelto a empezar entre el listado y la descarga (su intento o su hora de
-  inicio ya no son los del listado, RELE-58), o del que solo hay el artefacto de un intento anterior (un
-  rerun en curso), se queda sin decidir: la consulta falla y el juez la repite en su siguiente pasada, en vez
-  de anotarlo como informe que falta. Cada página
+  personal, el merge aparece a nombre de su dueño. Cada página
   del listado de runs de workflow puede pesar hasta 32 MiB, porque cada run lleva el mensaje entero del
-  commit (cabe uno de unos 300 KB en 100 runs). La descarga solo sigue la redirección a los hosts de artefactos que documenta GitHub
-  (`*.actions.githubusercontent.com` y `*.blob.core.windows.net`), sin el token. Solo se lee
+  commit (cabe uno de unos 300 KB en 100 runs). Solo se lee
   del entorno y nunca se imprime; una con espacios, saltos de línea u otros caracteres que letras, dígitos
   y `_` no arranca, y el error no la repite.
 - **El juez y la entrada de propuestas** (RELE-57) se construyen cuando están `RELEVO_GITHUB_TOKEN` y
