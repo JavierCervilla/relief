@@ -287,6 +287,8 @@ export interface AdversarialTarget {
   head_sha: string;
   /** The unit's ratchet while the submission waits for J6 (J5 passed, no verdict); empty otherwise. */
   kept: KeptRepro[];
+  /** Present when the delivery asked about is the one the submission already has, also after its verdict. */
+  repeated?: true;
 }
 
 export interface DeliverInput {
@@ -298,6 +300,9 @@ export interface DeliverInput {
   /** The ratchet the handler checked `repro_commit` against; none when absent. */
   kept?: ReadonlyArray<{ path: string; blob_id: string }>;
 }
+
+/** A delivery and the adversary that sends it, before git is asked anything. */
+export type SentDelivery = Pick<DeliverInput, "adversary" | "delivery">;
 
 /**
  * `recorded` the first time, `repeated` for the same delivery again (same adversary, commit and
@@ -440,7 +445,7 @@ export interface DeskStore {
    */
   adversarialPending(adversary: string, own?: readonly string[]): AdversarialPending;
   /** The submission a delivery names, as the delivery handler checks it; null if unknown. */
-  adversarialTarget(submissionId: string): AdversarialTarget | null;
+  adversarialTarget(submissionId: string, sent?: SentDelivery): AdversarialTarget | null;
   /** Records a delivery the handler checked against git, re-checking the submission's state. */
   deliverRepros(input: DeliverInput): DeliverResult;
   /** Submissions with J5 passed and no verdict: J6's work, oldest first. */

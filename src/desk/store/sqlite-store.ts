@@ -72,6 +72,7 @@ import type {
   ReproDecideResult,
   ReproDecision,
   ReproVerdictInput,
+  SentDelivery,
   StatusResponse,
   SubmissionResponse,
   SubmitInput,
@@ -389,9 +390,10 @@ export class SqliteDeskStore implements DeskStore {
     return this.#tx((now) => adversarialPendingOp(this.#db, who, now, own));
   }
 
-  adversarialTarget(submissionId: string): AdversarialTarget | null {
+  adversarialTarget(submissionId: string, sent?: SentDelivery): AdversarialTarget | null {
     const id = SubmissionIdSchema.parse(submissionId);
-    return this.#tx(() => adversarialTargetOp(this.#db, id));
+    const checked = sent && { adversary: handleOf(sent.adversary), delivery: ReproDeliverySchema.parse(sent.delivery) };
+    return this.#tx(() => adversarialTargetOp(this.#db, id, checked));
   }
 
   deliverRepros(input: DeliverInput): DeliverResult {
