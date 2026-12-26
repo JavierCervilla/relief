@@ -94,10 +94,14 @@ function queueProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | 
   return reject("queue_full", QUEUE_FULL);
 }
 
-/** RELE-27 H4: a dep that is not a unit would keep the published unit in `approved` for good. */
+/** RELE-27 H4: a dep that is not a unit, or that a person took out, would keep the published unit in `approved` for good. */
 function depsProblem(proposal: ProposalRequest, deps: IntakeDeps): Rejection | null {
-  const missing = proposal.deps.find((id) => deps.store.unit(id) === null);
-  return missing === undefined ? null : reject("invalid_unit", `deps: ${missing} is not a unit of this desk`);
+  for (const id of proposal.deps) {
+    const unit = deps.store.unit(id);
+    if (unit === null) return reject("invalid_unit", `deps: ${id} is not a unit of this desk`);
+    if (unit.state === "withdrawn") return reject("invalid_unit", `deps: ${id} is withdrawn, so it never merges`);
+  }
+  return null;
 }
 
 async function cheapProblem(proposal: ProposalRequest, deps: IntakeDeps): Promise<Rejection | null> {

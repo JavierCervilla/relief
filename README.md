@@ -712,7 +712,7 @@ y a quien propone se le revoca sin tocar a quien trabaja. Un token `proposer` so
   guardada antes con más se sigue leyendo y publicando.
 - La propuesta pasa por la entrada de unidades (`intake.ts`): `201 {id, state: "proposed", checks}` si
   pasa; `409 proposal_refused` con el motivo tipado en `reason` (`base_checks_red`, `red_passes`,
-  `red_flaky`, o `invalid_unit` si una de `deps` no es una unidad de este desk, RELE-27 H4…) si no;
+  `red_flaky`, o `invalid_unit` si una de `deps` no es una unidad de este desk o está retirada, RELE-27 H4…) si no;
   `429 rate_limited` con `queue_full` en el mensaje y sin `Retry-After` si ese
   proponente ya tiene `max_pending_proposals` unidades del repo esperando a una persona (se libera cuando
   una persona decide).
