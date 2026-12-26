@@ -103,6 +103,23 @@ for (const [name, content] of [
   test(`H1: a PGP private key ${name}, is seen, live and deleted`, scans, (t) => seen(t, "backup/key.asc", content()));
 }
 
+// H3 · A5. The words that say a value is made up (`false` in any case is one of gitleaks's own) are looked for in the whole
+// key, so a long one that holds those letters by chance was not seen: about one in 200 of 140 kB, which is how CI met it.
+const holding = (word, end) => {
+  const lines = Array.from({ length: 40 }, () => random(64));
+  lines[20] = `${lines[20].slice(0, 20)}${word}${lines[20].slice(20 + word.length)}`;
+  const kind = `${"PRIVATE"} KEY`;
+  return `-----BEGIN ${kind}-----\n${lines.join("\n")}\n-----END ${kind}-----${end}`;
+};
+test("H3: a private key that holds a word of the allowlist is seen, live and deleted", scans, (t) => {
+  for (const word of ["fAlSe", "EXAMPLE", "pLaceHolder"]) seen(t, "deploy/key.pem", holding(word, "\n"));
+});
+test("H3: a key marked `gitleaks:allow` is still allowed", scans, (t) => {
+  const { dir, add } = repo(t);
+  add("docs/key.pem", holding("fAlSe", " gitleaks:allow\n"));
+  assert.deepEqual(both(dir), [0, 0]);
+});
+
 // H2 · A5. gitleaks decodes base64, and a piece that starts inside a group of four characters decodes to noise. A bundler
 // writes an inline source map like this: one line, with the source and its keys in it.
 const bundle = (before, after, first) => {

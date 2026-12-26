@@ -48,6 +48,15 @@ id = "generic-api-key"
 description = "living-canvas lock: sha256 of UI files, not secrets"
 paths = ['''(^|/)\.living-canvas/lock\.json$''']
 
+# The allowlists look for their words in the secret, and gitleaks's own has `false` anywhere and in any case. The secret of
+# the built-in rule is the whole block, and a long key holds those letters by chance: it was not seen. Here the secret is
+# only the first line, and the regex matches the same text. `--redact` hides only the secret, so do not add `--verbose`:
+# it would print the body.
+[[rules]]
+id = "private-key"
+regex = '''(?i)(-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----)[\s\S-]{64,}?KEY(?: BLOCK)?-----'''
+secretGroup = 1
+
 # T-685: secrets that gitleaks 8.30.0 does not report, or reports in only one shape.
 # Tested by `../tests/ci-secrets.test.mjs`.
 [[rules]]

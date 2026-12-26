@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — El escáner de secretos ve también la clave privada que contiene «false» por azar
+
+- gitleaks da por inventado el secreto que contiene `false`, en mayúsculas o minúsculas, y miraba la clave entera. Una
+  clave larga puede llevar esas letras por azar, y entonces no se veía. También ponía en rojo el CI de cualquier PR una
+  de cada muchas veces. Ahora solo se mira la primera línea de la clave. Lo mismo vale para `EXAMPLE` y `placeholder`.
+
 ### Corregido — U-relief-0046: un trinquete de más de 50 repros no deja sin cola al adversario
 
 - `GET /desk/v1/adversarial/pending` deja fuera el envío cuya unidad guarda más de 50 repros, que no caben en la
