@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0033: una segunda revocación de sesiones no levanta la primera
+
+- Si `desk-token --revoke-sessions` se repite con el reloj del servidor atrasado, vale la revocación más reciente de
+  las dos. Antes contaba la última ejecutada, y un token de acceso ya rechazado volvía a abrir sesión.
+
 ### Corregido — RELE-95: la lista de «Tokens» deja libre la petición del siguiente cambio (2026-12-25)
 
 - Con el límite de peticiones agotado, la relectura que sigue a revocar un token gastaba la petición que el desk había
