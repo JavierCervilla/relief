@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0039: la lista de unidades rechaza un cursor que el desk no dio
+
+- `GET /desk/v1/units` responde `400` a un cursor bien formado que nombra una unidad inexistente. Antes devolvía una
+  página desde donde apuntara. Un cursor de una unidad que cambió de estado entre dos páginas sigue valiendo.
+
 ### Corregido — U-relief-0038: `RELEVO_PEOPLE` admite un `sub` con `=`
 
 - Un `sub` que lleva `=`, como los que acaban en relleno base64, ya se puede poner en la lista de personas. Antes el
