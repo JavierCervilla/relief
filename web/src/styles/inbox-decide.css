@@ -15,9 +15,12 @@
   align-items: flex-end;
   gap: 1px;
   height: 20px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .fp__tick {
+  flex: none;
   width: 2px;
   height: calc(4px + var(--h) * 2px);
   border-radius: 1px;
@@ -281,21 +284,29 @@
   border-color: var(--color-fail);
 }
 
-/* Under a desktop's width, or for a finger, the bar has two rows: which
-   version and «Reject» above, approving below at full width. The inked
-   ticks say it is being sent. */
-@media (pointer: coarse), (max-width: 1239px) {
-  .action-bar--decide {
-    flex-wrap: wrap;
-    gap: 10px var(--space-3);
-  }
-
+/* No room for the words beside the buttons: the inked ticks say it is
+   being sent. */
+@media (pointer: coarse), (max-width: 1399px) {
   .action-bar--decide .action-bar__status {
     display: none;
   }
 
   .action-bar--decide .fp {
     flex: 1;
+  }
+}
+
+/* Under a desktop's width, or for a finger, the bar has two rows: which
+   version and «Reject» above, approving below at full width. */
+@media (pointer: coarse), (max-width: 1239px) {
+  .action-bar--decide {
+    flex-wrap: wrap;
+    gap: 10px var(--space-3);
+  }
+
+  .action-bar--decide .fp {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .hold,

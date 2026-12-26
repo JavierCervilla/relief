@@ -195,6 +195,8 @@
 
 .panel__body {
   position: relative;
+  width: 100%;
+  max-width: 1088px;
 }
 
 .review {
