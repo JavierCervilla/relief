@@ -33,12 +33,13 @@ if (!resolved.ok) {
   process.exit(1);
 }
 const { config } = resolved;
-const ports = judgePorts(process.env, config.github);
+const clock = (): Date => new Date();
+const store = new SqliteDeskStore({ path: config.db, clock });
+const ports = judgePorts(process.env, config.github, store);
 if (!ports.ok) {
   process.stderr.write(`relevo-desk: ${ports.error}\n`);
   process.exit(1);
 }
-const clock = (): Date => new Date();
 
 function personLogin(login: LoginConfig): Login {
   const { issuer, resource: audience, jwksUrl, people, webOrigin, clientId } = login;
@@ -51,7 +52,7 @@ function personLogin(login: LoginConfig): Login {
 // The built web (RELE-41): `RELEVO_WEB_DIR`, else this package's `web/dist`, when it has been built.
 const webDir = resolveWebDir(process.env, fileURLToPath(new URL("../../web/dist", import.meta.url)));
 const deps = {
-  store: new SqliteDeskStore({ path: config.db, clock }),
+  store,
   tokens: new SqliteTokenStore({ path: config.db, clock }),
   join: loadJoin(config.joinPath),
   clock,

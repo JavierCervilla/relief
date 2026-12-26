@@ -7,12 +7,15 @@
  * A judge pass gives each submission 30 s (`JUDGE_CALL_LIMIT_MS`) and a run takes longer, so the runs
  * go on outside the pass: the first ask starts them and answers `running`, and a later pass reads
  * what they left. One job at a time, in the order they were asked for: the runner has one slot. What
- * a job left is kept in memory, the latest MAX_KEPT; a restarted desk runs it again.
+ * a job left is kept in memory, the latest MAX_KEPT, and its report in the store too (`KeptRuns`): a
+ * restarted desk reads it and runs again only what had not ended or was lost.
  *
  * The evidence is built into the reports J4 and J6 read and checked by their schemas: a report past
  * their limits is `no_test_report`. A run that
  * did not end on its own is the runner's (`lost`), never the agent's.
  */
+
+import { createHash } from "node:crypto";
 
 import { resolveCommand, type DeskConfig } from "../config.js";
 import { failureExcerpt } from "../failure-output.js";
@@ -46,12 +49,20 @@ export interface JudgeRunsPort {
   repros(request: ReproRunsRequest): Promise<Evidence<ReproReport>>;
 }
 
+/** Where the reports outlive the process, as JSON under the sha256 of what the job runs. */
+export interface KeptRuns {
+  judgeRun(key: string): string | null;
+  keepJudgeRun(key: string, report: string): void;
+}
+
 /** Finished jobs kept for the pass that reads them; older ones are run again if asked. */
 export const MAX_KEPT = 256;
 
 const NOT_ENDED = "a run on the runner did not end on its own";
 
 class Lost extends Error {}
+
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 type ReportCase = JudgeReport["runs"][number]["cases"][number];
 const toCase = ({ file, ancestorTitles, title, status }: CaseResult): ReportCase => ({ file, ancestorTitles, title, status });
@@ -69,35 +80,40 @@ function reproCases(run: RunResult, repro: Repro): ReproCase[] {
 export class RunnerJudgeRuns implements JudgeRunsPort {
   readonly #runner: RunnerPort;
   readonly #config: DeskConfig;
+  readonly #kept: KeptRuns | undefined;
   readonly #jobs = new Map<string, Evidence<unknown>>();
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor(runner: RunnerPort, config: DeskConfig) {
+  constructor(runner: RunnerPort, config: DeskConfig, kept?: KeptRuns) {
     this.#runner = runner;
     this.#config = config;
+    this.#kept = kept;
   }
 
   async red(unit: Unit, headSha: string): Promise<Evidence<JudgeReport>> {
     if (unit.red_test === null) throw new Error("a chore has no red test to run");
     const { path, test_id, cmd } = unit.red_test;
-    const key = JSON.stringify(["red", unit.repo, headSha, cmd, path, test_id]);
-    return this.#ask(key, async () => {
+    const key = JSON.stringify(["red", unit.repo, headSha, cmd, path, test_id, this.#config.commands[cmd]]);
+    const check = (report: unknown): JudgeReport | null => checkJudgeReport(report, headSha);
+    return this.#ask(key, check, async () => {
       const runs: JudgeReport["runs"] = [];
       for (let i = 0; i < JUDGE_RUNS; i++) {
         const run = await this.#run({ repo: unit.repo, commit: headSha, command: cmd, argv: this.#argv(cmd, path, test_id) });
         runs.push({ load_error: run.loadError, cases: run.cases.map(toCase) });
       }
-      return checkJudgeReport({ schema: JUDGE_REPORT_SCHEMA, head_sha: headSha, runs }, headSha);
+      return check({ schema: JUDGE_REPORT_SCHEMA, head_sha: headSha, runs });
     });
   }
 
   async repros(request: ReproRunsRequest): Promise<Evidence<ReproReport>> {
-    return this.#ask(JSON.stringify(["repros", request]), async () => {
+    const key = JSON.stringify(["repros", request, this.#config.commands[request.command]]);
+    const check = (report: unknown): ReproReport | null => checkReproReport(report, request.repro_commit);
+    return this.#ask(key, check, async () => {
       const head = await this.#side(request, request.repro_commit, undefined);
       const overlay = { commit: request.repro_commit, paths: request.files };
       const base = await this.#side(request, request.base_sha, overlay);
       const report = { schema: REPRO_REPORT_SCHEMA, repro_commit: request.repro_commit, base_sha: request.base_sha, head_runs: head, base_runs: base };
-      return checkReproReport(report, request.repro_commit);
+      return check(report);
     });
   }
 
@@ -128,14 +144,41 @@ export class RunnerJudgeRuns implements JudgeRunsPort {
   }
 
   /** What the job of `key` left, starting it behind the others when it is new. */
-  async #ask<T>(key: string, work: () => Promise<T | null>): Promise<Evidence<T>> {
+  async #ask<T>(key: string, check: (report: unknown) => T | null, work: () => Promise<T | null>): Promise<Evidence<T>> {
     const known = this.#jobs.get(key) as Evidence<T> | undefined;
     if (known !== undefined) return known;
+    const report = check(this.#stored(key));
+    if (report !== null) {
+      this.#keep(key, { report });
+      return { report };
+    }
     this.#jobs.set(key, "running");
     const job = this.#queue.then(() => this.#settle(work));
     this.#queue = job;
-    void job.then((evidence) => this.#keep(key, evidence));
+    void job.then((evidence) => {
+      this.#store(key, evidence);
+      this.#keep(key, evidence);
+    });
     return "running";
+  }
+
+  /** The store's report of `key`, unchecked. A store that fails has none: the job runs again. */
+  #stored(key: string): unknown {
+    try {
+      return JSON.parse(this.#kept?.judgeRun(sha256(key)) ?? "null");
+    } catch {
+      return null;
+    }
+  }
+
+  /** Only a report: a lost run runs again. The copy in memory is the one this process reads. */
+  #store(key: string, evidence: Evidence<unknown>): void {
+    if (evidence === "running" || "lost" in evidence || evidence.report === null) return;
+    try {
+      this.#kept?.keepJudgeRun(sha256(key), JSON.stringify(evidence.report));
+    } catch {
+      process.stderr.write("relevo-desk: a judge run was not kept; a restarted desk runs it again\n");
+    }
   }
 
   async #settle<T>(work: () => Promise<T | null>): Promise<Evidence<T>> {

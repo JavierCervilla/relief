@@ -143,8 +143,9 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
 - **Las ejecuciones de J4 y J6 en el runner** (`src/desk/judge/runs.ts`, RELE-53). Una pasada del sondeo
   da 30 s a cada envío y una ejecución tarda más, así que corren fuera de la pasada: la primera vez que el
   juez las pide arrancan y el paso queda `pending`; una pasada posterior lee lo que dejaron. Corren de una
-  en una, en el orden en que se pidieron, y lo que deja cada una se guarda en memoria (las últimas 256):
-  un desk que se reinicia las vuelve a lanzar, dentro del mismo plazo. Una ejecución que no acaba sola
+  en una, en el orden en que se pidieron, y lo que deja cada una se guarda en memoria y su informe en el
+  store (tabla `judge_runs`, las últimas 256): un desk que se reinicia lo lee, y solo vuelve a lanzar las que no habían
+  acabado o perdió el runner, dentro del mismo plazo. Una ejecución que no acaba sola
   (se pasa de tiempo, el runner la pierde) es `FAULT runner_lost`, nunca culpa del agente. Para J6 la
   petición al runner lleva un `overlay`: los ficheros de repro que el runner copia de `repro_commit` sobre
   el checkout de la base antes de instalar y ejecutar.
