@@ -54,7 +54,8 @@ export function parsePeople(raw: string | undefined): ReadonlyMap<string, string
   const people = new Map<string, string>();
   if (raw === undefined) return people;
   for (const entry of raw.split(",")) {
-    const at = entry.indexOf("=");
+    // The last one: a `sub` may carry `=` (base64 padding), a handle never does.
+    const at = entry.lastIndexOf("=");
     const sub = entry.slice(0, at).trim();
     const handle = HandleSchema.safeParse(entry.slice(at + 1).trim());
     if (at === -1 || !SUB_RE.test(sub) || !handle.success) return `RELEVO_PEOPLE: "${entry.trim()}" is not <sub>=<handle>`;

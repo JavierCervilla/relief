@@ -548,6 +548,7 @@ OAuth del emisor configurado. `public` tampoco: es cualquiera, sin token.
   `127.0.0.1` y `[::1]`, para los tests y el desarrollo local.
 - `RELEVO_PEOPLE="<sub>=<handle>,<sub>=<handle>"` es la lista de personas de la mesa, la pone el operador.
   El handle es un login de GitHub (se guarda en minúsculas) y es el nombre con el que la persona aparece.
+  El último `=` separa los dos, así que un `sub` puede llevar `=`; no puede llevar una coma.
   Una entrada mal formada o un `sub` repetido no arranca. `RELEVO_PEOPLE` o `RELEVO_OAUTH_JWKS_URL` sin
   los otros tres tampoco.
 - El token de acceso se verifica con `node:crypto`: solo `RS256` (ni `none` ni HS*), un `kid` del JWKS, la
