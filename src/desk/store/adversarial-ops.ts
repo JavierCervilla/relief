@@ -75,7 +75,8 @@ function waitingRow(db: DatabaseSync, id: string): WaitingRow | undefined {
 /**
  * The J6 queue the adversary reads. A chore never enters it (RELE-84), even one at rest with a
  * green J5 and no verdict (a row from before RELE-84 or written by hand): it is left out by its
- * unit's kind, so no row is migrated.
+ * unit's kind, so no row is migrated. Nor is the submission of a withdrawn unit offered: a person
+ * took that unit out, so nobody is asked to attack it.
  */
 export function adversarialPendingOp(
   db: DatabaseSync,
@@ -87,7 +88,7 @@ export function adversarialPendingOp(
     .prepare(
       `${WAITING_ROWS} AND s.handle != $adversary AND s.j6_since + $window > $now
          AND NOT EXISTS (SELECT 1 FROM repro_deliveries d WHERE d.submission_id = s.id)
-         AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = l.unit_id AND u.kind = 'chore')
+         AND NOT EXISTS (SELECT 1 FROM units u WHERE u.id = l.unit_id AND (u.kind = 'chore' OR u.state = 'withdrawn'))
          AND s.handle NOT IN (SELECT value FROM json_each($own))
        ORDER BY s.j6_since, s.rowid LIMIT $limit`,
     )
