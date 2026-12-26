@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — U-relief-0052: un desk que se reinicia no repite lo que ya corrió el juez
+
+- El informe de cada ejecución de J4 y J6 se guarda en el store (tabla nueva `judge_runs`, versión 15, las últimas 256).
+  Cada merge vuelve a desplegar el desk, y hasta ahora los envíos en el juez corrían de nuevo su test rojo y sus repros.
+- Se vuelve a lanzar lo que no había acabado, lo que perdió el runner y lo que ahora correría otro comando.
+
 ### Corregido — U-relief-0051: una propuesta que deja tocar un fichero protegido se rechaza al proponerla
 
 - `POST /desk/v1/units` responde `invalid_unit`, con el nombre del fichero, si `allowed_paths` nombra uno protegido. Antes
