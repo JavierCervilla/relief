@@ -138,7 +138,7 @@ las tools MCP en `src/mcp/`; sus tests, en `tests/` con la misma estructura.
     merge automático, aunque `auto_merge` esté encendido. La pantalla de revisión enseña sus criterios donde
     una unidad con test rojo enseña el fallo.
   - `FAULT` (`base_red`, `runner_lost`, `job_cancelled`, `no_test_report`, `red_not_reproducible`) no
-    cuesta nada al agente; la segunda de un lease deja la unidad en `needs_review`. El tercer `REJECTED`
+    cuesta nada al agente; la segunda de un lease, o la tercera de la unidad entre todos sus leases, la deja en `needs_review`. El tercer `REJECTED`
     de un lease devuelve la unidad a `open` con enfriamiento y lo anota en `failed_attempts`.
 - **Las ejecuciones de J4 y J6 en el runner** (`src/desk/judge/runs.ts`, RELE-53). Una pasada del sondeo
   da 30 s a cada envío y una ejecución tarda más, así que corren fuera de la pasada: la primera vez que el

@@ -5,7 +5,7 @@
  * - REJECTED gives the unit back to its live lease; the third REJECTED of a lease ends it.
  * - FAULT is never the agent's: no cooldown, no streak, no submission spent. The first of a lease
  *   gives the unit back like a REJECTED; the second ends the lease and leaves the unit for a person
- *   (`needs_review`).
+ *   (`needs_review`), and so does the unit's third, whatever its leases.
  * - ACCEPTED (J6) accepts the unit and ends the lease with no cooldown.
  */
 
@@ -26,6 +26,8 @@ export interface Judged {
 export const MAX_REJECTED = 3;
 /** FAULT submissions of one lease that send its unit to a person. */
 export const MAX_FAULTS = 2;
+/** FAULT submissions of one unit, over all its leases, that send it to a person: a lease may end after its first. */
+export const MAX_UNIT_FAULTS = 3;
 
 /**
  * A REJECTED (or FAULT) gives the unit back to its live lease, unless another of its submissions is
@@ -95,14 +97,31 @@ export function settleRejected(db: DatabaseSync, row: Judged, now: number): void
   thirdRejected(db, row, now);
 }
 
-/** The second FAULT of a lease: the lease ends with no cooldown, and the unit waits for a person. */
-export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
-  settleDeferredLapse(db, row.handle, row.lease_id, false, now);
-  if (verdicts(db, row, "FAULT") < MAX_FAULTS) return giveBack(db, row);
+/** The FAULTs of this submission's unit, over all its leases. One on a lease that is not its sender's is of no unit. */
+function unitFaults(db: DatabaseSync, row: Judged): number {
+  const got = db
+    .prepare(
+      `SELECT COUNT(*) AS n FROM submissions s JOIN leases l ON l.id = s.lease_id AND l.handle = s.handle
+         WHERE s.verdict = 'FAULT' AND l.unit_id = (SELECT unit_id FROM leases WHERE id = ? AND handle = ?)`,
+    )
+    .get(row.lease_id, row.handle) as { n: number };
+  return got.n;
+}
+
+/** A FAULT that ends the lease with no cooldown and leaves the unit for a person. */
+function toPerson(db: DatabaseSync, row: Judged, now: number): void {
   const lease = ownLease(db, row.handle, row.lease_id);
   if (lease === undefined) return;
   if (lease.status === "live") endLease(db, lease, "needs_review", now);
   if (heldBy(db, lease)) setUnitState(db, lease.unit_id, "needs_review");
+}
+
+/** The second FAULT of a lease, or the third of its unit, goes to a person; one before gives the unit back. */
+export function settleFault(db: DatabaseSync, row: Judged, now: number): void {
+  settleDeferredLapse(db, row.handle, row.lease_id, false, now);
+  if (unitFaults(db, row) >= MAX_UNIT_FAULTS) return toPerson(db, row, now);
+  if (verdicts(db, row, "FAULT") < MAX_FAULTS) return giveBack(db, row);
+  toPerson(db, row, now);
 }
 
 /**
