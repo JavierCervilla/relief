@@ -36,7 +36,9 @@ export function unitsHandler(ctx: HandlerContext): JsonReply {
   if ("reply" in read) return read.reply;
   const { state, repo, cursor } = read.query;
   const after = cursor === undefined ? undefined : decodeCursor(cursor, UNIT_ID_PATTERN);
-  if (after === null) return failure("bad_request", "not a cursor this desk gave");
+  // A cursor names a unit of this desk's; its state, and so its place on the list, may have moved since.
+  const known = after === undefined || (after !== null && ctx.store.unit(after.id) !== null);
+  if (after === null || !known) return failure("bad_request", "not a cursor this desk gave");
   return json(200, ctx.store.units({ state, repo, cursor: after }), UnitPageSchema);
 }
 
