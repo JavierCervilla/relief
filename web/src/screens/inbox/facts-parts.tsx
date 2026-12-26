@@ -1,30 +1,36 @@
-/** The pieces of the facts card: a fact, a short sha, the path lists. */
+/** The pieces of the facts: a card, a fact, a short sha. */
 
 import type { ComponentChildren } from "preact";
 
-import type { UnitView } from "../../api/units.js";
 import { useI18n } from "../../i18n/context.js";
-import { touched, type Change } from "../../inbox/changed.js";
 import { CopyButton } from "./copy.js";
-import { Fence } from "./fence.js";
-import { ChangedMark } from "./review.js";
+import { ChangedMark } from "./review-part.js";
 
-export interface FactsProps {
-  view: UnitView;
-  changes: readonly Change[];
+interface CardProps {
+  label: string;
+  children: ComponentChildren;
+}
+
+export function FactsCard({ label, children }: CardProps) {
+  return (
+    <section class="facts__card" aria-label={label}>
+      <h3 class="facts__title">{label}</h3>
+      <dl>{children}</dl>
+    </section>
+  );
 }
 
 interface FactProps {
   name: string;
-  on: boolean;
+  on?: boolean;
   children: ComponentChildren;
 }
 
-export function Fact(props: FactProps) {
+export function Fact({ name, on = false, children }: FactProps) {
   return (
-    <div class={props.on ? "fact is-changed" : "fact"}>
-      <dt>{props.name} <ChangedMark on={props.on} /></dt>
-      <dd>{props.children}</dd>
+    <div class={on ? "fact is-changed" : "fact"}>
+      <dt>{name} <ChangedMark on={on} /></dt>
+      <dd>{children}</dd>
     </div>
   );
 }
@@ -38,33 +44,5 @@ export function Sha(props: { sha: string; what: string }) {
       <span class="mono">{props.sha.slice(0, 7)}</span>
       <CopyButton value={props.sha} name={name} />
     </span>
-  );
-}
-
-const items = (list: readonly string[]) => (
-  <ul>{list.map((x, i) => <li key={i}>{x}</li>)}</ul>
-);
-
-/** The paths a fix may and may not touch, and the checks that judge it. */
-export function Lists({ view, changes }: FactsProps) {
-  const { t } = useI18n();
-  const by = view.proposed_by;
-  const count = view.protected_paths.length;
-  return (
-    <>
-      <Fact name={t("facts.allowed")} on={touched(changes, "allowed_paths")}>
-        <Fence by={by} mono compact>{items(view.allowed_paths)}</Fence>
-      </Fact>
-      <Fact name={t("facts.protectedName")}
-        on={touched(changes, "protected_paths")}>
-        <details class="fact__fold">
-          <summary>{t("facts.protected", { count })}</summary>
-          <Fence by={by} mono compact>{items(view.protected_paths)}</Fence>
-        </details>
-      </Fact>
-      <Fact name={t("facts.checks")} on={touched(changes, "acceptance.checks")}>
-        <Fence by={by} compact>{items(view.acceptance.checks)}</Fence>
-      </Fact>
-    </>
   );
 }

@@ -1,45 +1,25 @@
 /**
- * The desk's shell (RELE-41): the sections, the language, who you are and
- * the link with the desk, the command menu, and the section's screen.
+ * The desk's shell (RELE-41): a sidebar on a wide screen, a tab bar on a
+ * phone, and the section's screen. On a phone what a hub lists opens over
+ * it. The screen keeps its place in the tree in both, so turning the phone
+ * loses nothing a person typed or can see only once.
  */
 
-import type { ComponentChildren } from "preact";
 import { useCallback, useMemo, useState } from "preact/hooks";
 
 import { endSession, type Session } from "../api/client.js";
 import { useI18n } from "../i18n/context.js";
-import { inboxUnitOf } from "../inbox/route.js";
-import { DeskTokensScreen } from "../screens/desk-tokens/desk-tokens.js";
-import { InboxScreen } from "../screens/inbox/inbox.js";
-import { QueueScreen } from "../screens/queue.js";
-import { RequestsScreen } from "../screens/requests/requests.js";
+import { useNarrow } from "../inbox/use-media.js";
+import { navigate } from "../router.js";
+import { Layer } from "../screens/layer.js";
 import { shellCommands } from "./commands.js";
 import { useConnection } from "./connection.js";
 import { useHeldExpiry, type Hold } from "./held-expiry.js";
-import { LangSwitch } from "./lang-switch.js";
-import { Brand } from "./logo.js";
-import { Nav } from "./nav.js";
-import { Palette } from "./palette.js";
-import { sectionOf, SECTIONS, type Section, type Tally } from "./sections.js";
-import { SessionBox } from "./session.js";
+import { Hub, Screen, type ScreenProps } from "./screen.js";
+import { hubOf, sectionOf, SECTIONS, type Section } from "./sections.js";
+import { Sidebar } from "./sidebar.js";
 import { signOutOutcome } from "./sign-out.js";
-
-interface SidebarProps {
-  path: string;
-  tally: Tally;
-  foot: ComponentChildren;
-}
-
-function Sidebar({ path, tally, foot }: SidebarProps) {
-  return (
-    <aside class="sidebar">
-      <Brand class="sidebar__brand" />
-      <Nav path={path} tally={tally} />
-      <div class="sidebar__spacer" />
-      <div class="sidebar__foot">{foot}</div>
-    </aside>
-  );
-}
+import { TabBar } from "./tab-bar.js";
 
 interface Props {
   path: string;
@@ -73,53 +53,37 @@ function useShell({ onSignedOut, onExpired }: Leave) {
   return { conn, signOut, commands, failed, expired, hold };
 }
 
-interface ScreenProps {
-  path: string;
-  section: Section;
-  conn: ReturnType<typeof useConnection>;
-  onExpired: () => void;
-  hold: Hold;
-}
-
-/** «Inbox» (RELE-44), «Requests» (RELE-71) and «Tokens» (RELE-85). */
-function Screen({ path, section, conn, onExpired, hold }: ScreenProps) {
-  if (section.path === "/requests") {
-    return <RequestsScreen onExpired={onExpired} onMarked={conn.refresh} />;
-  }
-  if (section.path === "/tokens") {
-    return <DeskTokensScreen onExpired={onExpired} hold={hold} />;
-  }
-  if (section.path !== "/inbox") {
-    return <QueueScreen section={section} tally={conn} />;
-  }
-  const unitId = inboxUnitOf(path);
+/** The screen, over its hub when there is one. */
+function Main({ hub, ...p }: ScreenProps & { hub: Section | null }) {
+  const { t } = useI18n();
   return (
-    <InboxScreen unitId={unitId} onExpired={onExpired}
-      onDecided={conn.refresh} />
+    <main class="main">
+      {hub && <Hub hub={hub} account={p.account} under />}
+      <Layer pushed={hub !== null} back={hub ? t(hub.name) : ""}
+        onBack={() => hub && navigate(hub.path, true)}>
+        <Screen {...p} />
+      </Layer>
+    </main>
   );
 }
 
 export function Shell({ path, session, ...leave }: Props) {
-  const { t } = useI18n();
-  const { conn, signOut, commands, failed, ...held } = useShell(leave);
-  const section = sectionOf(path) ?? (SECTIONS[0] as (typeof SECTIONS)[0]);
-  const foot = (
-    <>
-      <Palette commands={commands} />
-      <LangSwitch />
-      <SessionBox session={session} conn={conn.state} onSignOut={signOut} />
-      {failed && <p class="session__error" role="alert">
-        {t("session.signOutFailed")}
-      </p>}
-    </>
-  );
+  const narrow = useNarrow();
+  const s = useShell(leave);
+  const section = sectionOf(path) ?? (SECTIONS[0] as Section);
+  const account = { session, conn: s.conn, failed: s.failed,
+    onSignOut: s.signOut };
   return (
     <div class="shell">
-      <Sidebar path={section.path} tally={conn} foot={foot} />
-      <main class="main">
-        <Screen path={path} section={section} conn={conn}
-          onExpired={held.expired} hold={held.hold} />
-      </main>
+      {!narrow && (
+        <Sidebar {...account} section={section} commands={s.commands} />
+      )}
+      <Main path={path} section={section} account={account}
+        hub={narrow ? hubOf(section) : null} onExpired={s.expired}
+        hold={s.hold} />
+      {narrow && (
+        <TabBar section={section} tally={s.conn} conn={s.conn.state} />
+      )}
     </div>
   );
 }

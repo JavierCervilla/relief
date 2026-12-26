@@ -77,7 +77,7 @@ async function spendBudget(page) {
 }
 
 const rowOf = (page, prefix) => page.locator(".tokens__table tbody tr", { hasText: prefix });
-const shownPrefixes = (page) => page.locator(".tokens__table tbody td:first-child").allTextContents();
+const shownPrefixes = (page) => page.locator(".tokens__table tbody td:nth-child(3)").allTextContents();
 const isRead = (r) => r.request().method() === "GET" && r.url().endsWith("/desk/v1/tokens");
 const isRevoke = (r) => r.request().method() === "DELETE";
 

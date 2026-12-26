@@ -1,4 +1,4 @@
-/** What every decide control takes (hold and slide, approve and reject). */
+/** What both controls that approve take: hold and slide. */
 
 export interface ControlProps {
   /** The visible words: «Hold to approve». */
@@ -9,7 +9,6 @@ export interface ControlProps {
   release: string;
   /** Shown when a slide is far enough that letting go decides. */
   confirm: string;
-  tone: "ink" | "red";
   disabled: boolean;
   onProgress: (progress: number) => void;
   onConfirm: () => void;

@@ -15,16 +15,13 @@ interface Props {
   hash: string;
   /** How many ticks are signed, 0..32. */
   inked: number;
-  tone?: "ink" | "red";
-  large?: boolean;
 }
 
-export function Fingerprint({ hash, inked, tone = "ink", large }: Props) {
+export function Fingerprint({ hash, inked }: Props) {
   const { t } = useI18n();
   const label = fingerprintLabel(hash);
-  const size = large === true ? " fp--large" : "";
   return (
-    <span class={`fp fp--${tone}${size}`}>
+    <span class="fp">
       <span class="fp__ticks" aria-hidden="true">
         {fingerprintLevels(hash).map((level, i) => (
           <span
@@ -34,7 +31,10 @@ export function Fingerprint({ hash, inked, tone = "ink", large }: Props) {
         ))}
       </span>
       <span class="visually-hidden">{t("fp.label", { label })}</span>
-      <span class="fp__text mono" aria-hidden="true">{label}</span>
+      <span class="fp__text" aria-hidden="true">
+        <span class="fp__hint">{t("fp.hint")}</span>
+        <span class="mono">{label}</span>
+      </span>
       <CopyButton value={hash} name={t("fp.copy")} />
     </span>
   );

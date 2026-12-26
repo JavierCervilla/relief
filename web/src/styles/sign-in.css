@@ -1,5 +1,5 @@
 .signin {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
@@ -9,12 +9,12 @@
 .signin__top {
   display: flex;
   justify-content: flex-end;
-  width: min(360px, 100%);
+  width: min(380px, 100%);
   margin: 0 auto var(--space-3);
 }
 
 .signin__card {
-  width: min(360px, 100%);
+  width: min(380px, 100%);
   margin: 0 auto;
   padding: var(--space-5);
   border-radius: var(--radius-lg);
@@ -46,7 +46,7 @@
 }
 
 .signin__note {
-  width: min(360px, 100%);
+  width: min(380px, 100%);
   margin: var(--space-3) auto 0;
   font-size: 0.8125rem;
   color: var(--color-fg-subtle);

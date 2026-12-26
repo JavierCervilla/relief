@@ -1,7 +1,7 @@
 /**
  * The fence (brief RELE-37 §6.3): text a proposer or an agent wrote, as
- * plain text, under a line that says who wrote it and that nobody
- * verified it. Never markup, never an active link.
+ * plain text, on one sheet under a line that says who wrote it and that
+ * nobody verified it. Never markup, never an active link.
  */
 
 import type { ComponentChildren } from "preact";
@@ -14,25 +14,22 @@ type Author = UnitView["proposed_by"] | { handle: string; scope: string };
 
 interface Props {
   by: Author;
-  mono?: boolean;
-  /** Only the handle in the origin line, for the narrow facts card. */
+  /** Only who, for a few lines outside the sheet. */
   compact?: boolean;
   children: ComponentChildren;
 }
 
-export function Fence({ by, mono, compact, children }: Props) {
+export function Fence({ by, compact, children }: Props) {
   const { t } = useI18n();
-  const full = "scope" in by ? `${by.handle} · ${by.scope}`
-    : `${by.handle} · ${by.model} · ${by.harness}`;
-  const who = compact === true ? by.handle : full;
+  const origin = "scope" in by ? by.scope : `${by.model} · ${by.harness}`;
   return (
-    <div
-      class={mono === true ? "fence fence--mono" : "fence"}
-      role="group"
-      aria-label={t("fence.label", { who: by.handle })}
-    >
-      <p class="fence__by" aria-hidden="true">{t("fence.by", { who })}</p>
-      <div class="fence__body">{children}</div>
+    <div class={compact === true ? "fence fence--compact" : "fence"}
+      role="group" aria-label={t("fence.label", { who: by.handle })}>
+      <p class="fence__by" aria-hidden="true">
+        <strong>{t("fence.by", { who: by.handle })}</strong>
+        {compact !== true && <span>{origin}</span>}
+      </p>
+      {children}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 /**
  * The open request's parts outside the agent's text (RELE-71): the
- * person's mark, the related unit and who asked when. The mark's reason
- * is a person's, so it is not fenced.
+ * person's mark, and beside the reading, which request it is, who asked
+ * when and the related unit. The mark's reason is a person's, so it is not
+ * fenced.
  */
 
 import type { ComponentChildren } from "preact";
@@ -11,19 +12,20 @@ import { useI18n } from "../../i18n/context.js";
 import type { MessageKey } from "../../i18n/i18n.js";
 import { utcMinute } from "../../inbox/age.js";
 import { inboxPath } from "../../inbox/route.js";
-import { navigate, plainClick } from "../../router.js";
+import { SectionLink } from "../../shell/link.js";
+import { Fact, FactsCard } from "../inbox/facts-parts.js";
 
 export function Part(props: { title: string; children: ComponentChildren }) {
   return (
     <section class="part">
-      <h3 class="label">{props.title}</h3>
+      <h3 class="part__title">{props.title}</h3>
       {props.children}
     </section>
   );
 }
 
 const Time = ({ at }: { at: string }) => (
-  <time class="mono" dateTime={at}>{utcMinute(at)}</time>
+  <time dateTime={at}>{utcMinute(at)}</time>
 );
 
 export function DecisionPart({ request }: { request: FeatureRequest }) {
@@ -32,43 +34,37 @@ export function DecisionPart({ request }: { request: FeatureRequest }) {
   if (decision === null || request.state === "open") return null;
   const mark: MessageKey = `requests.mark.${request.state}`;
   return (
-    <Part title={t("requests.decision")}>
-      <p class="part__line">
+    <section class="mark-card" aria-label={t("requests.decision")}>
+      <p>
         <strong>{t(mark)}</strong> {t("requests.markedBy")}{" "}
         <span class="mono">{decision.by}</span> · <Time at={decision.at} />
       </p>
       <p class="part__text">{decision.reason}</p>
-    </Part>
+    </section>
   );
 }
 
-/** The unit the agent named, opened in «Inbox» on a plain click. */
-export function UnitPart({ unitId }: { unitId: string | null }) {
+export function RequestFacts({ request }: { request: FeatureRequest }) {
   const { t } = useI18n();
-  if (unitId === null) return null;
-  const go = (event: MouseEvent) => {
-    if (!plainClick(event)) return;
-    event.preventDefault();
-    navigate(inboxPath(unitId));
-  };
+  const state: MessageKey = `requests.state.${request.state}`;
+  const unit = request.unit_id;
   return (
-    <Part title={t("requests.unit")}>
-      <p class="mono part__line">
-        <a href={inboxPath(unitId)} onClick={go}>{unitId}</a>
-      </p>
-    </Part>
-  );
-}
-
-export function AskedPart({ request }: { request: FeatureRequest }) {
-  const { t } = useI18n();
-  return (
-    <Part title={t("requests.asked")}>
-      <p class="part__line part__muted">
-        {t("requests.askedBy")} <span class="mono">{request.handle}</span>{" "}
-        {t("requests.askedWith")} <span class="mono">{request.scope}</span>
-        {" · "}<Time at={request.created_at} />
-      </p>
-    </Part>
+    <aside class="facts" aria-label={t("facts.label")}>
+      <FactsCard label={t("facts.label")}>
+        <Fact name={t("requests.id")}>
+          <span class="review__id mono">{request.id}</span>
+        </Fact>
+        <Fact name={t("requests.state")}>{t(state)}</Fact>
+        <Fact name={t("requests.askedWith")}>
+          <span class="mono">{request.scope}</span>
+        </Fact>
+        <Fact name={t("requests.asked")}><Time at={request.created_at} /></Fact>
+        {unit !== null && (
+          <Fact name={t("requests.unit")}>
+            <SectionLink class="mono" href={inboxPath(unit)}>{unit}</SectionLink>
+          </Fact>
+        )}
+      </FactsCard>
+    </aside>
   );
 }

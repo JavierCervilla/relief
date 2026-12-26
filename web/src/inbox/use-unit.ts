@@ -25,7 +25,11 @@ export function useUnit(id: string | null, onExpired: () => void): OpenUnit {
   const turn = useRef(0);
   const reload = useCallback(async () => {
     const mine = (turn.current += 1);
-    if (id === null) return null;
+    // Nothing open: the last unit does not wait behind the list (a phone).
+    if (id === null) {
+      setView(null);
+      return null;
+    }
     setLoading(true);
     const answer = await getUnit(fetch, id);
     if (mine !== turn.current) return null;

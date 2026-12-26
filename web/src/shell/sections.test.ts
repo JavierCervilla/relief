@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { inboxPath, inboxUnitOf } from "../inbox/route.js";
-import { countOf, sectionOf, SECTIONS, type Section } from "./sections.js";
+import {
+  ACCOUNT,
+  countOf,
+  hubOf,
+  sectionOf,
+  SECTIONS,
+  TABS,
+  TRACK,
+  type Section,
+} from "./sections.js";
 
 describe("the section of a path", () => {
   it("is exact for each section", () => {
@@ -12,12 +21,12 @@ describe("the section of a path", () => {
     expect(sectionOf("/nowhere")).toBeNull();
   });
 
-  it("«Requests» is a section, before «Ledger», counting open requests",
+  it("«Requests» is a section, after «Inbox», counting open requests",
     () => {
       expect(SECTIONS.map((s) => s.path)).toEqual(
-        ["/inbox", "/review", "/disputes", "/requests", "/ledger", "/tokens"],
+        ["/inbox", "/requests", "/review", "/disputes", "/ledger", "/tokens"],
       );
-      const requests = SECTIONS[3] as Section;
+      const requests = SECTIONS[1] as Section;
       expect(sectionOf("/requests")).toBe(requests);
       expect(requests.name).toBe("nav.requests");
       expect(countOf(requests, { inbox: null, requests: 3 })).toBe(3);
@@ -29,6 +38,20 @@ describe("the section of a path", () => {
   it("an open unit of the inbox is still «Inbox»", () => {
     expect(sectionOf("/inbox")?.path).toBe("/inbox");
     expect(sectionOf("/inbox/U-relief-0012")?.path).toBe("/inbox");
+  });
+
+  it("an open request is still «Requests»", () => {
+    expect(sectionOf("/requests/FR-relief-0003")?.path).toBe("/requests");
+  });
+
+  it("a phone reaches every section from a tab, or from a tab's hub", () => {
+    expect(sectionOf("/track")).toBe(TRACK);
+    expect(sectionOf("/account")).toBe(ACCOUNT);
+    const tabs = SECTIONS.map((s) => hubOf(s) ?? s);
+    expect(tabs.every((tab) => TABS.includes(tab))).toBe(true);
+    expect(tabs.map((tab) => tab.path)).toEqual(
+      ["/inbox", "/requests", "/track", "/track", "/track", "/account"],
+    );
   });
 
   it("names the open unit, only under /inbox/", () => {

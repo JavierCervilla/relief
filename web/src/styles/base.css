@@ -12,18 +12,27 @@ body {
   font-size: 0.9375rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
 }
 
 h1,
 h2,
+h3,
 p {
   margin: 0;
 }
 
-button {
+button,
+input,
+textarea {
   font: inherit;
   color: inherit;
+}
+
+button {
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :focus-visible {
@@ -38,20 +47,16 @@ button {
 }
 
 .label {
-  font-family: var(--font-mono);
-  font-stretch: 87.5%;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-fg-subtle);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-fg-muted);
 }
 
 .title-l {
-  font-size: 1.75rem;
-  line-height: 1.15;
+  font-size: 1.875rem;
+  line-height: 1.2;
   font-weight: 600;
-  font-stretch: 86%;
+  font-stretch: 88%;
   letter-spacing: -0.02em;
 }
 
@@ -60,22 +65,25 @@ button {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  height: 40px;
-  padding: 0 var(--space-4);
+  min-height: 44px;
+  padding: 0 var(--space-5);
   border-radius: 999px;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  border: 1px solid var(--color-fg-subtle);
+  white-space: nowrap;
+  border: 1px solid var(--color-line-strong);
   background: var(--color-raised);
 }
 
 /* Press feedback only for those who did not ask for less motion. */
 @media (prefers-reduced-motion: no-preference) {
-  .btn {
+  .btn,
+  .icon-btn {
     transition: transform var(--motion-press), background var(--motion-fade);
   }
 
-  .btn:active {
+  .btn:active,
+  .icon-btn:active {
     transform: scale(0.97);
   }
 }
@@ -91,18 +99,54 @@ button {
 }
 
 .btn--quiet {
-  height: auto;
-  padding: 0;
+  min-height: 44px;
+  padding: 0 var(--space-3);
   border: 0;
   background: none;
-  color: var(--color-fg-muted);
-  font-weight: 500;
-  font-size: 0.8125rem;
+}
+
+/* A person's «no», in red ink. */
+.btn--reject,
+.btn--danger,
+.btn--out {
+  color: var(--color-ink-red);
+}
+
+.btn--reject {
+  border-color: var(--color-ink-red);
+}
+
+.btn--out {
+  align-self: flex-start;
 }
 
 .btn[disabled] {
-  cursor: progress;
-  opacity: 0.6;
+  cursor: default;
+  opacity: 0.45;
+}
+
+.icon {
+  flex: none;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-fg-muted);
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: var(--color-line);
+    color: var(--color-fg);
+  }
 }
 
 .logo {
@@ -149,13 +193,13 @@ button {
 .human-mark {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   flex: none;
   border-radius: 50%;
   background: var(--color-ink);
   color: var(--color-on-ink);
-  font-size: 0.5625rem;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: lowercase;

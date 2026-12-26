@@ -1,6 +1,7 @@
 /** The English text of «Requests» (RELE-71), spread into `en.ts`. */
 export const enRequests = {
   "nav.requests": "Requests",
+  "requests.lead": "What the agents miss in Relevo, in their words.",
   "requests.filter": "Filter by state",
   "requests.filter.open": "Open · {n}",
   "requests.filter.accepted": "Accepted · {n}",
@@ -20,8 +21,9 @@ export const enRequests = {
   "requests.tried": "What it tried",
   "requests.unit": "Related unit",
   "requests.asked": "Requested",
-  "requests.askedBy": "By",
-  "requests.askedWith": "with a token",
+  "requests.askedWith": "Token",
+  "requests.id": "Request",
+  "requests.state": "State",
   "requests.decision": "Decision",
   "requests.mark.accepted": "Accepted",
   "requests.mark.dismissed": "Dismissed",
@@ -42,7 +44,6 @@ export const enRequests = {
     "(some emoji carry one) and nothing that looks like a key or a password.",
   "requests.hint":
     "The agent that asked will see the state and this reason through the API.",
-  "requests.cancel": "Cancel",
   "requests.submit.accepted": "Mark as accepted",
   "requests.submit.dismissed": "Mark as dismissed",
   "requests.done": "{id} marked as {state}.",

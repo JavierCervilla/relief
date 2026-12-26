@@ -19,7 +19,7 @@ export function ReasonList({ value, onChange }: ReasonProps) {
   const { t } = useI18n();
   return (
     <fieldset class="reasons">
-      <legend class="label">{t("reject.reasons")}</legend>
+      <legend class="sheet__hint">{t("reject.hint")}</legend>
       {REJECT_REASONS.map((reason, i) => (
         <label key={reason} class="reason">
           <input
@@ -31,7 +31,6 @@ export function ReasonList({ value, onChange }: ReasonProps) {
             data-autofocus={i === 0 ? "" : undefined}
           />
           <span class="reason__gloss">{t(reasonKey(reason))}</span>
-          <code class="reason__code mono">{reason}</code>
         </label>
       ))}
     </fieldset>
@@ -57,9 +56,9 @@ export function NoteField({ value, problem, onInput }: NoteProps) {
   const vars = problem?.kind === "hidden" ? problem : {};
   return (
     <label class="note">
-      <span class="label">{t("reject.note")}</span>
+      <span class="note__name">{t("reject.note")}</span>
       <textarea
-        rows={3}
+        rows={2}
         maxLength={MAX_DECISION_NOTE}
         value={value}
         aria-invalid={problem !== null}

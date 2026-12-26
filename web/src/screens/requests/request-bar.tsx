@@ -19,7 +19,7 @@ function Marked({ request, busy, onMark }: Props) {
     <div class="action-bar" role="region"
       aria-label={t("requests.bar.markedLabel", { id: request.id })}>
       <span class="action-bar__status">{t("requests.bar.marked")}</span>
-      <button type="button" class="btn btn--quiet" disabled={busy}
+      <button type="button" class="btn" disabled={busy}
         onClick={() => onMark(state)}>
         {t("requests.change")}
       </button>
@@ -35,7 +35,7 @@ export function RequestBar(props: Props) {
     <div class="action-bar" role="region"
       aria-label={t("requests.bar.openLabel", { id: request.id })}>
       <span class="action-bar__status">{t("requests.bar.open")}</span>
-      <button type="button" class="btn btn--reject" disabled={busy}
+      <button type="button" class="btn" disabled={busy}
         onClick={() => onMark("dismissed")}>
         {t("requests.dismiss")}
       </button>

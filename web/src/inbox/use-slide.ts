@@ -39,18 +39,28 @@ function follow(drag: Drag | null, setDrag: SetDrag, onDone: () => void) {
   return { onPointerMove, onPointerUp, onPointerCancel };
 }
 
-/** `travel` is how far the thumb can move, read when the drag starts. */
+/** How far the thumb can move, and where it is now, in px. */
+export interface Track {
+  travel: number;
+  at: number;
+}
+
+/**
+ * `measure` is read when the drag starts: a thumb on its way back is taken
+ * from where it is, not from the start of the track.
+ */
 export function useSlide(
   onDone: () => void,
   disabled: boolean,
-  travel: () => number,
+  measure: () => Track,
 ) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const onPointerDown = (e: PointerEvent) => {
     if (disabled || !e.isPrimary) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    const x0 = e.clientX;
-    setDrag({ id: e.pointerId, x0, travel: travel(), progress: 0 });
+    const { travel, at } = measure();
+    const progress = slideProgress(at, travel);
+    setDrag({ id: e.pointerId, x0: e.clientX - at, travel, progress });
   };
   const handlers = { onPointerDown, ...follow(drag, setDrag, onDone) };
   return { progress: drag?.progress ?? null, handlers };

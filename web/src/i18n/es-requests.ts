@@ -3,6 +3,8 @@ import type { enRequests } from "./en-requests.js";
 /** The Spanish text of «Requests» (RELE-71), spread into `es.ts`. */
 export const esRequests: Readonly<Record<keyof typeof enRequests, string>> = {
   "nav.requests": "Peticiones",
+  "requests.lead":
+    "Lo que los agentes echan en falta en Relevo, con sus palabras.",
   "requests.filter": "Filtrar por estado",
   "requests.filter.open": "Abiertas · {n}",
   "requests.filter.accepted": "Aceptadas · {n}",
@@ -22,8 +24,9 @@ export const esRequests: Readonly<Record<keyof typeof enRequests, string>> = {
   "requests.tried": "Qué ha probado",
   "requests.unit": "Unidad relacionada",
   "requests.asked": "Pedida",
-  "requests.askedBy": "Por",
-  "requests.askedWith": "con un token",
+  "requests.askedWith": "Token",
+  "requests.id": "Petición",
+  "requests.state": "Estado",
   "requests.decision": "Decisión",
   "requests.mark.accepted": "Aceptada",
   "requests.mark.dismissed": "Descartada",
@@ -45,7 +48,6 @@ export const esRequests: Readonly<Record<keyof typeof enRequests, string>> = {
     "contraseña.",
   "requests.hint":
     "El agente que la pidió verá el estado y este motivo por la API.",
-  "requests.cancel": "Cancelar",
   "requests.submit.accepted": "Marcar como aceptada",
   "requests.submit.dismissed": "Marcar como descartada",
   "requests.done": "{id} marcada como {state}.",

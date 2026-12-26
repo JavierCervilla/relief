@@ -1,6 +1,22 @@
+/** The sidebar's sections, by what a person does with them. */
+
 import { useI18n } from "../i18n/context.js";
-import { navigate, plainClick } from "../router.js";
-import { countOf, SECTIONS, type Section, type Tally } from "./sections.js";
+import type { MessageKey } from "../i18n/i18n.js";
+import { Icon } from "./icons.js";
+import { SectionLink } from "./link.js";
+import {
+  countOf,
+  inGroup,
+  type Group,
+  type Section,
+  type Tally,
+} from "./sections.js";
+
+const GROUPS: readonly (readonly [Group, MessageKey])[] = [
+  ["decide", "nav.group.decide"],
+  ["track", "nav.track"],
+  ["desk", "nav.group.desk"],
+];
 
 interface ItemProps {
   section: Section;
@@ -11,35 +27,27 @@ interface ItemProps {
 function NavItem({ section, current, tally }: ItemProps) {
   const { t } = useI18n();
   const count = countOf(section, tally);
-  const go = (event: MouseEvent) => {
-    if (!plainClick(event)) return;
-    event.preventDefault();
-    navigate(section.path);
-  };
   return (
-    <a
-      class="nav-item"
-      href={section.path}
-      aria-current={current ? "page" : undefined}
-      onClick={go}
-    >
+    <SectionLink class="nav-item" href={section.path} current={current}>
+      <Icon name={section.icon} />
       <span class="nav-item__name">{t(section.name)}</span>
       {count !== null && <span class="count">{count}</span>}
-    </a>
+    </SectionLink>
   );
 }
 
 export function Nav(props: { path: string; tally: Tally }) {
   const { t } = useI18n();
   return (
-    <nav aria-label={t("nav.label")}>
-      {SECTIONS.map((s) => (
-        <NavItem
-          key={s.path}
-          section={s}
-          current={s.path === props.path}
-          tally={props.tally}
-        />
+    <nav class="nav" aria-label={t("nav.label")}>
+      {GROUPS.map(([group, name]) => (
+        <div key={group} class="nav__group">
+          <h2 class="nav__name">{t(name)}</h2>
+          {inGroup(group).map((s) => (
+            <NavItem key={s.path} section={s} tally={props.tally}
+              current={s.path === props.path} />
+          ))}
+        </div>
       ))}
     </nav>
   );

@@ -28,7 +28,7 @@ function TokenField({ minted }: { minted: Minted }) {
   const { t } = useI18n();
   return (
     <label class="note">
-      <span class="label">
+      <span class="note__name">
         {t("tokens.minted.label", { scope: minted.listing.scope })}
       </span>
       <input type="text" class="mono" readOnly value={minted.token}
@@ -45,7 +45,7 @@ function Actions({ minted, onKept }: Props) {
       <button type="button" class="btn btn--primary" onClick={copy}>
         {copied ? t("tokens.copied") : t("tokens.copy")}
       </button>
-      <button type="button" class="btn btn--quiet" onClick={onKept}>
+      <button type="button" class="btn" onClick={onKept}>
         {t("tokens.kept")}
       </button>
     </div>

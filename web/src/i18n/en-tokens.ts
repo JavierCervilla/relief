@@ -1,6 +1,7 @@
 /** The English text of «Tokens» (RELE-85), spread into `en.ts`. */
 export const enTokens = {
   "nav.tokens": "Tokens",
+  "tokens.title": "Agent tokens",
   "tokens.lead":
     "Agents talk to the desk with these tokens. A token is shown once, " +
     "when it is minted; the desk keeps only its fingerprint.",

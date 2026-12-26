@@ -1,0 +1,255 @@
+/*
+ * What goes over the page (skill `apple-design`): on a phone the pushed
+ * screen and the bottom sheet, moved by `motion/`; on a wide screen the
+ * sheet beside its bar; and the notice after a decision.
+ */
+
+.layer--pushed {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: var(--color-bg);
+  box-shadow: -12px 0 32px var(--color-shade);
+  outline: none;
+}
+
+/* The list behind a pushed screen keeps its place. */
+:root:has(.layer--pushed) {
+  overflow: hidden;
+}
+
+.layer--pushed .page,
+.layer--pushed .panel__scroll {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.layer--pushed .page {
+  padding: calc(68px + var(--safe-top)) var(--space-4)
+    calc(var(--space-6) + var(--safe-bottom));
+}
+
+.push-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(56px + var(--safe-top));
+  padding: var(--safe-top) var(--space-4) 0 var(--space-1);
+  background: var(--color-glass);
+  backdrop-filter: var(--blur);
+}
+
+.push-bar__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 var(--space-3) 0 var(--space-1);
+  border: 0;
+  background: none;
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.push-bar__where {
+  font-size: 0.875rem;
+  color: var(--color-fg-muted);
+}
+
+.push-edge {
+  position: absolute;
+  left: 0;
+  top: 56px;
+  bottom: 150px;
+  z-index: 1;
+  width: 18px;
+  touch-action: pan-y;
+}
+
+.sheet {
+  position: fixed;
+  right: 28px;
+  bottom: 96px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 400px;
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--elev-3), 0 0 0 1px var(--color-line);
+}
+
+.sheet > * {
+  flex: none;
+}
+
+.sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sheet__title {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sheet__head .icon-btn {
+  margin: -8px -10px -8px 0;
+}
+
+.sheet__foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.sheet__hint {
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-fg-muted);
+}
+
+/* Beside the page on a wide screen: a click outside closes it. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+}
+
+.inbox__live:not(:empty) {
+  position: fixed;
+  left: 50%;
+  top: 20px;
+  z-index: 50;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Said once and gone from sight; a screen reader still finds it. */
+.toast {
+  display: block;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--color-fg);
+  color: var(--color-bg);
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  animation: toast 6s ease-out both;
+}
+
+@keyframes toast {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  4%,
+  90% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @media (min-width: 768px) {
+    .sheet {
+      animation: sheet-in 180ms cubic-bezier(0.2, 0, 0, 1);
+      transform-origin: 80% 100%;
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+}
+
+@media (max-width: 767px) {
+  .scrim {
+    background: var(--color-scrim);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .scrim {
+      animation: scrim-in 240ms ease-out;
+    }
+
+    @keyframes scrim-in {
+      from {
+        opacity: 0;
+      }
+    }
+  }
+
+  .sheet {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: calc(100dvh - 56px);
+    padding: 0 20px calc(24px + var(--safe-bottom));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  /* The part of the sheet a finger drags, with its grip. */
+  .sheet__head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0 -20px;
+    padding: 26px 20px 8px;
+    background: inherit;
+    touch-action: none;
+  }
+
+  .sheet__head::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background: var(--color-line-strong);
+  }
+
+  .sheet__title {
+    font-size: 1.375rem;
+    font-stretch: 92%;
+    letter-spacing: -0.01em;
+  }
+
+  .sheet__foot .btn {
+    flex: 1;
+  }
+
+  .inbox__live:not(:empty) {
+    top: auto;
+    bottom: calc(176px + var(--safe-bottom));
+    width: calc(100vw - 32px);
+  }
+}

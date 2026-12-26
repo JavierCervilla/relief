@@ -7,6 +7,7 @@ import type {
   FeatureRequest,
   FeatureRequestState,
 } from "../api/feature-requests.js";
+import { nextAfter } from "../inbox/queue.js";
 
 export const STATES: readonly FeatureRequestState[] =
   ["open", "accepted", "dismissed"];
@@ -26,13 +27,16 @@ export function inState(
   return list.filter((r) => r.state === state);
 }
 
-/** The request the panel shows: the chosen one if listed, else the first. */
-export function openOf(
+/**
+ * What opens after a mark: the next open one when it was open, so a person
+ * goes on deciding; the same one when they changed a mark.
+ */
+export function afterMark(
   shown: readonly FeatureRequest[],
-  chosen: string | null,
+  marked: FeatureRequest,
+  filter: FeatureRequestState,
 ): string | null {
-  const found = shown.find((r) => r.id === chosen);
-  return (found ?? shown[0])?.id ?? null;
+  return filter === "open" ? nextAfter(shown, marked.id) : marked.id;
 }
 
 /** The list with `marked` as the desk now holds it. */

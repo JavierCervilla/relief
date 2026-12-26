@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import { useI18n } from "../i18n/context.js";
 import { matching, moveKey, type Command } from "./commands.js";
+import { Icon } from "./icons.js";
 
 function useShortcut(open: () => void): void {
   useEffect(() => {
@@ -24,8 +25,11 @@ function useShortcut(open: () => void): void {
 function Trigger(props: { open: () => void }) {
   const { t } = useI18n();
   return (
-    <button type="button" class="kbd" onClick={props.open}>
-      {t("palette.label")} <span aria-hidden="true">{"\u2318K"}</span>
+    <button type="button" class="finder" onClick={props.open}
+      aria-label={t("palette.label")}>
+      <Icon name="find" size={18} />
+      <span class="finder__text">{t("palette.open")}</span>
+      <span class="finder__key" aria-hidden="true">{"\u2318K"}</span>
     </button>
   );
 }

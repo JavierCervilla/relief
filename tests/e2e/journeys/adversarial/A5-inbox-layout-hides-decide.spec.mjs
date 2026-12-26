@@ -48,6 +48,9 @@ const WINDOWS = [
   { name: "iPad in portrait", width: 820, height: 1180, touch: true },
   { name: "half of a 1920 px screen", width: 960, height: 1000, touch: false },
   { name: "a 1024 px laptop window", width: 1024, height: 768, touch: false },
+  { name: "the first width with the whole sidebar", width: 1100, height: 800, touch: false },
+  { name: "a small laptop", width: 1280, height: 720, touch: false },
+  { name: "the narrowest phone", width: 320, height: 568, touch: true },
 ];
 
 for (const win of WINDOWS) {

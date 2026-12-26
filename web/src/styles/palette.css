@@ -10,7 +10,7 @@
 }
 
 .palette::backdrop {
-  background: oklch(0.2 0.01 265 / 0.28);
+  background: var(--color-scrim);
 }
 
 .palette__input {
@@ -40,7 +40,7 @@
 .palette__item {
   display: flex;
   width: 100%;
-  height: 36px;
+  min-height: 40px;
   align-items: center;
   padding: 0 var(--space-3);
   border: 0;

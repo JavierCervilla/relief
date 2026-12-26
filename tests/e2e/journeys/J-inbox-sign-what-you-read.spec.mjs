@@ -3,7 +3,7 @@
  * race the desk alone cannot see, with a delayed or rewritten answer, and checks that the decision body still
  * carries the id and hash the person saw, and that a late answer about one unit does not act on another.
  * - Retry sends again the request that failed, byte for byte, not the unit on screen now.
- * - A hold started before a re-read lands does not sign the hash that re-read brought.
+ * - A press on «Reject unit» started before a re-read lands does not sign the hash that re-read brought.
  * - A late answer on a unit the person left neither navigates nor re-reads over the one they opened.
  * - An older read of a unit does not overwrite a newer one.
  */
@@ -107,7 +107,7 @@ test("Retry sends again the request that failed, not the unit on screen", async 
   }
 });
 
-test("a reject hold started before the re-read lands does not sign the hash it brought", async () => {
+test("a reject pressed before the re-read lands does not sign the hash it brought", async () => {
   const a = unit(51);
   const { context, page } = await signedIn(`/inbox/${unit(52)}`);
   try {
@@ -118,14 +118,17 @@ test("a reject hold started before the re-read lands does not sign the hash it b
     await page.getByRole("button", { name: "Reject", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: `Reject ${a}` });
     await sheet.getByRole("radio", { name: /The test does not fail for the right reason/ }).check();
-    await hold(page, `Hold to reject ${a}`);
-    // The band over the unit says it changed; the re-read is still on its way and lands in the middle of this hold.
+    const confirm = sheet.getByRole("button", { name: "Reject unit" });
+    await confirm.click();
+    // The band over the unit says it changed; the re-read is still on its way and lands in the middle of this press.
     await page.getByText("This unit changed while you were reviewing it.", { exact: false }).first().waitFor();
-    await page.getByRole("button", { name: `Hold to reject ${a}` }).hover();
+    assert.equal(await confirm.isDisabled(), true, "nothing to sign while the unit is read again");
+    const box = await confirm.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.waitForTimeout(300);
     letReread();
-    await page.waitForTimeout(HOLD_MS);
+    await page.locator(".changes").waitFor();
     await page.mouse.up();
     await page.waitForTimeout(800);
     assert.equal(sent.length, 1, "only the first reject, on the hash the person read, was sent");
