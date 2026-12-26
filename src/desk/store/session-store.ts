@@ -109,7 +109,8 @@ export class SqliteSessionStore implements SessionAuthority {
 
   /**
    * Revokes every live session of `handle` (lower case, as the people list stores it) and records
-   * the revocation, so no access token issued before now opens a new one. For the operator
+   * the revocation, so no access token issued before now opens a new one. The latest one stands: a clock
+   * that stepped back never lifts what an earlier run barred (RELE-38, A9). For the operator
    * (`desk-token --revoke-sessions`): returns how many live sessions it cut, never a cookie.
    */
   revokeHandle(handle: string): number {
@@ -117,7 +118,7 @@ export class SqliteSessionStore implements SessionAuthority {
     this.#db
       .prepare(
         "INSERT INTO session_revocations (handle, revoked_at) VALUES (?, ?) " +
-          "ON CONFLICT (handle) DO UPDATE SET revoked_at = excluded.revoked_at",
+          "ON CONFLICT (handle) DO UPDATE SET revoked_at = max(revoked_at, excluded.revoked_at)",
       )
       .run(handle.toLowerCase(), now);
     return Number(
