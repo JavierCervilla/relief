@@ -19,7 +19,7 @@
  *   dispute keeps J6 pending, with no deadline; else J6 passes and the submission is ACCEPTED.
  * - A disputed repro keeps the runs J6 read (RELE-30), for the person who decides it. Once they do,
  *   the next pass reads only the repros still `pending`: one they sustained (`kept`) is a break
- *   whatever its runs say, and one they dismissed counts no more.
+ *   whatever its runs say, also when they leave no report, and one they dismissed counts no more.
  * - The ratchet is the one the delivery was checked against (`p.kept`, the store's snapshot): a
  *   repro kept after the delivery binds later deliveries, never this one (RELE-30).
  * The class the adversary declares is kept and shown, never read here: no verdict comes from a
@@ -72,6 +72,11 @@ function decideNew(report: ReproReport, r: Repro & { id: string }): ReproDecisio
   return status === "disputed" ? { id: r.id, status, runs: runsOf(report, r) } : { id: r.id, status };
 }
 
+function brokenBy(p: PendingAdversarial, paths: readonly string[]): Judgement {
+  const detail = `adversarial break: fetch ${reproBranch(p.id)}: ${paths.join(", ")}`.slice(0, MAX_DETAIL);
+  return rejected(BEFORE_J6, "J6", { reason: "adversarial_break", detail });
+}
+
 function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery): AdversarialDecision {
   const fresh = delivery.repros.filter((r) => r.status === "pending");
   const repros = fresh.map((r) => decideNew(report, r));
@@ -81,10 +86,7 @@ function decide(report: ReproReport, p: PendingAdversarial, delivery: Delivery):
   const ratchet = p.kept;
   const fromRatchet = ratchet.filter((k) => side(report.head_runs, k).clean("failed")).map((k) => k.path);
   const broken = [...fromRatchet, ...sustained, ...keptNew];
-  if (broken.length > 0) {
-    const detail = `adversarial break: fetch ${reproBranch(p.id)}: ${broken.join(", ")}`.slice(0, MAX_DETAIL);
-    return record(rejected(BEFORE_J6, "J6", { reason: "adversarial_break", detail }), repros);
-  }
+  if (broken.length > 0) return record(brokenBy(p, broken), repros);
   const unread = ratchet.find((k) => side(report.head_runs, k).unread);
   if (unread !== undefined) {
     return { ...faultAt(fault("no_test_report", `a ratchet repro did not load or did not run on the head: ${unread.path}`)), repros };
@@ -140,6 +142,12 @@ async function mainSideBase(base: string, p: PendingAdversarial, deps: JudgeDeps
   return toHead === true && fromUnitBase === true && hasUnit === false;
 }
 
+/** `fault`, unless a person sustained a repro of the delivery: that is a break with no runs to read (RELE-30). */
+function unlessSustained(p: PendingAdversarial, fault: Judgement): Judgement {
+  const held = p.delivery?.repros.filter((r) => r.status === "kept") ?? [];
+  return held.length === 0 ? fault : brokenBy(p, held.map((r) => r.path));
+}
+
 /**
  * One pass of J6 on a submission whose J5 passed: what to record, or null while it waits (for the
  * delivery, for the runs, or for a person). First the forge, as in J4-J5 (I8). The ports throw when they
@@ -152,11 +160,13 @@ export async function adversarialStep(p: PendingAdversarial, deps: JudgeDeps): P
   if (delivery === null) return null;
   if (delivery.repro_commit === null) return record(accepted([...passedBefore(), { step: "J6", status: "pass" }]));
   if (delivery.repros.some((r) => r.status === "disputed")) return null;
-  return rerun(p, delivery, delivery.repro_commit, deps);
+  const decision = await rerun(p, delivery, delivery.repro_commit, deps);
+  if (decision?.judgement.verdict !== "FAULT") return decision;
+  return { ...decision, judgement: unlessSustained(p, decision.judgement) };
 }
 
-/** J6 did not finish in the desk's time: FAULT runner_lost on J6, never the agent's. */
+/** J6 did not finish in the desk's time: FAULT runner_lost on J6, never the agent's; a sustained repro is still a break. */
 export function adversaryLost(p: PendingAdversarial): Judgement {
   const why = p.delivery === null ? "the adversarial pass did not deliver in time" : "the repros' runs did not finish before the judge's deadline";
-  return rejected(BEFORE_J6, "J6", fault("runner_lost", why));
+  return unlessSustained(p, rejected(BEFORE_J6, "J6", fault("runner_lost", why)));
 }

@@ -782,7 +782,8 @@ una persona la decida.
 - **`POST /desk/v1/repros/:id/decision` `{decision, note?}`** (`human`, solo una sesión de persona, con el
   CSRF y el presupuesto de cualquier escritura con cookie, como en [Decisiones de
   personas](#decisiones-de-personas)). `sustain` pasa la repro a `kept`: entra en el trinquete de la
-  unidad, y la siguiente pasada de J6 rechaza el envío con `adversarial_break`. `dismiss` la pasa a
+  unidad, y la siguiente pasada de J6 rechaza el envío con `adversarial_break`, también si las
+  ejecuciones que pide se pierden, no acaban o no dejan informe. `dismiss` la pasa a
   `dismissed`: J6 ya no la cuenta, y si al envío no le queda otra disputa su siguiente pasada lo resuelve
   como siempre (`ACCEPTED` si nada más lo rompe). La decisión (`sustain` o `dismiss`) se escribe en la
   misma transacción, con `repro_id`, la unidad de la repro, `reason` y `approved_hash` a `null`. El
