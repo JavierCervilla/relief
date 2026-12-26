@@ -13,7 +13,7 @@ import { SqliteSessionStore } from "../../src/desk/store/session-store.js";
 import { FakeChecks, FakeGit, FakeRunner } from "../desk/intake-fakes.js";
 import type { Fetch } from "../../web/src/api/call.js";
 import { countsOf, withOpen } from "../../web/src/requests/filter.js";
-import { readRequests } from "../../web/src/requests/use-requests.js";
+import { readRequests } from "../../web/src/requests/read-requests.js";
 import { DeskHttp, JOIN, type Answer } from "./helpers.js";
 
 const WEB = "https://relevo.example.test";
