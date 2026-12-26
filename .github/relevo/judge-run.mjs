@@ -32,7 +32,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -312,6 +312,17 @@ export async function pool(items, limit, fn) {
 export const unique = (cases) => [...new Map(cases.map((c) => [`${c.file}\0${casePath(c)}`, c])).values()];
 
 /**
+ * `to` as a real directory, as `npm ci` leaves it, with each entry of `from` linked in. A link in its
+ * place is not what the usual ignore rule `node_modules/` matches: git listed it as untracked, and a
+ * red test that looks at the working tree stayed red with a correct fix (round 3, H4).
+ */
+function linkModules(from, to) {
+  if (!existsSync(from)) return;
+  mkdirSync(to);
+  for (const entry of readdirSync(from)) symlinkSync(join(from, entry), join(to, entry));
+}
+
+/**
  * A clean copy of the head for one vitest process: a detached worktree outside the checkout, the
  * checkout's `node_modules` linked in (install output, not the agent's state), and an empty `HOME`
  * and `TMPDIR`.
@@ -323,8 +334,7 @@ export function makeBox(checkout, head) {
   mkdirSync(box.env.TMPDIR);
   try {
     git(checkout, ["worktree", "add", "--detach", "--quiet", box.cwd, head]);
-    const modules = join(checkout, "node_modules");
-    if (existsSync(modules)) symlinkSync(modules, join(box.cwd, "node_modules"));
+    linkModules(join(checkout, "node_modules"), join(box.cwd, "node_modules"));
   } catch (error) {
     removeBox(checkout, box);
     throw error;
