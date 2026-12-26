@@ -215,6 +215,9 @@ const openPalette = async (page) => {
 const signOutRefused = (lang) => async (page) => {
   await page.getByRole("button", { name: TEXT[lang].signOut, exact: true }).click();
   await page.locator(".session__error").waitFor();
+  // A board has no pointer over it.
+  await page.mouse.move(720, 450);
+  await page.evaluate(() => globalThis.document.activeElement?.blur());
 };
 
 /** The public page (RELE-43): static, one file per language, `/` and `/es`. */

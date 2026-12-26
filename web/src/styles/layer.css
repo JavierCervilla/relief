@@ -190,12 +190,17 @@
 @media (max-width: 767px) {
   .scrim {
     background: var(--color-scrim);
-    animation: scrim-in 240ms ease-out;
   }
 
-  @keyframes scrim-in {
-    from {
-      opacity: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    .scrim {
+      animation: scrim-in 240ms ease-out;
+    }
+
+    @keyframes scrim-in {
+      from {
+        opacity: 0;
+      }
     }
   }
 
