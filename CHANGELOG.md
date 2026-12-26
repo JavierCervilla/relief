@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0044: una repro del trinquete omitida no cuenta como que aguanta
+
+- Si una repro guardada de la unidad vuelve `skipped` en alguna ejecución del head, J6 acaba en `FAULT no_test_report`
+  en vez de aceptar el envío: una repro que no se ejecutó no demuestra nada. No cuenta contra el agente.
+
 ### Cambiado — La web, rehecha para el móvil y el escritorio, y oscura por defecto
 
 - Relevo se abre en oscuro. En «Cuenta» se elige oscura, clara o la del sistema, y el navegador lo recuerda.
