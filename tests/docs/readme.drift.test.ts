@@ -2,7 +2,9 @@
  * The README may not drift from the code (RELE-33): its route table lists exactly the routes of
  * `ROUTE_TABLE` (`src/http/routes.ts`), each with its scopes, and its tool table exactly the tools the
  * MCP server registers (`src/mcp/tools.ts`, read through `tools/list`). Outside «Qué no hay todavía»,
- * where planned routes and tools may be named, the README names no route or tool that does not exist.
+ * where planned routes and tools may be named, the README names no route or tool that does not exist, also
+ * when it leaves out the path's `/desk/v1` or the method. That section, in turn, says of no route or tool that is
+ * served that it does not exist.
  * Only names and scopes are checked: whether a description is true is the reviewer's to read.
  */
 
@@ -27,18 +29,30 @@ const ROUTE_ROW = /^\| `((?:GET|POST|PUT|PATCH|DELETE) \/\S+)` \| ([^|]+) \|/gm;
  * and `feature_requests`.
  */
 const TOOL_ROW = /^\| `((?:desk|propose|request|feature)_[a-z_]+)` \|/gm;
-/** A method and a desk path, also when the prose wraps between them. */
-const ROUTE_MENTION = /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/desk\/[^\s`),]+)/g;
+/** A method and a path, also when the prose wraps between them. */
+const ROUTE_MENTION = /\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[^\s`),]+)/g;
+/** A desk path, with or without its method; its query string is not part of the route. */
+const PATH_MENTION = /\/desk\/v1\/[\w:/-]*[\w-]/g;
+/** What answers these is not a route of the desk's table: the health check, and the runner's own API. */
+const NOT_THE_TABLE = new Set(["GET /health", "POST /run"]);
+/** How the README says that something is not there. */
+const ABSENT = /\bno (?:existe|hay|está)|(?:todavía|aún) no\b|\btampoco existe/i;
 /** An error code such as `feature_request_refused` shares a tool's prefix but is not a tool. */
 const TOOL_MENTION = /\b(?:desk|propose|request|feature)_[a-z_]+\b(?<!_refused)/g;
 
-/** The README without its «Qué no hay todavía» section. */
-function withoutNotYet(text: string): string {
+/** The README's «Qué no hay todavía» section, and the README without it. */
+function splitNotYet(text: string): { notYet: string; rest: string } {
   const start = text.indexOf(NOT_YET);
   if (start === -1) throw new Error(`the README has no «${NOT_YET.slice(3)}» section`);
-  const end = text.indexOf("\n## ", start + NOT_YET.length);
-  return text.slice(0, start) + (end === -1 ? "" : text.slice(end));
+  const found = text.indexOf("\n## ", start + NOT_YET.length);
+  const end = found === -1 ? text.length : found;
+  return { notYet: text.slice(start + NOT_YET.length, end), rest: text.slice(0, start) + text.slice(end) };
 }
+
+const routesIn = (text: string): string[] => [...text.matchAll(ROUTE_MENTION)].map((m) => `${m[1]} ${m[2]}`);
+const toolsIn = (text: string): string[] => [...text.matchAll(TOOL_MENTION)].map((m) => m[0]);
+/** One bullet's sentences: a full stop, a semicolon or a new bullet ends one. */
+const sentences = (text: string): string[] => text.split(/[.;]\s|\n- /);
 
 async function registeredTools(): Promise<string[]> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -82,11 +96,20 @@ describe("README drift", () => {
   });
 
   it("outside «Qué no hay todavía», every route and tool the README names exists", async () => {
-    const rest = withoutNotYet(README);
-    const routes = new Set([...rest.matchAll(ROUTE_MENTION)].map((m) => `${m[1]} ${m[2]}`));
-    expect([...routes].filter((route) => !ROUTE_TABLE.has(route))).toEqual([]);
+    const { rest } = splitNotYet(README);
+    const unknown = routesIn(rest).filter((route) => !ROUTE_TABLE.has(route) && !NOT_THE_TABLE.has(route));
+    expect(unknown).toEqual([]);
+    const paths = new Set([...ROUTE_TABLE.keys()].map((route) => route.split(" ")[1]));
+    expect([...rest.matchAll(PATH_MENTION)].map((m) => m[0]).filter((path) => !paths.has(path))).toEqual([]);
     const tools = new Set(await registeredTools());
-    const named = new Set([...rest.matchAll(TOOL_MENTION)].map((m) => m[0]));
-    expect([...named].filter((tool) => !tools.has(tool))).toEqual([]);
+    expect(toolsIn(rest).filter((tool) => !tools.has(tool))).toEqual([]);
+  });
+
+  it("«Qué no hay todavía» does not say that a served route or tool does not exist", async () => {
+    const tools = new Set(await registeredTools());
+    const stale = sentences(splitNotYet(README).notYet)
+      .filter((sentence) => ABSENT.test(sentence))
+      .filter((sentence) => routesIn(sentence).some((r) => ROUTE_TABLE.has(r)) || toolsIn(sentence).some((t) => tools.has(t)));
+    expect(stale).toEqual([]);
   });
 });
