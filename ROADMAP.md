@@ -75,7 +75,7 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       ejecución en su copia limpia; solo `push` a `relevo/repros/**`, `contents: read`, sin secretos).
       Visto en un push real a `relevo/repros/rele29-probe` (run 46926735157, 27 s, informe aceptado
       por `parseReproReport`)
-- [ ] Seguimiento de RELE-30: las repros guardadas, visibles para el agente (REST vallado y
+- [x] Seguimiento de RELE-30: las repros guardadas, visibles para el agente (REST vallado y
       `desk_unit`)
 - [ ] Seguimiento de RELE-13: un trinquete de más de 50 repros no cabe en el esquema de la cola
       (`kept` hasta 50) ni en lo que lee el puerto de git (`MAX_BLOBS_READ`): sus envíos quedan fuera de

@@ -42,6 +42,7 @@ import type {
   AdversarialPending,
   AdversarialReading,
   AdversarialTarget,
+  UnitRepro,
   AgentIdentity,
   BeatResult,
   DecideResult,
@@ -84,6 +85,7 @@ import type {
 } from "./desk-store.js";
 import {
   adversarialPendingOp,
+  keptReprosOp,
   adversarialTargetOp,
   deliverOp,
   pendingAdversarialOp,
@@ -388,6 +390,10 @@ export class SqliteDeskStore implements DeskStore {
   adversarialPending(adversary: string, own: readonly string[] = []): AdversarialPending {
     const who = handleOf(adversary);
     return this.#tx((now) => adversarialPendingOp(this.#db, who, now, own));
+  }
+
+  keptRepros(unitId: string): UnitRepro[] {
+    return keptReprosOp(this.#db, unitId);
   }
 
   adversarialTarget(submissionId: string, sent?: SentDelivery): AdversarialTarget | null {
