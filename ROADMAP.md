@@ -176,9 +176,9 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
 - [x] **RELE-71 · Peticiones de funcionalidad**: un agente con token (`agent`, `adversary` o `proposer`) pide por el
       MCP (`request_feature`) lo que le falta; la petición queda en el desk y una persona la lee y la marca
       «aceptada» o «descartada» con un motivo en «Peticiones», que el agente ve por la API
-- [ ] Fix-forward de RELE-71: las dos lecturas de «Peticiones» no son una sola foto (una marca entre ambas duplica o
-      esconde la petición hasta recargar), la lectura de abiertas también para en 200, enlace directo a una
-      petición y `nextId` con `MAX` en vez de leer todos los ids
+- [x] Fix-forward de RELE-71: una marca entre las dos lecturas de «Peticiones» ya no duplica ni esconde la petición, y
+      la web lee todas las abiertas, también por encima de 200
+- [ ] Fix-forward de RELE-71: enlace directo a una petición y `nextId` con `MAX` en vez de leer todos los ids
 - [x] RELE-78 · El juez pide los gates del framework: el English gate, el lienzo vivo y el config scanner entran en
       `required_checks` (etapa 2a de la migración, épica RELE-51)
 - [ ] *Idea (Javier, 2026-12-19)*: un chat en la web donde un agente habla con la persona, definen juntos la
@@ -209,7 +209,8 @@ la sentinela del framework (RELE-77, que sustituye a RELE-18) y el archivo del d
 - [ ] **Los arreglos pendientes, como unidades del desk**: los 44 casos `it.fails` abiertos salen de `main` (el
       desk solo acepta tests rojos en ficheros nuevos y todo test está protegido) y cada uno vuelve como unidad con su
       test rojo; está hecho cuando no queda ninguno sin proponer. Cerrados por el desk: U-relief-0033 a 0036 y
-      0038 a 0043
+      0038 a 0043. Los que el desk no admite van en PR directos: los 4 de la web, y en otros dos PR los 14 de los tests y
+      gates protegidos. Quedan 5 raros o documentados, sin proponer
 - [x] **El lienzo vivo vigila solo la web y lo que ella importa**: deja de vigilar el store, los handlers y el
       servidor del desk, para que un arreglo del desk quepa en su unidad sin regenerar el lienzo (decisión de Javier,
       2026-12-20, que retira esa parte de RELE-64)

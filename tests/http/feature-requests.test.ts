@@ -209,7 +209,23 @@ describe("GET /desk/v1/feature-requests", () => {
     expect(accepted).toMatchObject([{ id: mine, state: "accepted", decision: { by: "carol", reason: "we will add it" } }]);
   });
 
-  it.each(["?state=closed", "?state=open&state=open", "?handle=bob", "?state="])("%s is 400", async (query) => {
+  it("?before= reads on from a request, even once it is marked", async () => {
+    const reader = tokenOf("reader");
+    expect(FeatureRequestListSchema.parse((await list(reader, `?state=open&before=${theirs}`)).body).feature_requests.map((r) => r.id)).toEqual([mine]);
+    await decide(theirs, { state: "dismissed", reason: "no" });
+    expect(FeatureRequestListSchema.parse((await list(reader, `?state=open&before=${theirs}`)).body).feature_requests.map((r) => r.id)).toEqual([mine]);
+    expect(FeatureRequestListSchema.parse((await list(reader, `?before=${mine}`)).body).feature_requests).toEqual([]);
+  });
+
+  it("?before= another handle's request is 400 for an agent, as one that does not exist", async () => {
+    const alice = tokenOf("agent", "alice");
+    const missing = await list(alice, "?before=FR-relief-9999");
+    const notHers = await list(alice, `?before=${theirs}`);
+    expectError(notHers, 400, "bad_request");
+    expect(notHers.body).toEqual(missing.body);
+  });
+
+  it.each(["?state=closed", "?state=open&state=open", "?handle=bob", "?state=", "?before=", "?before=FR-relief-9999"])("%s is 400", async (query) => {
     expectError(await list(tokenOf("reader"), query), 400, "bad_request");
   });
 

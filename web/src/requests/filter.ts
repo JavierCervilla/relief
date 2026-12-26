@@ -44,13 +44,15 @@ export function withMark(
 }
 
 /**
- * The screen's list: every open request from the `?state=open` read, and the
- * marked ones from the newest-first read. The unfiltered read stops at 200, so
- * an older open request is only in the first (RELE-71 A10).
+ * The screen's list: the newest requests, and the open ones older than those
+ * (the first read stops at 200, RELE-71 A10). A request can be marked between
+ * the two reads: each is listed once, and since a mark never goes back to
+ * open, a marked copy wins.
  */
 export function withOpen(
-  all: readonly FeatureRequest[],
+  newest: readonly FeatureRequest[],
   open: readonly FeatureRequest[],
 ): FeatureRequest[] {
-  return [...open, ...all.filter((r) => r.state !== "open")];
+  const read = new Set(newest.map((r) => r.id));
+  return [...newest, ...open.filter((r) => !read.has(r.id))];
 }

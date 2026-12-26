@@ -23,7 +23,7 @@ import { readQuery } from "./readings-handlers.js";
 import { failure, json, type JsonReply } from "./reply.js";
 import type { HandlerContext } from "./route-types.js";
 
-const ListQuerySchema = z.object({ state: FeatureRequestStateSchema.optional() }).strict();
+const ListQuerySchema = z.object({ state: FeatureRequestStateSchema.optional(), before: FeatureRequestIdSchema.optional() }).strict();
 const NO_SUCH_REQUEST = "no such feature request";
 
 /** The handle an agent caller reads as, or null for a reader or a person, who read every request. */
@@ -48,11 +48,20 @@ export function requestFeatureHandler(ctx: HandlerContext): JsonReply {
   return failure("feature_request_refused", why, { reason: "invalid_unit" });
 }
 
+/** Whether `id` is a request the caller may see: another handle's is missing for an agent. */
+function names(ctx: HandlerContext, id: string): boolean {
+  const request = ctx.store.featureRequest(id);
+  const own = ownHandle(ctx.who);
+  return request !== null && (own === null || request.handle === own);
+}
+
 export function featureRequestsHandler(ctx: HandlerContext): JsonReply {
-  const read = readQuery(ctx, ListQuerySchema, "the query does not match: state only");
+  const read = readQuery(ctx, ListQuerySchema, "the query does not match: state and before only");
   if ("reply" in read) return read.reply;
   const handle = ownHandle(ctx.who) ?? undefined;
-  const list = ctx.store.featureRequests({ handle, state: read.query.state });
+  const { state, before } = read.query;
+  if (before !== undefined && !names(ctx, before)) return failure("bad_request", "before names no feature request you can read");
+  const list = ctx.store.featureRequests({ handle, state, before });
   return json(200, { feature_requests: list }, FeatureRequestListSchema);
 }
 

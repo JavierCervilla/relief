@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  getFeatureRequests,
+  getNewestRequests,
+  getOpenRequests,
   markFeatureRequest,
 } from "./feature-requests.js";
 
@@ -39,13 +40,14 @@ const MARKED = {
 };
 
 describe("the feature request routes", () => {
-  it("lists every request, or those in one state", async () => {
+  it("lists the newest requests, and every open one", async () => {
     const { fetchFn, seen } = fake(200, { feature_requests: [OPEN] });
-    const all = await getFeatureRequests(fetchFn, null);
+    const all = await getNewestRequests(fetchFn);
     expect(all).toEqual({
       ok: true, status: 200, data: { feature_requests: [OPEN] },
     });
-    await getFeatureRequests(fetchFn, "open");
+    const open = await getOpenRequests(fetchFn);
+    expect(open).toEqual({ ok: true, status: 200, data: [OPEN] });
     expect(seen.map((s) => s.url)).toEqual([
       "/desk/v1/feature-requests",
       "/desk/v1/feature-requests?state=open",
@@ -55,7 +57,7 @@ describe("the feature request routes", () => {
 
   it("refuses a list that does not match the desk's schema", async () => {
     const odd = { feature_requests: [{ ...OPEN, decision: MARKED.decision }] };
-    expect((await getFeatureRequests(fake(200, odd).fetchFn, null)).ok)
+    expect((await getNewestRequests(fake(200, odd).fetchFn)).ok)
       .toBe(false);
   });
 

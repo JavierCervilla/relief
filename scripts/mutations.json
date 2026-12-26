@@ -6083,6 +6083,20 @@
     "to": "    problem: request.problem,"
   },
   {
+    "id": "RF10",
+    "what": "RELE-71 — an agent pages from another handle's feature request",
+    "file": "src/http/feature-request-handlers.ts",
+    "from": "  return request !== null && (own === null || request.handle === own);",
+    "to": "  return request !== null;"
+  },
+  {
+    "id": "RF11",
+    "what": "RELE-71 — before= is ignored: past 200 requests the web reads the same page again",
+    "file": "src/desk/store/feature-request-ops.ts",
+    "from": "AND (? IS NULL OR seq < (SELECT seq FROM feature_requests WHERE id = ?))",
+    "to": "AND (? IS NULL OR ? IS NOT NULL)"
+  },
+  {
     "id": "RF9",
     "what": "RELE-71 — a reader or a person token asks for a feature",
     "file": "src/http/routes.ts",

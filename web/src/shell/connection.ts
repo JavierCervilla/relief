@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import { getInbox, type Inbox } from "../api/client.js";
-import { getFeatureRequests } from "../api/feature-requests.js";
+import { getOpenRequests } from "../api/feature-requests.js";
 
 export type ConnState = "online" | "retrying" | "offline";
 
@@ -26,11 +26,9 @@ export function nextState(prev: ConnState, status: number): ConnState {
   return prev === "online" ? "retrying" : "offline";
 }
 
-// shortcut(until 2027-06-30 RELE-71): the count is the open list's length,
-// capped at the desk's 200 per answer; upgrade with a count in the inbox.
 async function openRequests(): Promise<number | null> {
-  const answer = await getFeatureRequests(fetch, "open");
-  return answer.ok ? answer.data.feature_requests.length : null;
+  const answer = await getOpenRequests(fetch);
+  return answer.ok ? answer.data.length : null;
 }
 
 /** The link, and `refresh` to read the counts now (after a decision). */

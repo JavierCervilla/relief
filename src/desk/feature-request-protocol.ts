@@ -12,7 +12,7 @@ import { HandleSchema, Timestamp, UnitIdSchema, untrustedBlock, untrustedLine } 
 export const MAX_FEATURE_TITLE = 120;
 export const MAX_FEATURE_TEXT = 2000;
 export const MAX_FEATURE_REASON = 2048;
-/** The most requests one `GET /desk/v1/feature-requests` answers, newest first. */
+/** The most requests one `GET /desk/v1/feature-requests` answers, newest first; `?before=<id>` reads on from its last one. */
 export const MAX_FEATURE_REQUESTS_LIST = 200;
 
 /** `FR-<repo>-NNNN`, numbered per repo as units are. */

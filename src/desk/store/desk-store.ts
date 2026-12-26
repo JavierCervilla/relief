@@ -350,6 +350,8 @@ export type FeatureRequestResult = { request: FeatureRequest } | { error: "queue
 export interface FeatureRequestQuery {
   handle?: string | undefined;
   state?: FeatureRequestState | undefined;
+  /** Only the requests older than this one, whatever its state is by now. */
+  before?: string | undefined;
 }
 /** A person's mark on a feature request: never back to `open`. */
 export interface FeatureRequestMark {
