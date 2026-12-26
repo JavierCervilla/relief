@@ -5,6 +5,11 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Corregido — U-relief-0036: la cola del adversario no ofrece envíos de unidades retiradas
+
+- Un envío que ya esperaba el pase adversario sale de la cola en cuanto se retira su unidad. Antes seguía en ella y
+  se pedía atacar algo que una persona ya había descartado.
+
 ### Corregido — U-relief-0035: una clave que el emisor retira deja de abrir sesiones
 
 - Las claves de firma del emisor se vuelven a leer cuando hace más de una hora de la última lectura. Antes solo se
