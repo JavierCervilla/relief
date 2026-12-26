@@ -2,8 +2,8 @@
  * Adversarial pass on RELE-26, round 3 (qa-adversario): workflows the parsed-tree `ciChecks` accepts
  * although GitHub never reports the name as `success` on a push to main.
  *
- * `it.fails` = reproduced break, asserting the correct behaviour (not accepted); flip to `it` once
- * fixed. Plain `it` = attacks that held (refused, or a loud throw).
+ * The first three were reproduced breaks (`it.fails`) and are fixed now: they assert the correct behaviour
+ * (not accepted). The others are attacks that held (refused, or a loud throw).
  */
 
 import { describe, expect, it } from "vitest";
@@ -19,6 +19,25 @@ const accepted = (yaml: string, name: string): boolean => {
     return false; // a loud throw is a safe outcome
   }
 };
+
+describe("ciChecks false greens (round 3)", () => {
+  it("a YAML merge key `<<:` carrying a job-level if is not seen", () => {
+    // Whether GitHub applies the merge (job skipped on main) or rejects the key (no run at all),
+    // no check named «Gate» ends in success on main.
+    const yaml = `${HEAD}  gate:\n    <<: {if: "github.event_name == 'pull_request'"}\n    name: Gate\n    runs-on: x\n`;
+    expect(accepted(yaml, "Gate")).toBe(false);
+  });
+
+  it("a `needs` cycle makes the workflow invalid, but both jobs are accepted", () => {
+    const yaml = `${HEAD}  a:\n    name: A\n    needs: b\n    runs-on: x\n  b:\n    name: B\n    needs: a\n    runs-on: x\n`;
+    expect(accepted(yaml, "A")).toBe(false);
+  });
+
+  it("a reusable-workflow job (`uses:`) reports «Gate / <job>», never «Gate»", () => {
+    const yaml = `${HEAD}  gate:\n    name: Gate\n    uses: ./.github/workflows/reuse.yml\n`;
+    expect(accepted(yaml, "Gate")).toBe(false);
+  });
+});
 
 describe("ciChecks shapes that held (round 3)", () => {
   it.each([

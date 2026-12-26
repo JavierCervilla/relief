@@ -7,16 +7,19 @@
  * - a job with its own `if:`: the expression is not evaluated here, and a condition such as
  *   `github.event_name == 'pull_request'` keeps the job off `main`;
  * - a job whose `needs`, followed transitively, reaches a job with `if:`: it is skipped with it;
+ * - every job, when some `needs` form a cycle: the workflow is invalid and nothing runs;
+ * - a job that calls a reusable workflow (`uses:`): GitHub names its checks `<job> / <called job>`;
  * - a matrix with `include`/`exclude`, or one that is not a map of value lists: the combinations
  *   GitHub runs are not computed here;
  * - a matrix job with no `${{ matrix.* }}` in its name: GitHub appends the matrix values to it, in
  *   a format not verified here;
  * - every job, when the workflow does not run on every push to `main`: no `push` trigger, a filter
  *   other than `branches`, a negated (`!`) or glob pattern, or a branch list without `main`.
- * A document the parser reports errors or warnings for throws.
+ * A document the parser reports errors or warnings for throws, and so does one with a YAML merge key (`<<`):
+ * what it merges (an `if:`, a name) is not evaluated here.
  */
 
-import { parseDocument } from "yaml";
+import { isScalar, parseDocument, visit, type Document } from "yaml";
 
 export interface CiCheck {
   name: string;
@@ -85,6 +88,39 @@ function conditionalNeed(jobs: Tree, id: string): string | null {
   return null;
 }
 
+/** Whether `id` needs itself, through other jobs or not. */
+function needsItself(jobs: Tree, id: string): boolean {
+  const seen = new Set<string>();
+  const queue = needsOf(jobs[id]);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    if (next === id) return true;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    queue.push(...needsOf(jobs[next]));
+  }
+  return false;
+}
+
+/** Null when the workflow is one GitHub runs on every push to `main`, else why no job of it counts. */
+function workflowProblem(workflow: Tree, jobs: Tree): string | null {
+  const cycle = Object.keys(jobs).find((id) => needsItself(jobs, id));
+  if (cycle !== undefined) return `«${cycle}» needs itself: a cycle makes the workflow invalid`;
+  return pushToMainProblem(workflow["on"]);
+}
+
+/** Whether some map of the document has a YAML merge key, which the parser keeps as a plain `<<` key. */
+function hasMergeKey(doc: Document.Parsed): boolean {
+  let found = false;
+  visit(doc, {
+    Pair: (_, pair) => {
+      if (!isScalar(pair.key) || pair.key.value !== "<<") return undefined;
+      found = true;
+      return visit.BREAK;
+    },
+  });
+  return found;
+}
+
 /** The matrix axes as lists of scalars, or why the matrix is not understood. */
 function matrixAxes(matrix: unknown): Map<string, string[]> | string {
   if (!isTree(matrix)) return "the matrix is not a map (an expression is not evaluated here)";
@@ -129,6 +165,7 @@ function jobChecks(jobs: Tree, id: string): CiCheck[] {
   const name = job["name"] ?? id;
   if (typeof name !== "string") return refuse(id, "the job name is not a string");
   if ("if" in job) return refuse(name, `job-level if: ${String(job["if"])} (not evaluated here)`);
+  if ("uses" in job) return refuse(name, "a reusable workflow: GitHub names its checks «<job> / <called job>»");
   const need = conditionalNeed(jobs, id);
   if (need !== null) return refuse(name, need);
   const strategy = job["strategy"];
@@ -142,10 +179,11 @@ export function ciChecks(yaml: string): CiCheck[] {
   const doc = parseDocument(yaml);
   const problems = [...doc.errors, ...doc.warnings];
   if (problems.length > 0) throw new Error(`ci.yml does not parse cleanly: ${problems[0]?.message ?? ""}`);
+  if (hasMergeKey(doc)) throw new Error("ci.yml has a YAML merge key (<<), which is not evaluated here");
   const workflow: unknown = doc.toJS();
   if (!isTree(workflow) || !isTree(workflow["jobs"])) throw new Error("ci.yml has no jobs map");
   const jobs = workflow["jobs"];
-  const trigger = pushToMainProblem(workflow["on"]);
+  const problem = workflowProblem(workflow, jobs);
   const checks = Object.keys(jobs).flatMap((id) => jobChecks(jobs, id));
-  return trigger === null ? checks : checks.map((check) => ({ ...check, refused: trigger }));
+  return problem === null ? checks : checks.map((check) => ({ ...check, refused: problem }));
 }

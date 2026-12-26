@@ -27,8 +27,12 @@ const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 /** demo-desk.mjs's `load("desk/x.js")`: the built `dist/desk/x.js`, whose source is `src/desk/x.ts`. */
 const LOAD = /\bload\(\s*["']([^"']+)["']\s*\)/g;
 
+/** Only these are read for more imports: a file imported as text (`?raw`) or as an asset has none. */
+const CODE = /\.[cm]?[jt]sx?$/;
+
+/** The file a relative specifier names; a Vite query (`?raw`, `?url`) says how to load it, not which it is. */
 function resolveSource(from: string, spec: string): string | null {
-  const base = resolve(dirname(from), spec);
+  const base = resolve(dirname(from), spec.replace(/\?.*$/, ""));
   const tries = [base, base.replace(/\.js$/, ".ts"), base.replace(/\.js$/, ".tsx"), `${base}.ts`, `${base}.tsx`];
   return tries.find((path) => existsSync(path) && !path.endsWith("/")) ?? null;
 }
@@ -40,6 +44,7 @@ function resolveSource(from: string, spec: string): string | null {
 const TYPE_ONLY = /^\s*(?:import|export)\s+type\b[^;]*?\bfrom\s*["'][^"']+["']/gm;
 
 function importsOf(file: string): string[] {
+  if (!CODE.test(file)) return [];
   const text = readFileSync(file, "utf8").replace(TYPE_ONLY, "");
   const relativeSpecs = [...text.matchAll(IMPORT)].map((m) => m[1] ?? "").filter((s) => s.startsWith("."));
   const loaded = [...text.matchAll(LOAD)].map((m) => join(ROOT, "src", (m[1] ?? "").replace(/\.js$/, ".ts")));
@@ -112,6 +117,8 @@ const concrete = (path: string): string => path.replace(":id", "U-1");
 describe("the living canvas watches exactly what the web is made of", () => {
   const watches = lock.watcher(CONFIG);
   const web = walk(webSources(join(ROOT, "web/src")), () => false);
+  /** What the canvas's screens import: a mock moved to a shared module still says what a board shows. */
+  const screens = walk([join(ROOT, ".living-canvas/screens.mjs")], () => false);
   const reached = [...web].filter((path) => !path.startsWith("tests/") && !/\.test\.tsx?$/.test(path));
   const reachedSrc = reached.filter((path) => path.startsWith("src/"));
 
@@ -121,6 +128,16 @@ describe("the living canvas watches exactly what the web is made of", () => {
 
   it("every file reached and every build file is watched", () => {
     expect([...reached, ...BUILD_FILES].filter((path) => !watches(path))).toEqual([]);
+  });
+
+  it("every module the canvas's screens import is watched, one under tests/ too", () => {
+    expect([...screens].filter((path) => !watches(path))).toEqual([]);
+  });
+
+  it("every file of Vite's public folder is watched: it is served as it is, with no import to walk", () => {
+    const args = ["ls-files", "--cached", "--others", "--exclude-standard", "web/public"];
+    const served = execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
+    expect(served.filter((path) => !watches(path))).toEqual([]);
   });
 
   it("no src file is watched that the walk does not reach", () => {
