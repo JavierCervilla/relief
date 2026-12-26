@@ -5,6 +5,12 @@ Este proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
 ## [No publicado]
 
+### Añadido — U-relief-0054: los topes del runner se cambian por variable de entorno
+
+- `relevo-runner` acepta doce variables `RELEVO_RUNNER_*` para sus topes: plazos, memoria, CPU, procesos, discos
+  temporales, caché, checkout y salida. Sin ellas, todo sigue con los valores por defecto.
+- Un valor que el runner no acepta no arranca, con el nombre de la variable en el error.
+
 ### Corregido — U-relief-0053: se puede proponer una unidad mientras el juez trabaja
 
 - Las tres ejecuciones de la entrada pasan delante de la siguiente del juez. Antes el juez pedía el único hueco del
