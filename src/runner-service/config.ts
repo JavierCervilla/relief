@@ -6,8 +6,10 @@
  * - The Docker runner's (`desk/runner/config.ts`): `RELEVO_RUNNER_IMAGE`,
  *   `RELEVO_RUNNER_CLONE_DIR`, `RELEVO_RUNNER_CACHE_DIR`,
  *   `RELEVO_RUNNER_WORK_DIR`, `RELEVO_RUNNER_USER` (required) and
- *   `RELEVO_RUNNER_DEPS_CA_FILE`; its limits keep their defaults. The `git`
- *   and `docker` clients get `PATH`, `HOME` and `DOCKER_HOST`, when set.
+ *   `RELEVO_RUNNER_DEPS_CA_FILE`. The `git` and `docker` clients get `PATH`,
+ *   `HOME` and `DOCKER_HOST`, when set.
+ * - Its limits, each with its default when unset or blank: `SIZE_VARS` and
+ *   `NUMBER_VARS`.
  */
 
 import { setting } from "../http/config.js";
@@ -41,11 +43,37 @@ const RUNNER_VARS = {
   depsCaFile: "RELEVO_RUNNER_DEPS_CA_FILE",
 } as const;
 
+const SIZE_VARS = {
+  memory: "RELEVO_RUNNER_MEMORY",
+  tmpfsSize: "RELEVO_RUNNER_TMPFS_SIZE",
+  reportTmpfsSize: "RELEVO_RUNNER_REPORT_TMPFS_SIZE",
+  depsTmpfsSize: "RELEVO_RUNNER_DEPS_TMPFS_SIZE",
+} as const;
+
+const NUMBER_VARS = {
+  timeoutMs: "RELEVO_RUNNER_TIMEOUT_MS",
+  depsTimeoutMs: "RELEVO_RUNNER_DEPS_TIMEOUT_MS",
+  cpus: "RELEVO_RUNNER_CPUS",
+  pidsLimit: "RELEVO_RUNNER_PIDS_LIMIT",
+  depsMaxFiles: "RELEVO_RUNNER_DEPS_MAX_FILES",
+  maxCacheEntries: "RELEVO_RUNNER_MAX_CACHE_ENTRIES",
+  maxCheckoutBytes: "RELEVO_RUNNER_MAX_CHECKOUT_BYTES",
+  maxOutputBytes: "RELEVO_RUNNER_MAX_OUTPUT_BYTES",
+} as const;
+
+/** Decimal digits only: anything else stays text, which the schema refuses. */
+const numeric = (value: string): number | string =>
+  /^\d+(\.\d+)?$/.test(value) ? Number(value) : value;
+
 function runnerInput(env: Env): RunnerConfigInput {
   const input: Record<string, unknown> = {};
-  for (const [key, name] of Object.entries(RUNNER_VARS)) {
+  for (const [key, name] of Object.entries({ ...RUNNER_VARS, ...SIZE_VARS })) {
     const value = setting(env[name]);
     if (value !== undefined) input[key] = value;
+  }
+  for (const [key, name] of Object.entries(NUMBER_VARS)) {
+    const value = setting(env[name]);
+    if (value !== undefined) input[key] = numeric(value);
   }
   const hostEnv: Record<string, string> = {};
   for (const name of ["PATH", "HOME", "DOCKER_HOST"] as const) {
@@ -58,7 +86,7 @@ function runnerInput(env: Env): RunnerConfigInput {
 function runnerProblem(input: RunnerConfigInput): string | null {
   const parsed = RunnerConfigSchema.safeParse(input);
   if (parsed.success) return null;
-  const names: Record<string, string> = RUNNER_VARS;
+  const names: Record<string, string> = { ...RUNNER_VARS, ...SIZE_VARS, ...NUMBER_VARS };
   return parsed.error.issues
     .map((i) => {
       const key = String(i.path[0] ?? "");
