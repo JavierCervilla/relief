@@ -114,7 +114,7 @@ determinista decide. Diseño en el vault (`trayectorias/RELE-4/artifacts/design_
       por las tres vías que escriben pasos, y una `chore` nunca entra en la cola del adversario
 - [x] Seguimiento de RELE-53: el informe de lo que corre el runner se guarda en el store, y un desk
       reiniciado no lo repite
-- [ ] Seguimiento de RELE-53: un hueco para la entrada de unidades mientras corren J4 y J6 (hoy recibe `503`)
+- [x] Seguimiento de RELE-53: la entrada de unidades pasa delante de la siguiente ejecución de J4 o J6
 - [ ] Lo que quedaba del RELE-17 original (replanteado en RELE-37 como registro propio, abajo): el
       comentario del veredicto en el PR y los `accepted` en `max_in_review` (I11). El `desk_merge` sale
       del alcance: el merge lo hace una persona en GitHub

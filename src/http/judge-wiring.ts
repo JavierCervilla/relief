@@ -20,7 +20,7 @@ import { GithubForge } from "../desk/github/forge.js";
 import type { IntakePorts } from "../desk/intake.js";
 import type { JudgeDeps } from "../desk/judge/judge.js";
 import { RunnerJudgeRuns, type KeptRuns } from "../desk/judge/runs.js";
-import { HttpRunner } from "../desk/runner/http-runner.js";
+import { IntakeRunner } from "../desk/runner/intake-runner.js";
 import { RUNNER_SECRET, SECRET_ERROR } from "../desk/runner/wire.js";
 import { setting } from "./config.js";
 
@@ -144,7 +144,8 @@ export function buildJudge(
   const api = new GithubApi({ token: wiring.github.token, fetch: fetchImpl });
   const checks = new GithubChecks(api);
   const git = new ExecGitPort(wiring.cloneDir);
-  const runner = new HttpRunner({ ...wiring.runner, fetch: fetchImpl });
+  // Intake's runs go first: it has 25 s, and the judge minutes.
+  const runner = new IntakeRunner({ ...wiring.runner, fetch: fetchImpl });
   // One adapter for both: it reads pull requests, and merges them only when config.auto_merge is on.
   const forge = new GithubForge(api);
   return {
@@ -152,7 +153,7 @@ export function buildJudge(
     value: {
       judge: {
         config, git, forge, checks, merger: forge, mergeWatch: forge,
-        runs: new RunnerJudgeRuns(runner, config, kept),
+        runs: new RunnerJudgeRuns(runner.judge, config, kept),
       },
       intake: { config, git, runner, checks },
     },

@@ -855,6 +855,7 @@ API pública del desk ni van en su tabla de rutas:
 - Una ejecución a la vez: otra petición mientras corre una es `503` con `{"error": "busy"}`. `HttpRunner`
   no la toma como ejecución perdida: espera un segundo y vuelve a pedir, hasta que el sitio quede libre o
   hasta que se acabe el plazo de quien llama (RELE-58). Cualquier otro `503` sí es una ejecución perdida.
+  Las ejecuciones de la entrada pasan delante de la siguiente del juez, y solo esperan a la que ya esté corriendo.
   Una llamada de `HttpRunner` dura como mucho 290 s: el `fetch` de Node deja de esperar las cabeceras a los
   300 s, y el servicio solo responde al acabar la ejecución, así que una ejecución más larga se pierde para
   quien llame sin plazo propio (la entrada tiene 25 s; J4 y J6 no tienen, así que una ejecución suya de más
