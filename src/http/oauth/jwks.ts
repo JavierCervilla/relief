@@ -2,7 +2,8 @@
  * The issuer's signing keys (RELE-38), read from its JWKS and kept by `kid`. A token signed with a
  * `kid` the cache does not know makes it fetch the JWKS again, at most once per `REFETCH_MS`: an
  * unknown `kid` costs an attacker nothing to send, so without that floor every forged token would
- * be a request to the issuer.
+ * be a request to the issuer. The keys it knows are read again after `KEEP_MS`, so a key the issuer
+ * stopped publishing stops verifying.
  */
 
 import { createPublicKey, type JsonWebKey, type KeyObject } from "node:crypto";
@@ -13,6 +14,8 @@ export type FetchLike = (url: string, init: { signal: AbortSignal }) => Promise<
 export const JWKS_TIMEOUT_MS = 5_000;
 /** The floor between two fetches, whatever the tokens ask for (rotation, or a forged `kid`). */
 export const REFETCH_MS = 60_000;
+/** How long the known keys are trusted without reading the JWKS again. */
+export const KEEP_MS = 3_600_000;
 /** A JWKS holds a handful of public keys; anything this large is not one. */
 export const MAX_JWKS_BYTES = 64 * 1024;
 
@@ -57,6 +60,8 @@ function signingKeys(doc: unknown): Map<string, KeyObject> {
 export class JwksCache {
   #keys = new Map<string, KeyObject>();
   #lastFetch = -Infinity;
+  /** When `#keys` was read: a fetch that failed does not make the known keys newer. */
+  #readAt = -Infinity;
   #inFlight: Promise<void> | null = null;
   readonly #options: JwksOptions;
 
@@ -64,10 +69,10 @@ export class JwksCache {
     this.#options = options;
   }
 
-  /** The key for `kid`, fetching the JWKS when it is unknown and the floor allows. */
+  /** The key for `kid`, fetching the JWKS when it is unknown or was read long ago, if the floor allows. */
   async key(kid: string): Promise<KeyObject | null> {
     const known = this.#keys.get(kid);
-    if (known !== undefined) return known;
+    if (known !== undefined && this.#options.now() - this.#readAt < KEEP_MS) return known;
     if (this.#inFlight === null && this.#options.now() - this.#lastFetch >= REFETCH_MS) {
       this.#inFlight = this.#refresh().finally(() => (this.#inFlight = null));
     }
@@ -89,8 +94,9 @@ export class JwksCache {
     try {
       const keys = await Promise.race([this.#load(signal), timedOut]);
       if (keys.size > 0) this.#keys = keys;
+      if (keys.size > 0) this.#readAt = this.#lastFetch;
     } catch {
-      // Timeout, network or JSON: no new keys; the caller sees an unknown kid.
+      // Timeout, network or JSON: no new keys; the known ones stay.
     }
   }
 
