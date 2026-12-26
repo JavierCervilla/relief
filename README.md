@@ -574,7 +574,8 @@ OAuth del emisor configurado. `public` tampoco: es cualquiera, sin token.
   petición, y el desk no sabe cuándo el emisor desactiva a alguien: una persona desactivada en el emisor
   conserva su sesión del desk hasta que caduca (12 h), salvo que el operador la corte con
   `desk-token --revoke-sessions <handle>` o la saque de la lista y reinicie. Las 12 h se mantienen.
-- `desk-token --revoke-sessions <handle>` revoca las sesiones vivas de ese handle y deja apuntada la hora
+- `desk-token --revoke-sessions <handle>` necesita la ruta del store del desk: si no existe, sale con error y no crea
+  nada. Revoca las sesiones vivas de ese handle y deja apuntada la hora
   de la revocación en el store (tabla `session_revocations`, que la limpieza de sesiones no borra y que
   sobrevive a un reinicio). Desde entonces `POST /desk/v1/session` responde `401` a un token de acceso de
   esa persona cuyo `iat` no sea al menos 30 s posterior a la revocación (el margen cubre la diferencia

@@ -14,6 +14,7 @@
  * `--db` defaults to `RELEVO_DB`.
  */
 
+import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { HandleSchema } from "../desk/primitives.js";
@@ -86,10 +87,15 @@ function revokeHandle(store: SqliteTokenStore, handle: string, io: CliIo): numbe
  * Cuts a person's desk sessions at once and records the revocation, so no access token issued
  * before it opens a new one: the way out for someone disabled at the issuer. Exits 0 once the
  * revocation is recorded, even with no live session to cut (it still bars the tokens they hold).
- * Prints the count only; a session cookie is never stored, so there is nothing else it could print.
+ * A store that is not there is an error and is not created: the desk would never read it. Prints the
+ * count only; a session cookie is never stored, so there is nothing else it could print.
  */
 function revokeSessions(db: string, handle: string, io: CliIo): number {
   if (!isHandle(handle, io)) return 2;
+  if (!existsSync(db)) {
+    io.err("desk-token: there is no store at that path\n");
+    return 1;
+  }
   const sessions = new SqliteSessionStore({ path: db, clock: () => new Date() });
   try {
     const count = sessions.revokeHandle(handle);
@@ -100,9 +106,8 @@ function revokeSessions(db: string, handle: string, io: CliIo): number {
   }
 }
 
-/** One action per run: mint, revoke or list. */
-function run(store: SqliteTokenStore, values: Values, io: CliIo, db: string): number {
-  if (values["revoke-sessions"] !== undefined) return revokeSessions(db, values["revoke-sessions"], io);
+/** One action per run on the token store: mint, revoke or list. */
+function run(store: SqliteTokenStore, values: Values, io: CliIo): number {
   if (values.list === true) return list(store, io);
   // `--list` prints the prefix in lower case; one copied in upper case means the same token.
   if (values.revoke !== undefined) return revoke(store, values.revoke.toLowerCase(), io);
@@ -135,8 +140,10 @@ export function runTokenCli(argv: string[], io: CliIo): number {
   }
   let store: SqliteTokenStore | undefined;
   try {
+    // Before the token store, which creates its file.
+    if (values["revoke-sessions"] !== undefined) return revokeSessions(db, values["revoke-sessions"], io);
     store = new SqliteTokenStore({ path: db, clock: () => new Date() });
-    return run(store, values, io, db);
+    return run(store, values, io);
   } catch (error) {
     io.err(`desk-token: ${error instanceof Error ? error.message : String(error)}\n`);
     return 1;
